@@ -431,16 +431,18 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
 
 // ───────────── 생성 진입점 ─────────────
 
-/** 계단 계획: 기본은 xRatio×L(북쪽 줄), south 지정이면 남쪽 줄, alignToRoom 이면 그 방(1층 현관) 안 동쪽 끝. 서→동 정렬. */
+/** 계단 계획: 기본은 xRatio×L(북쪽 줄), alignToRoom 이면 그 방(1층 현관) 중심 x, south 지정이면 남쪽 줄. 서→동 정렬. */
 function resolveStairs(def: BuildingDef): StairPlan[] {
   const southIdx = new Set(def.stairs.south ?? []);
   return def.stairs.xRatio.map((r, i): StairPlan => {
     const floors = def.stairs.floors?.[i] ?? undefined;
     const host = def.stairs.alignToRoom?.[i] ?? undefined;
-    if (host) {
+    if (host) {   // 그 방(1층 현관) 중심 x에 맞춘다. south 지정이면 방 안 동쪽 끝(남쪽 줄)
       for (const fd of def.floors) {
         const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L).find((q) => q.def.id === host);
-        if (slot) return { x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors };
+        if (!slot) continue;
+        if (southIdx.has(i)) return { x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors };
+        return { x: (slot.x0 + slot.x1) / 2, south: false, floors };
       }
     }
     return { x: r * WORLD.L, south: southIdx.has(i), floors };

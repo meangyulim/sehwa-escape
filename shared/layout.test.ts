@@ -13,7 +13,7 @@ describe('buildLayout', () => {
     expect(layout.floors.map((f) => f.y)).toEqual([-1, 0, 1, 2, 3, 4, 5].map((i) => i * WORLD.FLOOR_H));
   });
 
-  it('south row (rooms + south stairwells) tiles the full length without gaps', () => {
+  it('south row tiles the full length without gaps', () => {
     for (const f of layout.floors) {
       if (f.id === '6F') continue;   // 부분 층: 방 하나 + 계단뿐, 사이는 빈 공간
       const row = [
@@ -38,25 +38,23 @@ describe('buildLayout', () => {
     }
   });
 
-  it('stairs: west stair only 1F-2F, others on every floor; 6F keeps only the westmost available', () => {
-    const st = (id: string) => layout.floors.find((f) => f.id === id)!.stairs;
-    const xs = (id: string) => st(id).map((s) => (s.x0 + s.x1) / 2);
-    expect(xs('1F')).toHaveLength(4);
-    expect(xs('2F')).toEqual(xs('1F'));
-    for (const id of ['B1', '3F', '4F', '5F']) expect(xs(id)).toEqual(xs('1F').slice(1));
-    expect(xs('6F')).toEqual(xs('1F').slice(1, 2));
-    expect(xs('1F')[0]!).toBeLessThan(building.annex.widthM);
+  it('three stairwells on every floor except 6F (westmost only); none in the west annex', () => {
+    const xs = (id: string) => layout.floors.find((f) => f.id === id)!.stairs.map((s) => (s.x0 + s.x1) / 2);
+    for (const id of ['B1', '1F', '2F', '3F', '4F', '5F']) { expect(xs(id)).toHaveLength(3); expect(xs(id)).toEqual(xs('1F')); }
+    expect(xs('6F')).toEqual(xs('1F').slice(0, 1));
+    expect(xs('1F')[0]!).toBeGreaterThan(building.annex.widthM);
   });
 
-  it('second stair is a south-row stairwell at the same x on every floor, inside the 1F entrance hall', () => {
-    const x1 = (id: string) => layout.floors.find((f) => f.id === id)!.stairs.find((s) => s.z0 > 0)!;
-    const s1 = x1('1F');
-    for (const id of ['B1', '2F', '3F', '4F', '5F', '6F']) expect(x1(id).x0).toBeCloseTo(s1.x0);
-    expect(s1.z0).toBeCloseTo(1.5); expect(s1.z1).toBeCloseTo(9);
+  it('second stair is north of the corridor, straight across from 1f-door-w2, on every floor', () => {
     const hall = getRoom(layout, '1f-door-w2')!;
-    expect(hall.rect.x1).toBeCloseTo(s1.x0);
-    expect(hall.doors.some((d) => d.isExit)).toBe(true);
-    expect(hall.doors.some((d) => Math.abs(d.pos.x - s1.x0) < 1e-6)).toBe(true);   // 홀↔계단 문
+    const cx = (hall.rect.x0 + hall.rect.x1) / 2;
+    for (const f of layout.floors) {
+      const s = f.stairs.find((q) => Math.abs((q.x0 + q.x1) / 2 - cx) < 1e-6);
+      expect(s, f.id).toBeDefined();
+      expect(s!.z1).toBeCloseTo(-1.5);
+    }
+    expect(hall.doors.some((d) => !d.isExit && Math.abs(d.pos.x - cx) < 1e-6)).toBe(true);   // 문 정면에 계단
+    expect(hall.rect.x1 - hall.rect.x0).toBeLessThan(5);
   });
 
   it('every room has a corridor door; exit rooms also have an exterior exit door', () => {
