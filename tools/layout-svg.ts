@@ -18,13 +18,14 @@ const COLOR: Partial<Record<RoomType, string>> = {
   classroom: '#dbe8f7', lab: '#d9f0d4', office: '#f3e7c9', library: '#e6dcf3', music: '#f7dce8', study: '#e1ecee',
   edutech: '#d4eef0', computer: '#d4eef0', broadcast: '#f7d9d0', art: '#f5e3d0', health: '#ffe0e0', store: '#f3efc8',
   av: '#e0e0f0', lounge: '#eaf3d8', wc: '#cfe6f2', storage: '#e4e4e4', locked: '#c9a9a9', exit: '#9ae59a', room: '#f4f4f4',
+  elevator: '#f2b36b', cafeteria: '#fde9c4', hall: '#c8ece6',
 };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function floorSvg(f: FloorLayout, title: string): string {
   const ext = floorExtent(f);
   const W = ext * S + PAD * 2;
-  const zmin = -7.5, zmax = 9;
+  const zmin = Math.min(-7.5, ...f.rooms.map((r) => r.rect.z0)), zmax = 9;   // 반층 방(북쪽 별도 건물)이 있으면 위로 넓힌다
   const H = (zmax - zmin) * S + TOP + PAD;
   const X = (x: number) => PAD + x * S;
   const Z = (z: number) => TOP + (z - zmin) * S;
@@ -39,7 +40,8 @@ function floorSvg(f: FloorLayout, title: string): string {
     o.push(`<rect x="${X(x0)}" y="${Z(z0)}" width="${(x1 - x0) * S}" height="${(z1 - z0) * S}" fill="${COLOR[r.type] ?? '#eee'}"/>`);
     if (r.annex) o.push(`<rect x="${X(x0)}" y="${Z(z0)}" width="${(x1 - x0) * S}" height="${(z1 - z0) * S}" fill="#777" fill-opacity="0.35"/>`);
     const cx = X((x0 + x1) / 2), cy = Z((z0 + z1) / 2);
-    const label = `${r.name}`;
+    if (r.dy !== undefined) o.push(`<rect x="${X(x0)}" y="${Z(z0)}" width="${(x1 - x0) * S}" height="${(z1 - z0) * S}" fill="none" stroke="#a0522d" stroke-width="1.5" stroke-dasharray="6 4"/>`);
+    const label = r.dy !== undefined ? `${r.name} · 반층 +${r.dy}m` : `${r.name}`;
     const narrow = (x1 - x0) * S < label.length * 11 + 6;
     const fs = narrow ? 10 : 12;
     o.push(narrow
@@ -56,8 +58,12 @@ function floorSvg(f: FloorLayout, title: string): string {
   for (const r of f.rooms) for (const d of r.doors) {
     o.push(`<circle cx="${X(d.pos.x)}" cy="${Z(d.pos.z)}" r="${d.isExit ? 5 : 3}" fill="${d.isExit ? '#0a0' : '#c33'}"/>`);
   }
+  for (const ob of f.objects) if (ob.id.endsWith('-westlink')) {
+    o.push(`<rect x="${X(ob.pos.x) - 3}" y="${Z(ob.pos.z) - 6}" width="6" height="12" fill="#555"/>`);
+    o.push(`<text x="${X(ob.pos.x) + 5}" y="${Z(ob.pos.z) - 8}" font-size="8" fill="#555">잠긴 연결문(세화고)</text>`);
+  }
   for (const h of f.hideSpots) o.push(`<circle cx="${X(h.pos.x)}" cy="${Z(h.pos.z)}" r="2.5" fill="#60a"/>`);
-  o.push(`<text x="${PAD}" y="${H - 5}" font-size="9" fill="#666">빨강 점=문, 초록 큰 점=탈출구, 보라 점=숨기 지점, 노랑=계단실, 진한 회색=서쪽 별동(회색 건물, 복도 없음), 작은 숫자=방 서쪽 끝 x(m)</text>`);
+  o.push(`<text x="${PAD}" y="${H - 5}" font-size="9" fill="#666">빨강 점=문, 초록 큰 점=탈출구, 보라 점=숨기 지점, 노랑=계단실, 진한 회색=서쪽 별동(회색 건물, 복도 없음), 주황=엘리베이터(못 탐), 갈색 점선=반층 방(계단참에서 북쪽), 검은 막대=잠긴 연결문, 작은 숫자=방 서쪽 끝 x(m)</text>`);
   o.push('</svg>');
   return o.join('\n');
 }

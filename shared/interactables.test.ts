@@ -20,8 +20,9 @@ describe('object placement', () => {
     }
   });
 
-  it('objects lie in (or on the wall of) their room', () => {
+  it('objects lie in (or on the wall of) their room; elevator call buttons and corridor objects in the corridor', () => {
     for (const f of layout.floors) for (const o of f.objects) {
+      if (o.roomId === 'corridor' || o.kind === 'elevatorCall') { expect(Math.abs(o.pos.z), o.id).toBeLessThan(WORLD.CORRIDOR_HALF); continue; }
       const r = f.rooms.find((q) => q.id === o.roomId)!;
       expect(r, o.id).toBeDefined();
       expect(inRect(o, r.rect), o.id).toBe(true);
@@ -30,7 +31,7 @@ describe('object placement', () => {
 
   it('doors come from room doors (no exit doors, none on entrance halls), locked rooms have locked doors', () => {
     for (const f of layout.floors) for (const r of f.rooms) {
-      const mine = f.objects.filter((o) => o.kind === 'door' && o.roomId === r.id);
+      const mine = f.objects.filter((o) => o.kind === 'door' && o.roomId === r.id && !o.id.endsWith('-westlink'));
       for (const o of mine) expect(r.doors.some((d) => !d.isExit && d.pos.x === o.pos.x && d.pos.z === o.pos.z)).toBe(true);
       if (r.type === 'exit') expect(mine).toHaveLength(0);
       if (r.type === 'locked') for (const o of mine) expect(o.state).toBe('locked');
@@ -42,7 +43,7 @@ describe('object placement', () => {
   it('each lit room has one light switch next to its first door', () => {
     for (const f of layout.floors) for (const r of f.rooms) {
       const sw = f.objects.filter((o) => o.kind === 'lightSwitch' && o.roomId === r.id);
-      if (r.type === 'exit' || r.type === 'locked') { expect(sw).toHaveLength(0); continue; }
+      if (r.type === 'exit' || r.type === 'locked' || r.type === 'elevator') { expect(sw).toHaveLength(0); continue; }
       expect(sw, r.id).toHaveLength(1);
       const d = r.doors.find((q) => !q.isExit)!;
       expect(Math.hypot(sw[0]!.pos.x - d.pos.x, sw[0]!.pos.z - d.pos.z), r.id).toBeLessThan(1.2);
@@ -93,16 +94,27 @@ describe('object placement', () => {
   });
 
   it('elevator room: call button on the corridor side, no door object', () => {
-    const d = JSON.parse(JSON.stringify(def)) as BuildingDef;
-    const f3 = d.floors.find((f) => f.id === '3F')!;
-    f3.south.splice(3, 0, { id: '3f-elev', name: '엘리베이터', type: 'elevator', w: 0.4 });
-    const fl = getFloor(buildLayout(d), '3F');
+    const fl = getFloor(layout, '3F');
     const objs = fl.objects.filter((o) => o.roomId === '3f-elev');
     expect(objs.map((o) => o.kind)).toEqual(['elevatorCall']);
     const call = objs[0]!;
     expect(Math.abs(call.pos.z)).toBeLessThan(WORLD.CORRIDOR_HALF);
     expect(nextState('elevatorCall', 'idle', 'press')).toBe('idle');
     expect(OBJ.elevatorCall.cooldownScope).toBe('floor');
+  });
+});
+
+describe('west link door (T3-0)', () => {
+  it('every listed floor has one locked door on the west wall (x=0) that never opens and keeps the wall closed', () => {
+    for (const f of layout.floors) {
+      const o = f.objects.find((q) => q.id === `${f.id.toLowerCase()}-westlink`)!;
+      expect(o, f.id).toBeDefined();
+      expect(o.kind).toBe('door'); expect(o.state).toBe('locked'); expect(o.pos.x).toBe(0); expect(o.dir).toEqual({ x: 1, z: 0 });
+      expect(nextState('door', 'locked', 'open')).toBeNull();
+      expect(segmentsBlock(f.walls, { x: 0.5, z: o.pos.z }, { x: -0.5, z: o.pos.z }), f.id).toBe(true);
+      if (o.roomId !== 'corridor') expect(getRoom(layout, o.roomId)!.rect.x0).toBeCloseTo(0);
+    }
+    expect(getFloor(layout, '3F').objects.find((q) => q.id === '3f-westlink')!.roomId).toBe('corridor');
   });
 });
 

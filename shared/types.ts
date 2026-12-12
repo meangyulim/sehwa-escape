@@ -2,14 +2,19 @@
 export type FloorId = 'B1' | '1F' | '2F' | '3F' | '4F' | '5F' | '6F';
 export type RoomType = 'classroom' | 'lab' | 'office' | 'library' | 'music' | 'study' | 'edutech' | 'computer'
   | 'broadcast' | 'art' | 'health' | 'store' | 'av' | 'lounge' | 'wc' | 'storage' | 'locked' | 'exit' | 'room'
-  | 'elevator';   // 못 타는 엘리베이터(Q-2). 복도 쪽 호출 버튼만 있다. 데이터는 T3-0에서 building.json에 넣는다
+  | 'elevator'    // 못 타는 엘리베이터(Q-2). 복도 쪽 호출 버튼만 있다. BuildingDef.elevator 가 층마다 같은 x에 만든다(T3-0)
+  | 'cafeteria' | 'hall';   // 반층 방(P-10): 급식실 · 강당
 
 export interface Vec2 { x: number; z: number }
 export interface Segment { a: Vec2; b: Vec2 }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 
 export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end' }
-export interface FloorDef { id: FloorId; name: string; partial?: boolean; south: RoomDef[]; north: RoomDef[] }
+/** 반층 방(P-10, T3-0). 그 층(아래층)과 바로 위층 사이 계단참(아래층 + LAYOUT.MEZZ_DY)에서 북쪽으로 들어가는 별도 건물 안의 방.
+ *  stairIndex = stairs.xRatio 의 index(그 계단이 아래층·위층 모두에 있어야 한다). 방은 계단 중심 x + dxM 을 중심으로
+ *  폭 widthM(동서)·깊이 depthM(남북), 남벽 = 계단실 뒷벽 줄. 문 doors 개(기본 2)는 남벽의 계단참 구간에 고르게. */
+export interface MezzanineDef { id: string; name: string; type: RoomType; stairIndex: number; widthM: number; depthM: number; doors?: number; dxM?: number }
+export interface FloorDef { id: FloorId; name: string; partial?: boolean; south: RoomDef[]; north: RoomDef[]; mezzanines?: MezzanineDef[] }
 export interface BuildingDef {
   floors: FloorDef[];
   stairs: {
@@ -19,6 +24,10 @@ export interface BuildingDef {
     floors?: (FloorId[] | null)[];     // [i]=층 목록이면 i번째 계단은 그 층에만 있다 (null=전 층)
   };
   annex?: { widthM: number };                                       // 서쪽 별동(회색 건물, 1층만 복도 없음) 폭. zone='annex' 방이 서쪽부터 이 폭을 채운다
+  /** 엘리베이터(Q-2, T3-0): anchor 층의 남쪽 줄에서 after 방 동쪽 끝 x 에 폭 widthM 칸. 부분 층이 아닌 모든 층의 같은 x 에 type 'elevator' 방(id `<층 소문자>-elev`)으로 끼운다 */
+  elevator?: { anchor: { floor: FloorId; after: string }; widthM: number };
+  /** 서쪽 끝 잠긴 연결문(세화고 쪽, T3-0). 그 층 서쪽 벽(x=0)에 'locked' 문 사물(id `<층 소문자>-westlink`)만 둔다. 지나갈 수 없다 */
+  westLink?: { floors: FloorId[] };
   holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 최종 2층 중앙교무실
 }
 
@@ -31,14 +40,14 @@ export type InteractableKind = 'door' | 'lightSwitch' | 'hideSpot' | 'blind' | '
 export type ObjState = 'closed' | 'open' | 'locked' | 'off' | 'on' | 'up' | 'down' | 'upright' | 'fallen'
   | 'present' | 'taken' | 'idle';
 export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'lower' | 'raise' | 'push' | 'pickup' | 'eat' | 'press';
-/** 배치된 사물 하나. id 는 건물 전체에서 유일. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
+/** 배치된 사물 하나. id 는 건물 전체에서 유일. roomId 는 방 id, 복도에 붙은 사물(서쪽 연결문)은 'corridor'. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
  *  dir: 사물이 보는 방향의 단위 벡터 — 벽 사물(문·스위치·블라인드·전자칠판·분필)은 벽에서 방 안쪽,
  *  엘리베이터 호출 버튼은 벽에서 복도 쪽, 의자는 앉은 학생이 보는 쪽(칠판). 문의 문짝은 dir 에 수직, 폭 WORLD.DOOR_W. */
 export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState }
 /** 교실 한 좌석. row 0 = 칠판 쪽 첫 행, col 0 = z 가 작은 쪽(북쪽; 남쪽 줄 교실이면 복도 쪽) 첫 열. */
 export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[] }
-export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean }   // annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지)
+export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number }   // annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
 export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
 export interface Layout { floors: FloorLayout[]; nav: NavNode[] }
 

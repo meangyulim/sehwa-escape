@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
-import { WORLD } from './constants';
+import { LAYOUT, WORLD } from './constants';
 import { buildLayout, findPath, floorExtent, getRoom, roomCenter, segmentsBlock } from './layout';
 import type { BuildingDef, Rect } from './types';
 
@@ -157,9 +157,10 @@ describe('findPath', () => {
   const main = getRoom(layout, '1f-door-main')!;
   const goal = { floor: main.floor, pos: roomCenter(main) };
 
-  it('every room center reaches the main entrance, path never crosses walls', () => {
+  it('every room center (mezzanines included, elevators excluded) reaches the main entrance, path never crosses walls', () => {
     const wallsOf = new Map(layout.floors.map((f) => [f.id, f.walls]));
     for (const f of layout.floors) for (const r of f.rooms) {
+      if (r.type === 'elevator') continue;   // 못 타는 엘리베이터(Q-2): 들어갈 수 없다
       const p = findPath(layout, { floor: f.id, pos: roomCenter(r) }, goal);
       expect(p, `${r.id}`).not.toBeNull();
       for (let i = 1; i < p!.length; i++) {
@@ -181,5 +182,101 @@ describe('findPath', () => {
     const r = getRoom(layout, '2-1')!;
     const c = roomCenter(r);
     expect(findPath(layout, { floor: '3F', pos: c }, { floor: '3F', pos: { x: c.x + 1, z: c.z } })).toHaveLength(2);
+  });
+});
+
+describe('mezzanine rooms (P-10, T3-0)', () => {
+  const stair0 = (fid: string) => {
+    const hall = getRoom(layout, '1f-door-w2')!;
+    const cx = (hall.rect.x0 + hall.rect.x1) / 2;
+    return layout.floors.find((f) => f.id === fid)!.stairs.find((s) => Math.abs((s.x0 + s.x1) / 2 - cx) < 1e-6)!;
+  };
+  const cases = [['m25-cafeteria', '2F', 'cafeteria'], ['m35-cafeteria', '3F', 'cafeteria'], ['m45-hall', '4F', 'hall']] as const;
+
+  it('belong to the lower floor, sit 1.8 m up, 31 x 20 m north of the west stair, two doors from the landing', () => {
+    for (const [id, fid, type] of cases) {
+      const r = getRoom(layout, id)!;
+      const st = stair0(fid);
+      expect(r.floor).toBe(fid); expect(r.type).toBe(type); expect(r.dy).toBe(LAYOUT.MEZZ_DY);
+      expect(r.rect.x1 - r.rect.x0).toBeCloseTo(31); expect(r.rect.z1 - r.rect.z0).toBeCloseTo(20);
+      expect(r.rect.z1).toBeCloseTo(st.z0);
+      expect(r.rect.x0).toBeLessThanOrEqual(st.x0); expect(r.rect.x1).toBeGreaterThanOrEqual(st.x1);
+      expect(r.doors).toHaveLength(2);
+      const fl = layout.floors.find((f) => f.id === fid)!;
+      for (const d of r.doors) {
+        expect(d.isExit).toBe(false); expect(d.pos.z).toBeCloseTo(st.z0);
+        expect(d.pos.x - WORLD.DOOR_W / 2).toBeGreaterThan(st.x0); expect(d.pos.x + WORLD.DOOR_W / 2).toBeLessThan(st.x1);
+        expect(segmentsBlock(fl.walls, { x: d.pos.x, z: d.pos.z + 0.5 }, { x: d.pos.x, z: d.pos.z - 0.5 }), id).toBe(false);
+      }
+      expect(segmentsBlock(fl.walls, { x: st.x0 + 0.05, z: st.z0 + 0.5 }, { x: st.x0 + 0.05, z: st.z0 - 0.5 })).toBe(true);   // 문 밖 뒷벽은 막힘
+      const corridor = { x: (st.x0 + st.x1) / 2 + 20, z: 0 };
+      expect(segmentsBlock(fl.walls, corridor, roomCenter(r))).toBe(true);   // 본관 복도와 직접 이어지지 않는다
+    }
+    const upper = layout.floors.find((f) => f.id === '5F')!;
+    expect(upper.rooms.some((r) => r.dy !== undefined)).toBe(false);
+  });
+
+  it('the stair back wall of the floor above stays closed (enter only as the lower floor)', () => {
+    const st = stair0('5F');
+    const d = getRoom(layout, 'm45-hall')!.doors[0]!;
+    expect(segmentsBlock(layout.floors.find((f) => f.id === '5F')!.walls.filter((w) => w.a.z === st.z0 && w.b.z === st.z0 && w.a.x >= st.x0 - 1e-6 && w.b.x <= st.x1 + 1e-6),
+      { x: d.pos.x, z: d.pos.z + 0.5 }, { x: d.pos.x, z: d.pos.z - 0.5 })).toBe(true);
+  });
+
+  it('is reached from both the floor below and the floor above through the landing node; all its nodes are lower-floor nodes', () => {
+    const r = getRoom(layout, 'm35-cafeteria')!;
+    const c = { floor: '3F' as const, pos: roomCenter(r) };
+    for (const from of [{ floor: '3F' as const, pos: { x: 60, z: 0 } }, { floor: '4F' as const, pos: { x: 60, z: 0 } }]) {
+      const p = findPath(layout, from, c)!;
+      expect(p, from.floor).not.toBeNull();
+      const inside = p.filter((q) => q.pos.z < r.rect.z1);
+      expect(inside.every((q) => q.floor === '3F')).toBe(true);
+      expect(p.length).toBeLessThan(40);
+    }
+    // 계단참 노드 L: 3F 소속, 계단실 뒤쪽, 위층(4F) N 과 이어지고 반층 방 문 밖 노드와 이어진다
+    const land = layout.nav.filter((n) => n.floor === '3F' && n.pos.z < -6 && n.links.some((l) => layout.nav[l]!.floor === '4F'));
+    expect(land).toHaveLength(1);
+    expect(land[0]!.links.filter((l) => Math.abs(layout.nav[l]!.pos.z - (r.rect.z1 + LAYOUT.NAV_OUT)) < 1e-6)).toHaveLength(2);
+  });
+});
+
+describe('elevator (Q-2, T3-0)', () => {
+  it('same x on every non-partial floor, between 2-8 and 2-7 on 4F, door on the corridor but the wall stays closed, no nav nodes', () => {
+    const xs: number[] = [];
+    for (const f of layout.floors) {
+      const e = f.rooms.filter((r) => r.type === 'elevator');
+      if (f.id === '6F') { expect(e).toHaveLength(0); continue; }
+      expect(e, f.id).toHaveLength(1);
+      const r = e[0]!;
+      expect(r.id).toBe(`${f.id.toLowerCase()}-elev`);
+      xs.push((r.rect.x0 + r.rect.x1) / 2);
+      const d = r.doors[0]!;
+      expect(d.pos.z).toBeCloseTo(WORLD.CORRIDOR_HALF);
+      expect(segmentsBlock(f.walls, { x: d.pos.x, z: 0 }, roomCenter(r))).toBe(true);
+      expect(layout.nav.some((n) => n.floor === f.id && n.pos.x > r.rect.x0 && n.pos.x < r.rect.x1 && n.pos.z > WORLD.CORRIDOR_HALF)).toBe(false);
+    }
+    for (const x of xs) expect(x).toBeCloseTo(xs[0]!);
+    const e4 = getRoom(layout, '4f-elev')!;
+    expect(getRoom(layout, '2-8')!.rect.x1).toBeCloseTo(e4.rect.x0);
+    expect(getRoom(layout, '2-7')!.rect.x0).toBeCloseTo(e4.rect.x1);
+  });
+});
+
+describe('single-loaded corridor (P-10)', () => {
+  it('corridor north wall is an exterior wall: open only at north-room doors and stair openings, mostly not backed by rooms', () => {
+    for (const f of layout.floors) {
+      if (f.id === '6F') continue;
+      const ext = floorExtent(f);
+      const north = f.rooms.filter((r) => Math.abs(r.rect.z1 + WORLD.CORRIDOR_HALF) < 1e-6 && r.rect.z0 < -WORLD.CORRIDOR_HALF);
+      const backed = north.reduce((q, r) => q + r.rect.x1 - r.rect.x0, 0) + f.stairs.filter((s) => s.z1 < 0).reduce((q, s) => q + s.x1 - s.x0, 0);
+      expect(backed / ext, f.id).toBeLessThan(0.5);
+      const openings = [...north.map((r) => ({ c: r.doors[0]!.pos.x, h: WORLD.DOOR_W / 2 })),
+        ...f.stairs.filter((s) => s.z1 < 0).map((s) => ({ c: (s.x0 + s.x1) / 2, h: LAYOUT.STAIR_OPEN_W / 2 }))];
+      for (let x = Math.max(1, ...f.rooms.filter((r) => r.annex || r.deadEnd).map((r) => r.rect.x1)) + 0.25; x < ext - 0.5; x += 0.5) {
+        if (openings.some((o) => Math.abs(Math.abs(o.c - x) - o.h) < 0.05)) continue;   // 개구부 가장자리는 건너뜀
+        const open = !segmentsBlock(f.walls, { x, z: -1.0 }, { x, z: -2.0 });
+        expect(open, `${f.id} x=${x}`).toBe(openings.some((o) => Math.abs(o.c - x) < o.h));
+      }
+    }
   });
 });

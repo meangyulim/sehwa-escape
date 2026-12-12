@@ -262,12 +262,13 @@
   완료 기준: STYLE 6절 갱신(글꼴·색·재질·버튼 상태 규칙), 시안 캡처(teacher·lobby·class·pause·end·HUD, 태블릿 1280×800 + 폰 390×844)를 `tools/out/ui-art/`에 두고 직접 본다. `?teacher=1&fake=1`·`?mode=lobby&fake=1` 콘솔 에러 0, typecheck·test·build·lint 통과, 글꼴 용량 기록.
 
 ## 3단계 — 건물 전체
-- [ ] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
+- [x] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
   읽기: docs/PLANNING_INBOX.md P-10 전문, SPACES 맨 위 '대지와 건물 배치', shared/types.ts, data/building.json, shared/layout.ts, CONTRACTS(관심 영역 부분)
   할 일: ① 반층 방 표현을 types.ts에 추가(예: `FloorDef.mezzanines`) ② building.json에 2.5층 급식실·3.5층 급식실·4.5층 강당(각 31×20m, 본관 북쪽 별도 건물, 층계참 쪽 남벽에 문 2개) — P-9의 '건물 데이터에 넣지 않음'은 P-10이 대체 ③ layout.ts가 층계참 높이(아래층 + 1.8m)에 방을 만들고 nav 그래프를 계단 중간 노드에 연결 ④ 편복도: 복도 북쪽 벽 = 창이 있는 외벽, 북쪽 방은 지정된 위치에만 돌출 ⑤ 본관 서쪽 끝(세화고 쪽)은 잠긴 연결문 ⑥ 서버 '같은 층' 관심 영역에서 반층 처리 결정(제안: 아래층 소속) → CONTRACTS에 기록 ⑦ 평면도 SVG에 반층 표시, 계약 변경 기록.
   추가(선생님 확인 12/12): 엘리베이터는 4층 2-8·2-7반 사이 교실 줄에 있고 문은 복도로 난다. 다른 층도 같은 x에 있다고 가정한다(수직 통로, 층별 확인 필요). RoomType에 elevator를 추가하고, 게임에서 탈 수 있는지는 기획실 결정 전까지 '정지(못 탐)'로 둔다.
   해석(총괄): P-10의 '서쪽 계단'은 T0-5에서 별동 계단을 없앤 뒤 남은 가장 서쪽 계단(1층 도서관 옆 현관 맞은편, x≈15.7)으로 본다. → Q-4 기획실 답: 맞음. 계단은 데이터(stairIndex)로만 참조해 바꾸기 쉽게. Q-2: 엘리베이터는 못 타고 호출 버튼만 있는 소리 함정(사물은 T1-1a).
   완료 기준: 반층 세 방이 SVG에 보임 / 모든 방(반층 포함) 중심에서 중앙현관까지 경로 / 북쪽 벽 창 처리 / 기존 테스트 + 반층 테스트 통과 / 계약 변경 기록.
+  결과(12/12, integrator): types `FloorDef.mezzanines`(MezzanineDef)·`RoomLayout.dy`·`BuildingDef.elevator`·`westLink`, RoomType `cafeteria`·`hall`, `LAYOUT.MEZZ_DY`. building.json: 2F m25-cafeteria·3F m35-cafeteria·4F m45-hall(31×20m, stairIndex 0, 문 2), 엘리베이터(4F 2-8 동쪽 끝 x=65, 폭 2.4, B1~5F 같은 x), westLink 전 층. layout: 반층 방은 아래층 소속·계단참 노드로 nav 연결, 엘리베이터는 남쪽 줄 칸(벽 막힘·nav 없음), 서쪽 잠긴 연결문 사물. 관심 영역 = 아래층(CONTRACTS 2절). SVG(`npx tsx tools/layout-svg.ts`)에 반층·엘리베이터·연결문 표시. 테스트 155→161, typecheck 통과. 엘리베이터 칸 때문에 각 층 남쪽 방이 칸 양쪽으로 다시 나뉘어 x가 1~2m씩 움직였다(3층 2-6·1-1 사이). T3-1 몫: 반층 방 메시·groundAt(y+dy)·위층에서 내려올 때 계단참에서 층 전환.
 - [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
 - [ ] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
@@ -319,3 +320,4 @@
 - 12/12 · T1-6b protocol: C `hello`에 `pin?`·`mode?`(교사 room ''=새 방), `admin`에서 `create`·`mode` 삭제, S `welcome`에 `role`·`pos: Spot|null`, `correct`에 `f`·`yaw|null`·`why: MoveWhy`, `rescued.by: number|null`, error `badPin`, 상수 `POSTURE_CODE`·`TEACHER_ID`, 타입 `Spot`·`MoveWhy`·`RoomMode` / layout `segmentsBlock` 끝점 접촉·공선 겹침도 막힘 · H-8 리뷰 3·4·5(교사 무인증, 층 없는 강제 이동, 문설주 꼭짓점 시야 누수). 서버 환경변수 `TEACHER_PIN` (CONTRACTS 3·4절) · integrator
 - 12/12 · T1-6c constants `RULES.TEAM_WIPE_RESPAWN_S` → `SELF_RELEASE_S: 60` / protocol C `standUp`, S `caught.releaseAt`, `rescued.by null` = 스스로 일어남, `MoveWhy` 'revive' → 'release'(대기 방 문 앞), `snap.c` = `ChaserTuple` 5칸(추격 대상 id) + `NO_TARGET` / types `BuildingDef.holdRoomId`(필수), building.json `holdRoomId: "3f-rights"` / CONTRACTS 3절 3·4·6번(숨기 무효는 어느 상태든, `{room}` 출처) · P-23 ③ 잡힌 뒤 60초 스스로 일어남·전멸 복귀 삭제, T1-8b 본인만 조임, T1-6a 발견 · integrator
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder
+- 12/12 · T3-0 types `MezzanineDef`·`FloorDef.mezzanines`·`RoomLayout.dy`·`BuildingDef.elevator`·`BuildingDef.westLink`, RoomType `cafeteria`·`hall`, constants `LAYOUT.MEZZ_DY`, InteractableDef.roomId `'corridor'`(서쪽 연결문) / layout: 반층 방(아래층 소속, 계단참 nav), 층마다 같은 x 엘리베이터 칸(벽 막힘·nav 없음), `<층>-westlink` 잠긴 문 · P-10 반층 공간·편복도·세화고 연결문, Q-2 엘리베이터. 관심 영역 결정: 반층 = 아래층 (CONTRACTS 2절 '건물 레이아웃 규칙') · integrator

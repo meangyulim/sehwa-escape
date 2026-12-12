@@ -21,6 +21,12 @@
 - 타입: `shared/types.ts` / 메시지: `shared/protocol.ts` / 조정값: `shared/constants.ts`. 이 세 파일이 원본이고 이 문서보다 우선한다.
 - import 경로: client·server는 `@sehwa/shared/<파일명>` (예: `import { NET } from '@sehwa/shared/constants'`). shared는 npm workspace 패키지이고 `.ts` 원본을 그대로 export한다(빌드 단계 없음). shared 안에서는 상대 경로(`./types`).
 - 메시지를 추가·변경하려면: protocol.ts 수정 → 이 문서 3절에 한 줄 추가 → TASKS.md '계약 변경 기록'에 적는다.
+- 건물 레이아웃 규칙(T3-0, `buildLayout` 결과):
+  - 반층 방(P-10, 2.5층·3.5층 급식실, 4.5층 강당): `RoomLayout.dy`가 있는 방. **아래층** `FloorLayout.rooms`에 들어 있고 바닥 높이 = `FloorLayout.y + dy`(`LAYOUT.MEZZ_DY` 1.8). 서쪽 계단(`stairIndex`) 계단실 뒷벽(z=−7.5) 북쪽에 있고 문 2개는 그 뒷벽의 계단참 구간에 있다. 문 자리는 아래층 `walls`에서만 뚫려 있다(위층 뒷벽은 막힘). nav: 아래층 소속 계단참 노드가 아래층 S·위층 N·반층 방 문과 이어진다.
+  - **관심 영역 결정**: 반층 방 안의 플레이어·추격자는 아래층(f = 아래층)이다. 서버의 같은 층 판정(`snap`·`noise`·추격자 층)은 반층을 따로 다루지 않는다. 위층에서 내려와 들어가는 사람은 클라가 계단참(계단실 안)에서 f를 아래층으로 바꾼다(서버의 층 전환 검증 '두 위치 모두 계단실 안'으로 허용됨). 월드 `groundAt`은 반층 방 안에서 y + dy(T3-1).
+  - 엘리베이터(Q-2): type `elevator` 방 `<층 소문자>-elev`, 부분 층이 아닌 모든 층의 같은 x(`BuildingDef.elevator`, 4층 2-8·2-7 사이). 문은 `doors`에 있지만 복도 벽은 막혀 있고 nav 노드가 없다(못 들어감). 사물은 복도 쪽 호출 버튼뿐.
+  - 편복도: 복도 북쪽 벽(z=−1.5) 중 북쪽 방·계단실이 붙지 않은 구간은 창이 있는 외벽이다(창은 월드가 단다). 북쪽 방은 data의 x 위치에만 돌출.
+  - 서쪽 연결문(세화고 쪽): 사물 `<층 소문자>-westlink`(door, state `locked`, 동작 없음)이 서쪽 벽 x=0에 있고 벽은 막혀 있다. `roomId`는 서쪽 끝 방 id, 서쪽 끝이 복도면 `'corridor'`.
 
 ## 3. 메시지 흐름 요약
 1. 접속: C `hello` → S `welcome`(+`roster`). 조 선택 C `team` → S `roster`. `welcome.pos`(Spot: f·x·z·yaw)가 서버가 정한 현재 위치이고, token 재접속이면 끊기기 전 위치·상태를 돌려준다.
