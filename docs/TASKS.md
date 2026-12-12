@@ -336,14 +336,15 @@
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
-- [ ] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
+- [x] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
   읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
   ① 5층 → 지하 1층 걸어 내려가기(반층 포함, 끼임 0) ② 로컬 서버에서 교무부장님이 계단으로 층을 넘어 쫓아옴(학생 탭이 계단을 내려가면 따라옴, 층 기록) ③ 봇 30 + 브라우저 학생 2탭 15분: 오류·끊김 0, 틱 최대·평균(다른 무거운 작업이 없는 조용한 상태, 목표 최대 ≤5ms·평균 ≤2ms) ④ 콘솔 에러 0. 임시 TEACHER_PIN은 환경변수만, 띄운 프로세스만 끈다.
   완료 기준: `tools/out/stage3-check/report.md`에 ①~④ PASS/FAIL과 숫자, 실패는 재현 절차만.
+  결과(12/13, qa-runner, tools/stage3-check.ts): ① 5F→B1 걷기 PASS(끼임 0; 계단 입구 노드가 중앙 벽 끝에서 0.2m라 반지름 0.3m가 모서리에 걸린 적 1번) ② 층 넘어 추격 PASS(3번 모두 1.6~6.5초) ④ 콘솔 에러 0 PASS ③ FAIL: 봇30+2탭 15분 틱 평균 3.64ms·최대 51.3ms(소켓 쓰기 평균 2.94ms), 평균이 2.4→4.8ms로 계속 오름, 끊김 0. 봇만 15분 기준선 평균 2.62·최대 4.83ms. → T3-10.
 - [ ] **T3-10 3단계 리뷰 반영 (Carbon H-16)** · server-dev(opus) — T3-9 측정이 끝난 뒤
   읽기: docs/reviews/2026-12-13-stage3-code.md '4단계 전에 고칠 것' 5개와 해당 상세 행만
-  ① 계단 예고 snap.c에 추격자 층을 실어 수신 층에서 높이가 맞게(계약 변경이면 CONTRACTS·기록) + 층 바뀐 직후 보간 정지 없애기 ② 1f-admin 문 닫기 무한 왕복, simFloors가 그런 끼임을 잡게 ③ 체류 만료 때 leaving 누락·경유 층 lastOn·반층 계단실 재경로 순간이동 ④ 반층 문턱 층 되돌림, 강당 무대 커튼 은신처(정원 4) 생성, 교무실·방송실 벽 너머 판정, 대기석 중복 ⑤ 30명 틱 소켓 쓰기 줄이기(스파이크 5ms 아래로).
-  완료 기준: 항목마다 테스트, typecheck·test·build·lint, sim-chase(3층)·sim-floors 목표 안, 봇 30개 10분 틱 최대 ≤5ms(조용한 상태). client 쪽(net/interp·chaser/view)을 고치면 결과에 적기.
+  ① 계단 예고 snap.c에 추격자 층을 실어 수신 층에서 높이가 맞게(계약 변경이면 CONTRACTS·기록) + 층 바뀐 직후 보간 정지 없애기 ② 1f-admin 문 닫기 무한 왕복, simFloors가 그런 끼임을 잡게 ③ 체류 만료 때 leaving 누락·경유 층 lastOn·반층 계단실 재경로 순간이동 ④ 반층 문턱 층 되돌림, 강당 무대 커튼 은신처(정원 4) 생성, 교무실·방송실 벽 너머 판정, 대기석 중복 ⑤ 30명 틱 소켓 쓰기 줄이기(스파이크 5ms 아래로). 추가(T3-9): 15분 동안 틱 평균이 2.4→4.8ms로 계속 오른다 — 시간에 따라 쌓이는 원인(버퍼·목록·리스너 등)부터 찾기, 51ms 스파이크 1회. 재현 `npx tsx tools/stage3-check.ts --steps load --minutes 15`(결과 tools/out/stage3-check/). ⑥ 계단 입구 노드를 중앙 벽 끝에서 띄우기(지금 0.2m, 반지름 0.3m가 걸림; shared/layout 수정이면 계약 기록).
+  완료 기준: 항목마다 테스트, typecheck·test·build·lint, sim-chase(3층)·sim-floors 목표 안, stage3-check load 15분(봇 30 + 2탭) 틱 평균 ≤2ms·최대 ≤5ms, 평균이 시간에 따라 오르지 않음. client 쪽(net/interp·chaser/view)을 고치면 결과에 적기.
 
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
