@@ -44,3 +44,12 @@
 결과: 명령 실행 없이 16장 전체를 검수해 `docs/reviews/2026-12-12-lookdev-r2.md`에 P-6(1~6)·P-7(1~3) 항목별 판정(8건 해결, P-6 3 달 부재·운동장 배경 1건 남음)과 16장별 문제 목록(24행, `portrait-overlay` 없음 포함)을 작성함.
 주요 신규 지적: 화장실 벽걸이 수납장 z-fighting 및 안내문 창틀 겹침, 교무부장님 근접 라펠 조각 뭉침·턱 백화, `view5` 숨은 학생 복도 한가운데 착석·앞머리 돌출, `view1·chaser-close` 복도 끝 안개 미적용 밝은 사각형.
 총괄 확인(12/12): 리뷰 표 37줄, P-6·P-7 판정 9건(해결 8·남음 1), view1~6 모두 언급, 명령 실행 없이 완료. → art-director T1-0f로 반영. 검수 2/3회 사용.
+
+## H-5 [Codex Astra 6.3] T1-5 추격 시뮬레이션 `tools/sim-chase.ts` — 상태: 완료
+읽기: docs/TASKS.md T1-5, docs/AUTOPILOT.md 3절 '재미', shared/layout.ts·types.ts·constants.ts·interactables.ts, server/src/chaser.ts(`stepChaser` 순수 함수), docs/CONTRACTS.md 1·3절
+구역: `tools/`만 쓴다(필요하면 `tools/sim/` 하위 폴더). shared·server·client 코드는 고치지 않는다(값 조정은 integrator 몫).
+할 일: 3층 레이아웃에서 도망 봇 5명(시야에 들면 가장 가까운 문·코너로 달림, 숨기 지점이 6m 안이면 숨음, 평소엔 방을 돌아다니며 걷기)과 추격자 1명을 5분씩 200판 돌리는 헤드리스 시뮬레이션. 지표: 추격 시작 후 따돌림 성공률, 봇 1명당 한 판 잡힘 횟수, 추격자가 벽·문에 끼어 있던 시간, 판별 평균. 시드 고정 옵션과 `npx tsx tools/sim-chase.ts --games 200 --seed 1` 실행법. 결과를 `tools/out/sim-chase.json`과 마지막 출력의 요약 표로 낸다. 목표 범위(따돌림 40~60%, 잡힘 1~3회, 끼임 0)를 벗어나면 어느 상수(CHASER·PLAYER)를 어느 쪽으로 바꾸면 좋을지 제안만 한다.
+완료 기준: 200판 실행 결과 파일 / 요약 표 / `npm run typecheck`·`npm test` 통과(새 파일 포함) / 구역 밖 변경 없음.
+결과: 시드 1부터 200판 완료(`tools/out/sim-chase.json`, 콘솔 표). 따돌림 16.60%(1,006/6,059, 미결 84건 제외), 봇 1명당 판별 잡힘 5.053회, 끼임 0초. CHASER.CHASE 감소 또는 PLAYER.RUN 증가, CHASER.SIGHT 감소 제안(상수 미변경).
+8초 내 재추격은 같은 건으로 집계하고 잡힌 봇은 5초 뒤 임의의 방에 복귀. 전체·도구 타입 검사, 테스트 61개(`npm test -- --config tools/sim/vitest.config.ts`), 빌드 통과.
+총괄 확인(12/12): 구역 밖 변경 없음(tools/sim-chase.ts, tools/sim/, HANDOFF만). 결과 파일 확인. 지표가 목표 밖이라 T1-5b(integrator)로 값 조정.
