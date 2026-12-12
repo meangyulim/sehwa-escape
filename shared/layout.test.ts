@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
 import { LAYOUT, WORLD } from './constants';
-import { FLOOR_INDEX, HIDE_CAPACITY_DEFAULT, buildLayout, findPath, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, segmentsBlock, stairGeom } from './layout';
+import { FLOOR_INDEX, HIDE_CAPACITY_DEFAULT, buildLayout, findPath, floorExtent, getRoom, hideCapacity, holdSeats, pointLevel, roomCenter, segmentsBlock, stairGeom, stairZone } from './layout';
 import type { BuildingDef, Rect } from './types';
 
 const layout = buildLayout(building as unknown as BuildingDef);
@@ -348,5 +348,58 @@ describe('single-loaded corridor (P-10)', () => {
         expect(open, `${f.id} x=${x}`).toBe(openings.some((o) => Math.abs(o.c - x) < o.h));
       }
     }
+  });
+});
+
+describe('T3-10 계단·반층', () => {
+  const DY = LAYOUT.MEZZ_DY;
+  it('④ 반층 강당 무대 커튼 뒤 은신처(정원 4)가 생긴다', () => {
+    const f4 = layout.floors.find((f) => f.id === '4F')!;
+    const hall = f4.rooms.find((r) => r.type === 'hall' && r.dy)!;
+    expect(hall).toBeDefined();
+    const spots = f4.hideSpots.filter((h) => { const p = h.pos; const r = hall.rect; return p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1; });
+    expect(spots.length).toBeGreaterThan(0);
+    expect(spots.every((h) => h.capacity === 4)).toBe(true);
+  });
+  it('⑥ 계단 길(노드 사이 선)은 중앙 벽 끝에서 0.3m(추격자 반지름) 넘게 떨어진다', () => {
+    const segDist = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }) => {
+      const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
+      return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
+    };
+    for (const f of layout.floors) for (const st of f.stairs) {
+      const g = stairGeom(st);
+      for (const end of [{ x: g.cx, z: g.zEntry }, { x: g.cx, z: g.zLand }]) {
+        for (const n of layout.nav) {
+          if (n.floor !== f.id) continue;
+          for (const id of n.links) {
+            const m = layout.nav[id]!;
+            if (segmentsBlock([{ a: { x: g.cx, z: g.zEntry }, b: { x: g.cx, z: g.zLand } }], n.pos, m.pos)) continue;
+            const inside = (q: { x: number; z: number }) => q.x > st.x0 && q.x < st.x1 && q.z > Math.min(st.z0, st.z1) && q.z < Math.max(st.z0, st.z1);
+            if (!inside(n.pos) && !inside(m.pos)) continue;
+            expect(segDist(end, n.pos, m.pos), `${f.id} ${n.id}-${id}`).toBeGreaterThan(0.3);
+          }
+        }
+      }
+    }
+  });
+  it('① stairZone·pointLevel: 입구 0, 올라가는 계단 +, 내려가는 계단 −, 반층 방 +MEZZ_DY', () => {
+    const f3 = layout.floors.find((f) => f.id === '3F')!, st = f3.stairs[0]!, g = stairGeom(st);
+    expect(stairZone(st, { x: g.cx, z: g.zEntryNode })).toBe('entry');
+    expect(stairZone(st, { x: g.xUp, z: g.zFlightNode })).toBe('up');
+    expect(stairZone(st, { x: g.xDown, z: g.zFlightNode })).toBe('down');
+    expect(stairZone(st, { x: g.cx, z: g.zLandNode })).toBe('landing');
+    expect(pointLevel(layout, '3F', { x: g.cx, z: g.zEntryNode })).toBe(0);
+    expect(pointLevel(layout, '3F', { x: g.xUp, z: g.zFlightNode })).toBeGreaterThan(0);
+    expect(pointLevel(layout, '3F', { x: g.xDown, z: g.zFlightNode })).toBeLessThan(0);
+    const mezz = f3.rooms.find((r) => r.dy)!;
+    expect(pointLevel(layout, '3F', roomCenter(mezz))).toBeCloseTo(DY);
+  });
+  it('③ 같은 2D 자리의 위·아래 층참: dy 로 맞는 쪽 노드에서 길을 찾는다', () => {
+    const f3 = layout.floors.find((f) => f.id === '3F')!, g = stairGeom(f3.stairs[0]!);
+    const p = findPath(layout, { floor: '3F', pos: { x: g.cx, z: g.zLandNode }, dy: DY }, { floor: '4F', pos: { x: 40, z: 0 } })!;
+    expect(p[1]!.dy).toBeCloseTo(DY);   // 3층 소속 위 층참(3~4층)
+    const q = findPath(layout, { floor: '3F', pos: { x: g.cx, z: g.zLandNode }, dy: -DY }, { floor: '2F', pos: { x: 40, z: 0 } })!;
+    expect(q.every((pt) => pt.floor !== '4F')).toBe(true);
   });
 });

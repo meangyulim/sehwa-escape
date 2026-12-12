@@ -12,7 +12,7 @@ export const LAYOUT = {
   // 계단실 안(T3-1c, 월드 client/src/world/stairs.ts 와 같은 치수): 복도 쪽부터 입구 구역 STAIR_ENTRY_D → 계단 구역(단 STAIR_STEPS × STAIR_TREAD,
   //  중앙 벽으로 올라가는 쪽·내려가는 쪽이 갈림) → 층참 구역(폭 전체).
   STAIR_ENTRY_D: 1.0, STAIR_STEPS: 11, STAIR_TREAD: 0.28,
-  STAIR_NODE_S: 0.5, STAIR_NODE_N: 1.0, // 계단 노드: 복도 벽에서(입구 구역 가운데) / 안쪽 벽에서(층참 구역) 떨어진 거리
+  STAIR_NODE_S: 0.5, STAIR_NODE_N: 0.6, // 계단 노드: 복도 벽에서(입구 구역 가운데) / 안쪽 벽에서(층참 구역) 떨어진 거리. N 0.6: 비행 노드→층참 노드 선이 중앙 벽 끝에서 0.3m 넘게(T3-10 ⑥)
   MEZZ_DY: WORLD.FLOOR_H / 2,          // 반층 방(P-10) 바닥 = 아래층 + 1.8m (계단참 높이)
   // 사물 자동 배치(T1-1a). 앞=칠판=방의 서쪽 벽(x0).
   OBJ_INSET: 0.15,                     // 벽에 붙는 사물(스위치·블라인드·전자칠판)이 벽에서 방 안쪽으로 떨어진 거리

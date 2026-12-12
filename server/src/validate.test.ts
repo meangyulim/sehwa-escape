@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFloor, getRoom, stairGeom } from '@sehwa/shared/layout';
+import { getFloor, getRoom, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { FLOORS, LAYOUT } from './data';
 import { SRV } from './tuning';
 import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
@@ -118,5 +118,21 @@ describe('teams (GDD 3-1)', () => {
     expect(canReach({ f: '3F', x: 10, z: 0.5 }, '3F', def)).toBe(true);
     expect(canReach({ f: '4F', x: 10, z: 0.5 }, '3F', def)).toBe(false);
     expect(canReach({ f: '3F', x: 14, z: 0.5 }, '3F', def)).toBe(false);
+  });
+});
+
+describe('checkMove — 반층 문턱(T3-10 ④)', () => {
+  // 5층(반층 방 없음, 계단 뒷벽이 막혀 있다) → 4~5층 층참(4층 소속) → 4.5층 강당(4층 소속) 문
+  const g = stairGeom(getFloor(LAYOUT, '5F').stairs[0]!);
+  it('위층 층참에서 한 pose 에 아래층 반층 방 문을 넘으며 층을 바꿔도 되돌리지 않는다', () => {
+    expect(segmentsBlock(getFloor(LAYOUT, '5F').walls, { x: g.xDown, z: -7.2 }, { x: g.xDown, z: -8.3 })).toBe(true);   // 위층 벽만 보면 막힌다
+    for (const x of [g.xUp, g.xDown]) {
+      const s = freshMove('5F', x, -7.2, 0);
+      expect(checkMove(FLOORS, s, '4F', x, -8.3, 1000).ok).toBe(true);
+    }
+  });
+  it('층을 바꾸면서 벽(문 아닌 곳)을 뚫지는 못한다', () => {
+    const s = freshMove('5F', g.cx, -7.2, 0);
+    expect(checkMove(FLOORS, s, '4F', g.cx, -8.3, 1000)).toMatchObject({ ok: false, why: 'floor' });
   });
 });

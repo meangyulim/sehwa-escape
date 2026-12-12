@@ -75,10 +75,12 @@ export class Hub {
       else if (now - s.openedAt > SRV.HELLO_TIMEOUT_MS) { this.pending.delete(s); s.conn.close(CLOSE.TIMEOUT); }
     }
     // 하트비트(반쪽 끊김: 태블릿 잠금·AP 이탈) + 방이 끊으라고 표시한 느린 연결
+    let pings = 0;   // 한 틱에 SRV.PINGS_PER_TICK 개까지(한꺼번에 붙은 30명이 같은 틱에 ping 하지 않게, T3-10 ⑤). 나머지는 다음 틱
     for (const s of this.links) {
       if (s.dead) { this.kill(s, now); continue; }
       if (!s.conn.ping || now - s.pingAt < SRV.HEARTBEAT_MS) continue;
       if (!s.alive) { this.kill(s, now); continue; }
+      if (pings++ >= SRV.PINGS_PER_TICK) continue;
       s.alive = false; s.pingAt = now;
       try { s.conn.ping(); } catch { this.kill(s, now); }
     }

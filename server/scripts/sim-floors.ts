@@ -20,5 +20,5 @@ console.table([
   { 지표: '긴장 공백 중앙값(초)', 측정값: med.toFixed(1), 목표: '≤ 240' },
   { 지표: '끼임 합계(초)', 측정값: stuck.toFixed(1), 목표: '0' },
 ]);
-console.log('판별:', rs.map((r) => `#${r.seed} 잡힘 ${r.catchesPerBot.toFixed(2)} 공백중앙 ${r.gapMedian.toFixed(0)}s 끼임 ${r.stuckSeconds.toFixed(1)}s`).join(' | '));
+console.log('판별:', rs.map((r) => `#${r.seed} 잡힘 ${r.catchesPerBot.toFixed(2)} 공백중앙 ${r.gapMedian.toFixed(0)}s 끼임 ${r.stuckSeconds.toFixed(1)}s(문 왕복 ${r.doorLoopSeconds.toFixed(1)}s)`).join(' | '));
 console.log('층별 체류(초, 판 평균):', Object.entries(floorTime).map(([f, v]) => `${f} ${v.toFixed(0)}`).join(' · '));

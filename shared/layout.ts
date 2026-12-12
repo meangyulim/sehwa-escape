@@ -117,6 +117,8 @@ function placeNorth(widths: number[], desired: number[], obstacles: Interval[], 
 
 /** 은신처 정원 기본값(GDD 4절 Q-8). BuildingDef.hideCapacity 에 없는 종류는 이 값 */
 export const HIDE_CAPACITY_DEFAULT = 1;
+/** 강당 커튼 은신처: 서쪽 벽에서 / 북쪽 벽에서(무대 깊이 5.6m 바로 앞, 월드 mezz.ts 무대 옆 계단의 서쪽) */
+const HALL_CURTAIN_DX = 0.6, HALL_CURTAIN_DZ = 6.1;
 
 function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideCapacity']): HideSpot[] {
   const { x0, x1, z0, z1 } = room.rect;
@@ -129,6 +131,7 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
     case 'wc': pts.push({ x: x0 + 1.0, z: deep(0.8) }, { x: x1 - 1.0, z: deep(0.8) }); break;             // 칸 2
     case 'lab': pts.push({ x: x0 + w / 3, z: mid }, { x: x0 + (2 * w) / 3, z: mid }); break;              // 실험대 밑 2
     case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: mid }); break;         // 서가 사이 3
+    case 'hall': pts.push({ x: x0 + HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }); break;                   // 무대 옆 커튼 1(정원 4, Q-8). 무대는 북쪽 끝
     default: break;
   }
   const capacity = caps?.[room.type] ?? HIDE_CAPACITY_DEFAULT;
@@ -381,6 +384,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
 
   for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true, def.hideCapacity));
   for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false, def.hideCapacity));
+  for (const r of mezzRooms) hideSpots.push(...hideSpotsFor(r, false, def.hideCapacity));   // 반층 방(강당 커튼, T3-10 ④)
 
   const objects = placeObjects(rooms, hideSpots);
   // 서쪽 끝 잠긴 연결문(세화고 쪽): 복도 서쪽 끝 벽, 서쪽 끝이 방이면 그 방의 서쪽 벽. 벽은 막힌 채로 둔다
@@ -574,18 +578,23 @@ export function hideCapacity(floor: FloorLayout, spotId: string): number {
 //  - 문 밖/문 안 노드: 문 중심선 위, 벽에서 NAV_OUT / NAV_IN 만큼. 방 중심 노드와 연결.
 //    별동 방 사이 문은 양쪽 문 안 노드끼리 연결, 별동→복도 문은 문 밖 노드가 복도 노드와 연결.
 //  - 탈출구 문 안 노드: 외벽 안쪽.
-//  - 계단 노드(T3-1c, stairGeom): 층마다 'out'(복도 쪽, 별동 계단은 별동 방 안)·'S'(입구 구역 가운데).
+//  - 계단 노드(T3-1c, stairGeom): 층마다 'out'(복도 쪽, 별동 계단은 별동 방 안)·'Su'·'Sd'(입구 구역의 xUp·xDown 쪽, T3-10).
 //    두 층 f·f+1 에 같은 계단이 있으면 U(f 소속, 올라가는 계단 가운데)·L(층참)·D(f+1 소속, f+1 의 내려가는 계단 가운데)를 더해
-//    S_f ↔ U ↔ L ↔ D ↔ S_{f+1}. 중앙 벽을 피해 U 는 xUp, D 는 xDown 쪽이다.
+//    Su_f ↔ U ↔ L ↔ D ↔ Sd_{f+1}. 중앙 벽을 피해 U·Su 는 xUp, D·Sd 는 xDown 쪽이다.
+//    노드 높이 dy(NavNode.dy): U +MEZZ_DY/2, D −MEZZ_DY/2, L 주인이 아래층이면 +MEZZ_DY·위층이면 −MEZZ_DY, 반층 방 노드 +MEZZ_DY.
 //    L 의 주인: 반층 방이 붙은 층참은 아래층 f(T3-0), 그 밖은 위층 f+1 — 월드 stairLink 와 같은 자리에서 층이 바뀐다.
 //    반층 방 문 밖 노드(계단실 안)는 L 에, 문 안 노드는 방 중심에. 반층 방 노드는 모두 아래층 floor 다.
 //  - 엘리베이터 방은 들어갈 수 없어 노드가 없다.
 
-interface StairNodes { g: StairGeom; s: number; mezz: number[] }   // mezz = 이 계단 층참에 붙은 반층 방 문 밖 노드
+interface StairNodes { g: StairGeom; sUp: number; sDown: number; mezz: number[] }   // mezz = 이 계단 층참에 붙은 반층 방 문 밖 노드
 
 function buildNav(floors: FloorLayout[]): NavNode[] {
   const nav: NavNode[] = [];
-  const add = (floor: FloorId, pos: Vec2): number => { nav.push({ id: nav.length, floor, pos, links: [] }); return nav.length - 1; };
+  const add = (floor: FloorId, pos: Vec2, dy = 0): number => {
+    nav.push(dy ? { id: nav.length, floor, pos, links: [], dy } : { id: nav.length, floor, pos, links: [] });
+    return nav.length - 1;
+  };
+  const DY = LAYOUT.MEZZ_DY;
   const link = (a: number, b: number): void => {
     const na = nav[a]!, nb = nav[b]!;
     if (!na.links.includes(b)) na.links.push(b);
@@ -611,12 +620,12 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
     for (const room of fl.rooms) {
       if (room.type === 'elevator') continue;
       const rc = roomCenter(room);
-      const center = add(fl.id, rc);
+      const center = add(fl.id, rc, room.dy ?? 0);
       centerOf.set(room.id, center);
       for (const d of room.doors) {
         if (room.dy !== undefined) {   // 반층 방: 남벽 문, 방은 북쪽
-          const inn = add(fl.id, { x: d.pos.x, z: d.pos.z - LAYOUT.NAV_IN });
-          const out = add(fl.id, { x: d.pos.x, z: d.pos.z + LAYOUT.NAV_OUT });
+          const inn = add(fl.id, { x: d.pos.x, z: d.pos.z - LAYOUT.NAV_IN }, room.dy);
+          const out = add(fl.id, { x: d.pos.x, z: d.pos.z + LAYOUT.NAV_OUT }, room.dy);
           link(out, inn); link(inn, center);
           mezzOuts.push({ node: out, x: d.pos.x });
         } else if (d.isExit) {
@@ -643,13 +652,15 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
       const g = stairGeom(s), x = g.cx;
       const outPos = { x, z: g.sg * (WORLD.CORRIDOR_HALF - LAYOUT.NAV_OUT) };
       const out = add(fl.id, outPos);
-      const sN = add(fl.id, { x, z: g.zEntryNode });
-      link(out, sN);
+      // 입구 구역 노드 Su(올라가는 쪽 xUp)·Sd(내려가는 쪽 xDown). 가운데(cx) 노드 하나에서 계단 노드로 비스듬히 가면
+      //  중앙 벽 끝을 0.2m 로 스쳐 반지름 0.3m 가 걸린다(T3-9 ①, T3-10 ⑥) → 입구에서 그 쪽 계단 줄로 곧게 들어간다
+      const sUp = add(fl.id, { x: g.xUp, z: g.zEntryNode }), sDown = add(fl.id, { x: g.xDown, z: g.zEntryNode });
+      link(out, sUp); link(out, sDown); link(sUp, sDown);
       const host = fl.rooms.find((r) => outPos.x > r.rect.x0 && outPos.x < r.rect.x1 && outPos.z > r.rect.z0 && outPos.z < r.rect.z1);
       if (host) link(out, centerOf.get(host.id)!);   // 별동 계단: 별동 방 안에서 이어짐
       else for (const c of nearestCorridor(x)) link(out, c);
       const mezz = g.sg < 0 ? mezzOuts.filter((m) => m.x > s.x0 && m.x < s.x1).map((m) => m.node) : [];
-      list.push({ g, s: sN, mezz });
+      list.push({ g, sUp, sDown, mezz });
     }
     for (const arr of sideDoors.values()) {
       if (arr.length >= 2) { link(arr[0]!.inn, arr[1]!.inn); continue; }
@@ -657,7 +668,7 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
       const st = list.find((q, i) => fl.stairs[i]!.z0 > 0 && Math.abs(fl.stairs[i]!.x0 - e.pos.x) < EPS);
       if (st) {   // 현관 홀 → 같은 칸 안 계단
         const inn2 = add(fl.id, { x: e.pos.x + LAYOUT.NAV_IN, z: e.pos.z });
-        link(e.inn, inn2); link(inn2, st.s);
+        link(e.inn, inn2); link(inn2, st.sUp); link(inn2, st.sDown);
         continue;
       }
       const out = add(fl.id, { x: e.pos.x - e.dirX * LAYOUT.NAV_OUT, z: e.pos.z });   // 서쪽 끝 방 → 복도 문
@@ -676,10 +687,11 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
     for (const a of lo) {
       const b = hi.find((h) => Math.abs(h.g.cx - a.g.cx) < 1e-6 && h.g.sg === a.g.sg);
       if (!b) continue;
-      const up = add(loF, { x: a.g.xUp, z: a.g.zFlightNode });
-      const down = add(hiF, { x: b.g.xDown, z: b.g.zFlightNode });
-      const land = add(a.mezz.length > 0 ? loF : hiF, { x: a.g.cx, z: a.g.zLandNode });
-      link(a.s, up); link(up, land); link(land, down); link(down, b.s);
+      const up = add(loF, { x: a.g.xUp, z: a.g.zFlightNode }, DY / 2);
+      const down = add(hiF, { x: b.g.xDown, z: b.g.zFlightNode }, -DY / 2);
+      const lower = a.mezz.length > 0;
+      const land = add(lower ? loF : hiF, { x: a.g.cx, z: a.g.zLandNode }, lower ? DY : -DY);
+      link(a.sUp, up); link(up, land); link(land, down); link(down, b.sDown);
       for (const m of a.mezz) link(m, land);
     }
   }
@@ -726,7 +738,34 @@ export function buildLayout(def: BuildingDef): Layout {
 
 // ───────────── 길찾기 (A*) ─────────────
 
-export interface PathPoint { floor: FloorId; pos: Vec2 }
+/** dy: 층 바닥에서 잰 높이(NavNode.dy 와 같다). 계단실 안에서 위·아래 층참처럼 평면 위치가 같은 두 자리를 가른다. 없으면 모름 */
+export interface PathPoint { floor: FloorId; pos: Vec2; dy?: number }
+
+/** 계단실 안 구역(T3-10): entry = 복도 쪽 입구, up = 올라가는 계단(xUp 쪽), down = 내려가는 계단, landing = 층참. 계단실 밖이면 null */
+export type StairZone = 'entry' | 'up' | 'down' | 'landing';
+export function stairZone(s: Rect, p: Vec2): StairZone | null {
+  if (p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) return null;
+  const g = stairGeom(s);
+  const k = (p.z - g.zEntry) * g.sg;            // 입구 경계에서 안쪽으로 들어간 거리
+  if (k < 0) return 'entry';
+  if (k < LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD) return p.x < g.cx ? 'up' : 'down';
+  return 'landing';
+}
+
+/** 계단실 안 발 높이(그 층 바닥 기준, m). 계단은 경사를 곧게 편 값, 층참은 lvl 의 부호(+ 위 층참, − 아래 층참). 계단실 밖은 0 */
+export function stairFootRel(s: Rect, p: Vec2, lvl: number): number {
+  const z = stairZone(s, p);
+  if (z === null || z === 'entry') return 0;
+  if (z === 'landing') return lvl >= 0 ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY;
+  const g = stairGeom(s);
+  const t = Math.min(1, Math.max(0, ((p.z - g.zEntry) * g.sg) / (LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD)));
+  return (z === 'up' ? 1 : -1) * LAYOUT.MEZZ_DY * t;
+}
+
+/** p 가 들어 있는 이 층 계단실 사각형 */
+export function stairAt(fl: FloorLayout, p: Vec2): Rect | undefined {
+  return fl.stairs.find((s) => p.x >= s.x0 && p.x <= s.x1 && p.z >= s.z0 && p.z <= s.z1);
+}
 
 interface NavIndex { nodesByFloor: Map<FloorId, NavNode[]>; wallsByFloor: Map<FloorId, Segment[]>; yByFloor: Map<FloorId, number> }
 const indexCache = new WeakMap<Layout, NavIndex>();
@@ -742,15 +781,46 @@ function indexOf(layout: Layout): NavIndex {
   return idx;
 }
 
-/** pos 에서 벽에 안 막히고 보이는 가장 가까운 노드. 없으면 그냥 가장 가까운 노드. */
-export function nearestNode(layout: Layout, floor: FloorId, pos: Vec2): NavNode | null {
+/** 높이 차 1m 를 평면 거리 몇 m 로 칠지(nearestNode 의 dy 힌트). 층참 위·아래(3.6m)는 18m 만큼 멀게 본다 */
+const LEVEL_W = 5;
+
+/** pos 에서 벽에 안 막히고 보이는 가장 가까운 노드. 없으면 그냥 가장 가까운 노드.
+ *  dy 를 주면 높이가 다른 노드를 그만큼 멀게 본다(T3-10: 계단 하행 중 위 층참 노드로 3.6m 튀지 않게) */
+export function nearestNode(layout: Layout, floor: FloorId, pos: Vec2, dy?: number): NavNode | null {
+  return nearestNodes(layout, floor, pos, dy)[0] ?? null;
+}
+
+/** nearestNode 와 같되 똑같이 가까운 노드(동점)를 모두. 계단 입구 가운데처럼 양쪽 노드가 같은 거리일 때 길찾기가 둘 다 본다 */
+/** 점이 노드 n 과 이웃 사이 링크 위(ON_LINK 안)에 있으면 그 이웃도 출발·도착 후보로 — 계단 비행 중간에서 다시 길을 찾을 때
+ *  가장 가까운 같은 층 노드로 되돌아갔다 다시 가는 왕복을 막는다(T3-10 ③). 다른 층 이웃도 포함(층참은 다른 층 소속) */
+const ON_LINK = 0.05;
+function onLinks(layout: Layout, ns: NavNode[], p: Vec2): NavNode[] {
+  const out = [...ns];
+  for (const n of ns) for (const id of n.links) {
+    const m = layout.nav[id]!;
+    if (out.includes(m)) continue;
+    const dx = m.pos.x - n.pos.x, dz = m.pos.z - n.pos.z, l2 = dx * dx + dz * dz;
+    if (l2 < 1e-9) continue;
+    const t = ((p.x - n.pos.x) * dx + (p.z - n.pos.z) * dz) / l2;
+    if (t <= 0 || t >= 1) continue;
+    if (Math.hypot(n.pos.x + dx * t - p.x, n.pos.z + dz * t - p.z) <= ON_LINK) out.push(m);
+  }
+  return out;
+}
+
+function nearestNodes(layout: Layout, floor: FloorId, pos: Vec2, dy?: number): NavNode[] {
   const idx = indexOf(layout);
   const nodes = idx.nodesByFloor.get(floor) ?? [];
   const walls = idx.wallsByFloor.get(floor) ?? [];
-  const d2 = (n: NavNode) => (n.pos.x - pos.x) ** 2 + (n.pos.z - pos.z) ** 2;
-  const sorted = [...nodes].sort((a, b) => d2(a) - d2(b));
-  for (const n of sorted) if (!segmentsBlock(walls, pos, n.pos)) return n;
-  return sorted[0] ?? null;
+  const cost = (n: NavNode) => (n.pos.x - pos.x) ** 2 + (n.pos.z - pos.z) ** 2 + (dy === undefined ? 0 : (((n.dy ?? 0) - dy) * LEVEL_W) ** 2);
+  const sorted = nodes.map((n) => ({ n, c: cost(n) })).sort((a, b) => a.c - b.c);
+  const out: NavNode[] = [];
+  let best = Infinity;
+  for (const { n, c } of sorted) {
+    if (c > best + 1e-6) break;
+    if (!segmentsBlock(walls, pos, n.pos)) { out.push(n); best = c; }
+  }
+  return out.length ? out : sorted[0] ? [sorted[0].n] : [];
 }
 
 class MinHeap {
@@ -817,18 +887,85 @@ export function findNodePath(layout: Layout, fromId: number, toId: number): numb
   return null;
 }
 
-/** 임의의 두 지점 사이 경로. 시작·끝점을 포함한 지점 목록, 못 가면 null. */
+/** 그 층 바닥에서 잰 높이. 계단실은 구역(stairFootRel), 층참은 이 층 소속 층참 노드의 높이(둘이면 hint 에 가까운 쪽, hint 없으면 NaN = 모름),
+ *  반층 방은 그 방 dy, 그 밖 0 (T3-10) */
+export function pointLevel(layout: Layout, floor: FloorId, p: Vec2, hint?: number): number {
+  const fl = layout.floors.find((f) => f.id === floor);
+  if (!fl) return 0;
+  const st = stairAt(fl, p);
+  if (!st) return fl.rooms.find((r) => r.dy !== undefined && p.x >= r.rect.x0 && p.x <= r.rect.x1 && p.z >= r.rect.z0 && p.z <= r.rect.z1)?.dy ?? 0;
+  if (stairZone(st, p) !== 'landing') return stairFootRel(st, p, 0);
+  const own = new Set<number>();
+  for (const n of indexOf(layout).nodesByFloor.get(floor) ?? []) {
+    if (n.dy !== undefined && Math.abs(Math.abs(n.dy) - LAYOUT.MEZZ_DY) < 1e-6 && stairZone(st, n.pos) === 'landing') own.add(n.dy);
+  }
+  if (own.size === 1) return [...own][0]!;
+  if (own.size === 0 || hint === undefined || Number.isNaN(hint)) return NaN;
+  return hint >= 0 ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY;
+}
+
+/** 계단실 안 점 p 의 발 높이 후보(월드 절대 y, T3-10): floor 와 바로 위·아래 층 기준으로 본 높이들.
+ *  계단의 예고(snap.cf)로 다른 층 계단실의 교무부장님을 그릴 때, 직전 높이(처음엔 그 층 바닥)에 가장 가까운 후보를 고른다.
+ *  층참은 그 층이 가진(층참 노드가 있는) 높이만. 어느 층 계단실도 아니면 [] */
+export function stairFootCandidates(layout: Layout, floor: FloorId, p: Vec2): { floor: FloorId; y: number }[] {
+  const out: { floor: FloorId; y: number }[] = [];
+  for (const fl of layout.floors) {
+    if (Math.abs(FLOOR_INDEX[fl.id] - FLOOR_INDEX[floor]) > 1) continue;
+    const st = stairAt(fl, p);
+    if (!st) continue;
+    if (stairZone(st, p) !== 'landing') { out.push({ floor: fl.id, y: fl.y + stairFootRel(st, p, 0) }); continue; }
+    const l = pointLevel(layout, fl.id, p);
+    if (!Number.isNaN(l)) out.push({ floor: fl.id, y: fl.y + l });
+    else for (const n of indexOf(layout).nodesByFloor.get(fl.id) ?? []) {
+      if (n.dy !== undefined && Math.abs(Math.abs(n.dy) - LAYOUT.MEZZ_DY) < 1e-6 && stairZone(st, n.pos) === 'landing') out.push({ floor: fl.id, y: fl.y + n.dy });
+    }
+  }
+  return out;
+}
+
+/** 같은 층 a→b 직선이 높이를 건너뛰지 않는가(T3-10). 층참 구역에는 위(+)·아래(−) 층참이 평면으로 겹친다:
+ *  직선이 계단 구역에서 층참 경계(zLand)를 넘는 쪽이 서쪽(올라가는 계단)이면 위 층참, 동쪽이면 아래 층참이어야 하고,
+ *  층참·반층 방 안끼리는 같은 높이여야 한다. 높이를 모르는 점(NaN)이 층참 쪽에 있으면 false */
+function levelsAgree(layout: Layout, a: PathPoint, b: PathPoint): boolean {
+  const fl = layout.floors.find((f) => f.id === a.floor);
+  if (!fl || fl.stairs.length === 0) return true;
+  const la = a.dy ?? pointLevel(layout, a.floor, a.pos), lb = b.dy ?? pointLevel(layout, b.floor, b.pos);
+  const deep = (p: Vec2, s: Rect, g: StairGeom) => p.x >= s.x0 && p.x <= s.x1 && (p.z - g.zLand) * g.sg > 0;
+  const high = (l: number) => Math.abs(l) > LAYOUT.MEZZ_DY / 2;
+  for (const s of fl.stairs) {
+    const g = stairGeom(s);
+    const da = (a.pos.z - g.zLand) * g.sg, db = (b.pos.z - g.zLand) * g.sg;
+    if ((da > 0) !== (db > 0)) {
+      const k = da / (da - db), x = a.pos.x + (b.pos.x - a.pos.x) * k;
+      if (x < s.x0 || x > s.x1) continue;
+      const want = x < g.cx ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY, far = da > 0 ? la : lb;
+      if (Number.isNaN(far) || Math.abs(far - want) > LAYOUT.MEZZ_DY / 2) return false;
+    } else if (da > 0 && (deep(a.pos, s, g) || deep(b.pos, s, g))) {
+      if ((high(la) || high(lb) || Number.isNaN(la) || Number.isNaN(lb)) && !(Math.abs(la - lb) < LAYOUT.MEZZ_DY / 2)) return false;
+    }
+  }
+  return true;
+}
+
+/** 임의의 두 지점 사이 경로. 시작·끝점을 포함한 지점 목록, 못 가면 null. 노드 지점에는 dy 가 붙는다.
+ *  from.dy·to.dy(높이 힌트)가 있으면 그 높이에 가까운 노드에서 시작·끝난다. 계단실 안의 점은 벽만 보고 곧장 가지 않는다
+ *  (평면으로는 트였어도 위·아래 층참처럼 높이가 다를 수 있다, T3-10) */
 export function findPath(layout: Layout, from: PathPoint, to: PathPoint): PathPoint[] | null {
   if (from.floor === to.floor) {
     const walls = indexOf(layout).wallsByFloor.get(from.floor) ?? [];
-    if (!segmentsBlock(walls, from.pos, to.pos)) return [from, to];
+    if (!segmentsBlock(walls, from.pos, to.pos) && levelsAgree(layout, from, to)) return [from, to];
   }
-  const a = nearestNode(layout, from.floor, from.pos);
-  const b = nearestNode(layout, to.floor, to.pos);
-  if (!a || !b) return null;
-  const ids = findNodePath(layout, a.id, b.id);
+  const as = onLinks(layout, nearestNodes(layout, from.floor, from.pos, from.dy), from.pos), bs = onLinks(layout, nearestNodes(layout, to.floor, to.pos, to.dy), to.pos);
+  let ids: number[] | null = null, bestLen = Infinity;
+  for (const a of as) for (const b of bs) {
+    const q = findNodePath(layout, a.id, b.id);
+    if (!q) continue;
+    let len = Math.hypot(a.pos.x - from.pos.x, a.pos.z - from.pos.z) + Math.hypot(b.pos.x - to.pos.x, b.pos.z - to.pos.z);
+    for (let k = 1; k < q.length; k++) len += Math.hypot(layout.nav[q[k]!]!.pos.x - layout.nav[q[k - 1]!]!.pos.x, layout.nav[q[k]!]!.pos.z - layout.nav[q[k - 1]!]!.pos.z);
+    if (len < bestLen - 1e-9) { bestLen = len; ids = q; }
+  }
   if (!ids) return null;
-  const pts: PathPoint[] = [from, ...ids.map((id) => ({ floor: layout.nav[id]!.floor, pos: layout.nav[id]!.pos })), to];
+  const pts: PathPoint[] = [from, ...ids.map((id) => { const n = layout.nav[id]!; return { floor: n.floor, pos: n.pos, dy: n.dy ?? 0 }; }), to];
   return pts;
 }
 

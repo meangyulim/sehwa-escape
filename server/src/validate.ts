@@ -105,7 +105,42 @@ function inRect(r: Rect, p: Vec2, m: number): boolean {
 export function inRoom(pos: { f: FloorId; x: number; z: number }, room: { floor: FloorId; rect: Rect }, slack = 0): boolean {
   return pos.f === room.floor && inRect(room.rect, pos, slack);
 }
-const onStairs = (fl: FloorLayout, p: Vec2) => fl.stairs.some((r) => inRect(r, p, SRV.STAIR_MARGIN));
+/** 층을 바꿀 수 있는 자리: 계단실(STAIR_MARGIN) 또는 반층 방(그 층 소속, 계단참 문으로 이어짐) */
+const nearStairs = (fl: FloorLayout, p: Vec2) => fl.stairs.some((r) => inRect(r, p, SRV.STAIR_MARGIN))
+  || fl.rooms.some((r) => r.dy !== undefined && inRect(r.rect, p, 0));
+
+/** 선분 a→b 가 사각형 r(+m) 안에 있는 구간 [t0, t1](0..1). 안 지나면 null */
+function clipRect(r: Rect, a: Vec2, b: Vec2, m: number): [number, number] | null {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const [p, q] of [[-dx, a.x - (r.x0 - m)], [dx, r.x1 + m - a.x], [-dz, a.z - (r.z0 - m)], [dz, r.z1 + m - a.z]] as const) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+  }
+  return t0 <= t1 ? [t0, t1] : null;
+}
+
+/**
+ * 층 바꿈 이동(T3-10 ④): 두 층에 다 있는 계단실 안의 한 점 m 에서 층이 바뀐다고 보고, prev→m 은 전 층 벽, m→p 는 새 층 벽에 막히지 않아야 한다.
+ * 반층 방 문(아래층 벽에만 뚫림)을 한 pose 안에 층 바꿈과 함께 넘어도 되돌리지 않는다. m 후보는 계단실 안 구간의 양 끝·가운데.
+ */
+function floorCrossOk(from: FloorLayout, to: FloorLayout, a: Vec2, b: Vec2): boolean {
+  const EDGE = 0.02;
+  for (const r of from.stairs) {
+    if (!to.stairs.some((q) => Math.abs(q.x0 - r.x0) < 0.01 && Math.abs(q.z0 - r.z0) < 0.01)) continue;
+    const c = clipRect(r, a, b, SRV.STAIR_MARGIN);
+    if (!c) continue;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len === 0) return true;   // 제자리에서 층만 바꿈(계단참)
+    const e = Math.min(EDGE / len, (c[1] - c[0]) / 2);
+    for (const t of [c[0] + e, (c[0] + c[1]) / 2, c[1] - e]) {
+      const m = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      if (!segmentsBlock(from.walls, a, m) && !segmentsBlock(to.walls, m, b)) return true;
+    }
+  }
+  return false;
+}
 
 /** 서버가 정한 자세(POSTURE): 보낸 자세가 그 속도로 설명되지 않으면 더 시끄러운 쪽으로 올린다 */
 export type Posture = 'stand' | 'run' | 'crouch';
@@ -113,8 +148,8 @@ export type MoveVerdict = { ok: true; next: MoveState; posture: Posture } | { ok
 
 /**
  * pose 하나를 판정한다. 이동 예산 방식: 시간이 지나면 MAX_SPEED 만큼 예산이 쌓이고(상한 MAX_BUDGET), 움직인 거리만큼 쓴다.
- * 같은 층이면 벽(floor.walls)을 가로지르면 안 된다. 층을 바꾸면 위·아래 한 층이고, 두 위치 모두 계단실 안(STAIR_MARGIN)이며
- * 두 층 어느 쪽 벽도 가로지르지 않아야 한다. 닫힌 문은 이동 충돌에 넣지 않는다(CONTRACTS 4절: 클라 몫).
+ * 같은 층이면 벽(floor.walls)을 가로지르면 안 된다. 층을 바꾸면 위·아래 한 층이고, 두 위치 모두 계단실 안(STAIR_MARGIN) 또는 그 층 반층 방이며
+ * 계단실 안 한 점에서 층이 바뀐 것으로 보고 전 층 벽·새 층 벽을 나눠 본다(floorCrossOk). 닫힌 문은 이동 충돌에 넣지 않는다(CONTRACTS 4절: 클라 몫).
  * claim(보낸 run·crouch)이 있으면 걷기·웅크림 예산도 따로 본다: 넘으면 posture 를 올린다(crouch → stand → run).
  */
 export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveState, f: FloorId, x: number, z: number, now: number,
@@ -130,8 +165,8 @@ export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveS
     if (dist > 0 && segmentsBlock(to.walls, prev, p)) return { ok: false, why: 'wall', budget };
   } else {
     const from = floors.get(prev.f);
-    if (!from || Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX[prev.f]) !== 1 || !onStairs(from, prev) || !onStairs(to, p)
-      || (dist > 0 && (segmentsBlock(from.walls, prev, p) || segmentsBlock(to.walls, prev, p)))) {
+    if (!from || Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX[prev.f]) !== 1 || !nearStairs(from, prev) || !nearStairs(to, p)
+      || !floorCrossOk(from, to, prev, p)) {
       return { ok: false, why: 'floor', budget };
     }
   }

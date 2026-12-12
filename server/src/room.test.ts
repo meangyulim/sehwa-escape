@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHASER, RULES, SCORE } from '@sehwa/shared/constants';
-import { getRoom, segmentsBlock } from '@sehwa/shared/layout';
+import { getRoom, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, NO_TARGET, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
@@ -738,11 +738,19 @@ describe('building-wide chaser (T3-2, GDD 5절 P-24)', () => {
     const { t, ss: [a, b] } = started(2);
     const st = FLOORS.get('4F')!.stairs[1]!;
     t.room.place(player(t.room, b!.id), { ...t.room.spawnSpot('2F', b!.id) }, 'spawn', now);
-    t.room.chasers.set(0, createChaser('4F', { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2 }, 1, 0));
+    const g = stairGeom(st);
+    t.room.chasers.set(0, createChaser('4F', { x: g.xUp, z: g.zFlightNode }, 1, 0));   // 4층의 올라가는 계단
     now += 100; hub.tick(now);
     expect(a!.c.last('snap')!.f).toBe(SRV.NIGHT_FLOOR);
     expect(a!.c.last('snap')!.c).not.toBeNull();                  // 5층에서 계단실의 교무부장님이 보인다
+    expect(a!.c.last('snap')!.cf).toBe(-1);                       // 한 층 아래에 있다(T3-10)
     expect(b!.c.last('snap')!.c).toBeNull();                      // 두 층 아래는 아니다
+    t.room.chasers.set(0, createChaser('4F', { x: g.cx, z: g.zEntryNode }, 1, 0));   // 입구 구역은 5층 바닥에 가려진다(T3-10 ①)
+    now += 100; hub.tick(now);
+    expect(a!.c.last('snap')!.c).toBeNull();
+    t.room.chasers.set(0, createChaser('4F', { x: g.xDown, z: g.zFlightNode }, 1, 0));   // 내려가는 계단은 3층 쪽에서만
+    now += 100; hub.tick(now);
+    expect(a!.c.last('snap')!.c).toBeNull();
     t.room.chasers.set(0, createChaser('4F', { x: 60, z: 0 }, 1, 0));
     now += 100; hub.tick(now);
     expect(a!.c.last('snap')!.c).toBeNull();                      // 복도에 있으면 5층에서는 안 보인다
@@ -786,5 +794,64 @@ describe('hold seats & hide capacity (T3-4 data)', () => {
     for (const q of ss) send(q.s, { t: 'hide', spot: h.id });
     expect(ss.map((q) => player(t.room, q.id).state)).toEqual(['hidden', 'hidden', 'free']);
     expect(ss[2]!.c.last('error')?.msg).toBe((LINES.ui as { hideFull: string }).hideFull);
+  });
+});
+
+describe('3단계 리뷰(T3-10)', () => {
+  it('④ 대기 방·방송실 벽 바로 바깥(0.25m)에서는 구출·방송이 안 된다', () => {
+    const t = teacher();
+    const a = student(t.code, '갑'), b = student(t.code, '을');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    chaserAt(t.room, a.id); ticks(1);
+    expect(player(t.room, a.id).state).toBe('caught');
+    chaserAway(t.room);
+    const c0 = roomCenterOf();
+    for (const out of [{ x: c0.x, z: HOLD.rect.z0 - 0.25 }, { x: c0.x, z: HOLD.rect.z1 + 0.25 }, { x: HOLD.rect.x0 - 0.25, z: c0.z }, { x: HOLD.rect.x1 + 0.25, z: c0.z }]) {
+      t.room.place(player(t.room, b.id), { f: HOLD.floor, ...out, yaw: 0 }, 'spawn', now);
+      send(b.s, { t: 'rescue', target: a.id, hold: true });
+      expect(b.c.last('error')?.code).toBe('notAllowed');
+    }
+    const studio = getRoom(LAYOUT, '1f-broadcast')!;
+    t.room.place(player(t.room, b.id), { f: studio.floor, x: (studio.rect.x0 + studio.rect.x1) / 2, z: studio.rect.z0 - 0.25, yaw: 0 }, 'spawn', now);
+    player(t.room, b.id).items.add('broadcastKey');
+    const n = b.c.of('error').length;
+    send(b.s, { t: 'broadcast', floor: '4F' });
+    expect(b.c.of('error').length).toBe(n + 1);
+    expect(b.c.last('error')?.code).toBe('notAllowed');
+  });
+  it('④ separate: 잡힌 학생을 다른 조로 옮기면 새 세계의 빈 대기석에 앉힌다', () => {
+    const t = teacher('separate');
+    const a = student(t.code, '갑'), c = student(t.code, '병');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    chaserAt(t.room, a.id, 1, 1); chaserAt(t.room, c.id, 1, 2); ticks(1);
+    expect(player(t.room, a.id).state).toBe('caught');
+    expect(player(t.room, c.id).state).toBe('caught');
+    expect(player(t.room, a.id).seat).toBe(player(t.room, c.id).seat);   // 세계마다 첫 자리
+    send(t.s, { t: 'setTeam', id: a.id, team: 2 });
+    const pa = player(t.room, a.id), pc = player(t.room, c.id);
+    expect(pa.seat).not.toBe(pc.seat);
+    expect(Math.hypot(pa.x - pc.x, pa.z - pc.z)).toBeGreaterThan(0.3);
+  });
+  it('⑤ chaserHint 는 바뀔 때만: 같은 상태면 다시 안 보내고, 교무부장님 층이 바뀌면 바로 보낸다', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAway(t.room);
+    ticks(2);
+    const n = a!.c.of('chaserHint').length;
+    expect(a!.c.last('chaserHint')).toMatchObject({ floor: 'B1', near: false });
+    ticks(30);
+    expect(a!.c.of('chaserHint').length).toBe(n);
+    t.room.chasers.set(0, createChaser('2F', { x: 60, z: 0 }, 1, 0));
+    ticks(1);
+    expect(a!.c.last('chaserHint')).toMatchObject({ floor: '2F' });
+  });
+  it('⑤ 혼자인 층(교무부장님도 안 보임)의 snap 은 SOLO_SNAP_EVERY 틱에 한 번', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAway(t.room);
+    ticks(1);
+    const n = a!.c.of('snap').length;
+    ticks(SRV.SOLO_SNAP_EVERY * 4);
+    expect(a!.c.of('snap').length - n).toBe(4);
   });
 });

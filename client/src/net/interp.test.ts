@@ -65,11 +65,25 @@ describe('pushSnap', () => {
     const buf: Snap[] = [];
     pushSnap(buf, snap(100, [[1, 0, 0, 0, 0, 0]])); pushSnap(buf, snap(200, [[1, 1, 0, 0, 0, 0]]));
     pushSnap(buf, snap(300, [[2, 9, 9, 0, 0, 0]], null, '4F'));
-    expect(buf.map((s) => s.f)).toEqual(['4F']);
+    expect(buf.map((s) => s.f)).toEqual(['4F', '4F', '4F']);   // next floor: kept as the new floor (T3-10), old people gone
     const r = interpolate(buf, 150)!;                  // render time still behind the switch → already the new floor
     expect(r.f).toBe('4F'); expect(r.p.map((p) => p[0])).toEqual([2]);
     pushSnap(buf, snap(250, [[1, 2, 0, 0, 0, 0]]));    // late packet from the old floor
-    expect(buf.map((s) => s.ts)).toEqual([300]);
+    expect(buf.map((s) => s.ts)).toEqual([100, 200, 300]);
+    pushSnap(buf, snap(400, [[3, 0, 0, 0, 0, 0]], null, '1F'));   // not the next floor (caught, release): cleared
+    expect(buf.map((s) => s.ts)).toEqual([400]);
+  });
+  it('next floor: the chaser seen on the stairs keeps sliding, re-based to the new floor (cf, T3-10 ①)', () => {
+    const buf: Snap[] = [];
+    // 3F player sees the chaser on 3F's stairs; then walks up to 4F, where the chaser (still on 3F) shows with cf -1
+    pushSnap(buf, { ...snap(100, [], [10, 0, 0, 0, 0]), f: '3F' });
+    pushSnap(buf, { ...snap(200, [], [11, 0, 0, 0, 0]), f: '3F' });
+    pushSnap(buf, { f: '4F', ts: 300, p: [[2, 9, 9, 0, 0, 0]], c: [12, 0, 0, 0, 0], cf: -1 });
+    const r = interpolate(buf, 250)!;
+    expect(r.f).toBe('4F'); expect(r.cf).toBe(-1);
+    expect(r.c![0]).toBeCloseTo(11.5);                 // no freeze, no jump
+    expect(r.p.map((p) => p[0])).toEqual([2]);
+    expect(interpolate(buf, 150)!.c![0]).toBeCloseTo(10.5);
   });
 });
 

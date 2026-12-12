@@ -52,7 +52,9 @@ export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'lower' | 'raise' | 'p
 export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState }
 /** 교실 한 좌석. row 0 = 칠판 쪽 첫 행, col 0 = z 가 작은 쪽(북쪽; 남쪽 줄 교실이면 복도 쪽) 첫 열. */
 export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
-export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[] }
+/** dy: 그 층 바닥에서 잰 높이(T3-10). 계단참 ±LAYOUT.MEZZ_DY(아래층 소속 층참 +, 위층 소속 −), 계단 U +MEZZ_DY/2·D −MEZZ_DY/2,
+ *  반층 방 노드 +MEZZ_DY. 없으면 0. 같은 층·같은 평면 위치에 높이가 다른 노드가 겹칠 수 있다(2층 첫 계단의 위·아래 층참) */
+export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[]; dy?: number }
 export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number }   // annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
 export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
 export interface Layout { floors: FloorLayout[]; nav: NavNode[] }

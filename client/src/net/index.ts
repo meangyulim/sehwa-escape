@@ -102,7 +102,7 @@ export function createNet(deps: NetDeps): GameNet {
         break;
       case 'snap':
         offset = nextOffset(offset, m.ts - deps.now());
-        pushSnap(snaps, { f: m.f, ts: m.ts, p: m.p, c: m.c });
+        pushSnap(snaps, m.cf ? { f: m.f, ts: m.ts, p: m.p, c: m.c, cf: m.cf } : { f: m.f, ts: m.ts, p: m.p, c: m.c });
         break;
     }
     for (const h of handlers.get(m.t) ?? []) {

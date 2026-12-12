@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import building from '../../data/building.json';
-import { CHASER } from '@sehwa/shared/constants';
+import { CHASER, LAYOUT as LAYOUT_K, WORLD } from '@sehwa/shared/constants';
+const CHASER_MEZZ = LAYOUT_K.MEZZ_DY;
 import { panelSegment } from '@sehwa/shared/interactables';
-import { buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import type { BuildingDef, ObjState, Vec2 } from '@sehwa/shared/types';
 import {
   canHide, chaserSees, createChaser, stepChaser, type ChaserEvent, type ChaserInput, type ChaserNoise, type ChaserPlayer, type ChaserState,
@@ -641,5 +642,60 @@ describe('chaser — 추격 중 층 옮기기(+EXTRA)', () => {
     expect(r.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
     const r2 = step1(r.state, { players: pl, noises: [{ floor: F, pos: { x: 42, z: 0 }, kind: 'run' }] });
     expect(r2.state.mode).toBe('PATROL');
+  });
+});
+
+describe('chaser — 3단계 리뷰(T3-10)', () => {
+  it('② 1f-admin: 별동 쪽에서 두 문을 닫고 나와도 같은 문을 다시 열며 왕복하지 않는다', () => {
+    const objs = new Map<string, ObjState>([['1f-admin-door1', 'open'], ['1f-admin-door2', 'open']]);
+    const s0 = { ...createChaser('1F', center('1f-door-w'), 1, 0), own: ['1f-admin-door1', '1f-admin-door2'] };
+    const pl: ChaserPlayer[] = [{ id: 1, floor: '1F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const r = run(s0, 600, { players: pl, objs, extra: { avoid: '2F' } });
+    const opens = r.events.filter((q) => q.e.t === 'obj' && q.e.state === 'open').map((q) => (q.e as { id: string }).id);
+    for (const id of ['1f-admin-door1', '1f-admin-door2']) expect(opens.filter((x) => x === id).length).toBeLessThanOrEqual(1);
+    expect(r.s.own.filter((id) => id.startsWith('1f-admin'))).toEqual([]);
+  });
+  it('③ 순찰 중 체류가 끝나 떠나기로 하면(leaving) 가는 길에 본 학생 때문에 hop 을 취소하지 않는다', () => {
+    const pl: ChaserPlayer[] = [{ id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), floorSince: -CHASER.FLOOR_STAY_S - 1 };
+    const r = step1(s0, { players: pl });
+    expect(r.state.leaving).toBe(F);
+    expect(r.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+    const r2 = step1(r.state, { players: [...pl, P(1, 44, 0)] });   // 눈앞 4m
+    expect(r2.state.mode).toBe('PATROL');
+    expect(r2.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+  });
+  it('③ 떠나던 층으로 방송 유인을 받으면 leaving 을 지운다', () => {
+    const pl: ChaserPlayer[] = [{ id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), floorSince: -CHASER.FLOOR_STAY_S - 1 };
+    const a = step1(s0, { players: pl });
+    expect(a.state.leaving).toBe(F);
+    const b = step1(a.state, { players: pl, broadcast: F });
+    expect(b.state.leaving).toBeNull();
+  });
+  it('③ 여러 층을 건너는 동안 계단실만 지난 층은 다녀간 층(lastOn)으로 치지 않는다', () => {
+    const pl: ChaserPlayer[] = [{ id: 2, floor: '6F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const s0 = { ...createChaser('2F', center('2-3') ?? { x: 40, z: 0 }, 1, 0), floorSince: -CHASER.FLOOR_STAY_S - 1 };
+    const r = run(s0, 3000, { players: pl, onTick: (q) => q.floor === '6F' });
+    expect(r.s.floor).toBe('6F');
+    expect(r.s.lastOn['2F']).toBeDefined();
+    for (const f of ['3F', '4F', '5F'] as const) expect(r.s.lastOn[f]).toBeUndefined();
+  });
+  it('③ 반층 계단실에서 내려가다 다시 길을 찾아도 위층 계단참으로 순간이동하지 않는다', () => {
+    const st = getFloor(layout, '3F').stairs[0]!, g = stairGeom(st);
+    // 3층에서 2층으로 내려가는 계단 중간(3층 소속 아래 반층 = 2층 소유 층참 아래)
+    let s = { ...createChaser('3F', { x: g.xDown, z: g.zFlightNode }, 1, 0), lvl: -CHASER_MEZZ / 2 };
+    const goal = { floor: '2F' as const, pos: { x: 40, z: 0 } };
+    s = { ...s, tasks: [{ k: 'go', to: goal, fast: false, path: null }] };
+    let prev: ChaserState;
+    for (let i = 0; i < 300 && s.floor !== '2F'; i++) {
+      const r = step1(s, { players: [] });
+      if (i % 3 === 0) r.state.tasks = [{ k: 'go', to: goal, fast: false, path: null }];   // 자주 다시 길찾기
+      prev = s; s = r.state;
+      expect(Math.hypot(s.pos.x - prev.pos.x, s.pos.z - prev.pos.z)).toBeLessThan(1);
+      const y = (q: ChaserState) => FLOOR_INDEX[q.floor] * WORLD.FLOOR_H + q.lvl;   // 절대 높이(층이 바뀌어도 이어져야 한다)
+      expect(Math.abs(y(s) - y(prev))).toBeLessThanOrEqual(CHASER_MEZZ / 2 + 1e-6);
+    }
+    expect(s.floor).toBe('2F');
   });
 });

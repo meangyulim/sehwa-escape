@@ -5,7 +5,7 @@
 import { CHASER, NET, PLAYER, RULES, SCORE, WORLD } from '@sehwa/shared/constants';
 import type { NoiseKind } from '@sehwa/shared/interactables';
 import { sightWalls } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, annexEdge, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, segmentsBlock, type PathPoint } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, annexEdge, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, segmentsBlock, stairZone, type PathPoint } from '@sehwa/shared/layout';
 import {
   CLOSE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID,
   type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus,
@@ -50,6 +50,8 @@ export interface Player {
   rescue: { target: number; since: number } | null;      // 구출 중(C rescue hold=true)
   items: Set<string>;                                    // 가진 아이템(퍼즐 보상, T4-1이 채운다). 방송실 열쇠 broadcastKey 등
   seat: number | null;                                   // 잡혀 앉은 대기석 번호(HOLD_SEATS index). 자리가 모자라면 null(holdSpot)
+  hint: string; hintAt: number;                          // 마지막으로 보낸 chaserHint(층|near, '' = 아직)와 그 시각
+  soloAt: number;                                        // 혼자인 층의 snap 을 마지막으로 보낸 틱(아니면 -Infinity)
 }
 
 /** 이 틱에 난 소리. T2-3 추격자 청각 입력(ChaserNoise)으로 넘긴다. */
@@ -58,8 +60,6 @@ export interface RoomNoise { world: number; floor: FloorId; pos: Vec2; kind: Noi
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const TEAM_EVERY = Math.max(1, Math.round(NET.TICK_HZ / NET.TEAM_HZ));
-const HINT_EVERY = NET.TICK_HZ;   // chaserHint 1Hz (CONTRACTS 3절 3). team(TEAM_EVERY 배수 틱)과 겹치지 않게 HINT_PHASE 틱에 보낸다
-const HINT_PHASE = 3;
 const CHASER_LINES = (LINES.chaser ?? {}) as Partial<Record<string, string[]>>;
 const BROADCAST_LINES = (Array.isArray(LINES.broadcast) ? LINES.broadcast : []) as string[];
 /** 방송실(puzzles.json specials kind 'broadcast'). 없으면 방송은 언제나 거부 */
@@ -94,13 +94,17 @@ export function releaseSpot(i: number): Spot {
   return { f: HOLD.floor, x: r2(x), z: r2(d.pos.z - Math.sign(d.pos.z) * SRV.RELEASE_OUT), yaw: 0 };
 }
 
-/** 계단의 예고(GDD 5절 P-24): 교무부장님이 계단실 안이면 그 계단이 이어진 바로 위·아래층에서도 보인다(snap.c) */
+/** 계단의 예고(GDD 5절 P-24): 교무부장님이 계단실 안이면 그 계단이 이어진 바로 위·아래층에서도 보인다(snap.c).
+ *  그 층에서 보이는 면만(T3-10 ①): 위층에서는 이 층의 올라가는 계단·위 층참, 아래층에서는 내려가는 계단·아래 층참. 입구 구역은 바닥에 가려진다 */
 export function onStairsFrom(c: ChaserState, f: FloorId): boolean {
-  if (Math.abs(FLOOR_INDEX[c.floor] - FLOOR_INDEX[f]) !== 1) return false;
+  const d = FLOOR_INDEX[f] - FLOOR_INDEX[c.floor];
+  if (Math.abs(d) !== 1) return false;
   const here = FLOORS.get(c.floor), there = FLOORS.get(f);
   if (!here || !there) return false;
   const st = here.stairs.find((r) => c.pos.x > r.x0 && c.pos.x < r.x1 && c.pos.z > r.z0 && c.pos.z < r.z1);
-  return !!st && there.stairs.some((r) => Math.abs(r.x0 - st.x0) < 0.01 && Math.abs(r.z0 - st.z0) < 0.01);
+  if (!st || !there.stairs.some((r) => Math.abs(r.x0 - st.x0) < 0.01 && Math.abs(r.z0 - st.z0) < 0.01)) return false;
+  const z = stairZone(st, c.pos);
+  return d > 0 ? z === 'up' || (z === 'landing' && c.lvl > 0) : z === 'down' || (z === 'landing' && c.lvl < 0);
 }
 
 export function chaserTuple(c: ChaserState): ChaserTuple {
@@ -169,7 +173,7 @@ export class Room {
       move: freshMove(spot.f, spot.x, spot.z, now), correctedAt: -Infinity,
       chalk: null, lastLand: -Infinity, lastGreet: -Infinity, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
-      graceUntil: 0, hideSpot: null, hideTravel: 0, rescue: null, items: new Set(), seat: null,
+      graceUntil: 0, hideSpot: null, hideTravel: 0, rescue: null, items: new Set(), seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
     };
     this.players.set(id, p);
     this.attach(p, sess, now);
@@ -183,6 +187,7 @@ export class Room {
     p.sess = sess; sess.room = this; sess.pid = p.id;
     if (p.state === 'asleep') p.state = p.wasState;
     p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity; p.anchor = null;   // 클라는 welcome.pos 에서 다시 시작한다
+    p.hint = ''; p.soloAt = -Infinity;   // 새 연결에는 chaserHint·snap 을 다음 틱에 바로
     this.send(sess, { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams });
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
     // 재접속 복구(T2-5a ③): 들고 있던 분필, 순위표, 잡혀 있으면 코코아
@@ -213,7 +218,7 @@ export class Room {
   handle(sess: Session, m: C2S, now: number): void {
     if (sess.pid === TEACHER_ID) {
       if (m.t === 'admin') this.admin(sess, m.cmd, m.arg, now);
-      else if (m.t === 'setTeam') this.setTeam(sess, m.id, m.team);
+      else if (m.t === 'setTeam') this.setTeam(sess, m.id, m.team, now);
       return;
     }
     const p = sess.pid !== null ? this.players.get(sess.pid) : undefined;
@@ -345,7 +350,7 @@ export class Room {
   private onBroadcast(p: Player, floor: FloorId, now: number): void {
     if (!p.sess) return;
     if (this.phase !== 'playing' || p.state !== 'free' || now < p.eatingUntil || !BROADCAST || !BROADCAST_ROOM || !FLOORS.has(floor)
-      || !inRoom(p, BROADCAST_ROOM, SRV.TEAM_ROOM_SLACK)) {
+      || !inRoom(p, BROADCAST_ROOM)) {   // 방 안(여유 없음): 복도 벽 바로 밖에서 벽 너머로 방송하지 못하게(T3-10 ④)
       return this.error(p.sess, 'notAllowed', '여기서는 방송할 수 없어요');
     }
     if (BROADCAST.requiresItem && !p.items.has(BROADCAST.requiresItem)) return this.error(p.sess, 'notAllowed', '방송실 열쇠가 필요해요');
@@ -376,7 +381,7 @@ export class Room {
     if (!hold) { if (p.rescue?.target === target) p.rescue = null; return; }
     const q = this.players.get(target);
     if (this.phase !== 'playing' || p.state !== 'free' || !q || q === p || q.team !== p.team || q.state !== 'caught'
-      || !inRoom(p, HOLD, SRV.TEAM_ROOM_SLACK)) {
+      || !inRoom(p, HOLD)) {   // 대기 방 안(여유 없음): 문을 열지 않고 벽 너머에서 구출하지 못하게(T3-10 ④, P-24 ①)
       return this.error(p.sess, 'notAllowed', '지금은 구출할 수 없어요');
     }
     if (p.rescue?.target !== target) p.rescue = { target, since: now };
@@ -416,7 +421,7 @@ export class Room {
 
   /** 교사가 학생 조를 옮긴다(판이 끝나기 전까지, T2-5a ③). 교실 위치는 보지 않고 정원만 지킨다.
    *  밤에 옮기면 그 사람의 구출은 취소되고, separate 모드면 새 조의 세계로 간다(사물 상태를 obj 로 맞춰 준다). */
-  private setTeam(sess: Session, id: number, team: number): void {
+  private setTeam(sess: Session, id: number, team: number, now: number): void {
     const p = this.players.get(id);
     if (this.phase === 'ended' || !p) return this.error(sess, 'notAllowed', '지금은 조를 옮길 수 없어요');
     if (team === p.team) return;
@@ -435,6 +440,8 @@ export class Room {
         const ns = b.states.get(oid) ?? o.def.state;
         if (ns !== (a.states.get(oid) ?? o.def.state)) this.sendRaw(out, JSON.stringify({ t: 'obj', id: oid, state: ns } satisfies S2C));
       }
+      // 잡혀 있던 학생은 새 세계의 빈 대기석으로(T3-10 ④: 옛 자리 번호 그대로면 새 조 학생과 한 자리에 겹친다)
+      if (p.state === 'caught') this.place(p, this.seatFor(p), 'caught', now);
     }
     this.broadcastRoster();
   }
@@ -555,7 +562,7 @@ export class Room {
     if (this.phase === 'ended') { this.noises = []; return; }
     this.broadcastSnaps(now);
     if (this.ticks % TEAM_EVERY === 0) { this.broadcastTeams(); this.broadcastOverview(now); }
-    if (this.ticks % HINT_EVERY === HINT_PHASE && this.active()) this.broadcastHints();
+    if (this.active()) this.broadcastHints(now);
     if (this.phase === 'playing' && now - this.lastBoard >= SRV.BOARD_S * 1000) {
       this.lastBoard = now;
       this.toAll({ t: 'board', teams: this.teamStatus() });
@@ -569,7 +576,7 @@ export class Room {
       const r = p.rescue;
       if (!r) continue;
       const q = this.players.get(r.target);
-      if (!p.sess || p.state !== 'free' || !q || q.state !== 'caught' || q.team !== p.team || !inRoom(p, HOLD, SRV.TEAM_ROOM_SLACK)) { p.rescue = null; continue; }
+      if (!p.sess || p.state !== 'free' || !q || q.state !== 'caught' || q.team !== p.team || !inRoom(p, HOLD)) { p.rescue = null; continue; }
       if (now - r.since < RULES.RESCUE_HOLD_S * 1000) continue;
       p.rescue = null;
       this.addScore(p.team, SCORE.RESCUE);
@@ -618,14 +625,19 @@ export class Room {
     p.state = 'caught'; p.hideSpot = null; p.rescue = null; p.eatingUntil = 0;
     p.caught = { line, releaseAt: now + RULES.SELF_RELEASE_S * 1000 };
     this.addScore(p.team, SCORE.CAUGHT);
+    this.place(p, this.seatFor(p), 'caught', now);
+    this.toAll({ t: 'caught', id: p.id, line, releaseAt: p.caught.releaseAt });
+    this.rosterDue = true; this.boardDue = true;
+  }
+
+  /** 그 세계에서 비어 있는 첫 대기석(p.seat 에 적는다). 자리가 모자라면 holdSpot */
+  private seatFor(p: Player): Spot {
     const wk = this.worldKey(p), used = new Set<number>();
     for (const q of this.players.values()) if (q !== p && q.state === 'caught' && q.seat !== null && this.worldKey(q) === wk) used.add(q.seat);
     const i = HOLD_SEATS.findIndex((_, k) => !used.has(k));
     p.seat = i >= 0 ? i : null;
     const seat = i >= 0 ? HOLD_SEATS[i]! : null;
-    this.place(p, seat ? { f: HOLD.floor, x: r2(seat.x), z: r2(seat.z), yaw: 0 } : holdSpot(p.id), 'caught', now);
-    this.toAll({ t: 'caught', id: p.id, line, releaseAt: p.caught.releaseAt });
-    this.rosterDue = true; this.boardDue = true;
+    return seat ? { f: HOLD.floor, x: r2(seat.x), z: r2(seat.z), yaw: 0 } : holdSpot(p.id);
   }
 
   /** 풀려남(구출 by=구출자 / 스스로 by=null): 대기 방 문 앞 + RESCUE_GRACE_S 무적 */
@@ -645,35 +657,47 @@ export class Room {
     if (out.length) this.sendRaw(out, JSON.stringify({ t: 'chaserSay', f, key, line, to } satisfies S2C));
   }
 
-  /** 1Hz: 내 세계의 교무부장님이 있는 층과 가까움(같은 층 SIGHT 안) */
-  private broadcastHints(): void {
-    const cache = new Map<string, string>();
+  /** chaserHint: 내 세계의 교무부장님이 있는 층과 가까움(같은 층 SIGHT 안). 바뀔 때만 보낸다(T3-10 ⑤) —
+   *  층은 바로(계단의 예고 높이를 클라가 그 층으로 잡게), near 만 바뀌면 SRV.HINT_GAP_MS 에 한 번까지. 새 연결은 첫 틱에 */
+  private broadcastHints(now: number): void {
+    let cache: Map<string, string> | null = null;
     for (const p of this.players.values()) {
       if (!p.sess) continue;
       const c = this.chasers.get(this.worldKey(p));
       if (!c) continue;
       const near = c.floor === p.f && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) <= CHASER.SIGHT;
       const key = `${c.floor}|${near}`;
+      if (key === p.hint) continue;
+      if (p.hint.startsWith(`${c.floor}|`) && now - p.hintAt < SRV.HINT_GAP_MS) continue;
+      cache ??= new Map();
       let data = cache.get(key);
       if (!data) cache.set(key, (data = JSON.stringify({ t: 'chaserHint', floor: c.floor, near } satisfies S2C)));
-      this.sendRaw([p.sess], data, true);
+      p.hint = key; p.hintAt = now;
+      this.sendRaw([p.sess], data);
     }
   }
 
+  /** snap 10Hz(같은 세계·층). 그 층에 나 혼자이고 교무부장님도 안 보이면 SRV.SOLO_SNAP_EVERY 틱에 한 번(시계 맞춤용, T3-10 ⑤) */
   private broadcastSnaps(now: number): void {
-    const groups = new Map<string, { f: FloorId; p: PoseTuple[]; to: Session[] }>();
+    const groups = new Map<string, { f: FloorId; p: PoseTuple[]; to: Session[]; who: Player[] }>();
     for (const p of this.players.values()) {
       const key = `${this.worldKey(p)}|${p.f}`;
       let g = groups.get(key);
-      if (!g) { g = { f: p.f, p: [], to: [] }; groups.set(key, g); }
+      if (!g) { g = { f: p.f, p: [], to: [], who: [] }; groups.set(key, g); }
       const posture = p.crouch ? POSTURE_CODE.CROUCH : p.run ? POSTURE_CODE.RUN : POSTURE_CODE.STAND;
       g.p.push([p.id, r2(p.x), r2(p.z), r2(p.yaw), STATE_CODE[p.state], posture]);
-      if (p.sess) g.to.push(p.sess);
+      if (p.sess) { g.to.push(p.sess); g.who.push(p); }
     }
     for (const [key, g] of groups) {
       if (g.to.length === 0) continue;
       const ch = this.chasers.get(Number(key.slice(0, key.indexOf('|'))));
-      const msg: S2C = { t: 'snap', f: g.f, ts: now, p: g.p, c: ch && (ch.floor === g.f || onStairsFrom(ch, g.f)) ? chaserTuple(ch) : null };
+      const c = ch && (ch.floor === g.f || onStairsFrom(ch, g.f)) ? chaserTuple(ch) : null;
+      if (g.p.length === 1 && !c) {
+        const me = g.who[0]!;
+        if (this.ticks - me.soloAt < SRV.SOLO_SNAP_EVERY) continue;
+        me.soloAt = this.ticks;
+      } else for (const q of g.who) q.soloAt = -Infinity;
+      const msg: S2C = c && ch!.floor !== g.f ? { t: 'snap', f: g.f, ts: now, p: g.p, c, cf: FLOOR_INDEX[ch!.floor] - FLOOR_INDEX[g.f] } : { t: 'snap', f: g.f, ts: now, p: g.p, c };
       this.sendRaw(g.to, JSON.stringify(msg), true);
     }
   }

@@ -15,7 +15,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { CHASER_STATE, type S2C } from '@sehwa/shared/protocol';
 import building from '../data/building.json' with { type: 'json' };
-import { buildLayout, findPath, getRoom } from '../shared/layout.ts';
+import { buildLayout, findPath } from '../shared/layout.ts';
 import type { BuildingDef, FloorId } from '../shared/types.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -31,7 +31,6 @@ mkdirSync(out, { recursive: true });
 const pin = randomBytes(6).toString('hex');
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const layout = buildLayout(building as unknown as BuildingDef);
-const hold = getRoom(layout, (building as unknown as BuildingDef).holdRoomId)!;
 const redact = (s: string) => s.replaceAll(pin, '[pin]');
 const FLOORS: FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
 const stairRect = (f: FloorId) => layout.floors.find(x => x.id === f)!.stairs[0]!;

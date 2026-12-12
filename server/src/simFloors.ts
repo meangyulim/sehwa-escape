@@ -12,13 +12,17 @@ import { SRV } from './tuning';
 const DT = 1 / NET.TICK_HZ;
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** 같은 문을 이 시간 안에 이만큼 다시 열면 왕복 끼임으로 본다(순찰·수색으로 가끔 다시 여는 것은 넘지 않는다) */
+const LOOP_WINDOW_S = 60, LOOP_OPENS = 4;
+
 export interface SimOptions { bots?: number; minutes?: number }
 export interface SimResult {
   seed: number; bots: number; seconds: number;
   catchesPerBot: number;          // 학생 1인당 잡힘
   gaps: number[];                 // 긴장 공백 구간(초) 전부
   gapMedian: number;
-  stuckSeconds: number;           // 걷기 작업 중 STUCK_S 넘게 제자리였던 시간 합
+  stuckSeconds: number;           // 끼임 시간 합: 걷기 작업 중 STUCK_S 넘게 제자리(실패로 작업이 매 틱 버려져도) + 문 왕복(doorLoopSeconds)
+  doorLoopSeconds: number;        // 같은 문을 LOOP_WINDOW_S 안에 LOOP_OPENS 번 넘게 다시 연 왕복 구간(T3-10 ②, 1f-admin)
   floorTime: Partial<Record<FloorId, number>>;   // 교무부장님이 층마다 있던 시간(초)
 }
 
@@ -86,7 +90,8 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const objs = new Map<string, ObjState>();
   const gaps: number[] = [];
   const floorTime: Partial<Record<FloorId, number>> = {};
-  let stuck = 0, still = 0;
+  let stuck = 0, still = 0, loopS = 0;
+  const opens = new Map<string, number[]>();   // 교무부장님이 연 문 → 연 시각들(LOOP_WINDOW_S 안)
   const ticks = Math.round(seconds / DT);
   for (let k = 0; k < ticks; k++) {
     const t = k * DT;
@@ -114,12 +119,19 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
     // 교무부장님
     const players: ChaserPlayer[] = bots.map((b) => ({ id: b.id, floor: b.floor, pos: b.pos, state: b.state, run: b.run, immune: t < b.immuneUntil }));
     const elapsed = t / (RULES.GAME_MIN * 60);
-    const prevPos = c.pos, prevTask = c.tasks[0]?.k;
+    const prevPos = c.pos, prevTask = c.tasks[0]?.k, prevMode = c.mode;
     const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, speedMul: 1 + CHASER.SPEEDUP_MAX * Math.min(1, elapsed),
       avoid: t < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined });
     c = r.state;
     for (const e of r.events) {
-      if (e.t === 'obj') objs.set(e.id, e.state);
+      if (e.t === 'obj') {
+        if (e.state === 'open' && objs.get(e.id) !== 'open') {
+          const l = (opens.get(e.id) ?? []).filter((x) => t - x <= LOOP_WINDOW_S);
+          if (l.length >= LOOP_OPENS - 1) loopS += t - l[l.length - 1]!;   // 왕복 한 번(직전에 연 뒤로)을 끼임으로
+          l.push(t); opens.set(e.id, l);
+        }
+        objs.set(e.id, e.state);
+      }
       else if (e.t === 'caught') {
         const b = bots.find((q) => q.id === e.id)!;
         b.state = 'caught'; b.catches++; b.route = []; b.fleeing = false; b.releaseAt = t + RULES.SELF_RELEASE_S;
@@ -127,8 +139,10 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
       }
     }
     floorTime[c.floor] = (floorTime[c.floor] ?? 0) + DT;
-    // 끼임: 걷기 작업 중 제자리(문 여는 중·멈춤 제외)
-    const walking = prevTask === 'go' && !c.door && c.pauseS <= 0 && dist(prevPos, c.pos) < 1e-6;
+    // 끼임: 걷기 작업 중(또는 작업이 없어 매 틱 새로 세우는 중) 제자리 — 문 여는 중·멈춤·둘러보기·되돌리기 제외
+    const idle = prevTask === undefined || prevTask === 'go' || prevTask === 'tidy' || prevTask === 'shut';
+    const walking = idle && c.mode === prevMode && c.mode !== 'DAY' && !c.door && c.pauseS <= 0 && c.tasks[0]?.k !== 'look' && c.tasks[0]?.k !== 'revert'
+      && dist(prevPos, c.pos) < 1e-6;
     still = walking ? still + DT : 0;
     if (still > CHASER.STUCK_S) stuck += DT;
     // 긴장 공백: 자유로운(숨은 포함) 봇이 교무부장님과 다른 층에 있는 연속 시간
@@ -141,5 +155,5 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   for (const b of bots) if (b.gapStart !== null) gaps.push(seconds - b.gapStart);
   const sorted = [...gaps].sort((a, b) => a - b);
   const gapMedian = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 0;
-  return { seed, bots: n, seconds, catchesPerBot: bots.reduce((s, b) => s + b.catches, 0) / n, gaps, gapMedian, stuckSeconds: stuck, floorTime };
+  return { seed, bots: n, seconds, catchesPerBot: bots.reduce((s, b) => s + b.catches, 0) / n, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
 }

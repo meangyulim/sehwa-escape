@@ -1,10 +1,12 @@
 // 교무부장님 표시: 캐릭터 모델(art.createCharacter('chaser')) + 랜턴 높이 자세(setAlert) + 구두 소리. 머리 위 아이콘은 ?debug=1 에서만.
 // 입력은 S2C snap 의 c([x, z, yaw, 상태코드])와 같은 모양이라, 2단계에서 서버 스냅샷으로 그대로 바꿔 끼운다.
 import * as THREE from 'three';
+import { stairFootCandidates } from '@sehwa/shared/layout';
 import type { FloorId } from '@sehwa/shared/types';
 import { CHASER_STATE } from '@sehwa/shared/protocol';
 import type { Art, Character, CharState } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
+import { layout } from '../ui/session';
 
 export interface ChaserPose {
   floor: FloorId; x: number; z: number;
@@ -36,6 +38,20 @@ function iconTexture(glyph: string, color: string): THREE.CanvasTexture {
   g.fillText(glyph, 64, 70);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/** 계단 경사(곧게 편 값)와 월드 계단 단 높이 차가 이 안이면 같은 면으로 본다 */
+const STEP_SNAP = 0.4;
+
+/** 계단실 안이면 발 높이(월드 절대): 관측자 층·위·아래 층 기준 후보 중 near 에 가장 가까운 것. first = 처음 놓을 때 교무부장님 층 바닥 높이
+ *  (그 층 기준 후보를 먼저 본다 — 층참처럼 위·아래 후보가 near 에서 같은 거리일 때). 계단실 밖이면 null */
+export function stairY(floor: FloorId, x: number, z: number, near: number, first?: number): number | null {
+  const all = stairFootCandidates(layout, floor, { x, z });
+  if (!all.length) return null;
+  const own = first === undefined ? [] : all.filter((c) => Math.abs((layout.floors.find((f) => f.id === c.floor)?.y ?? NaN) - first) < 0.01);
+  let best = NaN, bd = Infinity;
+  for (const c of own.length ? own : all) if (Math.abs(c.y - near) < bd) { bd = Math.abs(c.y - near); best = c.y; }
+  return best;
 }
 
 export class ChaserView {
@@ -97,9 +113,17 @@ export class ChaserView {
     const inst = dt > 1e-4 ? moved / dt : 0;
     this.speed += (inst - this.speed) * Math.min(1, dt * 10);
     const base = this.floorY(p.floor);
-    if (this.groundAt) {
-      // nearY: 처음엔 서버가 알려 준 교무부장님 층 높이(p.y), 이후엔 직전 높이 — 계단 위·아래 어느 면인지 고르는 기준
-      const g = this.groundAt(this.x, this.z, Number.isNaN(this.y) ? (p.y ?? base) : this.y);
+    // nearY: 처음엔 서버가 알려 준 교무부장님 층 높이(p.y), 이후엔 직전 높이 — 계단 위·아래 어느 면인지 고르는 기준
+    const near = Number.isNaN(this.y) ? (p.y ?? base) : this.y;
+    const stair = stairY(p.floor, this.x, this.z, near, Number.isNaN(this.y) ? p.y : undefined);
+    if (stair !== null) {
+      // 계단실(T3-10 ①): 관측자 층 월드는 다른 층의 계단·층참 높이를 모른다 → 위·아래 층 기준 높이 후보 중 직전 높이에 가까운 것.
+      //  관측자 층 월드의 발판 높이가 그 후보와 가까우면(같은 면) 계단 단 높이를 그대로 쓴다
+      const w = this.groundAt?.(this.x, this.z, stair);
+      const g = w !== undefined && Math.abs(w - stair) < STEP_SNAP ? w : stair;
+      this.y = Number.isNaN(this.y) ? g : this.y + (g - this.y) * Math.min(1, dt * 20);
+    } else if (this.groundAt) {
+      const g = this.groundAt(this.x, this.z, near);
       this.y = Number.isNaN(this.y) ? g : this.y + (g - this.y) * Math.min(1, dt * 20);
     } else this.y = base;
     this.root.position.set(this.x, this.y, this.z);

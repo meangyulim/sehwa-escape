@@ -15,6 +15,7 @@ export const SRV = {
   HIDE_TRAVEL: 3.0,          // 숨은 뒤 움직인 거리 합이 이만큼을 넘으면 나온 것으로 본다(은신처로 들어가는 움직임 포함)
   GREET_GAP_MS: 2000,        // 낮 greet 한 사람당 최소 간격
   HEARTBEAT_MS: 10_000,      // ws ping 주기. 다음 ping 때까지 pong(또는 메시지)이 없으면 반쪽 끊김으로 보고 끊는다
+  PINGS_PER_TICK: 4,         // 한 틱에 보내는 ping 수 상한(나머지는 다음 틱으로 밀려 퍼진다)
   HARD_BUF: 1024 * 1024,     // 보내지 못한 데이터가 이만큼 쌓인 연결은 끊는다(클라는 token 으로 재접속)
   ENDED_KEEP_MS: 10 * 60_000, // 끝난 방은 연결이 남아 있어도 이 시간 뒤 정리한다(CLOSE.TIMEOUT)
   MAX_ROOMS: 20,             // 서버 전체 방 개수 상한(교사가 새 방을 만들 때)
@@ -47,4 +48,6 @@ export const SRV = {
   HOLD_MARGIN: 0.5,          // 대기 방 벽에서 떨어진 거리
   RELEASE_OUT: 0.8,          // 풀려난 자리: 대기 방 문에서 복도 쪽으로
   RELEASE_SPREAD: 0.3,       // 풀려난 자리 x 퍼짐
+  HINT_GAP_MS: 500,          // chaserHint 의 near 만 바뀔 때 최소 간격(시야 경계에서 깜빡이지 않게). 층이 바뀌면 바로
+  SOLO_SNAP_EVERY: 5,        // 혼자인 층(교무부장님도 안 보임)의 snap 은 이 틱마다 한 번(2Hz, 시계 맞춤용)
 } as const;

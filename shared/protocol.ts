@@ -6,7 +6,7 @@ export type Role = 'student' | 'teacher';
 export type PState = 'free' | 'hidden' | 'caught' | 'escaped' | 'asleep';
 // 스냅샷의 한 사람: [id, x, z, yaw, state코드(STATE_CODE), 자세코드(POSTURE_CODE)]  (층은 snap.f 로 공통)
 export type PoseTuple = [number, number, number, number, number, number];
-/** 스냅샷의 추격자: [x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 플레이어 id(CHASE 아닐 때 NO_TARGET)] */
+/** 스냅샷의 추격자: [x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 플레이어 id(CHASE 아닐 때 NO_TARGET)]. 교무부장님의 층은 snap.cf */
 export type ChaserTuple = [number, number, number, number, number];
 /** 교사 평면도(overview)의 한 사람: [id, 층, x, z, state코드] — team.mates 와 같은 모양 */
 export type OverviewPlayer = [number, FloorId, number, number, number];
@@ -53,9 +53,10 @@ export type S2C =
   | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: 'lobby' | 'playing' | 'paused' | 'ended'; endsAt: number | null }
-  | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: ChaserTuple | null }  // c: 추격자 (이 층에 없으면 null)
+  // c: 추격자 (이 층에 없으면 null). cf: 교무부장님 층 − f (T3-10). 계단의 예고로 바로 위·아래층 계단실에 보일 때만 ±1, 같은 층이면 생략(0)
+  | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: ChaserTuple | null; cf?: number }
   | { t: 'team'; mates: [number, FloorId, number, number, number][] }              // [id, 층, x, z, state코드]
-  | { t: 'chaserHint'; floor: FloorId; near: boolean }                             // 추격자가 있는 층, 가까움 여부(소리용)
+  | { t: 'chaserHint'; floor: FloorId; near: boolean }                             // 추격자가 있는 층, 가까움 여부(소리용). 바뀔 때만(층은 바로, near 는 HINT_GAP_MS 에 한 번까지) + 접속 직후 한 번(T3-10)
   | { t: 'overview'; ts: number; p: OverviewPlayer[]; c: OverviewChaser[] }        // 교사에게만, NET.TEAM_HZ: 모든 층의 플레이어 전원 + 추격자 전부(교사 평면도)
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
   // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
