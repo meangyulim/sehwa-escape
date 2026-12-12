@@ -343,6 +343,9 @@
   보고 첫 줄에 지금 쓰는 모델 이름. 읽기: PLANNING_INBOX Q-10, docs/DEPLOY.md 2·3·5절, REVIEW_QUEUE R-5.
   할 일: Q-10에 추천 하나와 이유(수업 50분·30명·학교 와이파이·집 서버·공개 저장소 기준), 수업 당일 사고 대응 한 줄을 답으로 적는다. 돈·집 네트워크 공개는 선생님 결정이므로 '권고'로 쓰고 REVIEW_QUEUE R-5에 한 줄 덧붙인다. 코드·DEPLOY는 고치지 않는다.
   결과(12/13, planner = Fable 5.2): (가) 도메인 + Cloudflare 고정 터널 권고, (다)는 집 주소가 공개 저장소에 남아 권하지 않음. 차선 (나) + 수업 날 아침 재시작 금지 + 교실 노트북 서버 리허설. 당일 대응: 10분 전 휴대폰 데이터로 방 만들기, 끊기면 30초 뒤 노트북 서버로 새 방. 선생님 결정 대기(R-5). 4단계 안에 비상 절차 리허설(qa-runner).
+- [ ] **T3-15 설치 뒤 작은 고칠 것 (12/13 미니PC 설치에서 발견)** · client-dev(sonnet) + server-dev(opus)
+  ① (client-dev) Pages → 터널 → 미니PC 끝까지 시험(`tools/multi-check.ts --base https://meangyulim.github.io/sehwa-escape/ --server wss://<터널>`) 15개 중 'edge squeeze was on while A was the target'만 FAIL — H-18(밤 UI) 뒤 쫓기는 학생 화면 가장자리 남색 조임이 꺼졌는지, 시험의 선택자가 낡았는지 확인해 고친다. 결과 `tools/out/pages-tunnel/`.
+  ② (server-dev) `server/scripts/start-tunnel.ps1`: git commit이 실패하면(예: user.email 없음) 바뀐 config.json이 작업 트리에 남아, 다음 `-SetUrl`이 원격과 비교하지 않고 'remote already points at'으로 끝난다 → 원격(`origin/main`) 내용과 비교하고, 실패 때 파일을 되돌린다. 테스트용으로 띄운 start-tunnel.ps1이 뮤텍스를 쥐고 남지 않게(T2-5a 때 띄운 것이 남아 있었음).
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
