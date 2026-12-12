@@ -22,6 +22,9 @@ const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 type Iv = [number, number];
 const zKey = (z: number) => Math.round(z * 100);
+/** B1 의 유일한 창: 지구과학실험실 남벽 높은 띠창 [아래턱, 위] (Q-7) */
+const B1_STRIP_ROOM = 'b1-earth';
+const B1_STRIP = [1.8, 2.4] as const;
 
 function subtractIv(a: Iv[], b: Iv[]): Iv[] {
   let cur: Iv[] = a.map((i) => [i[0], i[1]] as Iv);
@@ -195,10 +198,10 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1]);
         P.place(ch.batch, slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60)), (w0 + w1) / 2, Y(IWIN[0]), wallZ, onSouth ? Math.PI : 0);
         blindRig.set(r.id, { x0: w0, x1: w1, z: wallZ, side });
-        if (onSouth) ctx.spill.push([w0 + 0.1, w1 - 0.1, 0.15, 1.42]);
+        if (onSouth && floor.id !== 'B1') ctx.spill.push([w0 + 0.1, w1 - 0.1, 0.15, 1.42]);
       }
     }
-    if (onSouth && doors[0]) ctx.spill.push([doors[0].pos.x - 0.6, doors[0].pos.x + 0.6, -0.4, 1.45]);
+    if (onSouth && doors[0] && floor.id !== 'B1') ctx.spill.push([doors[0].pos.x - 0.6, doors[0].pos.x + 0.6, -0.4, 1.45]);
   }
   for (const s of floor.stairs) ctx.spill.push([(s.x0 + s.x1) / 2 - 1.1, (s.x0 + s.x1) / 2 + 1.1, -1.45, 0.3]);
   // 팻말 한 장짜리 글자 아틀라스
@@ -206,24 +209,28 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
 
   // (2) 교실 바깥(남쪽) 창: 교실은 3개, 작은 방은 폭에 맞게. 창밖은 운동장
   const SOUTH_Z = WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH;
+  const basement = floor.id === 'B1';   // B1: 창 없음. 예외 = 지구과학실험실 남벽 높은 띠창 하나(Q-7)
   for (const r of southRooms) {
+    if (basement && r.id !== B1_STRIP_ROOM) continue;
     const w = r.rect.x1 - r.rect.x0;
     const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2);
     let centers: number[], ww: number;
-    if (w >= 8) { centers = [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f); ww = 2.5; }
+    if (basement) { centers = [(r.rect.x0 + r.rect.x1) / 2]; ww = Math.min(3.2, w - 1.5); }
+    else if (w >= 8) { centers = [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f); ww = 2.5; }
     else { const n = Math.max(1, Math.floor(w / 3.2)); centers = Array.from({ length: n }, (_, i) => r.rect.x0 + (w * (i + 0.5)) / n); ww = Math.min(2.5, w / n - 0.9); }
     if (ww < 0.8) continue;
     const blindRnd = rng(hashStr(r.id) + 3);
+    const [ws0, ws1] = basement ? B1_STRIP : WIN_S;
     centers.forEach((cx) => {
-      ctx.addHole(SOUTH_Z, cx - ww / 2, cx + ww / 2, WIN_S[0], WIN_S[1]);
-      P.place(ch.inner, P.windowFrame(ww, WIN_S[1] - WIN_S[0], 2, [0.62], 0.08), cx, Y(WIN_S[0]), SOUTH_Z);
-      ch.inner.add('props', at(paint(rbox(ww + 0.1, 0.04, 0.34, 0.012), 0xd6d0c2), cx, Y(WIN_S[0]) - 0.02, SOUTH_Z - 0.08));
+      ctx.addHole(SOUTH_Z, cx - ww / 2, cx + ww / 2, ws0, ws1);
+      P.place(ch.inner, P.windowFrame(ww, ws1 - ws0, basement ? 1 : 2, basement ? [] : [0.62], 0.08), cx, Y(ws0), SOUTH_Z);
+      ch.inner.add('props', at(paint(rbox(ww + 0.1, 0.04, 0.34, 0.012), 0xd6d0c2), cx, Y(ws0) - 0.02, SOUTH_Z - 0.08));
       if (r.type === 'classroom') {
         // 블라인드: 다 올림 / 반 / 살을 기울여 내림 (줄무늬 그림자)
         const drop = [0.3, 0.75, 1.3][Math.floor(blindRnd() * 3)]!;
         P.place(ch.inner, P.blinds(ww - 0.05, drop, drop > 1.2 ? 0.5 : 0.12), cx, Y(WIN_S[1]) - 0.04, SOUTH_Z - T / 2 - 0.12);
       }
-      ctx.moonWindows.push({ room: r, wx0: cx - ww / 2, wx1: cx + ww / 2, wy0: Y(WIN_S[0] + 0.04), wy1: Y(WIN_S[1] - 0.04), wz: SOUTH_Z - T / 2 - 0.05 });
+      ctx.moonWindows.push({ room: r, wx0: cx - ww / 2, wx1: cx + ww / 2, wy0: Y(ws0 + 0.04), wy1: Y(ws1 - 0.04), wz: SOUTH_Z - T / 2 - 0.05 });
     });
   }
 
@@ -233,7 +240,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const exteriorN = subtractIv(northLine, northBacked);
   let boardNo = 0;
   for (const [a, bnd] of exteriorN) {
-    if (bnd - a < 1.4) continue;
+    if (bnd - a < 1.4 || floor.id === 'B1') continue;
     const runs: Iv[] = [];
     if (bnd - a >= 14) {
       const spot = a + (bnd - a) * (0.35 + 0.1 * (boardNo % 3)), halfW = 1.9;
@@ -333,6 +340,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
   }
   for (const r of southRooms) {
+    if (basement) continue;   // B1 띠창 밖은 벽돌이 아니라 하늘과 달(SPACES B1 공통)
     const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2), w = r.rect.x1 - r.rect.x0;
     ch.batch.add('brick', at(box(w, FY + WIN_S[0] + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY + WIN_S[0] - 0.2) / 2, SOUTH_Z + (T + 0.1) / 2 + 0.02));
   }

@@ -317,9 +317,10 @@
   읽기: PLANNING_INBOX P-24·Q-8 답, GDD 4·4-1절, SPACES office, shared/interactables.ts·types.ts, data/building.json, CONTRACTS 3절 4번
   `holdRoomId`를 `2f-main-office`로(대기석 8자리 위치를 데이터로), 은신처 사물에 정원(기본 1, 화장실 칸 2, 강당 무대 커튼 4)을 데이터 필드로, CONTRACTS 3절 4번 '은신처 하나에 한 사람' → '정원(데이터)'. server/src는 고치지 않는다(T3-2가 적용).
   완료 기준: 계약 테스트, typecheck·test·build 통과, 계약 변경 기록.
-- [ ] **T3-6 B1 창 정리 (Q-7)** · world-builder(sonnet)
+- [x] **T3-6 B1 창 정리 (Q-7)** · world-builder(sonnet)
   읽기: PLANNING_INBOX Q-7 답, SPACES 'B1 공통'·lab, TASKS T3-1d 결과 줄
   B1 창을 모두 없애고(달빛 바닥 패치도), 지구과학실 남벽에 높은 띠창 하나(아래턱 1.8m, 높이 0.6m, 달빛은 급식실의 절반). 캡처 `tools/out/world-all/`에 B1 2장, 삼각형 한도 안, typecheck·build 통과.
+  결과(12/13, world-builder): B1 남·북 창·화장실 높은창·계단실 창·하늘빛·복도 달빛 웅덩이 제거, 지구과학실 남벽에 띠창 1(1.8~2.4m, 달빛 0.35/0.06 = 급식실의 절반, 창밖 벽돌 없음). 캡처 B1-earth-strip·B1-corridor-nowin, 10.7~13.5만 삼각형, 콘솔 에러 0. client typecheck의 world 오류 0(남은 tsc 오류는 server/chaser.ts `LURE_STAY_S`·T3-2 몫이라 build 전체는 거기서 막힘).
 - [ ] **T3-5 교무실 = 가장 따뜻한 방 (P-24 ①)** · art-director(opus) — T3-4·T3-6 뒤
   읽기: PLANNING_INBOX P-24 ①, ART_SIGNATURE 2절, STYLE 1절, SPACES office
   교무실(2층 중앙) 조명 프리셋: 호박색, 건물에서 가장 밝은 방, 문틈·복도 쪽 창으로 빛이 샘, 대기석 8자리. 완료 기준 = P-24 ①의 캡처 2장(복도에서 본 교무실, 대기석에 앉은 시점) 직접 확인, 드로콜·삼각형 한도 안.

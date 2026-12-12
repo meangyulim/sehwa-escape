@@ -264,8 +264,10 @@ export function buildWc(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   ch.batch.add('floorCorr', at(box(x1 - x0, 0.1, dz), (x0 + x1) / 2, FY - 0.06, (z0 - 1.5) / 2));
   ch.batch.add('ceiling', at(box(x1 - x0, 0.12, dz), (x0 + x1) / 2, Y(CEIL_CORR) + 0.06, (z0 - 1.5) / 2));
   const hw = wc.highWindow;
-  ctx.addHole(z0, hw[0], hw[1], hw[2], hw[3]);
-  P.place(ch.batch, slidingWindow(hw[1] - hw[0], hw[3] - hw[2], 0), (hw[0] + hw[1]) / 2, Y(hw[2]), z0);
+  if (ctx.floor.id !== 'B1') {   // B1 은 창이 없다(Q-7)
+    ctx.addHole(z0, hw[0], hw[1], hw[2], hw[3]);
+    P.place(ch.batch, slidingWindow(hw[1] - hw[0], hw[3] - hw[2], 0), (hw[0] + hw[1]) / 2, Y(hw[2]), z0);
+  }
   // 거울 간접조명: 이 방이 가까우면 점광 하나(월드 update 가 옮겨 붙인다)
   ctx.lampSpots.push({ roomId: r.id, pos: new THREE.Vector3(wc.light.x, Y(wc.light.y), wc.light.z), always: true });
   // 수전(가운데 세면기) 물줄기 자리: 주둥이 끝 바로 아래

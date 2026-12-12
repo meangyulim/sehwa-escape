@@ -143,13 +143,13 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   if (info.hasDown) { rail(cx + 0.1, 0, -1); rail(x1 - 0.06, 0, -1); rail(cx - 0.1, -2 * dy, 1); rail(x0 + 0.06, -2 * dy, 1); }
 
   // 층참 창(하늘빛): 반층 방이 붙은 계단은 뒷벽에 문이 있어 창이 없다. 층참(+dy)에서 눈높이에 맞춘다
-  if (!hasMezz) {
+  if (!hasMezz && ctx.floor.id !== 'B1') {
     const wy = Math.min(2.9, dy + 1.1);
     b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));
     P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + hw / 2 + 0.2, Y(wy - 0.5), zN + T / 2 + 0.03);
   }
   // 옅은 하늘빛(복도 끝 '빛의 문' 구도)
-  for (const dz of [1.4, 2.6, 3.8]) ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4).translate(cx, Y(1.7), -1.5 - dz));
+  if (ctx.floor.id !== 'B1') for (const dz of [1.4, 2.6, 3.8]) ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4).translate(cx, Y(1.7), -1.5 - dz));
 
   // 층 표시판(복도 쪽 벽면)
   const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: `↑ ${up}   ↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
