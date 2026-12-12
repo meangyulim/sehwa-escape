@@ -98,6 +98,7 @@ export class LightRig {
   private patchMats: { m: THREE.ShaderMaterial; kind: PatchKind }[] = [];
   private shaftMats: THREE.ShaderMaterial[] = [];
   private skyMats: THREE.ShaderMaterial[] = [];
+  private warmMats: THREE.Material[] = [];
   private shadowBox: THREE.Box3 | null = null;
   private shadowDir = new THREE.Vector3();
   private dusk: { t: number; dur: number; keys: Preset[]; room: string; act: Act; frozen?: boolean; done?: () => void } | null = null;
@@ -206,6 +207,16 @@ export class LightRig {
   }
   /** 창에서 드는 빛줄기(shaftMaterial). userData.base = 기본 세기 */
   registerShaft(m: THREE.ShaderMaterial): void { this.shaftMats.push(m); this.apply(this.current); }
+  /** 밤에만 켜지는 따뜻한 빛(교무실 대기 방의 창 시트지·천장등·복도로 새는 빛, T3-5). 세기 × warmK(밤 1, 낮·아침 0, 노을 보라 0.3).
+   *  ShaderMaterial = uInt(userData.base, 저품질 userData.lowScale 배), MeshStandard = emissiveIntensity, MeshBasic = color 배율. 처음 값이 기본 */
+  registerWarm(m: THREE.Material): void {
+    const u = (m as THREE.ShaderMaterial).uniforms?.uInt;
+    if (u) m.userData.base ??= u.value as number;
+    else if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) m.userData.base ??= (m as THREE.MeshStandardMaterial).emissiveIntensity;
+    else if ((m as THREE.MeshBasicMaterial).color) m.userData.baseColor ??= (m as THREE.MeshBasicMaterial).color.clone();
+    this.warmMats.push(m);
+    this.apply(this.current);
+  }
   /** 창 너머 하늘빛 번짐(계단실 등). uColor·uInt, userData.base */
   registerSkyGlow(m: THREE.ShaderMaterial): void { this.skyMats.push(m); this.apply(this.current); }
 
@@ -333,6 +344,13 @@ export class LightRig {
     }
     for (const m of this.shaftMats) { m.uniforms.uColor!.value.copy(p.patchColor); m.uniforms.uInt!.value = (m.userData.base as number) * p.shaftK; }
     for (const m of this.skyMats) { m.uniforms.uColor!.value.copy(p.winGlow); m.uniforms.uInt!.value = (m.userData.base as number) * p.winGlowK / 1.6; }
+    for (const m of this.warmMats) {
+      const k = Math.max(0, p.warmK);
+      const u = (m as THREE.ShaderMaterial).uniforms?.uInt;
+      if (u) u.value = (m.userData.base as number) * k * (high ? 1 : (m.userData.lowScale as number | undefined) ?? 1);
+      else if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) (m as THREE.MeshStandardMaterial).emissiveIntensity = (m.userData.base as number) * k;
+      else if (m.userData.baseColor) { (m as THREE.MeshBasicMaterial).color.copy(m.userData.baseColor as THREE.Color).multiplyScalar(k); m.visible = k > 0.02; }   // 낮: 꺼진 등은 숨겨 아래 형광등(lampTube)이 보이게
+    }
     this.dust.visible = p.dust > 0.01;
     this.dustMat.opacity = 0.55 * p.dust * (high ? 1 : 0.7);
     this.dustMat.color.copy(p.patchColor);

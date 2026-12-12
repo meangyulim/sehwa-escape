@@ -319,6 +319,7 @@
   읽기: CONTRACTS 3절(T3-2 변경: 계단실 안이면 위·아래층 snap.c에도 실림, chaserSay dayHum, ui.hideFull), TASKS T3-2 결과 줄, client/src/ui/night.ts·remote.ts
   위·아래층에 실린 교무부장님은 `world.groundAt`으로 높이를 잡아 계단 위에 정확히 서게, 다른 층 계단참에서 랜턴 빛이 보이게. 숨기 거부(정원 초과)는 `ui.hideFull` 한 줄. 낮 순찰 혼잣말 자막.
   완료 기준: 로컬 서버 2탭으로 계단실에서 위층·아래층 교무부장님 캡처 `tools/out/stairs-chaser/`, 콘솔 에러 0, typecheck·test·build·lint 통과.
+  결과(12/13, client-dev, 코드 완료·캡처 남음): ChaserView가 `world.groundAt`(nearY = chaserHint 층 높이 → 이후 직전 높이)로 계단·반층 방 위에 서게, lobby가 chaserHint 층을 RemoteView에 넘김. 랜턴은 캐릭터에 붙어 있어 같은 위치에서 계단참에 빛이 감. 숨기 가득은 night error 핸들러가 서버 msg(`ui.hideFull`)를 그대로 자막, dayHum은 기존 chaserSay 자막 경로로 표시. typecheck·lint·test 233·build 통과. 2탭 캡처 `tools/out/stairs-chaser/`는 아직 안 찍음(체크박스 보류).
 - [x] **T3-4 대기 방·은신처 정원 데이터 (P-24 ①, Q-8)** · integrator(opus)
   읽기: PLANNING_INBOX P-24·Q-8 답, GDD 4·4-1절, SPACES office, shared/interactables.ts·types.ts, data/building.json, CONTRACTS 3절 4번
   `holdRoomId`를 `2f-main-office`로(대기석 8자리 위치를 데이터로), 은신처 사물에 정원(기본 1, 화장실 칸 2, 강당 무대 커튼 4)을 데이터 필드로, CONTRACTS 3절 4번 '은신처 하나에 한 사람' → '정원(데이터)'. server/src는 고치지 않는다(T3-2가 적용).
@@ -328,9 +329,10 @@
   읽기: PLANNING_INBOX Q-7 답, SPACES 'B1 공통'·lab, TASKS T3-1d 결과 줄
   B1 창을 모두 없애고(달빛 바닥 패치도), 지구과학실 남벽에 높은 띠창 하나(아래턱 1.8m, 높이 0.6m, 달빛은 급식실의 절반). 캡처 `tools/out/world-all/`에 B1 2장, 삼각형 한도 안, typecheck·build 통과.
   결과(12/13, world-builder): B1 남·북 창·화장실 높은창·계단실 창·하늘빛·복도 달빛 웅덩이 제거, 지구과학실 남벽에 띠창 1(1.8~2.4m, 달빛 0.35/0.06 = 급식실의 절반, 창밖 벽돌 없음). 캡처 B1-earth-strip·B1-corridor-nowin, 10.7~13.5만 삼각형, 콘솔 에러 0. client typecheck의 world 오류 0(남은 tsc 오류는 server/chaser.ts `LURE_STAY_S`·T3-2 몫이라 build 전체는 거기서 막힘).
-- [ ] **T3-5 교무실 = 가장 따뜻한 방 (P-24 ①)** · art-director(opus) — T3-4·T3-6 뒤
+- [x] **T3-5 교무실 = 가장 따뜻한 방 (P-24 ①)** · art-director(opus) — T3-4·T3-6 뒤
   읽기: PLANNING_INBOX P-24 ①, ART_SIGNATURE 2절, STYLE 1절, SPACES office
   교무실(2층 중앙) 조명 프리셋: 호박색, 건물에서 가장 밝은 방, 문틈·복도 쪽 창으로 빛이 샘, 대기석 8자리. 완료 기준 = P-24 ①의 캡처 2장(복도에서 본 교무실, 대기석에 앉은 시점) 직접 확인, 드로콜·삼각형 한도 안.
+  결과(12/13, art-director): 프리셋 `holdOffice`(대기 방 안에서만, STYLE 1-2절) + 늘 켜진 호박색 천장등·스탠드, 복도 쪽 창 시트지 발광(`warmFrost`)·복도 바닥 번짐·맞은편 벽 창살 무늬·문 안쪽 빛·문 쪽 실내등(복도에서 kOut), 밤에만(`rig.registerWarm` × warmK). 방 재배치: 마주 보는 책상 섬 4개(24자리) + 동쪽 대기석(holdSeats 그대로 소파 3·보조 의자 2, 낮은 탁자·머그·러그·스탠드·탕비 선반·게시판·시계). 캐릭터 `sit` 자세·`mug` 들기(김). 캡처 `tools/out/office-final/`(1-corridor-door·2-seat 외 5장, low/ 3장): 고 89~234콜·15~28만 삼각형(대기석 8명 최악 234/27.9만), 저 59~146콜, 콘솔 에러 0, client typecheck·test·build·lint 통과. **남은 연결(ui 구역)**: `ui/remote.ts`에서 상태 caught인 학생을 `setState('sit')`+`setCarry('mug')`+탁자 쪽 회전(CONTRACTS 1절) — 지금은 서 있는 자세로 보인다.
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
@@ -389,4 +391,5 @@
 - 12/13 · T2-3 protocol: `CHASER_STATE.DAY`(4, 낮의 교무부장님), 타입 `ChaserSayKey`('dayRun'|'dayBow'), C `greet`, S `chaserSay {f,key,line,to}` / constants `CHASER.LINE_GAP_S·DAY_SCOLD_DIST·GREET_DIST·DAY_BOW_S·SPEEDUP_MAX` / data/lines.json `chaser.dayRun·dayBow`(임시 3줄씩, content-writer 확인) / CONTRACTS 3절 3·4·6·14번 · P-14 낮 교무부장님(뛰지 말고·합장 인사), 서버 추격자 연결 · server-dev
 - 12/13 · T3-1c constants `LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD` 추가, `STAIR_NODE_S` 1.0→0.5 / layout `stairGeom()`·`StairGeom` export, 계단실 중앙 벽을 `FloorLayout.walls`에, nav 계단 노드 S·N → S·U·L·D(층 전환 간선 = 층참 L, 주인 규칙은 CONTRACTS 2절 '계단실') · 월드 stairLink와 같은 자리에서 층 전환, 서버 이동 검증·시야가 중앙 벽을 막음 · integrator
 - 12/13 · T2-5a protocol 주석만(타입 변경 없음): C `setTeam` 판이 끝나기 전까지(밤에도), `CLOSE.TIMEOUT` = hello 없음 + 끝난 방 정리 / CONTRACTS 1절 net(재접속 지터, 죽은 token 지움)·3절 1(다음 틱 roster, 재접속 loot·board, 밤 늦은 입장 자동 배정, 하트비트, PIN 시도 제한·방 20개)·3(강제 이동 뒤 옛 pose 버림, 서버가 보는 자세)·4(은신 벽·1인·이동 3m)·4절(벽 너머 조작·투척 금지, 간식 무방비, 층 전환, greet) · server-dev
+- 12/13 · T3-5 art(CONTRACTS 1절): `CharState`에 `'sit'`, `Carry`에 `'mug'`·`'none'`(학생용, 시간대 API는 교무부장님만 바꿈), `Character.setLowTier`(art 내부) / world `LampSpot{k,kOut,range,warm}`·`FloorCtx.warmSpill`, `world/hold.ts`(대기 방 id·대기석·탁자 방향) / dev `?mode=world`에 `hold`·`seatcam`·`eye`·`open`·`tod`, world-tour 8번째 칸 = 덧붙일 쿼리 · P-24 ① · art-director
 - 12/13 · T3-4 types `HideSpot.capacity`(필수)·`BuildingDef.holdSeats?: {u,v}[]`·`BuildingDef.hideCapacity?: Partial<Record<RoomType, number>>` / layout `HIDE_CAPACITY_DEFAULT`(1)·`holdSeats(layout, def)`·`hideCapacity(floor, spot)` / building.json `holdRoomId` 3f-rights → `2f-main-office`, `holdSeats` 8자리, `hideCapacity {wc:2, hall:4}` / CONTRACTS 3절 4번(은신처 하나에 한 사람 → 정원, 조 무관, `ui.hideFull`)·6번(대기 방·대기석) · P-24 ①, Q-8 · integrator

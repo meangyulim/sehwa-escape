@@ -1,5 +1,6 @@
 // 월드 임의 시점 캡처 (Playwright). npx tsx tools/world-tour.ts --out <폴더> "이름:층:x:z:yaw:pitch[:y]" ...
 // 예) 2F 급식실 안: "cafe:2F:15.6:-17:0:-0.05:1.8"   (yaw 0 = 북, π/2 = 서, -π/2 = 동, π = 남. y = 층 바닥 위 발 높이)
+//     8번째 칸 = 덧붙일 쿼리(dev.ts): "seat:2F:87.6:5:1.57:-0.1:0:hold=8&eye=1.05" 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -24,12 +25,12 @@ let errs = 0;
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   for (const spec of args) {
-    const [name, floor, x, z, yaw, pitch, y] = spec.split(':');
+    const [name, floor, x, z, yaw, pitch, y, extra] = spec.split(':');
     const page = await ctx.newPage();
     const e: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') e.push(m.text()); });
     page.on('pageerror', (er) => e.push(er.message));
-    await page.goto(`${base}?mode=world&floor=${floor}&x=${x}&z=${z}&yaw=${yaw}&pitch=${pitch}&y=${y ?? 0}&q=${tier}&shot=1`, { waitUntil: 'load' });
+    await page.goto(`${base}?mode=world&floor=${floor}&x=${x}&z=${z}&yaw=${yaw}&pitch=${pitch}&y=${y ?? 0}&q=${tier}&shot=1${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
     try { await page.waitForFunction('window.__ready === true', undefined, { timeout: 90_000 }); } catch { e.push('timeout'); }
     await sleep(1200);
     await page.screenshot({ path: join(out, `${name}.png`) });

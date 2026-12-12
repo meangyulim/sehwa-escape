@@ -28,6 +28,10 @@ export interface Blob { x: number; z: number; sx: number; sz: number }
 /** 사물 상태가 바뀔 때 화면을 바꾸는 함수 */
 export type StateSetter = (s: ObjState) => void;
 
+/** 실내등 점광 자리. always = 스위치와 무관하게 켜짐. k·range = 세기 배율·거리(없으면 STYLE 기본값). warm = 밤에만(교무실, warmK).
+ *  kOut = 카메라가 그 방 밖(복도)에 있을 때의 세기 배율(문틈·창으로 새는 빛을 복도에 보이게, 없으면 k) */
+export interface LampSpot { roomId: string; pos: THREE.Vector3; always: boolean; k?: number; kOut?: number; range?: number; warm?: boolean }
+
 export interface MoonWindow { room: RoomLayout; wx0: number; wx1: number; wy0: number; wy1: number; wz: number }
 
 export interface FloorCtx {
@@ -53,7 +57,9 @@ export interface FloorCtx {
   /** 방별 전등 발광 메시(스위치 on 일 때 보임) */
   lightMeshes: Map<string, THREE.Object3D>;
   /** 실내등 점광 후보(방 중심) — 월드 update 가 가장 가까운 것 하나에 점광을 붙인다 */
-  lampSpots: { roomId: string; pos: THREE.Vector3; always: boolean }[];
+  lampSpots: LampSpot[];
+  /** 대기 방(교무실)에서 복도로 새는 따뜻한 빛(T3-5): 복도 쪽 창 x 구간·창짝 수, 문 x 들, 복도 벽 z·복도 쪽 부호 */
+  warmSpill: { wins: { x0: number; x1: number; n: number }[]; doors: number[]; wallZ: number; side: 1 | -1 } | null;
   /** 팻말 글자 아틀라스의 줄 목록 + 놓을 위치 */
   signs: { label: string; x: number; y: number; z: number; ry: number }[];
   /** 계단실 하늘빛(가산 평면) 지오메트리 — 층 전체를 한 메시로 */

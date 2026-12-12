@@ -17,6 +17,7 @@ import { buildSpecialRoom } from './special';
 import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
+import { isHoldRoom } from './hold';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -84,7 +85,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const ctx: FloorCtx = {
     art, M, floor, FY, Y: (h) => FY + h, chunks, chunkAt, group,
     extraWalls: [], boxes: [], blobs: [], setters: new Map<string, StateSetter>(),
-    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], signs: [],
+    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], warmSpill: null, signs: [],
     stairGlow: [], faucetSpots: new Map(), doorLeaves: [], blindWins: new Map(), holes: new Map(),
     addHole(z, x0, x1, y0, y1) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1 }); this.holes.set(k, l); },
     stairs: [],
@@ -192,11 +193,19 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       const id = `${r.id}-door${r.doors.indexOf(d) + 1}`;
       ctx.doorLeaves.push({ id, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: (idx % 2 === 0 ? 1 : -1) * 0.92 });
     });
+    // 대기 방(교무실, T3-5): 시트지가 안쪽 호박색 불빛에 비쳐 빛나고(warmFrost), 복도 바닥·맞은편 벽에 빛이 샌다(decals warmSpill)
+    const hold = isHoldRoom(r.id);
+    if (hold) ctx.warmSpill = { wins: [], doors: doors.map((d) => d.pos.x), wallZ, side };
     if (doors.length >= 2) {
       const w0 = doors[0]!.pos.x + 0.75, w1 = doors[1]!.pos.x - 0.75;
       if (w1 - w0 > 1.0) {
         ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1]);
-        P.place(ch.batch, slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60)), (w0 + w1) / 2, Y(IWIN[0]), wallZ, onSouth ? Math.PI : 0);
+        const win = slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, hold ? 2 : 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60));
+        if (hold) {
+          for (const q of win) if (q.key === 'frost') q.key = 'warmFrost';
+          ctx.warmSpill!.wins.push({ x0: w0, x1: w1, n: Math.max(2, Math.round((w1 - w0) / 0.95)) });
+        }
+        P.place(ch.batch, win, (w0 + w1) / 2, Y(IWIN[0]), wallZ, onSouth ? Math.PI : 0);
         blindRig.set(r.id, { x0: w0, x1: w1, z: wallZ, side });
         if (onSouth && floor.id !== 'B1') ctx.spill.push([w0 + 0.1, w1 - 0.1, 0.15, 1.42]);
       }

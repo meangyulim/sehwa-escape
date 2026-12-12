@@ -1,5 +1,7 @@
 // 월드 시험장: ?mode=world  (&floor=3F  &q=high|low  &view=1..9 고정 시점  &shot=1 통계 숨김  &stats=1
-//   &x=&z=&yaw=&pitch=&y= 임의 고정 시점(y = 층 바닥 위 발 높이)  &walk=1 이 위치에서 걸어 다니기(계단에서 층 전환까지))
+//   &x=&z=&yaw=&pitch=&y= 임의 고정 시점(y = 층 바닥 위 발 높이)  &walk=1 이 위치에서 걸어 다니기(계단에서 층 전환까지)
+//   &eye=1.05 고정 시점 눈높이(앉은 시점)  &open=문id,문id 문 열기  &hold=N 대기 방(교무실) 대기석에 머그 든 학생 N명 앉히기(T3-5 검수)
+//   &seatcam=i 대기석 i번에 앉은 눈으로 본다(그 자리는 비움, x·z·yaw 는 무시, pitch 는 씀))
 // 키: WASD 이동 · Shift 달리기 · C 웅크리기 · F 손전등 · Q 품질 · ` 통계 · E 가까운 사물 조작(문·전등·블라인드·전자칠판·물·의자)
 // 실제 조작·충돌은 T1-2(player)가 맡는다. 이 파일은 월드가 제대로 보이는지 걸어 다니며 확인하는 용도다.
 import * as THREE from 'three';
@@ -11,6 +13,7 @@ import { createArt, quality } from '../art';
 import { WalkControls } from '../art/lookdev/controls';
 import { createHud } from '../art/lookdev/hud';
 import { createWorld } from './index';
+import { HOLD_ROOM_ID, holdCenter, holdSeatsIn, seatFacing } from './hold';
 
 const params = new URLSearchParams(location.search);
 const view = Number(params.get('view') ?? 0);
@@ -69,6 +72,7 @@ if (v) {
   controls.pos.y = world.groundAt(v.x, v.z, world.floorY + startY); controls.update(0);
   for (const id of v.open ?? []) world.setObjectState(id, 'open');
   for (const id of v.on ?? []) world.setObjectState(id, 'on');
+  if (params.has('eye')) camera.position.y = controls.pos.y + Number(params.get('eye'));
 } else if (!(walk && custom)) controls.place(2.5, 0.2, -Math.PI / 2, 0);
 
 /** 가까운 사물 하나를 가능한 첫 동작으로 바꾼다(시험용) */
@@ -94,6 +98,33 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Backquote') showStats = !showStats;
 });
 
+for (const id of (params.get('open') ?? '').split(',').filter(Boolean)) world.setObjectState(id, 'open');
+if (params.has('tod')) art.setTimeOfDay(params.get('tod') as 'day' | 'morning' | 'night', true);   // &tod=day 낮 검수
+// 대기석 학생(검수용): 잡힌 순서대로 앉아 코코아 머그를 든다
+const seated: ReturnType<typeof art.createCharacter>[] = [];
+{
+  const n = Number(params.get('hold') ?? 0);
+  const room = layout.floors.flatMap((f) => f.rooms).find((r) => r.id === HOLD_ROOM_ID);
+  if (n > 0 && room) {
+    const fy = layout.floors.find((f) => f.rooms.includes(room))!.y;
+    const seats = holdSeatsIn(room), c = holdCenter(seats);
+    const cam = params.has('seatcam') ? Number(params.get('seatcam')) : -1;
+    if (cam >= 0 && seats[cam]) {
+      const s = seats[cam]!, f = seatFacing(s, c);
+      camera.position.set(s.x - f.x * 0.12, fy + 1.0, s.z - f.z * 0.12);
+      camera.rotation.set(Number(params.get('pitch') ?? -0.1), Math.atan2(-f.x, -f.z), 0, 'YXZ');
+    }
+    seats.slice(0, n).forEach((s, i) => {
+      if (i === cam) return;
+      const ch = art.createCharacter('student', { team: i % 6, hair: (i % 3) as 0 | 1 | 2, hoodie: i % 3, style: i % 2 ? 2 : 0 });
+      const f = seatFacing(s, c);
+      ch.root.position.set(s.x, fy, s.z); ch.root.rotation.y = Math.atan2(f.x, f.z);
+      ch.setState('sit'); ch.setCarry('mug');
+      scene.add(ch.root); seated.push(ch);
+    });
+  }
+}
+
 (window as unknown as { __dbg: object }).__dbg = { scene, art, renderer, camera, world, controls, THREE };
 const clock = new THREE.Timer();
 clock.connect(document);
@@ -118,6 +149,7 @@ renderer.setAnimationLoop(() => {
     }
   }
   world.update(dt, elapsed, controls.pos);
+  for (const ch of seated) ch.update(dt, 0);
   hud.setTimer(Math.max(0, 24 * 60 + 13 - elapsed));
   renderer.info.reset();
   art.frame(dt, elapsed);

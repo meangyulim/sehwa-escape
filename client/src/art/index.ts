@@ -37,6 +37,7 @@ function tierChar(c: Character, t: Tier): void {
     if (body) body.uRimStr.value = high ? 0.06 : 0.09;
     if (face) face.uRimStr.value = high ? 0.18 : 0.24;
   }
+  c.setLowTier(t === 'low');
   const g = c.glowDecal?.uniforms.uInt;
   if (g) g.value = high ? 0.05 : 0.09;
 }
@@ -47,6 +48,8 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   const materials = createMaterials();
   const rig = new LightRig(scene, camera, renderer, quality.tier);
   const post = new Post(renderer, scene, camera, quality.tier);
+  // 교무실(대기 방)의 따뜻한 빛: 밤에만(warmK). 창 시트지·천장등·스탠드 갓
+  for (const m of [materials.warmFrost, materials.officeGlow]) rig.registerWarm(m);
   const chars: Character[] = [];
 
   const pixelRatio = (t: Tier) => Math.min(window.devicePixelRatio, t === 'high' ? 1.5 : 1);
@@ -57,17 +60,18 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     setAct(a) { rig.setAct(a); },
     setTimeOfDay(tod, instant = false) {
       rig.setTimeOfDay(tod, instant);
-      for (const c of chars) c.setCarry(tod === 'night' ? 'lantern' : 'folder');
+      for (const c of chars) if (c.kind === 'chaser') c.setCarry(tod === 'night' ? 'lantern' : 'folder');
     },
     playDusk(duration = 10, onDone) {
-      for (const c of chars) c.setCarry('folder');
-      rig.playDusk(duration, () => { for (const c of chars) c.setCarry('lantern'); onDone?.(); });
+      const chs = chars.filter((c) => c.kind === 'chaser');
+      for (const c of chs) c.setCarry('folder');
+      rig.playDusk(duration, () => { for (const c of chs) c.setCarry('lantern'); onDone?.(); });
     },
     createCharacter(kind, opts) {
       const c = makeChar(kind, opts);
       chars.push(c);
       tierChar(c, quality.tier);
-      c.setCarry(rig.timeOfDay === 'night' && rig.duskProgress < 0 ? 'lantern' : 'folder');
+      if (c.kind === 'chaser') c.setCarry(rig.timeOfDay === 'night' && rig.duskProgress < 0 ? 'lantern' : 'folder');
       return c;
     },
     setFloorY(y) { SURFACE_UNIFORMS.uFloorY.value = y; },

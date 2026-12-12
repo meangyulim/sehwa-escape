@@ -9,9 +9,12 @@ import { buildFloor, type FloorNeighbors } from './floor';
 import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
 import type { Interactable, RoomInfo } from './types';
+import { HOLD_PRESET, isHoldRoom } from './hold';
 
 /** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
 const LAMP = { color: 0xffe2c0, intensity: 1.5, range: 6.5, decay: 1.2, near: 14 } as const;
+/** 교무실(대기 방) 실내등 색: 랜턴과 같은 계열(ART_SIGNATURE 1절) */
+const LAMP_C = new THREE.Color(LAMP.color), LAMP_WARM = new THREE.Color(0xffcc88);
 
 export class FloorWorld {
   readonly group: THREE.Group;
@@ -125,6 +128,15 @@ export class FloorWorld {
     }
     // 반층 방 안에서는 본관 방 안쪽(가구)이 벽에 다 가려진다: 그리지 않는다(T3-1d, 강당 무대에서 40만 삼각형 → 한도 안)
     if (inMezz) for (const c of chunks) c.innerGroup.visible = false;
+    // 대기 방(교무실) 안: 양옆 방은 벽에 가려진다. 그 방 청크만 안쪽을 그린다(대기석 8명이 앉아도 드로콜·삼각형 한도 안, T3-5)
+    const hold = this.floor.rooms.find((r) => isHoldRoom(r.id));
+    if (hold && cam.x > hold.rect.x0 && cam.x < hold.rect.x1 && cam.z > hold.rect.z0 + 0.3 && cam.z < hold.rect.z1) {
+      const hi0 = chunks.findIndex((c) => c.room === hold);
+      chunks.forEach((c, i) => {
+        if (c.room !== hold) c.innerGroup.visible = false;
+        if (Math.abs(i - hi0) > 1) c.group.visible = false;   // 이웃 한 칸까지만. 복도 끝은 차폐판(안개색)이 닫는다
+      });
+    }
     let lo = -1, hi = -1;
     chunks.forEach((c, i) => { if (c.group.visible) { if (lo < 0) lo = i; hi = i; } });
     this.capMat.color.copy(art.rig.fog.color);
@@ -134,18 +146,28 @@ export class FloorWorld {
 
     // 방 조명 프리셋(방이 바뀔 때만)
     const here = this.roomAt(cam.x, cam.z);
-    const type = here.type === 'stair' ? 'corridor' : here.type;
+    // 대기 방(중앙교무실)은 방 종류(office)가 아니라 전용 프리셋: 건물에서 가장 밝고 따뜻한 방(T3-5)
+    const type = here.type === 'stair' ? 'corridor' : isHoldRoom(here.id) ? HOLD_PRESET : here.type;
     if (type !== this.roomType) { this.roomType = type; art.applyRoomPreset(type); }
 
     // 실내등 점광: 가까운 곳 중 켜진 방(스위치 on)이나 화장실 거울등 하나. 개수를 고정해 셰이더가 다시 컴파일되지 않게 세기만 바꾼다
-    let best: { pos: THREE.Vector3; always: boolean; lit: boolean } | null = null, bestD: number = LAMP.near;
+    //   교무실(대기 방) 자리는 세기·거리가 크고(k·range) 밤에만 켜진다(warm × warmK). 복도 쪽 자리는 문틈·창으로 복도에 빛을 흘린다
+    let best: { pos: THREE.Vector3; always: boolean; lit: boolean; k: number; range: number; warm: boolean } | null = null, bestD: number = LAMP.near;
+    const warmK = art.rig.current.warmK;
     for (const s of this.build.ctx.lampSpots) {
       const lit = this.objects.lit.has(s.roomId);
       if (!s.always && !lit) continue;
-      const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z);
-      if (d < bestD) { bestD = d; best = { pos: s.pos, always: s.always, lit }; }
+      if (s.warm && warmK < 0.02) continue;
+      const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) / (s.warm ? 1.6 : 1);   // 교무실 빛이 근처 화장실 거울등보다 먼저
+      const k = here.id === s.roomId ? s.k ?? 1 : s.kOut ?? s.k ?? 1;
+      if (d < bestD) { bestD = d; best = { pos: s.pos, always: s.always, lit, k: k * (s.warm ? warmK : 1), range: s.range ?? LAMP.range, warm: !!s.warm }; }
     }
-    const target = best ? (best.always ? LAMP.intensity : LAMP.intensity * 1.15) * (best.always && best.lit ? 1.2 : 1) : 0;
+    const target = best ? (best.always ? LAMP.intensity : LAMP.intensity * 1.15) * (best.always && best.lit ? 1.2 : 1) * best.k : 0;
+    if (best) {
+      const kk = this.lampLevel < 0.05 ? 1 : 1 - Math.exp(-dt * 6);
+      this.lamp.distance += (best.range - this.lamp.distance) * kk;
+      this.lamp.color.lerp(best.warm ? LAMP_WARM : LAMP_C, kk);
+    }
     if (best) { if (this.lampLevel < 0.05) this.lamp.position.copy(best.pos); else this.lamp.position.lerp(best.pos, 1 - Math.exp(-dt * 8)); }
     this.lampLevel += (target - this.lampLevel) * (1 - Math.exp(-dt * 6));
     this.lamp.intensity = this.lampLevel;

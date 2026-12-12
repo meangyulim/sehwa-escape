@@ -33,6 +33,10 @@ export function createMaterials() {
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
     /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
     frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
+    /** 교무실(대기 방, T3-5)의 복도 쪽 창 시트지: 안쪽 호박색 불빛에 비쳐 빛나는 판. 발광 세기는 rig.registerWarm(밤 1, 낮 0) */
+    warmFrost: new THREE.MeshStandardMaterial({ color: 0xe2dcd2, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, emissive: 0xff9a3a, emissiveIntensity: 1.2 }),
+    /** 교무실 천장등 확산판·스탠드 갓(늘 켜짐, 랜턴과 같은 계열의 따뜻한 빛, ART_SIGNATURE 1절). 세기는 rig.registerWarm */
+    officeGlow: glow(0xffd8a0, 1.7),
     /** 화장실 거울: 환경맵 없이 어두운 광택면(밤에는 간접조명 테두리만 빛난다) */
     mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, metalness: 0.1, emissive: 0x1a222e }),   // 반사 대신 위가 밝은 회청 그라디언트(버텍스 색): 검은 판으로 보이지 않게
     screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2 }),

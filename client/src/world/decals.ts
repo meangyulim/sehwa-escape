@@ -102,6 +102,81 @@ export function buildDecals(ctx: FloorCtx): Decals {
     add(new THREE.Mesh(nwG, mat), 2);
   }
 
+  // ---- 대기 방(중앙교무실)에서 복도로 새는 따뜻한 빛 (T3-5, P-24 ①) ----
+  //   ① 복도 바닥: 창·문 앞에서 벽 쪽이 밝고 멀어질수록 옅어지는 번짐(문 앞은 더 진하게 = 문틈)
+  //   ② 맞은편 벽: 창 윗단(맑은 유리)을 지난 빛이 창살 모양으로 0.85~1.8m 높이에 맺힌다. 맞은편 문·창·계단 입구는 비운다
+  //   세기는 rig.registerWarm(밤 1, 낮 0)
+  if (ctx.warmSpill) {
+    const ws = ctx.warmSpill, s = ws.side;
+    const face = ws.wallZ - s * (T / 2 + 0.002), oppZ = -ws.wallZ + s * (T / 2 + 0.012);
+    const quadF = (x0: number, x1: number, len: number): THREE.BufferGeometry => {
+      const g = new THREE.BufferGeometry(), z1 = face - s * len, y = FY + 0.006;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, face, x1, y, face, x1, y, z1, x0, y, z1], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+      g.setIndex(s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]);
+      return g;
+    };
+    const spillMat = (base: number, pw: number, side: number) => {
+      const m = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: VERT,
+        uniforms: { uColor: { value: new THREE.Color(0xffb862) }, uInt: { value: base } },
+        fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0, ${side.toFixed(2)}, vUv.x) * smoothstep(1.0, ${(1 - side).toFixed(2)}, vUv.x); float a = pow(clamp(1.0 - vUv.y, 0.0, 1.0), ${pw.toFixed(2)}); gl_FragColor = vec4(uColor*uInt*sx*a, 1.0); }`,
+      });
+      m.userData.lowScale = 1.5;   // 저품질은 복도 바탕이 밝아 번짐이 묻힌다
+      art.rig.registerWarm(m);
+      return m;
+    };
+    const winG = mergeAll(ws.wins.map((w) => quadF(w.x0 - 0.35, w.x1 + 0.35, 2.7)));
+    if (winG) add(new THREE.Mesh(winG, spillMat(0.16, 1.5, 0.08)), 2);
+    const doorG = mergeAll(ws.doors.map((x) => quadF(x - 0.62, x + 0.62, 2.4)));
+    if (doorG) add(new THREE.Mesh(doorG, spillMat(0.26, 2.2, 0.3)), 2);
+    // 문 안쪽의 빛 머금은 공기: 닫힌 문 유리·열린 문 너머가 호박색으로 차 보이게(복도 쪽에서만 보이는 한 면, 방 안 0.35m)
+    {
+      const hz = ws.wallZ + s * (T / 2 + 0.35);
+      const geos = ws.doors.map((x) => {
+        const g = new THREE.PlaneGeometry(1.05, 1.95);
+        if (s > 0) g.rotateY(Math.PI);   // 복도 쪽(-s)을 본다
+        return g.translate(x, FY + 0.12 + 1.95 / 2, hz);
+      });
+      const g = mergeAll(geos);
+      if (g) {
+        const m = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: VERT,
+          uniforms: { uColor: { value: new THREE.Color(0xffa84c) }, uInt: { value: 0.5 } },
+          fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0,0.3,vUv.x)*smoothstep(1.0,0.7,vUv.x); float sy = smoothstep(0.0,0.25,vUv.y)*smoothstep(1.0,0.75,vUv.y); gl_FragColor = vec4(uColor*uInt*sx*sy, 1.0); }',
+        });
+        art.rig.registerWarm(m);
+        add(new THREE.Mesh(g, m), 3);
+      }
+    }
+    // 맞은편 벽의 창살 무늬: 열린 곳(문·창·계단)을 뺀 구간만, uv 는 창 전체 기준으로 이어지게
+    const open: [number, number][] = [];
+    for (const r of floor.rooms) for (const d of r.doors) if (Math.abs(d.pos.z + ws.wallZ) < 0.05) open.push([d.pos.x - 0.6, d.pos.x + 0.6]);
+    for (const h of ctx.holes.get(Math.round(-ws.wallZ * 100)) ?? []) open.push([h.x0 - 0.05, h.x1 + 0.05]);
+    for (const st of floor.stairs) if (Math.abs(st.z1 + ws.wallZ) < 0.3 || Math.abs(st.z0 + ws.wallZ) < 0.3) open.push([st.x0, st.x1]);
+    const wallGeos: THREE.BufferGeometry[] = [];
+    const Y0 = FY + 0.85, Y1 = FY + 1.8;
+    for (const w of ws.wins) {
+      const X0 = w.x0 - 0.2, X1 = w.x1 + 0.2;
+      let segs: [number, number][] = [[X0, X1]];
+      for (const [a0, a1] of open) segs = segs.flatMap(([b0, b1]) => (a1 <= b0 || a0 >= b1 ? [[b0, b1]] : [[b0, Math.max(b0, a0)], [Math.min(b1, a1), b1]].filter(([p, q]) => q! - p! > 0.05)) as [number, number][]);
+      for (const [a0, a1] of segs) {
+        const g = new THREE.BufferGeometry(), u0 = (a0 - X0) / (X1 - X0), u1 = (a1 - X0) / (X1 - X0);
+        g.setAttribute('position', new THREE.Float32BufferAttribute([a0, Y0, oppZ, a1, Y0, oppZ, a1, Y1, oppZ, a0, Y1, oppZ], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 1], 2));
+        g.setIndex(s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+        wallGeos.push(g);
+      }
+    }
+    const wg = mergeAll(wallGeos);
+    if (wg) {
+      const n = ws.wins[0]?.n ?? 3;
+      const m = lightPatchMaterial(0xff9a3c, 0.13, n, 1, 0.1); m.userData.lowScale = 1.2;
+      art.rig.registerWarm(m);
+      add(new THREE.Mesh(wg, m), 2);
+    }
+  }
+
   // ---- 유도등 아래 초록 번짐 (바닥, 점광 없이) ----
   {
     const geos = ctx.exitGlows.map((p) => new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2).translate(p.x, FY + 0.007, Math.max(-1.2, Math.min(1.2, p.z))));

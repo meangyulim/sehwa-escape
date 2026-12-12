@@ -14,9 +14,11 @@ export type CharKind = 'student' | 'chaser';
  * chase 몸을 앞으로(달려들지 않는다) · peek 멈춰 서서 랜턴을 들어 올려 들여다보기 · sigh 놓쳤을 때 어깨가 내려감
  * catch 잡을 때 어깨에 손을 얹음(왼손을 앞으로)
  */
-export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch';
+/** sit = 교무실 대기석 소파에 앉기(T3-5, 잡힌 학생). 엉덩이를 좌석 높이(약 0.42m)에 두고 짧은 다리를 앞으로 내민다. 캐릭터 원점 = 좌석 앞쪽 가운데 바닥 */
+export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch' | 'sit';
 
-export type Carry = 'lantern' | 'folder';
+/** lantern·folder = 교무부장님(밤·낮). mug = 학생이 두 손으로 감싸 든 코코아 머그(T3-5 대기석, GDD 4절 코코아). none = 빈손 */
+export type Carry = 'lantern' | 'folder' | 'mug' | 'none';
 /**
  * 교무부장님 상태를 랜턴 높이로 보인다(GDD 5절 표, P-23·Q-6: 머리 위 아이콘 대신 빛·몸).
  * patrol 허리 높이에 들고 걸음에 맞춰 일정하게 흔들림 · suspect 머리 위로 들어 비춤(벽의 빛이 위로 올라감, 고개를 좌우로)
@@ -45,7 +47,8 @@ export interface Character {
   setExpression(e: ChaserExpr): void;
   /** 0~1: 그 조가 모은 쪽지 비율. 랜턴 호박색의 채도·번짐을 아주 조금 키운다(ART 3-1절 뒤집힘) */
   setWarmth(w: number): void;
-  /** 교무부장님이 드는 것: 밤 = 호박색 랜턴, 낮·아침 = 가슴에 안은 서류철(랜턴 빛 0, ART_SIGNATURE 2-1절). 광원 수는 그대로(세기만 0) */
+  /** 교무부장님이 드는 것: 밤 = 호박색 랜턴, 낮·아침 = 가슴에 안은 서류철(랜턴 빛 0, ART_SIGNATURE 2-1절). 광원 수는 그대로(세기만 0).
+   *  학생: 'mug' = 코코아 머그를 두 손으로(대기석, setState('sit')과 함께), 그 밖 = 빈손. 시간대 API는 학생의 들 것을 바꾸지 않는다 */
   setCarry(c: Carry): void;
   /** 학생 멋 부리기(GDD 4-2): STYLE_BIT 비트를 켜고 끈다. 형상만 갈아 끼워 드로콜이 늘지 않는다. 교무부장님은 무시 */
   setStyle(bits: number): void;
@@ -53,6 +56,8 @@ export interface Character {
   setTintAmount(k: number): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
   update(dt: number, speed: number): void;
+  /** art 내부용(index.ts tierChar): 저품질이면 앉은 사람의 외곽선을 끈다(대기석 8명이 저품질 드로콜 150 안) */
+  setLowTier(low: boolean): void;
 }
 
 const SKIN = 0xf3d3b8;
@@ -615,6 +620,24 @@ function aimArm(arm: THREE.Group, from: THREE.Vector3, to: THREE.Vector3): void 
 const ease = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 
 const RAISE = new THREE.Vector3(), THRUST = new THREE.Vector3(), LOWER = new THREE.Vector3();
+/** 코코아 김: 두 줄기 물결(캔버스 한 장, 모든 머그 공용) */
+let steamM: THREE.MeshBasicMaterial | null = null;
+function steamMat(): THREE.MeshBasicMaterial {
+  if (steamM) return steamM;
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128;
+  const g = cv.getContext('2d')!;
+  g.lineCap = 'round';
+  for (const [x0, ph] of [[24, 0], [40, 1.8]] as const) {
+    for (let y = 120; y > 8; y -= 2) {
+      const k = 1 - y / 128, a = Math.sin(k * Math.PI) * 0.9;
+      g.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`; g.lineWidth = 5 - 3 * (1 - k);
+      g.beginPath();
+      g.moveTo(x0 + Math.sin(k * 7 + ph) * 7, y); g.lineTo(x0 + Math.sin((k + 0.016) * 7 + ph) * 7, y - 2.2); g.stroke();
+    }
+  }
+  steamM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  return steamM;
+}
 const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c);
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
@@ -683,17 +706,41 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     r.torso.add(folder);
   }
 
+  // 코코아 머그(학생): 크림색 도자기 + 코코아 + 손잡이. 몸통에 붙여 두 손 사이 가슴 앞에 둔다. 처음 들 때 한 번 만든다
+  let mug: THREE.Mesh | null = null, studentCarry: Carry = 'none';
+  // 2.5등신 손에 맞춰 실제보다 크게(화면에서 '머그'로 읽히게). 흰 도자기 + 빨간 띠 + 코코아
+  const mugY = r.shoulderY - 0.25, mugZ = 0.29;
+  const makeMug = (): THREE.Mesh => {
+    const mp: Part[] = [
+      C(at(cyl(0.066, 0.058, 0.13, 14), 0, 0, 0), 0xf4efe6, 0xd8cfc0),
+      C(at(cyl(0.0675, 0.0655, 0.03, 14), 0, 0.02, 0), 0xc4452f),
+      C(at(cyl(0.057, 0.057, 0.006, 14), 0, 0.062, 0), 0x5e3520),
+      C(at(new THREE.TorusGeometry(0.034, 0.011, 5, 10, Math.PI), 0.066, -0.006, 0, 0, 0, -Math.PI / 2), 0xf4efe6),
+    ];
+    const m = partMesh(mp, mat, false);   // 외곽선 없음: 대기석 8명이 드로콜 한도 안(빨간 띠·김으로 충분히 읽힌다)
+    m.castShadow = false;
+    m.position.set(0, mugY, mugZ); m.rotation.y = -1.1;
+    // 김: 엇갈린 두 장(가산, 위로 갈수록 옅게). 따뜻한 것을 마시고 있다는 신호
+    const steam = new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(0.1, 0.2), new THREE.PlaneGeometry(0.1, 0.2).rotateY(Math.PI / 2)]), steamMat());
+    steam.position.set(0, 0.17, 0); steam.renderOrder = 3; steam.castShadow = false;
+    m.add(steam);
+    r.torso.add(m);
+    return m;
+  };
+
   let phase = Math.random() * 10, t = 0, lanSwing = 0, bagSwing = 0, warmth = 0;
   // 표정 전환: 새 표정 전에 0.09초 눈 감은 그림을 끼운다(딱 바뀌는 느낌 없이). 평소에는 3~5초마다 깜빡인다
   let expr: ChaserExpr = 'smile', blinkT = 0, nextBlink = 2 + Math.random() * 3;
   const setExpr = (e: ChaserExpr) => { if (!r.face || e === expr) return; expr = e; blinkT = 0.09; r.face.set('blink'); };
   // 부드러운 가중치 (이징)
-  const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0 };
+  const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0, sit: 0 };
   const target = { ...w };
   // 상태 자세 층(P-23): 랜턴 높이. patrol은 셋 다 0
   const wa = { raise: 0, thrust: 0, lower: 0 };
   const ta = { ...wa };
   let lightBase = BASE_INT;
+  let wasSit = false, lowTier = false;
+  const refreshOutline = () => { const off = lowTier && wasSit; root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material === outlineMat) m.visible = !off; }); };
 
   const ch: Character = {
     kind, root, warmLight, glowDecal, material: mat, faceMaterial: faceMat,
@@ -706,6 +753,14 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       target.peek = s === 'peek' ? 1 : 0;
       target.sigh = s === 'sigh' ? 1 : 0;
       target.catch = s === 'catch' ? 1 : 0;
+      target.sit = s === 'sit' ? 1 : 0;
+      // 앉은 사람(교무실 대기석)은 달빛 그림자를 드리우지 않는다: 8명이 앉아도 드로콜 한도 안(STYLE 7절)
+      const sitting = s === 'sit';
+      if (sitting !== wasSit) {
+        // 앉으면 가방(등받이에 묻힘)·발밑 접지 그림자(소파 밑에 뜸)를 숨긴다
+        if (r.bag) r.bag.visible = !sitting;
+        foot.visible = !sitting;
+        wasSit = sitting; refreshOutline(); root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (sitting) { m.userData.cast = m.castShadow; m.castShadow = false; } else if (m.userData.cast !== undefined) m.castShadow = m.userData.cast as boolean; }); }
       setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' ? 'eyesmile' : 'smile');
     },
     setAlert(a) {
@@ -715,6 +770,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     },
     setExpression(e) { setExpr(e); },
     setStyle(bits) { r.style?.apply(bits); },
+    setLowTier(low) { if (low !== lowTier) { lowTier = low; refreshOutline(); } },
     setTintAmount(k) { r.style?.tint(k); },
     setWarmth(v) {
       warmth = Math.min(1, Math.max(0, v));
@@ -727,7 +783,12 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       if (glowDecal) glowDecal.uniforms.uColor!.value.copy(warmLight ? warmLight.color : new THREE.Color(PAL.warm));
     },
     setCarry(c) {
-      if (!lantern) return;
+      if (!lantern) {
+        studentCarry = c === 'mug' ? 'mug' : 'none';
+        if (studentCarry === 'mug' && !mug) mug = makeMug();
+        if (mug) mug.visible = studentCarry === 'mug';
+        return;
+      }
       carry = c;
       const lit = c === 'lantern';
       if (lanternFrame) lanternFrame.visible = lit;
@@ -769,19 +830,23 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       const shift = Math.sin(t * 0.8) * idle;
       // 숨기(hide)는 무릎 꿇고 웅크린다(다리를 뒤로 접음). r2: 앞으로 뻗으면 바닥에 퍼질러 앉은 것처럼 보였다
       const kneel = w.hide;
-      r.legL.rotation.x = sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.2;
-      r.legR.rotation.x = -sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.3;
+      // 앉기: 허벅지(통다리)를 앞으로 거의 수평. 2.5등신이라 소파 끝에 발이 뜨는 아이처럼 보인다(의도). 발끝을 가끔 까딱인다
+      const sitK = ease(w.sit), dangle = Math.sin(t * 1.7) * 0.06 * sitK;
+      r.legL.rotation.x = (sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.2) * (1 - sitK) - sitK * 1.32 + dangle;
+      r.legR.rotation.x = (-sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.3) * (1 - sitK) - sitK * 1.36 - dangle;
       r.legL.rotation.z = -0.03 * shift; r.legR.rotation.z = -0.03 * shift;
-      r.hips.position.y = r.hipY - w.crouch * 0.2 + w.move * bob * (0.025 + 0.03 * w.run) + Math.sin(t * 2.1) * 0.006 * idle - w.sigh * 0.015;
+      r.hips.position.y = (r.hipY - w.crouch * 0.2 + w.move * bob * (0.025 + 0.03 * w.run) + Math.sin(t * 2.1) * 0.006 * idle - w.sigh * 0.015) * (1 - sitK)
+        + sitK * (0.47 + Math.sin(t * 1.4) * 0.004);   // 좌석 0.42m + 허벅지 두께. 숨 쉬듯 아주 조금
+      r.hips.position.z = -0.16 * sitK;                 // 엉덩이는 좌석 깊숙이(원점 = 좌석 앞쪽)
       r.hips.position.x = shift * 0.018;
       r.hips.rotation.y = sw * 0.06 * w.move;
       r.hips.rotation.z = shift * 0.03;
-      r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1;
+      r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1 - sitK * 0.12;   // 앉으면 등받이에 살짝 기댄다
       r.torso.rotation.z = Math.sin(phase) * 0.035 * w.move - shift * 0.045;
       r.torso.rotation.y = w.peek * -0.12;
       // 의심: 살짝 뒤로 젖혀 올려다보며 고개를 좌우로 돌린다 / 놓침: 고개를 떨군다
       r.torso.rotation.x += -eR * 0.06 + eL * 0.08 + eT * 0.1 * (1 - w.crouch);   // 추격: 몸을 조금 더 앞으로
-      r.head.rotation.x = -w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2 - eR * 0.12 + eL * 0.22;
+      r.head.rotation.x = sitK * (0.16 + Math.sin(t * 0.6) * 0.03) - w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2 - eR * 0.12 + eL * 0.22;
       r.head.rotation.z = Math.sin(phase + 0.6) * 0.04 * w.move + (chaser ? Math.sin(t * 0.9) * 0.05 * (1 - w.run) : 0) + shift * 0.04;
       r.head.rotation.y = w.peek * 0.25 * (1 - eR) + (w.hide ? Math.sin(t * 0.7) * 0.08 * w.hide : 0)   // 손이 입에서 떨어지지 않을 만큼만 살핀다
         + eR * Math.sin(t * 1.6) * 0.45;
@@ -815,9 +880,12 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         const lift = side === 1 && hasLantern ? new THREE.Vector3(sx + 0.02, sy - 0.06, 0.34) : hang.clone();   // r2: 수평으로 뻗으면 뻣뻣해 보였다 → 조금 낮고 몸 가까이
         // 잡기: 빈손(왼손)을 앞사람 어깨 높이로 얹는다
         const reach = side === -1 ? new THREE.Vector3(-0.1, sy - 0.08, 0.42) : hang.clone();
+        // 머그: 두 손으로 감싸 가슴 앞에(대기석의 코코아). 빈손으로 앉으면 무릎 위에
+        const hasMug = studentCarry === 'mug';
+        const cup = hasMug ? new THREE.Vector3(side * 0.085, mugY - 0.025 + Math.sin(t * 0.9) * 0.004, mugZ - 0.03) : new THREE.Vector3(side * 0.1, sy - 0.3, 0.24);
         const p = hang.clone().lerp(fold, ease(clasp))
           .lerp(pump, ease(w.run)).lerp(pray, ease(w.pray * (1 - w.run))).lerp(crouchHug, ease(w.crouch))
-          .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch));
+          .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch)).lerp(cup, Math.max(sitK, hasMug ? 1 - w.move : 0));
         if (hasLantern && side === 1) {
           // 의심: 머리 위로 들어 비춘다. 팔이 짧은 2.5등신이라 팔을 늘리고, 랜턴은 손 위에 받쳐 든다(아래 오프셋)
           p.lerp(RAISE.set(sx + 0.2, sy + 0.56, 0.08), aR);   // 옆으로 비껴 올려야 팔이 머리에 가리지 않는다
