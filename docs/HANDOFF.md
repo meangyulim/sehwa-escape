@@ -148,3 +148,15 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 결과: 명령 실행·코드 수정 없이 3단계 서버·공용 레이아웃·클라 보간을 검토해 `docs/reviews/2026-12-13-stage3-code.md`에 직전 리뷰 5건 전부 반영 확인, ①~⑤ 항목별 판정, 상세 문제 표(17행)를 작성함(같은 틱 은신·구출 원자성은 정상).
 4단계 전 고칠 것 5건: ① 계단 예고 `snap.c`의 추격자 층 누락(±3.6m 오배치) 및 층 전환 시 `buf.length=0` 100ms 보간 정지(`room.ts:98,676`, `interp.ts:37`) ② `1f-admin` 양쪽 문 닫기 무한 왕복 및 `simFloors` 끼임 미탐지(`chaser.ts:472`, `simFloors.ts:131`) ③ `PATROL` 체류 만료 시 `s.leaving` 누락 혼잡 층 고착·경유 층 `lastOn` 소거·반층 계단실 재경로 +3.6m 튐(`chaser.ts:388,588`, `layout.ts:681,752`) ④ 반층 방 문턱 층 전환 되돌림·강당 은신처 미생성·교무실/방송실 벽 너머 판정(`validate.ts:134`, `layout.ts:382`, `room.ts:348,379`) ⑤ `setNoDelay`·사전 프레이밍·활성 소켓 동시 `ping` 생략·`structuredClone`/사물 탐색 감축(`index.ts:52,66`, `hub.ts:80`, `chaser.ts:593`).
 총괄 확인(12/13): 리뷰 파일 1개, 고칠 것 5개, 코드 변경 없음. → T3-10(server-dev), T3-9 측정 뒤.
+
+## H-17 [Antigravity Neon] 3단계 끝 화면 검수 (AUTOPILOT 3절, 단계당 1회) — 상태: 진행 (12/13)
+읽기: docs/STYLE.md 전체(6절 UI 포함), docs/ART_SIGNATURE.md, docs/GDD.md 0절·8절, docs/SPACES.md 맨 위 '대지와 건물 배치'와 office·cafeteria·hall·'B1 공통', 직전 검수 docs/reviews/2026-12-12-stage1.md
+볼 이미지(총괄이 고름, 콘솔 에러 0):
+- 전 층 월드: `tools/out/world-all/high/` 중 1F-*, 2F-cafe-a·2F-cafe-d·2F-computer, 3F-*, 4F-*, 5F-*, 6F-*(B1-*와 2F-office는 옛 캡처라 제외)
+- 지하 1층 새 캡처: `tools/out/world-all/B1-earth-strip.png`, `B1-corridor-nowin.png`
+- 교무실(대기 방): `tools/out/office-final/*.png`(low/ 제외)
+- 계단·층간 추격: `tools/out/stairs/*.png`, `tools/out/stairs-chaser/*.png`
+- UI: `tools/out/ui-stage3/teacher-section.png`·`teacher-plan-4F.png`, `tools/out/minimap/night-pair.png`·`offline-3F.png`·`phone-large.png`
+할 일: **명령을 실행하지 않는다**(서버·캡처·빌드·git 모두 금지). 이미지만 읽고 `docs/reviews/2026-12-13-stage3.md`에 표로: 이미지 | 증상 | 근거(STYLE/ART_SIGNATURE/GDD 절 번호) | 제안 한 줄 | 중요도. 맨 위에 '지금 고칠 것' 최대 3개, 나머지는 '5단계 아트 패스(T5-2a)로'. 특히 ① 층마다 다른 얼굴이 있는지(같은 복도 반복으로 길을 잃는지) ② 교무실이 '가장 따뜻한 방'으로 읽히는지 ③ 교사 단면도와 미니맵이 T2-6 종이 스타일과 한 벌로 보이는지. 코드·다른 문서는 고치지 않는다.
+완료 기준: 리뷰 파일 1개, 이미지 모두 언급(문제 없으면 "없음"), '지금 고칠 것' ≤3.
+결과:
