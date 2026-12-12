@@ -6,6 +6,7 @@ import { rbox, cyl, sphere, capsule, paint, at } from './geo';
 import { mergeColored, type Part } from './props';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, contactShadowMaterial } from './materials';
+import { STYLE_BIT } from '@sehwa/shared/protocol';
 
 export type CharKind = 'student' | 'chaser';
 /**
@@ -16,7 +17,8 @@ export type CharKind = 'student' | 'chaser';
 export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch';
 
 export type Carry = 'lantern' | 'folder';
-export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?: boolean }
+/** style = PlayerInfo.style 비트(STYLE_BIT: 틴트·사복 후드·귀걸이, GDD 4-2). hoodie = 후드 색 0~2(먼지 낀 장미·세이지·라벤더) */
+export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?: boolean; style?: number; hoodie?: number }
 
 export interface Character {
   kind: CharKind;
@@ -36,6 +38,10 @@ export interface Character {
   setWarmth(w: number): void;
   /** 교무부장님이 드는 것: 밤 = 호박색 랜턴, 낮·아침 = 가슴에 안은 서류철(랜턴 빛 0, ART_SIGNATURE 2-1절). 광원 수는 그대로(세기만 0) */
   setCarry(c: Carry): void;
+  /** 학생 멋 부리기(GDD 4-2): STYLE_BIT 비트를 켜고 끈다. 형상만 갈아 끼워 드로콜이 늘지 않는다. 교무부장님은 무시 */
+  setStyle(bits: number): void;
+  /** 틴트 닦기 연출(T4-7): 1 = 다 바른 색, 0 = 지워져 원래 입술. 틴트 비트가 켜져 있을 때만 보인다 */
+  setTintAmount(k: number): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
   update(dt: number, speed: number): void;
 }
@@ -83,19 +89,35 @@ interface Rig {
 }
 
 /** 팔: 어깨에서 -y 방향으로 매달린 형상. 손 위치를 목표로 회전시킨다. */
-function buildArm(sleeve: number, skin: number, len: number, sleeveLen: number, r: number, mat: THREE.Material, cuff?: number): THREE.Group {
-  const g = new THREE.Group();
+function armParts(sleeve: number, skin: number, len: number, sleeveLen: number, r: number, cuff?: number, handR = r): Part[] {
   const parts: Part[] = [
     C(at(sphere(r * 1.12, 10, 8), 0, -r * 0.2, 0), sleeve),                                    // 어깨 둥근 이음새
     C(at(capsule(r, sleeveLen, 3, 8), 0, -sleeveLen / 2 - r * 0.3, 0), sleeve, dark(sleeve, 0.85)),
   ];
   if (cuff !== undefined) parts.push(C(at(cyl(r * 0.9, r * 0.95, 0.03, 10), 0, -sleeveLen - r * 0.55, 0), cuff));
   if (len > sleeveLen + 0.02) parts.push(C(at(capsule(r * 0.82, len - sleeveLen - r, 3, 8), 0, -sleeveLen - (len - sleeveLen) / 2, 0), skin));
-  const hand = sphere(r * 1.15, 10, 8); hand.scale(0.8, 1.05, 1.0);
-  parts.push(C(at(hand, 0, -len - r * 0.4, 0), skin));
-  g.add(partMesh(parts, mat));
+  const hand = sphere(handR * 1.15, 10, 8); hand.scale(0.8, 1.05, 1.0);
+  parts.push(C(at(hand, 0, -len - handR * 0.4, 0), skin));
+  return parts;
+}
+function buildArm(sleeve: number, skin: number, len: number, sleeveLen: number, r: number, mat: THREE.Material, cuff?: number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(partMesh(armParts(sleeve, skin, len, sleeveLen, r, cuff), mat));
   return g;
 }
+/** 형상 갈아 끼우기: 외곽선 껍질(자식)도 같은 형상을 쓴다 */
+function swapGeo(mesh: THREE.Mesh, g: THREE.BufferGeometry): void {
+  if (mesh.geometry === g) return;
+  mesh.geometry = g;
+  for (const c of mesh.children) if (c instanceof THREE.Mesh) c.geometry = g;
+}
+
+// ---- 학생 멋 부리기 부품 (GDD 4-2, T1-0m) ----
+// 톤: 애정 어린 재현. 과장·희화화 없이 '요즘 학생이 실제로 하는 정도'만: 틴트는 입술만 물들이고, 후드는 교복 위에 연 지퍼 후드, 귀걸이는 작은 금 링.
+/** 사복 후드 색: 밤 남색 빛에서도 흰 셔츠·조 색과 섞이지 않는 탁한 중간 톤 */
+export const HOODIE_COLORS = [0xc49aa8, 0x93a58c, 0x9d93c2] as const;
+const TINT_COLOR = 0xe2465e;     // 장밋빛 틴트(밤 파란 빛에서도 붉게 남는 채도)
+const EARRING_GOLD = 0xe8c46a, EARRING_BEAD = 0xfbf1d6;
 
 /** 교무부장님 표정: 기본 미소 / 살짝 놀람("어머") / 눈웃음(잡았을 때·엔딩). blink는 전환·눈 깜빡임용 */
 export type ChaserExpr = 'smile' | 'surprised' | 'eyesmile';
@@ -212,7 +234,7 @@ function sheen(part: Part, cy: number, color: number): Part {
   return part;
 }
 
-function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; face: ChaserFace | null } {
+function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; face: ChaserFace | null; style: StyleRig | null } {
   const chaser = kind === 'chaser';
   const s = chaser ? 1 : 0.93;
   const root = new THREE.Group();
@@ -319,7 +341,8 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       torso.add(bag);
     }
   }
-  torso.add(partMesh(tp, mat));
+  const torsoBody = partMesh(tp, mat);
+  torso.add(torsoBody);
 
   // ---- 머리 ----
   const head = new THREE.Group();
@@ -435,11 +458,13 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
   // 교무부장님의 눈·눈썹·입·홍조는 얼굴 앞면에 감긴 평면 그림(buildChaserFace). 학생은 점 눈 + 입
   const ey = hr * (chaser ? 0.98 : 0.95);
+  const faceParts: Part[] = [];
+  let studentFace: THREE.Mesh | null = null;
   if (!chaser) {
-    const fp: Part[] = [];
-    for (const sx of [-1, 1]) fp.push(tangentDisc(sx * 0.095, ey, 0.023, 1.25, 0.002, 0x1a1410));
-    fp.push(surfaceTube([[-0.018, hr * 0.685], [0, hr * 0.672], [0.018, hr * 0.685]], 0.006, 0.003, 0x7a3a2a));
-    head.add(new THREE.Mesh(mergeColored(fp), faceMat));
+    for (const sx of [-1, 1]) faceParts.push(tangentDisc(sx * 0.095, ey, 0.023, 1.25, 0.002, 0x1a1410));
+    faceParts.push(surfaceTube([[-0.018, hr * 0.685], [0, hr * 0.672], [0.018, hr * 0.685]], 0.006, 0.003, 0x7a3a2a));
+    studentFace = new THREE.Mesh(mergeColored(faceParts), faceMat);
+    head.add(studentFace);
   }
 
   if (chaser) {
@@ -479,8 +504,99 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   armL.position.set(-shoulderX, shoulderY, 0); armR.position.set(shoulderX, shoulderY, 0);
   torso.add(armL, armR);
 
-  return { root, hips, torso, head, legL: legs[0]!, legR: legs[1]!, armL, armR, bag, shoulderX, shoulderY, armLen, hipY, face: chaserFace };
+  // ---- 멋 부리기 (학생만). 형상은 처음 켤 때 한 번 만들어 둔다 ----
+  let style: StyleRig | null = null;
+  if (!chaser) {
+    const torsoMesh = torsoBody, faceMesh = studentFace!;
+    const armMeshes = [armL.children[0] as THREE.Mesh, armR.children[0] as THREE.Mesh];
+    const base = { torso: torsoMesh.geometry, arm: armMeshes[0]!.geometry, face: faceMesh.geometry };
+    const hc = HOODIE_COLORS[Math.abs(o.hoodie ?? 0) % HOODIE_COLORS.length]!, hd = dark(hc, 0.78);
+    let hoodTorso: THREE.BufferGeometry | null = null, hoodArm: THREE.BufferGeometry | null = null;
+    const faces = new Map<number, { g: THREE.BufferGeometry; lips: number }>();
+    const lipsY = hr * 0.678;
+    const buildHood = (): Part[] => {
+      // 교복 위에 연 지퍼 후드: 앞이 열려 셔츠와 조 색 스카프·넥타이가 그대로 보인다(팀 식별 유지)
+      const G = 0.52, out: Part[] = [];
+      const body = new THREE.CylinderGeometry(0.163 * s, 0.204 * s, 0.35 * s, 18, 1, true, G, Math.PI * 2 - 2 * G); body.scale(1, 1, 0.845);
+      out.push(C(at(body, 0, 0.285 * s, 0), hc, dark(hc, 0.9)));
+      const hem = new THREE.CylinderGeometry(0.208 * s, 0.208 * s, 0.045 * s, 18, 1, true, G, Math.PI * 2 - 2 * G); hem.scale(1, 1, 0.85);
+      out.push(C(at(hem, 0, 0.128 * s, 0), hd));
+      for (const sx of [-1, 1]) {   // 지퍼 단: 열린 가장자리를 두께 있는 띠로 닫는다(열린 원통 안쪽이 외곽선으로 비치지 않게)
+        const th = sx * G, rm = 0.184 * s;
+        out.push(C(at(rbox(0.02 * s, 0.355 * s, 0.018 * s, 0.006), Math.sin(th) * rm, 0.285 * s, Math.cos(th) * rm * 0.845, th, -0.1), hd));
+      }
+      out.push(C(at(rbox(0.012, 0.026, 0.006, 0.003), Math.sin(G) * 0.172 * s, 0.4 * s, Math.cos(G) * 0.172 * s * 0.845 + 0.012, G), 0xb9bec6));   // 지퍼 손잡이
+      // 목 둘레 깃(앞 트임) + 등 뒤에 접혀 내려앉은 후드
+      const GC = 0.78;
+      const collar = new THREE.TorusGeometry(0.118 * s, 0.042 * s, 8, 22, Math.PI * 2 - 2 * GC);
+      collar.rotateX(Math.PI / 2); collar.rotateY(-Math.PI / 2 - GC); collar.scale(1, 1, 0.9);
+      out.push(C(at(collar, 0, 0.452 * s, -0.004), hc));
+      // 후드는 백팩 덮개 위로 넘어와 머리카락 아래로 비죽 나온다: 뒤에서 봤을 때 머리 바로 밑 색 띠가 '후드'로 읽혀야 한다
+      const hood = sphere(0.15 * s, 18, 12); hood.scale(1.1, 0.5, 0.8);
+      out.push(C(at(hood, 0, 0.445 * s, -0.215 * s, 0, -0.25), hc, hd));
+      const mouth = new THREE.CircleGeometry(0.078 * s, 16); mouth.scale(1.25, 0.5, 1); mouth.rotateX(-Math.PI / 2 - 0.25);
+      out.push(C(at(mouth, 0, 0.445 * s + 0.15 * s * 0.5 - 0.004, -0.2 * s), dark(hc, 0.42)));   // 후드 안쪽 그늘
+      for (const sx of [-1, 1]) {   // 끈: 짧고 굵게(가늘면 외곽선에 묻혀 검은 고리로 보였다). 이름표에 닿지 않는 높이까지만
+        out.push(C(at(capsule(0.0095, 0.045 * s, 2, 6), sx * 0.074 * s, 0.415 * s, 0.15 * s, 0, -0.15), 0xf0ece2));
+        out.push(C(at(cyl(0.011, 0.011, 0.016, 8), sx * 0.074 * s, 0.38 * s, 0.155 * s, 0, -0.15), 0xb9bec6));
+      }
+      return out;
+    };
+    const buildFace = (bits: number): { g: THREE.BufferGeometry; lips: number } => {
+      const parts: Part[] = [];
+      let lips = 0;
+      if (bits & STYLE_BIT.TINT) {
+        // 입술 전체를 물들인 작은 장밋빛 타원. 입선(미소)은 그 위에 그대로 남아 윗입술·아랫입술 경계가 된다
+        const lp = tangentDisc(0, lipsY, 0.022, 0.52, 0.0024, TINT_COLOR);
+        lips = lp.g.index ? lp.g.index.count : lp.g.getAttribute('position').count;
+        parts.push(lp);
+      }
+      parts.push(...faceParts);
+      if (bits & STYLE_BIT.EARRING) {
+        // 작은 금 링 + 구슬 하나. 단발 앞쪽 끝 아래(턱선 옆)에서 살짝 보이게. 링은 비스듬히 돌려 정면에서도 원으로 읽힌다
+        for (const sx of [-1, 1]) {
+          const { p } = onHead(sx * hr * 0.84, hr * 0.5, 0.012);
+          parts.push(C(at(sphere(0.0065, 8, 6), p.x, p.y, p.z), EARRING_GOLD));
+          const ring = new THREE.TorusGeometry(0.0175, 0.0042, 6, 18); ring.rotateY(sx * 0.75);
+          parts.push(C(at(ring, p.x, p.y - 0.0185, p.z), EARRING_GOLD));
+          parts.push(C(at(sphere(0.0085, 10, 8), p.x, p.y - 0.038, p.z), EARRING_BEAD));
+        }
+      }
+      return { g: mergeColored(parts), lips };
+    };
+    let bitsNow = 0, tintK = 1;
+    const tintC = new THREE.Color(TINT_COLOR), skinC = new THREE.Color(SKIN), c = new THREE.Color();
+    const paintLips = () => {
+      const f = faces.get(bitsNow & (STYLE_BIT.TINT | STYLE_BIT.EARRING));
+      if (!f || !f.lips) return;
+      const col = f.g.getAttribute('color') as THREE.BufferAttribute;
+      c.copy(skinC).lerp(tintC, tintK);
+      for (let i = 0; i < f.lips; i++) col.setXYZ(i, c.r, c.g, c.b);
+      col.needsUpdate = true;
+    };
+    style = {
+      apply(bits) {
+        bitsNow = bits & 7;
+        const hood = !!(bitsNow & STYLE_BIT.HOOD);
+        if (hood) { hoodTorso ??= mergeColored([...tp, ...buildHood()]); hoodArm ??= mergeColored(armParts(hc, SKIN, armLen, armLen - 0.012, 0.058 * s * 1.16, hd, 0.058 * s)); }
+        swapGeo(torsoMesh, hood ? hoodTorso! : base.torso);
+        for (const m of armMeshes) swapGeo(m, hood ? hoodArm! : base.arm);
+        const fk = bitsNow & (STYLE_BIT.TINT | STYLE_BIT.EARRING);
+        if (fk === 0) swapGeo(faceMesh, base.face);
+        else {
+          let f = faces.get(fk);
+          if (!f) { f = buildFace(fk); faces.set(fk, f); }
+          swapGeo(faceMesh, f.g);
+          paintLips();
+        }
+      },
+      tint(k) { tintK = Math.min(1, Math.max(0, k)); paintLips(); },
+    };
+  }
+
+  return { root, hips, torso, head, legL: legs[0]!, legR: legs[1]!, armL, armR, bag, shoulderX, shoulderY, armLen, hipY, face: chaserFace, style };
 }
+interface StyleRig { apply(bits: number): void; tint(k: number): void }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 function aimArm(arm: THREE.Group, from: THREE.Vector3, to: THREE.Vector3): void {
@@ -579,6 +695,8 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' ? 'eyesmile' : 'smile');
     },
     setExpression(e) { setExpr(e); },
+    setStyle(bits) { r.style?.apply(bits); },
+    setTintAmount(k) { r.style?.tint(k); },
     setWarmth(v) {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
@@ -693,5 +811,6 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     },
   };
   ch.setState('idle');
+  if (o.style) ch.setStyle(o.style);
   return ch;
 }

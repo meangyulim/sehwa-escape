@@ -139,7 +139,8 @@
   할 일: ① 학생 캐릭터 얼굴의 검은 얼룩(앞머리가 얼굴을 파고듦) — 머리카락과 얼굴 면 분리. ② 화장실 부품(prefabs.ts): 세면기 3개의 볼·수전, 물비누, 칸 문 3~4개 구분선·손잡이, 거울에 방이 어렴풋이 비치는 가짜 반사. T1-1은 이 부품을 그대로 쓴다.
   완료 기준: lookdev 캡처에서 학생 얼굴 깨끗 / 화장실 시점 6 디테일 / 콘솔 에러 0 / typecheck·테스트 통과.
   결과(12/12): 학생 얼굴 얼룩 제거(characters.ts, 앞머리를 구면 모자로 교체) / prefabs.ts 화장실 — 세면기 볼 테두리·오목면·배수구, 주둥이 휘어진 수전+레버, 물비누 펌프 2개, 칸 문 구분선 3줄·킥플레이트·손잡이, 거울 가짜 반사(칸 문·틈·등 번짐). 근접 시점 `?view=9` 추가. 캡처 tools/out/lookdev-k/(view9 학생 얼굴, view6 화장실). typecheck·테스트 36개 통과, 콘솔 에러 0(HMR 재요청 중단 제외).
-- [ ] **T1-0m 학생 멋 부리기 부품 (P-22 ①)** · art-director(opus, medium 가능 — 작은 수정) — T1-0j 다음. 학생 캐릭터의 입술 색(틴트)·사복 후드·귀걸이를 켜고 끌 수 있는 부품으로(characters.ts API에 style 옵션). GDD 4-2절 톤: 애정 어린 재현, 희화화·창피 주기 금지. lookdev 근접 캡처 1장.
+- [x] **T1-0m 학생 멋 부리기 부품 (P-22 ①)** · art-director(opus, medium 가능 — 작은 수정) — T1-0j 다음. 학생 캐릭터의 입술 색(틴트)·사복 후드·귀걸이를 켜고 끌 수 있는 부품으로(characters.ts API에 style 옵션). GDD 4-2절 톤: 애정 어린 재현, 희화화·창피 주기 금지. lookdev 근접 캡처 1장.
+  결과(12/12, art-director): `CharOpts.style`/`hoodie` + `Character.setStyle(bits)`·`setTintAmount(k)`(T4-7 닦기용). 틴트 입술·연 지퍼 후드(소매·깃·끈·등 후드)·금 링 귀걸이, 형상 교체 방식이라 드로콜 그대로. lookdev `?view=10`(정면)·`11`(등)·`?style=`·`?tint=`. 캡처 `tools/out/lookdev-m/`(밤 고·저, day/, 닦기 tint0.5·0). STYLE 3절·CONTRACTS art 줄 추가. typecheck·테스트 59 통과, 콘솔 에러 0.
 - [x] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   추가 읽기: GDD 0절(재현 원칙, 교실 24석 4×6·통로 1.0m 이상·특징점 3개)

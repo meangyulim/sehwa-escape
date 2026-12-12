@@ -1,4 +1,5 @@
 // 기준 장면 진입점. URL: ?q=high|low  ?view=1..5(고정 시점, 캡처용)  ?shot=1(통계 숨김)  ?stats=1
+//   ?style=0~7 (보이는 학생의 멋 부리기 비트, T1-0m: 1 틴트 2 후드 4 귀걸이)  ?tint=0~1 (틴트 닦기 정도)
 //   ?tod=night|day|morning|dusk (시간대, T1-0j. dusk = 낮 3초 → 10초 전환 → 밤 4초 반복)  ?dusk=0~1 (전환의 한 순간에 멈춤, 캡처용)
 // 키: WASD 이동, Shift 달리기, C 웅크리기, F 손전등, Q 품질 전환, T 시간대(밤→낮→아침→전환), ` 통계
 import * as THREE from 'three';
@@ -106,7 +107,7 @@ addEventListener('keydown', (e) => {
 // ---- 시점 ----
 // 캡처(tools/lookdev-capture.ts)는 ?view=N&q=tier&shot=1 로 이 표를 그대로 쓴다. 시점을 바꾸면 여기만 고친다.
 interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; y?: number }
-interface View { x: number; z: number; yaw: number; pitch: number; flash?: boolean; chaser: ChaserPose; friend?: { x: number; z: number; ry: number; state: CharState } }
+interface View { x: number; z: number; yaw: number; pitch: number; flash?: boolean; chaser: ChaserPose; friend?: { x: number; z: number; ry: number; state: CharState; style?: number } }
 const st = env.stair, d23 = env.door23;
 const VIEWS: Record<number, View> = {
   // 1 복도 끝에서 걸어오는 교무부장님 (ART 8절)
@@ -133,6 +134,11 @@ const VIEWS: Record<number, View> = {
   9: { x: 38.8, z: 0.0, yaw: -Math.PI / 2, pitch: -0.12, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true },
        friend: { x: 40, z: 0.0, ry: -Math.PI / 2, state: 'idle' } },
   8: { x: 30, z: 0.3, yaw: -Math.PI / 2, pitch: -0.02, chaser: { x: 40, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
+  // 10·11 학생 멋 부리기 근접(T1-0m, GDD 4-2): 틴트·연 지퍼 후드·금 링 귀걸이 전부 켠 학생. 10 = 비스듬한 정면, 11 = 등(접힌 후드·백팩)
+  10: { x: 38.35, z: 0.25, yaw: -Math.PI / 2 - 0.12, pitch: -0.2, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true },
+        friend: { x: 40, z: 0.0, ry: -Math.PI / 2 + 0.55, state: 'idle', style: 7 } },
+  11: { x: 41.6, z: 0.4, yaw: Math.PI / 2 + 0.2, pitch: -0.2, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true },
+        friend: { x: 40, z: 0.0, ry: -Math.PI / 2 - 0.3, state: 'idle', style: 7 } },
 };
 const v = VIEWS[view];
 if (v) controls.place(v.x, v.z, v.yaw, v.pitch);
@@ -142,7 +148,10 @@ if (v?.friend) {
   friend.root.visible = true;
   friend.root.position.set(v.friend.x, env.floorY, v.friend.z); friend.root.rotation.y = v.friend.ry;
   friend.setState(v.friend.state);
+  friend.setStyle(v.friend.style ?? 0);
 }
+if (params.has('style')) friend.setStyle(Number(params.get('style')));
+if (params.has('tint')) friend.setTintAmount(Number(params.get('tint')));   // 틴트 닦기 중간 단계 확인(T4-7 연출용)
 
 // 교무부장님 순찰 (자유 이동 모드): 계단으로 올라와(빛이 먼저) 복도를 걷고, 2-3 앞문에서 멈춰 랜턴을 들어 들여다본 뒤 되돌아간다.
 // 걷는 리듬은 일정하게(메트로놈). 속도는 constants.
