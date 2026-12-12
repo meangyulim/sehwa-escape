@@ -118,3 +118,8 @@
 
 - [x] P-21 (12/12) **모델 배치 v2 (선생님 결정: 토큰을 세 회사에 나눠 쓴다).** docs/COLLAB.md 맨 위 '모델 배치 v2'를 읽고 적용한다. 요지: 기획 = Fable(예비 Astra), 서버·통합·아트 = Opus, 월드·조작 = Sonnet, **화면 UI·도구·테스트·이미지 = Astra 6.3(Codex)**, **한국어 콘텐츠 작성과 검수 = Neon(Antigravity)**, 서버 코드 독립 리뷰와 막힌 버그 진단 = Carbon. 구역이 다르면 동시에 돌리고, 한도에 걸리면 표의 예비로 넘겨 계속한다. 필요한 일: COLLAB '호출 명령'에 Astra·Neon·Carbon 각각의 모델 지정 명령을 확인해 적기, TASKS 각 항목의 담당을 이 표대로 고치기, client-dev·content-writer·qa-runner 에이전트는 예비로 남기기.
   결과(12/12): COLLAB '호출 명령'에 Astra(codex.cmd -m gpt-6.3-astra, high)·Neon(gemini-4-neon-high)·Carbon(gemini-4-carbon-high, 최상위가 high) 기록, 셋 다 응답 확인. TASKS 담당을 표대로 바꿈(UI·도구·테스트·이미지 → Astra, 콘텐츠·안내문 → Neon, 리뷰 → Carbon). client-dev·content-writer·qa-runner는 예비.
+
+- [x] P-22 (12/12) **멋 부리기와 단속 (선생님 제보: 교무부장님은 화장·사복을 기가 막히게 잡으시고, 걸리면 그 자리에서 지워야 한다).** GDD 4-2절을 새로 썼고 data/lines.json에 `style` 대사, notes n4에 물티슈 한 줄을 넣었다. 요지: 학생이 낮 대기실에서 틴트·사복 후드·귀걸이를 선택 → 밤에 그 학생에 대한 교무부장님 시야가 늘어남 → 유지하고 탈출하면 보너스, 잡히면 물티슈로 닦는 3초 동작 뒤 코코아. 화장실 거울에서 다시 바를 수 있다.
+  - 넣는 시점: 낮 대기실(P-14)과 같은 4단계. 지금 당장 필요한 것은 두 가지뿐이다: ① art-director가 학생 캐릭터를 만들 때 입술 색·후드·귀걸이를 **켜고 끌 수 있는 부품**으로 만들어 둔다. ② protocol의 플레이어 상태에 style 비트 자리를 잡아 둔다(integrator, T1-1a 때 함께).
+  - 톤: 애정 어린 재현이다. 교무부장님을 희화화하거나 학생을 창피 주는 표현은 넣지 않는다.
+  결과(12/12): ① T1-0m(art-director, T1-0j 다음 — 학생 틴트·후드·귀걸이 켜고 끄는 부품) ② T1-1b(integrator — protocol style 비트, 수도꼭지 위치와 함께) ③ 구현은 T4-7(server-dev 판정 + Astra 선택 UI + client-dev 연출).

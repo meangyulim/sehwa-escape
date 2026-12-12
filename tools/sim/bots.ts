@@ -1,5 +1,5 @@
 import { CHASER, LAYOUT, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
-import { actionNoise, nextState, panelSegment } from '@sehwa/shared/interactables';
+import { actionNoise, nextState, NOISE_RADIUS, panelSegment } from '@sehwa/shared/interactables';
 import { buildLayout, findPath, getFloor, roomCenter, segmentsBlock } from '@sehwa/shared/layout';
 import type { BuildingDef, Layout, ObjState, Rect, Vec2 } from '@sehwa/shared/types';
 import building from '../../data/building.json' with { type: 'json' };
@@ -27,6 +27,7 @@ const inside = (p: Vec2, r: Rect) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p
 export interface Bot extends ChaserPlayer {
   route: Vec2[];
   fleeing: boolean;
+  reactAt?: number;
   hideAt?: string;
   rejected?: string;
   lastDoor?: string;
@@ -56,6 +57,7 @@ export function caught(bot: Bot, time: number) {
   bot.catches++;
   bot.state = 'caught';
   bot.hideAt = bot.rejected = bot.lastDoor = undefined;
+  bot.reactAt = undefined;
   bot.run = false;
   bot.until = time + RULES.RESCUE_HOLD_S;
 }
@@ -67,40 +69,60 @@ function route(from: Vec2, to: Vec2) {
   return path.slice(1).map(p => p.pos);
 }
 
-// Choose by travel distance. Only compare nearby spots, never hide through a wall.
-function seekHide(b: Bot) {
-  let best = HIDE_RANGE;
-  for (const h of floor.hideSpots) {
-    if (h.id === b.rejected || distance(b.pos, h.pos) > best) continue;
-    const path = route(b.pos, h.pos);
-    const length = path.reduce((sum, p, i) => sum + distance(path[i - 1] ?? b.pos, p), 0);
-    if (length > best) continue;
-    best = length;
-    b.hideAt = h.id;
-    b.route = path;
-  }
+function pathLength(from: Vec2, path: Vec2[]) {
+  return path.reduce((sum, p, i) => sum + distance(path[i - 1] ?? from, p), 0);
 }
 
-// Approach a door head-on, cross it, then turn behind the jamb away from the chaser.
-function escapeRoute(b: Bot, threat: Vec2) {
+function toward(from: Vec2, to: Vec2, threat: Vec2) {
+  return (to.x - from.x) * (threat.x - from.x) + (to.z - from.z) * (threat.z - from.z) > 1e-8;
+}
+
+// Compare travel times, including detours around walls. A straight line is a
+// lower bound on the chaser's path, so only close races need a second route.
+function arrivesFirst(b: Bot, threat: Vec2, goal: Vec2, length: number) {
+  // Count only the sprint time already available when choosing an exit.
+  const sprint = Math.min(length, Math.max(0, b.stamina) * PLAYER.RUN);
+  const limit = (sprint / PLAYER.RUN + (length - sprint) / PLAYER.WALK) * CHASER.CHASE;
+  return distance(threat, goal) > limit || pathLength(threat, route(threat, goal)) > limit;
+}
+
+interface Escape { path: Vec2[]; length: number; door?: string; hide?: string }
+
+function pick(options: Escape[], random: () => number) {
+  options.sort((a, b) => a.length - b.length);
+  return options[options.length > 1 && random() < 0.1 ? 1 : 0];
+}
+
+function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
   const p = b.pos;
+  const options: Escape[] = [];
+  for (const h of floor.hideSpots) {
+    if (h.id === b.rejected || distance(p, h.pos) > HIDE_RANGE || toward(p, h.pos, threat)) continue;
+    const path = route(p, h.pos);
+    const length = pathLength(p, path);
+    const first = path.find(q => distance(p, q) > 1e-8);
+    if (length <= HIDE_RANGE && (!first || !toward(p, first, threat)) && arrivesFirst(b, threat, h.pos, length)) {
+      options.push({ path, length, hide: h.id });
+    }
+  }
+  if (options.length) return pick(options, random);
+  // Keep running to the selected exit unless a safe hiding spot comes within reach.
+  if (b.route.length) return;
+
   const area = [...rooms.map(r => r.rect), ...floor.stairs].find(r => inside(p, r));
-  let best = Infinity;
-  let path: Vec2[] = [];
-  let chosen: string | undefined;
   for (const d of doors) {
-    // Do not immediately double back through the same doorway.
-    if (d.id === b.lastDoor || d.state === 'locked' || distance(p, d.pos) >= best) continue;
+    if (d.id === b.lastDoor || d.state === 'locked' || toward(p, d.pos, threat)) continue;
     const sign = (p.z - d.pos.z) * d.dir.z > 0 ? -1 : 1;
     const side = (k: number) => ({ x: d.pos.x, z: d.pos.z + k * d.dir.z * LAYOUT.NAV_IN });
     const near = side(-sign), far = side(sign);
-    if (segmentsBlock(floor.walls, p, near)) continue;
+    if (toward(p, near, threat) || segmentsBlock(floor.walls, p, near)) continue;
+    const length = distance(p, near) + distance(near, d.pos);
+    if (!arrivesFirst(b, threat, d.pos, length)) continue;
     const dx = WORLD.DOOR_W / 2 + PLAYER.RADIUS;
     const turn = { x: far.x + (far.x < threat.x ? -dx : dx), z: far.z };
-    path = [near, far];
-    chosen = d.id;
+    const path = [near, far];
     if (!segmentsBlock(floor.walls, far, turn)) path.push(turn);
-    best = distance(p, d.pos);
+    options.push({ path, length, door: d.id });
   }
   // Room corners and stairwell turns, inset to keep the bot clear of walls.
   for (const r of area ? [area] : floor.stairs) {
@@ -108,16 +130,43 @@ function escapeRoute(b: Bot, threat: Vec2) {
       for (const z of [r.z0 + PLAYER.RADIUS, r.z1 - PLAYER.RADIUS]) {
         const corner = { x, z };
         const d = distance(p, corner);
-        if (d <= PLAYER.RADIUS || d >= best || segmentsBlock(floor.walls, p, corner)) continue;
-        path = [corner];
-        chosen = undefined;
-        best = d;
+        if (d <= PLAYER.RADIUS || toward(p, corner, threat) || segmentsBlock(floor.walls, p, corner)) continue;
+        if (arrivesFirst(b, threat, corner, d)) options.push({ path: [corner], length: d });
       }
     }
   }
-  if (!path.length) throw new Error('No escape route on 3F');
-  b.lastDoor = chosen;
-  return path;
+  return pick(options, random);
+}
+
+function visible(w: World, p: Vec2) {
+  return distance(p, w.chaser.pos) <= CHASER.SIGHT && !segmentsBlock(floor.walls, p, w.chaser.pos) &&
+    !doors.some(d => (w.objs.get(d.id) ?? d.state) !== 'open' && segmentsBlock([d.panel], p, w.chaser.pos));
+}
+
+function unsafeWalk(b: Bot, w: World, path: Vec2[]) {
+  const threat = w.chaser.pos;
+  const next = path.find(p => distance(p, b.pos) > 1e-8);
+  if (!next) return false;
+  if (toward(b.pos, next, threat)) return true;
+  // Check the next waypoint too: the room center may be behind a wall.
+  return [next, path.at(-1)!].some(pos => distance(pos, threat) <= CHASER.SIGHT &&
+    chaserSees(layout, w.chaser, { ...b, pos, immune: false }, w.objs));
+}
+
+function walkRoute(b: Bot, w: World, aware: boolean) {
+  if (!aware) return route(b.pos, randomRoom(w.random, b.pos));
+  const options = centers.filter(p => distance(b.pos, p) > PLAYER.REACH);
+  while (options.length) {
+    const [goal] = options.splice(Math.floor(w.random() * options.length), 1);
+    const path = route(b.pos, goal!);
+    // The nearest nav node can be a step backwards even for a room ahead.
+    if (path[1] && toward(b.pos, path[0]!, w.chaser.pos) && !segmentsBlock(floor.walls, b.pos, path[1])) {
+      path.shift();
+    }
+    if (!unsafeWalk(b, w, path)) return path;
+  }
+  // Wait in cover when all routes lead back toward the threat.
+  return [];
 }
 
 function move(b: Bot, w: World) {
@@ -156,19 +205,35 @@ export function advance(b: Bot, w: World) {
   }
   b.state = 'free';
   b.immune = s.t < b.grace;
-  const seen = !b.immune && distance(b.pos, s.pos) <= CHASER.SIGHT && chaserSees(layout, s, b, w.objs);
+  const range = distance(b.pos, s.pos);
+  const seen = !b.immune && range <= CHASER.SIGHT && chaserSees(layout, s, b, w.objs);
+  const heard = (s.mode === 'CHASE' && range <= NOISE_RADIUS.run) || (s.door !== null && range <= NOISE_RADIUS.door);
+  const aware = seen || heard || visible(w, b.pos);
   if (!seen) b.rejected = undefined;
-  if (seen && !b.fleeing) {
-    b.fleeing = true;
-    b.lastDoor = undefined;
+  if (!aware) b.reactAt = undefined;
+  if (!b.fleeing && aware && (seen || b.reactAt !== undefined || unsafeWalk(b, w, b.route))) {
+    b.reactAt ??= s.t + 0.3 + w.random() * 0.3;
     b.route = [];
-  }
-  if (b.fleeing && !b.hideAt) seekHide(b);
-  if (!b.route.length) {
+    if (s.t + 1e-8 < b.reactAt) return;
+    b.reactAt = undefined;
     b.fleeing = seen;
-    b.route = seen ? escapeRoute(b, s.pos) : route(b.pos, randomRoom(w.random, b.pos));
+    b.lastDoor = undefined;
   }
-  b.run = b.fleeing && b.stamina + 1e-8 >= DT;
+  if (b.fleeing && aware && b.route.length && toward(b.pos, b.route[0]!, s.pos)) {
+    b.route = [];
+    b.hideAt = undefined;
+  }
+  if (!b.route.length && !seen) b.fleeing = false;
+  if (b.fleeing && aware && !b.hideAt) {
+    const choice = escapeRoute(b, s.pos, w.random);
+    if (choice) {
+      b.route = choice.path;
+      b.lastDoor = choice.door;
+      b.hideAt = choice.hide;
+    }
+  }
+  if (!b.fleeing && !b.route.length) b.route = walkRoute(b, w, aware);
+  b.run = b.fleeing && b.route.length > 0 && b.stamina + 1e-8 >= DT;
   b.stamina = b.run ? b.stamina - DT : Math.min(PLAYER.STAMINA_S, b.stamina + DT * PLAYER.STAMINA_S / PLAYER.STAMINA_REGEN_S);
   move(b, w);
   if (b.hideAt && !b.route.length) {
@@ -177,6 +242,7 @@ export function advance(b: Bot, w: World) {
     } else {
       b.state = 'hidden';
       b.until = s.t + CHASER.SEARCH_S;
+      b.reactAt = undefined;
       b.run = b.fleeing = false;
     }
     b.hideAt = undefined;

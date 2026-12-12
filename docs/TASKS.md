@@ -138,6 +138,7 @@
   할 일: ① 학생 캐릭터 얼굴의 검은 얼룩(앞머리가 얼굴을 파고듦) — 머리카락과 얼굴 면 분리. ② 화장실 부품(prefabs.ts): 세면기 3개의 볼·수전, 물비누, 칸 문 3~4개 구분선·손잡이, 거울에 방이 어렴풋이 비치는 가짜 반사. T1-1은 이 부품을 그대로 쓴다.
   완료 기준: lookdev 캡처에서 학생 얼굴 깨끗 / 화장실 시점 6 디테일 / 콘솔 에러 0 / typecheck·테스트 통과.
   결과(12/12): 학생 얼굴 얼룩 제거(characters.ts, 앞머리를 구면 모자로 교체) / prefabs.ts 화장실 — 세면기 볼 테두리·오목면·배수구, 주둥이 휘어진 수전+레버, 물비누 펌프 2개, 칸 문 구분선 3줄·킥플레이트·손잡이, 거울 가짜 반사(칸 문·틈·등 번짐). 근접 시점 `?view=9` 추가. 캡처 tools/out/lookdev-k/(view9 학생 얼굴, view6 화장실). typecheck·테스트 36개 통과, 콘솔 에러 0(HMR 재요청 중단 제외).
+- [ ] **T1-0m 학생 멋 부리기 부품 (P-22 ①)** · art-director(opus, medium 가능 — 작은 수정) — T1-0j 다음. 학생 캐릭터의 입술 색(틴트)·사복 후드·귀걸이를 켜고 끌 수 있는 부품으로(characters.ts API에 style 옵션). GDD 4-2절 톤: 애정 어린 재현, 희화화·창피 주기 금지. lookdev 근접 캡처 1장.
 - [x] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   추가 읽기: GDD 0절(재현 원칙, 교실 24석 4×6·통로 1.0m 이상·특징점 3개)
@@ -145,7 +146,7 @@
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150. 프레임당 삼각형 ≤30만.
   결과(12/12, world-builder): client/src/world(index·floor·floorWorld·rooms·objects·decals·exteriorWorld·dims·ctx·types·util·dev) — 방 단위 청크 15개(벽·소품 shell / 방 안 inner / 책상 hi·lo 인스턴스), 문짝·스위치·블라인드·전자칠판·수도꼭지·의자·분필 setter, 계단실, 창밖(exterior 재사용+동쪽 연장), 엘리베이터 안내문 코드(3층엔 엘리베이터 없음, T3-0). 시험장 `?mode=world&view=1..9`, 캡처 `npx tsx tools/world-capture.ts`. 실측(그림자 패스 포함, 1280x800): 고품질 80~140콜·15~27만 삼각형(최악 시점 8: 140콜·26.8만), 저품질 39~98콜·10~20만, 콘솔 에러 0. typecheck·build 통과, 커밋 안 함. 남은 것: layout 수도꼭지 pos(x0+1.8,-2.0)가 시각 세면기(z≈-4.8)와 어긋남, 화장실 문 사물은 문짝 없음(기준 장면대로 꺾인 입구), 태블릿 실측 전.
   총괄 확인(12/12): typecheck·test 57·build 통과, world-view1(복도)·view2(교실 24석) 캡처 확인. 실측 고품질 삼각형 최대 26.8만(한계 30만 안).
-- [ ] **T1-1b 화장실 수도꼭지 위치 (T1-1 발견)** · integrator(opus) — layout의 수도꼭지 사물 위치(x0+1.8, z -2.0)를 화장실 부품 세면기(z≈-4.8)에 맞춘다. T1-5b 재조정 때 함께.
+- [ ] **T1-1b 수도꼭지 위치 + style 비트 (T1-1 발견, P-22 ②)** · integrator(opus) — ① layout의 수도꼭지 사물 위치(x0+1.8, z -2.0)를 화장실 부품 세면기(z≈-4.8)에 맞춘다. ② protocol 플레이어 상태에 style 비트 자리(틴트·후드·귀걸이, GDD 4-2절)를 잡고 CONTRACTS·계약 변경 기록. 동작 구현은 T4-7.
 - [x] **T1-1a 사물 상호작용·점프 소리 계약 (PLANNING_INBOX P-13, Q-1, Q-2, 설계 변경)** · integrator(opus) — T1-2 전에
   읽기: GDD 4절(점프)·4-1절(사물 상호작용)·5절(엘리베이터 호출), PLANNING_INBOX P-13 전문, shared/types.ts·protocol.ts·constants.ts·layout.ts, CONTRACTS 3절
   할 일: ① `shared/types.ts`에 `InteractableDef {id, kind, roomId, pos, state}` ② `shared/interactables.ts`에 kind별 효과표(noiseRadius, blocksSight, hide, loot, cooldown) — 문·전등 스위치·은신처·블라인드·수도꼭지·전자칠판·의자·분필·간식·엘리베이터 호출(반경 20m, 층별 쿨다운 30초)·착지 소리(반경 6m) ③ layout이 방 type별로 사물 자동 배치(문은 Door에서, 스위치는 문 옆, 의자는 좌석에서, 교실 24석) ④ protocol: C2S `interact {id, action}`·`throw {x,z}`·착지 이벤트, S2C `obj {id, state}`·`noise {x,z,kind}` ⑤ 닫힌 문을 segmentsBlock 시야 판정에 선분으로 ⑥ constants에 추격자 '문 열기 지연 1.5초'·'흔적 조사' 값 ⑦ CONTRACTS 3절 흐름과 계약 변경 기록. 서버는 점프를 위치 검증에 넣지 않는다(2D 유지).
@@ -221,6 +222,7 @@
 - [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
+- [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + Codex Astra 6.3(낮 대기실 선택 UI) + client-dev(거울에서 다시 바르기·물티슈 연출) — 대사는 data/lines.json `style`.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
