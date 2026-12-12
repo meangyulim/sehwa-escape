@@ -24,14 +24,14 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span>${texts[i]}</span></label>`).join('');
   const counts = ['4','5','6'];
   root.innerHTML = `<div class="entry">${school()}
-    <div class="brand"><span>SEHWA</span><h1>${ui.title}</h1></div>
-    <form class="glass gate" autocomplete="off">
-      <h2>${teacher ? ui.teacher : ui.student}</h2>
+    <div class="brand"><h1>${ui.title}</h1></div>
+    <form class="paper ruled tape two gate" autocomplete="off">
+      <h2>${teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
       ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>${room}
       <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['shared','separate'],[ui.shared,ui.separate],'shared')}</fieldset>
       <fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset></div>`
       : `${room}<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
-      <p role="alert"></p><button class="primary">${teacher ? ui.create : ui.enter} <span>→</span></button>
+      <p role="alert"></p><button class="key ink" data-sfx="paper">${teacher ? ui.create : ui.enter} <span>→</span></button>
     </form></div>`;
   const form = root.querySelector('form')!;
   const code = form.querySelector<HTMLInputElement>('[name=room]')!;

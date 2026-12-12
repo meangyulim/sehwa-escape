@@ -254,13 +254,14 @@
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
 - [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
 
-- [ ] **T2-6 UI 아트 패스: 'AI 같지 않은' 인디 게임 UI (선생님 요청 12/12)** · art-director(opus)
+- [x] **T2-6 UI 아트 패스: 'AI 같지 않은' 인디 게임 UI (선생님 요청 12/12)** · art-director(opus)
   선생님 말씀: "로비 배경 디자인은 좋은데, 폰트 같은 디테일과 UI적인 부분을 AI 같지 않고 비슷한 스팀 인디게임 스테디셀러처럼." → 배경 일러스트는 유지, 글꼴·패널·버튼·입력칸·안내 문구·HUD를 다시 디자인한다.
   읽기: docs/STYLE.md 6절, docs/ART.md 2절(세 기둥), docs/ART_SIGNATURE.md, GDD 0절, 캡처 `tools/out/ui-stage2/`(teacher·lobby·class·map·pause·end·sunset·b0, 폰 버전 포함), client/src/ui/stage.css·teacher.ts·lobby.ts·entry.ts, client/src/ui/touchControls.ts, client/src/art/lookdev/hud.css
   피할 것(지금 화면이 'AI 같아' 보이는 이유): 반투명 유리 카드 + 둥근 모서리 + 얇은 테두리, 노란 그라데이션 알약 버튼, 시스템 고딕 한 가지, 영문 자간 넓힌 부제('S E H W A'), 화면 오른쪽 가운데 떠 있는 폼, 아이콘 없는 균일한 버튼 줄. 특정 게임의 UI를 그대로 베끼지 않는다.
   방향: 이 게임만의 손맛 — 학교 물건에서 온 UI(예: 교무수첩·출석부·알림장 종이, 명찰, 도장, 분필, 마스킹테이프, 교실 팻말)처럼 세계 안에 있는 듯한 화면을 art-director가 STYLE 6절 기준으로 정한다. 제목·숫자·본문 글꼴 위계(예: 손글씨/명조 계열 제목 + 읽기 좋은 본문), 한글 글꼴은 무료 상업 이용 가능(OFL 등) + 쓰는 글자만 잘라(subset) woff2로, 합계 400KB 이하(첫 로딩 5MB 예산). 누르면 눌리는 느낌(살짝 내려앉음·종이 소리 자리), 52px 이상 터치, 태블릿·폰 둘 다.
   범위: 교사·학생 입장 화면, 교사 화면(조작·순위표·평면도), 낮 대기실 HUD(조 표시·안내 한 줄·정원), 종례→노을 자막, 게임 중 HUD(조·열쇠·시간)·터치 버튼. 동작·통신 코드는 건드리지 않는다(T2-2n이 ui/의 net 연결을 바꾸는 중 → session.ts·fakeNet.ts는 고치지 않고, 마크업·CSS·글꼴 파일만). 함께: lint 1건(art/lookdev/exterior.ts `_moonDir`).
   완료 기준: STYLE 6절 갱신(글꼴·색·재질·버튼 상태 규칙), 시안 캡처(teacher·lobby·class·pause·end·HUD, 태블릿 1280×800 + 폰 390×844)를 `tools/out/ui-art/`에 두고 직접 본다. `?teacher=1&fake=1`·`?mode=lobby&fake=1` 콘솔 에러 0, typecheck·test·build·lint 통과, 글꼴 용량 기록.
+  결과(12/13): '학교 물건' UI(종이 회신서·테이프·명찰·도장·키캡, 밤 HUD는 판 없이 명찰·쪽지·아이콘 원판). 글꼴 Noto Serif KR(제목·숫자·자막)+Noto Sans KR(본문), OFL, 이 PC 글꼴에서 부분 글꼴로(`tools/fonts.ts`, 새 다운로드 없음) 합계 164KB. STYLE 6절·ART 6절·LICENSES 갱신, 캡처 `tools/out/ui-art` 35장(`tools/ui-capture.ts`), 콘솔 에러 0, typecheck·test 176·build·lint 통과. 동작 코드 변경 없음(teacher.ts 평면도 색·열쇠 아이콘·상태 글자의 ◆ 제거, lobby 팻말 글꼴, touchControls CSS만).
 
 ## 3단계 — 건물 전체
 - [x] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에

@@ -25,7 +25,7 @@ function signs(scene: THREE.Scene) {
     c.fillRect(12,12,232,168);
     c.fillStyle = '#1b2a4a';
     c.textAlign = 'center';
-    c.font = 'bold 110px Pretendard, sans-serif';
+    c.font = '900 108px "Sehwa Serif", "Sehwa Sans", "Malgun Gothic", serif';
     c.fillText(teamName(n),128,133);
     c.fillStyle = '#d7bb88';
     c.fillRect(84,0,88,22);
@@ -53,7 +53,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   const canvas = renderer.domElement;
   root.classList.add('lobby');
-  root.innerHTML = `<div class="glass team"><i></i><b></b></div><div class="glass hint" role="status"></div>
+  root.innerHTML = `<div class="tag team"><b></b></div><div class="paper tape hint" role="status"></div>
     <div class="fade"></div><div class="caption" role="status"></div>`;
   root.prepend(canvas);
   const art = createArt(renderer, scene, camera);

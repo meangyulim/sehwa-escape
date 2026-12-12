@@ -17,6 +17,8 @@ const HAZE = new THREE.Color(0xc9d3dc);
 const hz = (c: number, k: number) => new THREE.Color(c).lerp(HAZE, k).getHex();
 
 /** 창밖 풍경 한 벌. 하늘·낮 색·가로등은 조명 리그가 쓰는 공용 uniform(SKY_UNIFORMS, uDay)을 따라가므로 따로 갱신하지 않는다 */
+// moonDir is kept for callers (world/exteriorWorld.ts); the moon now follows SKY_UNIFORMS from the light rig.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function exterior(FY: number, _moonDir?: THREE.Vector3): THREE.Group {
   const g = new THREE.Group(); g.name = 'exterior';
   const skyMesh = sky(FY);

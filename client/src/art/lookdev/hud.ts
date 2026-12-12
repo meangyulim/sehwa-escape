@@ -1,5 +1,5 @@
 // HUD 시안 (ART 6절): 조이스틱 · 버튼 3개(달리기·웅크리기·손) · 조 열쇠 현황 · 타이머만.
-// 반투명 남색 판 + 호박색 강조. 아이콘은 단순 도형(SVG). ui-icons.png(Codex)가 오면 교체.
+// STYLE 6절: 명찰(조 색 띠) + 열쇠고리, 판 없는 타이머, 아이콘 원형 버튼(누르면 내려앉음). 아이콘은 단순 도형(SVG).
 import './hud.css';
 
 const ICON = {
@@ -32,9 +32,9 @@ export function createHud(): Hud {
   el.className = 'hud';
   el.innerHTML = `
     <div class="hud-top">
-      <div class="panel keys"><span class="team-dot"></span><span class="label">3조</span>${KEYRING}</div>
+      <div class="tag keys" style="--color:#3a78d8"><span class="label">3조</span>${KEYRING}</div>
       <div class="spacer"></div>
-      <div class="panel timer"><span class="t">24:13</span></div>
+      <div class="timer"><i class="ico" style="--i:var(--i-clock)"></i><span class="t">24:13</span></div>
     </div>
     <div class="joy"><div class="joy-knob"></div></div>
     <div class="btns">
@@ -42,7 +42,7 @@ export function createHud(): Hud {
       <button class="btn crouch" aria-label="웅크리기">${ICON.crouch}<span>웅크리기</span></button>
       <button class="btn hand" aria-label="조사하기">${ICON.hand}<span>조사</span></button>
     </div>
-    <div class="toast"></div>
+    <div class="toast paper tape"></div>
     <div class="rotate" role="alert"><div class="rotate-card"><svg viewBox="0 0 64 64" aria-hidden="true"><rect class="ph" x="22" y="8" width="20" height="36" rx="4"/><path class="arc" d="M12 46a22 22 0 0 0 30 10"/><path class="arr" d="M38 51l4 5-6 2"/></svg><p>가로로 돌려 주세요</p><span>화면을 눕히면 시야가 넓어지고 버튼이 캐릭터를 가리지 않아요</span></div></div>
     <pre class="stats"></pre>`;
   document.body.appendChild(el);

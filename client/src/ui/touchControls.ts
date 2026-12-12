@@ -1,26 +1,30 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱, 오른쪽 빈 곳 = 한 손가락 드래그 시점,
-// 오른쪽 아래 = 조사·점프·달리기(토글)·웅크리기(토글). 모든 버튼 44px 이상. 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
+// 오른쪽 아래 = 조사·점프·달리기(토글)·웅크리기(토글). 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
+import './theme.css';
 import type { InputState } from '../player/input';
 
 export interface UiLines { interact: string; run: string; crouch: string; stand: string; jump: string; stamina: string; act: Record<string, string> }
 
 const CSS = `
-.tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:system-ui,"Malgun Gothic",sans-serif;color:#fff}
+.tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
 .tc *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none}
 .tc-zone{position:absolute;top:0;bottom:0;pointer-events:auto}
 .tc-L{left:0;width:45%}.tc-R{right:0;width:55%}
-.tc-base{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);display:none}
-.tc-knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.45)}
-.tc-btn{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(20,24,40,.55);color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;padding:4px}
-.tc-btn.on{background:rgba(120,170,255,.7)}
-.tc-btn.dim{opacity:.55}
-.tc-act{right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:96px;height:96px;font-size:17px}
-.tc-jump{right:136px;bottom:40px;width:72px;height:72px}
-.tc-run{right:36px;bottom:140px;width:68px;height:68px}
-.tc-crouch{right:124px;bottom:128px;width:68px;height:68px}
-.tc-stam{position:absolute;left:16px;top:16px;width:120px;height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden}
-.tc-stam>i{display:block;height:100%;width:100%;background:#9fd0ff;transform-origin:left}
+.tc-base{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:2px dashed rgba(243,238,226,.5);background:radial-gradient(circle,rgba(14,22,38,.05) 35%,rgba(14,22,38,.34) 72%);display:none}
+.tc-knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(243,238,226,.9);box-shadow:inset 0 -4px 0 rgba(30,42,68,.22),0 4px 10px rgba(4,8,18,.45)}
+.tc-btn{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(243,238,226,.58);background:rgba(14,22,38,.74);color:#f3eee2;font:700 12px/1.12 var(--sans);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:4px;word-break:keep-all;box-shadow:0 4px 0 rgba(4,8,18,.62),0 9px 14px -6px rgba(4,8,18,.7);transition:transform .08s,box-shadow .08s,background .15s,border-color .15s,color .15s,opacity .15s}
+.tc-btn::before{content:"";width:28px;height:28px;flex:none;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.tc-btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(4,8,18,.62),0 3px 6px -3px rgba(4,8,18,.7)}
+.tc-btn.on{background:rgba(255,200,120,.24);border-color:#ffc878;color:#ffc878}
+.tc-btn.dim{opacity:.5}
+.tc-act{--i:var(--i-hand);right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:92px;height:92px;font-size:14px;border-color:rgba(255,200,120,.8)}
+.tc-act::before{width:34px;height:34px}
+.tc-jump{--i:var(--i-jump);right:134px;bottom:28px;width:68px;height:68px}
+.tc-run{--i:var(--i-run);right:30px;bottom:134px;width:68px;height:68px}
+.tc-crouch{--i:var(--i-crouch);right:116px;bottom:116px;width:68px;height:68px}
+.tc-stam{position:absolute;left:16px;top:16px;width:120px;height:5px;border-radius:3px;background:rgba(243,238,226,.22);overflow:hidden}
+.tc-stam>i{display:block;height:100%;width:100%;background:#ffc878;transform-origin:left}
 `;
 
 export class TouchControls {

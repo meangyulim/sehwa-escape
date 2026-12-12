@@ -1,63 +1,59 @@
-/* HUD 시안 — 반투명 남색 판 + 호박색 강조. 값은 STYLE.md로 옮긴다. */
-:root {
-  --hud-bg: rgba(14, 22, 38, 0.62);
-  --hud-line: rgba(157, 184, 255, 0.18);
-  --hud-text: #e9e4d8;
-  --hud-dim: rgba(233, 228, 216, 0.55);
-  --hud-warm: #ffc878;
-  --hud-radius: 14px;
-  --hud-font: 'Pretendard', 'Pretendard Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif;
-}
-.hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--hud-font); color: var(--hud-text); user-select: none; -webkit-user-select: none; }
+/* 게임 중 HUD (STYLE 6절). 재료는 ui/theme.css(종이 명찰·아이콘·글꼴)와 같다. 화면 위에 판(카드)을 깔지 않는다. */
+@import '../../ui/theme.css';
+.hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--sans); color: var(--chalk); user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
 .hud * { box-sizing: border-box; }
-.hud .panel { background: var(--hud-bg); border: 1px solid var(--hud-line); border-radius: var(--hud-radius); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
-.hud-top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; align-items: flex-start; gap: 12px; }
+.hud-top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); display: flex; align-items: flex-start; gap: 12px; }
 .hud-top .spacer { flex: 1; }
-.keys { display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 10px; }
-.keys .team-dot { width: 12px; height: 12px; border-radius: 50%; background: #3a78d8; box-shadow: 0 0 0 2px rgba(58, 120, 216, 0.3); }
-.keys .label { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; margin-right: 4px; }
-.keyring { width: 104px; height: 40px; overflow: visible; }
-.keyring .ring, .keyring .link { fill: none; stroke: rgba(233, 228, 216, 0.55); stroke-width: 2.4; stroke-linecap: round; }
-.keyring .piece > * { fill: rgba(255, 255, 255, 0.06); stroke: rgba(233, 228, 216, 0.62); stroke-width: 2.1; stroke-dasharray: 3.2 2.2; transition: fill 0.25s, stroke 0.25s; }
-.keyring .piece .hole { fill: rgba(14, 22, 38, 0.9); }
-.keyring .piece.got > * { fill: var(--hud-warm); stroke: #fff1d2; stroke-dasharray: none; filter: drop-shadow(0 0 4px rgba(255, 200, 120, 0.55)); }
-.keyring .piece.got .hole { fill: rgba(14, 22, 38, 0.95); filter: none; }
-/* 타이머는 오른쪽 위: 가운데에 두면 좁은 화면에서 조 패널과 겹쳤다(P-6 6) */
-.timer { flex: none; padding: 6px 12px; opacity: 0.85; }
-.timer .t { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+/* 명찰: 밤에는 달빛 아래 종이처럼 한 단계 어둡게(화면에서 가장 밝은 것은 랜턴이어야 한다) */
+.hud .tag.keys { height: 46px; gap: 8px; padding-right: 10px; filter: brightness(.8) saturate(.9); }
+.keys .label { font: 800 18px/1 var(--serif); margin-right: 2px; }
+.keyring { width: 98px; height: 38px; overflow: visible; }
+.keyring .ring, .keyring .link { fill: none; stroke: rgba(30, 42, 68, .7); stroke-width: 2.4; stroke-linecap: round; }
+.keyring .piece > * { fill: rgba(30, 42, 68, .08); stroke: rgba(30, 42, 68, .72); stroke-width: 2; stroke-dasharray: 3.2 2.2; transition: fill .25s, stroke .25s; }
+.keyring .piece .hole { fill: var(--paper); }
+.keyring .piece.got > * { fill: var(--amber); stroke: #8a5a1c; stroke-dasharray: none; }
+.keyring .piece.got .hole { fill: var(--paper); }
+/* 타이머: 판 없이 글자만, 작게(ART 3-3: 시간은 달이 말한다) */
+.timer { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 2px; opacity: .82; text-shadow: 0 1px 2px rgba(4, 8, 18, .9), 0 0 12px rgba(4, 8, 18, .7); }
+.timer .ico { font-size: 15px; filter: drop-shadow(0 1px 2px rgba(4, 8, 18, .9)); }
+.timer .t { font: 700 19px/1 var(--serif); letter-spacing: .03em; }
 
+/* 조이스틱: 분필 원 + 종이 손잡이 */
 .joy { position: absolute; left: max(28px, env(safe-area-inset-left)); bottom: max(28px, env(safe-area-inset-bottom)); width: 150px; height: 150px; border-radius: 50%; pointer-events: auto; touch-action: none;
-  background: radial-gradient(circle, rgba(14, 22, 38, 0.15) 0%, rgba(14, 22, 38, 0.5) 70%); border: 1.5px solid rgba(233, 228, 216, 0.16); transition: border-color 0.2s; }
-.joy.on { border-color: rgba(255, 200, 120, 0.55); }
-.joy-knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: rgba(233, 228, 216, 0.16); border: 1.5px solid rgba(233, 228, 216, 0.35); transition: transform 0.15s ease-out, background 0.2s; }
-.joy.on .joy-knob { transition: none; background: rgba(255, 200, 120, 0.3); }
+  background: radial-gradient(circle, rgba(14, 22, 38, .04) 35%, rgba(14, 22, 38, .34) 72%); border: 2px dashed rgba(243, 238, 226, .4); transition: border-color .2s; }
+.joy.on { border-color: rgba(255, 200, 120, .7); }
+.joy-knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: rgba(243, 238, 226, .5);
+  box-shadow: inset 0 -4px 0 rgba(30, 42, 68, .22), 0 4px 10px rgba(4, 8, 18, .45); transition: transform .15s ease-out, background .2s; }
+.joy.on .joy-knob { transition: none; background: rgba(255, 220, 170, .95); }
 
+/* 버튼: 어두운 원판 + 종이색 테두리·아이콘 + 아래 두께. 누르면 3px 내려앉고 호박색 */
 .btns { position: absolute; right: max(26px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); width: 220px; height: 200px; pointer-events: none; }
-.btn { position: absolute; pointer-events: auto; touch-action: none; display: grid; place-items: center; align-content: center; gap: 1px; border-radius: 50%; cursor: pointer;
-  background: var(--hud-bg); border: 1.5px solid rgba(233, 228, 216, 0.2); color: var(--hud-text); font: 600 11px var(--hud-font); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  transition: transform 0.15s ease-out, background 0.2s, border-color 0.2s; }
-.btn svg { width: 30px; height: 30px; stroke: var(--hud-text); fill: var(--hud-text); }
+.btn { position: absolute; pointer-events: auto; touch-action: none; display: grid; place-items: center; align-content: center; gap: 2px; border-radius: 50%; cursor: pointer;
+  background: rgba(14, 22, 38, .74); border: 2px solid rgba(243, 238, 226, .58); color: var(--chalk); font: 700 12px/1.1 var(--sans);
+  box-shadow: 0 4px 0 rgba(4, 8, 18, .62), 0 9px 14px -6px rgba(4, 8, 18, .7);
+  transition: transform .08s, box-shadow .08s, background .15s, border-color .15s, color .15s; }
+.btn svg { width: 30px; height: 30px; stroke: currentColor; fill: currentColor; }
 .btn svg path[fill="none"] { fill: none; }
-.btn span { opacity: 0.75; }
-.btn.on { transform: scale(0.92); background: rgba(255, 200, 120, 0.22); border-color: rgba(255, 200, 120, 0.75); }
-.btn.on svg { stroke: var(--hud-warm); fill: var(--hud-warm); }
-.btn.hand { width: 92px; height: 92px; right: 0; bottom: 0; border-color: rgba(255, 200, 120, 0.5); }
+.btn.on { transform: translateY(3px); box-shadow: 0 1px 0 rgba(4, 8, 18, .62), 0 3px 6px -3px rgba(4, 8, 18, .7); background: rgba(255, 200, 120, .24); border-color: var(--amber); color: var(--amber); }
+.btn.hand { width: 92px; height: 92px; right: 0; bottom: 0; border-color: rgba(255, 200, 120, .8); font-size: 14px; }
 .btn.hand svg { width: 36px; height: 36px; fill: none; }
 .btn.run { width: 70px; height: 70px; right: 112px; bottom: 6px; }
 .btn.crouch { width: 70px; height: 70px; right: 22px; bottom: 112px; }
 
-.toast { position: absolute; left: 50%; top: 22%; transform: translate(-50%, 8px); opacity: 0; padding: 10px 18px; border-radius: 12px; background: var(--hud-bg); border: 1px solid rgba(255, 200, 120, 0.45); font-size: 15px; transition: opacity 0.25s, transform 0.25s; }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.stats { position: absolute; right: 10px; top: 64px; margin: 0; padding: 6px 8px; font: 11px/1.35 ui-monospace, Consolas, monospace; color: #9db8ff; background: rgba(0, 0, 0, 0.35); border-radius: 6px; display: none; }
+/* 알림 = 테이프로 붙인 쪽지 */
+.toast { filter: brightness(.9); position: absolute; left: 50%; top: 20%; transform: translate(-50%, 8px) rotate(-.8deg); opacity: 0; padding: 11px 20px 12px 22px; font: 600 15px/1.3 var(--sans); transition: opacity .25s, transform .25s; }
+.toast.tape::before { top: -11px; left: -14px; width: 52px; height: 22px; transform: rotate(-24deg); }
+.toast.show { opacity: 1; transform: translate(-50%, 0) rotate(-.8deg); }
+.stats { position: absolute; right: 10px; top: 64px; margin: 0; padding: 6px 8px; font: 11px/1.35 ui-monospace, Consolas, monospace; color: #9db8ff; background: rgba(0, 0, 0, .35); border-radius: 6px; display: none; }
 
-/* 세로 화면 안내 (P-6 6): 터치 기기를 세로로 들면 게임 대신 '가로로 돌려 주세요' */
-.rotate { position: absolute; inset: 0; display: none; place-items: center; pointer-events: auto; background: radial-gradient(circle at 50% 40%, #1b2a4a 0%, #0e1626 70%); }
-.rotate-card { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; max-width: 280px; }
+/* 세로 화면 안내 */
+.rotate { position: absolute; inset: 0; display: none; place-items: center; pointer-events: auto; background: radial-gradient(circle at 50% 40%, var(--night-2) 0%, var(--night) 70%); }
+.rotate-card { display: grid; justify-items: center; gap: 12px; padding: 24px; text-align: center; max-width: 290px; }
 .rotate-card svg { width: 84px; height: 84px; fill: none; stroke-linecap: round; stroke-linejoin: round; animation: rot-hint 2.4s ease-in-out infinite; transform-origin: 32px 26px; }
-.rotate-card .ph { stroke: var(--hud-text); stroke-width: 3; }
-.rotate-card .arc, .rotate-card .arr { stroke: var(--hud-warm); stroke-width: 3; }
-.rotate-card p { margin: 0; font-size: 20px; font-weight: 700; }
-.rotate-card span { font-size: 13px; color: var(--hud-dim); line-height: 1.5; }
+.rotate-card .ph { stroke: var(--chalk); stroke-width: 3; }
+.rotate-card .arc, .rotate-card .arr { stroke: var(--amber); stroke-width: 3; }
+.rotate-card p { margin: 0; font: 700 22px var(--serif); }
+.rotate-card span { font-size: 13px; color: var(--chalk-soft); line-height: 1.55; }
 @keyframes rot-hint { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) and (pointer: coarse) {
   .rotate { display: grid; }
