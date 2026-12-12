@@ -140,3 +140,9 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 결과: 6F~B1 단면도·반층 인원·조 색 점·교무부장님 위치와 상태·층별 평면도 구현(낮 3F 자동 펼침). 기존 overview로 충분함. 새 문구는 ui.planTitle “{floor} 평면도”, ui.alerts[4] “낮 순찰”.
 1280×800 가상 학생 30명·6조에서 전 층 펼침과 순위표 무스크롤 확인(`tools/out/ui-stage3/`), 콘솔 오류 0. typecheck·test(231개)·build·lint 통과.
 총괄 확인(12/13): 구역 밖 변경 없음(teacher·teacherMap·teacherPreview·stage.css, lines.json ui 2키). 단면도 캡처 확인(반층 방은 아래층 줄). 글꼴 다시 만듦.
+
+## H-16 [Antigravity Carbon] 3단계 서버·층간 추격 독립 리뷰 (진단만) — 상태: 진행 (12/13)
+읽기: docs/CONTRACTS.md 1·3절, docs/GDD.md 4·4-1·5절('층 이동'), docs/PLANNING_INBOX.md P-24, shared/(protocol·constants·layout·types).ts, server/src/(chaser·room·hub·validate·world·simFloors·tuning).ts, client/src/net/(index·interp).ts, 직전 리뷰 docs/reviews/2026-12-13-stage2-code.md
+할 일: **명령을 실행하지 않고 코드를 고치지 않는다.** `docs/reviews/2026-12-13-stage3-code.md`에 표로: 파일:줄 | 문제 | 근거 | 재현 시나리오 한 줄 | 중요도. 특히 ① 층을 넘는 추격의 끼임·순간이동(계단·반층·엘리베이터, 층 선택 가중치, 시작 60초 5층 금지) ② 은신처 정원·대기석 순서의 경쟁 조건(두 사람이 같은 틱에 숨기·구출) ③ 계단실 위·아래층 snap.c 싣기와 층 바뀐 뒤 snap 버리기의 어긋남 ④ 30명 틱 비용(소켓 쓰기 2.3ms가 대부분이라는 측정, 줄일 곳) ⑤ 직전 리뷰 '고칠 것' 5건 반영 여부.
+완료 기준: 리뷰 파일 1개, ①~⑤ 각각 판정, '4단계 전 고칠 것' ≤5.
+결과:
