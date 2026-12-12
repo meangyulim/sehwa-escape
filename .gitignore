@@ -3,3 +3,4 @@ dist/
 .env
 client/public/private/
 *.log
+tools/out/

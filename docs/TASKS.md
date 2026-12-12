@@ -10,11 +10,14 @@
   규칙: 공식 배포처(winget, npm 공식 레지스트리)만 사용. 출처 불명의 설치 스크립트를 내려받아 실행하지 않는다. 관리자 권한 창(UAC)이 뜨면 선생님이 승인. winget에 없는 것은 설치하지 말고 보고. cloudflared는 2단계 전까지 없어도 진행 가능.
   완료 기준: 위 명령이 모두 버전을 출력(cloudflared 제외 가능). 설치한 것과 버전을 이 항목에 한 줄 기록.
 - [x] **T0-1 프로젝트 초기화** · integrator(opus)
-  결과(12/12): workspaces shared·server·client, TS strict(tsconfig.base.json), Vite 8 + three, ws + tsx, vitest(루트 vitest.config.ts), eslint flat. `npm run dev`/`test`/`typecheck`/`lint`/`build` 확인. 로컬 git 첫 커밋.
+  결과(12/12): workspaces shared·server·client, TS strict(tsconfig.base.json), Vite 8 + three, ws + tsx, vitest(루트 vitest.config.ts), eslint flat. `npm run dev`/`test`/`typecheck`/`lint`/`build` 확인. 로컬 git 첫 커밋 `ee1224e`(저장소 로컬 user.name/email 설정 후).
+  총괄 확인(12/12): "listening 8787"·Vite ready, `npm test` 2개 통과. 첫 위임 에이전트가 claude-opus-5-5 / effort high로 실행됨(정의와 일치).
   읽기: CLAUDE.md, ARCHITECTURE 1·8절
   할 일: npm workspaces(client, server, shared), TypeScript strict, Vite, vitest, eslint. `npm run dev`(클라+서버 동시), `npm test`. git init, 첫 커밋(로컬만). GitHub 설정은 하지 않는다 → 끝나면 총괄이 Codex에 HANDOFF H-0을 넘긴다.
   완료 기준: `npm run dev`로 빈 Three.js 화면과 서버 "listening 8787" 로그. `npm test` 통과(더미 1개).
-- [ ] **T0-2 건물 레이아웃 생성기** · world-builder(sonnet)
+- [x] **T0-2 건물 레이아웃 생성기** · world-builder(sonnet)
+  결과(12/12): shared/layout.ts(buildLayout·segmentsBlock·findPath·findNodePath·nearestNode·floorExtent), shared/layout.test.ts 12개 통과, `npx tsx tools/layout-svg.ts` → tools/out/index.html. 6F는 부분 층이라 길이≈30.5m(마지막 연결 계단+3m)로 가정, 북쪽 방은 계단실과 겹치면 동쪽으로 밀리고 끝에서 넘치면 서쪽으로 되밀림. 선생님 SVG 확인 대기.
+  총괄 확인(12/12): `npx vitest run` 14개 통과, layout-svg로 7개 층 SVG 생성 확인. 6F만 길이 130 미충족(부분 층 가정) → 선생님 확인 항목.
   읽기: ARCHITECTURE 2·3절, shared/types.ts, data/building.json
   할 일: `shared/layout.ts` — buildLayout, segmentsBlock, findPath(A*). 단위 테스트.
   완료 기준: 7개 층 모두 방이 겹치지 않고 길이 130을 채움 / 모든 방 중심에서 중앙현관까지 경로 존재 / `tools/layout-svg.ts`가 층별 평면도 SVG를 `tools/out/`에 출력(선생님 확인용).
@@ -83,3 +86,4 @@
 ## 계약 변경 기록
 (날짜 · 무엇을 · 왜)
 - 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)
+- 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해
