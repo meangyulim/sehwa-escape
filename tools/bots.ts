@@ -1,145 +1,310 @@
-// 봇 부하 시험 (T2-1): 교사 1 + 학생 봇 N 이 실제 ws 로 접속해 pose 10Hz 를 보낸다.
-//   npx tsx tools/bots.ts --count 30 --minutes 10 --start-after 60
-// 환경변수 TEACHER_PIN(서버와 같은 값). --url 기본 ws://127.0.0.1:8787. --room 코드를 주면 교사 없이 그 방에 들어간다.
-// 봇은 낮 대기실에서 자기 조 교실(2-n반)에 들어가 team 을 보내고, 복도를 걷다 뛰다 문을 여닫고 가끔 점프 착지(land)한다.
-// start-after 초 뒤 교사 봇이 admin start → 밤 시작 층에서 계속 돌아다닌다. 서버 틱 통계는 서버 로그(30초마다)에서 본다.
+// TEACHER_PIN is read only from the environment. Use --local for isolated server metrics.
+// npx tsx tools/bots.ts --local --minutes 30 --start-after 180 --count 30
+// Without --local: [--url ws://127.0.0.1:8787] [--room CODE] (existing room, no teacher).
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import WebSocket from 'ws';
-import { NET, PLAYER, WORLD } from '@sehwa/shared/constants';
-import { annexEdge, buildLayout, floorExtent, getRoom } from '@sehwa/shared/layout';
-import type { C2S, S2C } from '@sehwa/shared/protocol';
-import type { BuildingDef, FloorId, InteractableDef, ObjState, Vec2 } from '@sehwa/shared/types';
+import { CHASER, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
+import { annexEdge, buildLayout, findPath, floorExtent, getRoom, roomCenter, type PathPoint } from '@sehwa/shared/layout';
+import { STATE_CODE, type C2S, type S2C } from '@sehwa/shared/protocol';
+import type { BuildingDef, FloorId, ObjState, Vec2 } from '@sehwa/shared/types';
 import building from '../data/building.json' with { type: 'json' };
+import { writeLoadReport } from './multi-report.ts';
 
-const args = new Map<string, string>();
-for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i]!.replace(/^--/, ''), process.argv[i + 1] ?? '');
-const URL = args.get('url') ?? `ws://127.0.0.1:${NET.PORT}`;
-const COUNT = Number(args.get('count') ?? 30);
-const MINUTES = Number(args.get('minutes') ?? 10);
-const START_AFTER = Number(args.get('start-after') ?? 60);
-const PIN = process.env.TEACHER_PIN ?? args.get('pin') ?? '';
-const TEAMS = 6;
+const { values: args } = parseArgs({ options: {
+  local: { type: 'boolean' }, url: { type: 'string' }, room: { type: 'string' },
+  count: { type: 'string' }, minutes: { type: 'string' }, 'start-after': { type: 'string' }, out: { type: 'string' },
+} });
+const port = Number(process.env.PORT ?? NET.PORT);
+const url = args.url ?? `ws://127.0.0.1:${port}`;
+const count = Number(args.count ?? 30);
+const duration = Number(args.minutes ?? (args.local ? 30 : 10)) * 60000;
+const startAfter = Number(args['start-after'] ?? Math.max(60, duration / 1000 - RULES.GAME_MIN * 60)) * 1000;
+const pin = process.env.TEACHER_PIN;
+if (!args.room && !pin) throw Error('Set TEACHER_PIN in the environment');
+if (args.local && (args.url || args.room)) throw Error('--local creates its own room and server');
+if (!Number.isInteger(count) || count < 1 || count > RULES.MAX_TEAMS * RULES.MAX_PER_TEAM ||
+    !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(startAfter) || startAfter < 0) throw Error('Invalid load parameters');
 
-const layout = buildLayout(building as unknown as BuildingDef);
-const floors = new Map(layout.floors.map((f) => [f.id, f]));
-// 복도 벽에 난 문만 (별동·막다른 방 쪽 제외)
-const doorsOn = (f: FloorId) => {
-  const fl = floors.get(f)!, edge = annexEdge(fl) + 1;
-  return fl.objects.filter((o) => o.kind === 'door' && o.state !== 'locked' && Math.abs(Math.abs(o.pos.z) - WORLD.CORRIDOR_HALF) < 0.1 && o.pos.x > edge);
-};
-
-const stats = { welcome: 0, snap: 0, correct: 0, obj: 0, noise: 0, errors: {} as Record<string, number>, closed: 0, rosterTeamed: 0 };
+const def = building as unknown as BuildingDef;
+const layout = buildLayout(def);
+const floors = new Map(layout.floors.map(f => [f.id, f]));
+const hold = getRoom(layout, def.holdRoomId)!;
+const rnd = (min: number, max: number) => min + Math.random() * (max - min);
 const send = (ws: WebSocket, m: C2S) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const stats = {
+  welcome: 0, teamed: 0, night: 0, snap: 0, correct: 0, obj: 0, noise: 0, hidden: 0,
+  caught: 0, rescued: 0, stood: 0, closed: 0, reconnected: 0, errors: {} as Record<string, number>,
+};
+const error = (code: string) => { stats.errors[code] = (stats.errors[code] ?? 0) + 1; };
+const out = resolve(args.out ?? 'tools/out/multi');
+const log = resolve(out, 'samples.jsonl');
+let stopping = false;
+let t0 = performance.now();
+function record(data: object) {
+  const row = JSON.stringify({ elapsed: Math.round((performance.now() - t0) / 1000), ...data, ...stats });
+  if (args.local) appendFileSync(log, row + '\n');
+  console.log(row);
+}
 
-interface Step { to: Vec2; then?: () => void }
+async function startServer() {
+  mkdirSync(out, { recursive: true });
+  writeFileSync(log, '');
+  const child = spawn(process.execPath, [...process.execArgv, 'server/src/index.ts'], {
+    cwd: resolve(import.meta.dirname, '..'), env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  process.once('exit', () => child.kill());
+  await new Promise<void>((ready, reject) => {
+    child.on('error', reject);
+    child.once('exit', () => {
+      if (!stopping) { console.error('Server exited unexpectedly'); process.exit(1); }
+    });
+    createInterface({ input: child.stdout }).on('line', line => {
+      if (line.startsWith('listening ')) ready();
+      else if (line.startsWith('{')) {
+        const sample = JSON.parse(line);
+        if (sample.stats) record({ server: sample });
+      }
+    });
+  });
+}
+
+// Reuse the issued token on transport failures. Never retry an intentional server close.
+function connect(hello: Extract<C2S, { t: 'hello' }>, receive: (m: S2C, ws: WebSocket) => void) {
+  let token: string | undefined;
+  let retries = 0;
+  const open = () => {
+    if (stopping) return;
+    const ws = new WebSocket(url);
+    ws.on('open', () => send(ws, token ? { ...hello, token, pin: undefined } : hello));
+    ws.on('message', data => {
+      const m = JSON.parse(data.toString()) as S2C;
+      if (m.t === 'welcome') {
+        if (token) stats.reconnected++;
+        token = m.token;
+        hello.room = m.room;
+        retries = 0;
+      }
+      if (m.t === 'error') error(m.code);
+      receive(m, ws);
+    });
+    ws.on('error', () => error('transport'));
+    ws.on('close', code => {
+      if (stopping) return;
+      stats.closed++;
+      if (code < 4000 && retries++ < 5) setTimeout(open, 500 * retries);
+      else { error('disconnected'); process.exitCode = 1; }
+    });
+  };
+  open();
+}
+
+const claims = new Map<number, number>();
+const hidden = new Set<number>();
+const doorsUsed = new Map<string, number>();
+type Step = PathPoint & { then?: () => void };
 class Bot {
-  ws: WebSocket;
-  id = 0; f: FloorId = '3F'; x = 0; z = 0; yaw = 0; run = false;
+  ws?: WebSocket;
+  id = 0;
+  f: FloorId = '3F';
+  x = 0; z = 0; yaw = 0; run = false;
   plan: Step[] = [];
   phase = 'lobby';
+  team = 0;
   objs = new Map<string, ObjState>();
-  teamed = false;
-  constructor(readonly i: number, readonly room: string) {
-    this.ws = new WebSocket(URL);
-    this.ws.on('open', () => send(this.ws, { t: 'hello', room, name: `봇${i}`, role: 'student' }));
-    this.ws.on('message', (d) => this.onMsg(JSON.parse(d.toString()) as S2C));
-    this.ws.on('close', () => { stats.closed++; });
-    this.ws.on('error', () => {});
+  selfRelease = false;
+  chaser: Extract<S2C, { t: 'snap' }>['c'] = null;
+  releaseAt = 0;
+  waitingUntil = 0;
+  hiding = false;
+  target = 0;
+  started = false;
+  constructor(readonly i: number, room: string) {
+    connect({ t: 'hello', room, name: `봇${i}`, role: 'student' }, (m, ws) => {
+      if (m.t === 'welcome') this.ws = ws;
+      this.onMsg(m);
+    });
+  }
+  reset() {
+    if (this.target) claims.delete(this.target);
+    this.target = this.waitingUntil = 0;
+    this.hiding = false;
+    this.plan = [];
+    this.chaser = null;
   }
   onMsg(m: S2C) {
     switch (m.t) {
-      case 'welcome': stats.welcome++; this.id = m.you; this.phase = m.phase; if (m.pos) Object.assign(this, { f: m.pos.f, x: m.pos.x, z: m.pos.z }); break;
-      case 'snap': stats.snap++; break;
-      case 'correct': if (m.why === 'speed') stats.correct++; Object.assign(this, { f: m.f, x: m.x, z: m.z }); this.plan = []; break;
+      case 'welcome':
+        if (!this.id) stats.welcome++;
+        this.id = m.you;
+        this.phase = m.phase;
+        this.team = m.players.find(p => p.id === this.id)?.team ?? 0;
+        if (m.pos) Object.assign(this, m.pos);
+        this.reset();
+        break;
+      case 'roster': this.team = m.players.find(p => p.id === this.id)?.team ?? 0; break;
+      case 'snap': stats.snap++; this.chaser = m.c; break;
+      case 'correct':
+        if (m.why === 'speed') stats.correct++;
+        Object.assign(this, { f: m.f, x: m.x, z: m.z });
+        this.reset();
+        break;
       case 'obj': stats.obj++; this.objs.set(m.id, m.state); break;
-      case 'objs': for (const [id, s] of m.s) this.objs.set(id, s); break;
+      case 'objs': this.objs = new Map(m.s); break;
       case 'noise': stats.noise++; break;
-      case 'phase': this.phase = m.phase; break;
-      case 'error': stats.errors[m.code] = (stats.errors[m.code] ?? 0) + 1; break;
+      case 'phase':
+        this.phase = m.phase;
+        if (m.phase === 'playing' && !this.started) { this.started = true; stats.night++; }
+        break;
+      case 'caught':
+        if (m.id === this.id) {
+          if (!this.releaseAt) { stats.caught++; this.selfRelease = Math.random() < 0.3; }
+          this.releaseAt = m.releaseAt;
+        }
+        break;
+      case 'rescued':
+        if (m.id === this.id) {
+          if (m.by === null) stats.stood++; else stats.rescued++;
+          this.releaseAt = 0;
+        }
+        if (m.id === this.target) this.reset();
+        break;
     }
   }
-  corridor(): Vec2 {
-    const fl = floors.get(this.f)!;
-    return { x: rnd(annexEdge(fl) + 3, floorExtent(fl) - 3), z: rnd(-0.9, 0.9) };
+  route(floor: FloorId, pos: Vec2, then?: () => void) {
+    const path = findPath(layout, { floor: this.f, pos: { x: this.x, z: this.z } }, { floor, pos });
+    if (!path) return false;
+    this.plan = path.slice(1);
+    this.plan.at(-1)!.then = then;
+    return true;
   }
-  makePlan() {
-    const team = (this.i % TEAMS) + 1;
-    if (this.phase === 'lobby' && !this.teamed) {
+  makePlan(now: number) {
+    const fl = floors.get(this.f)!;
+    this.run = Math.random() < 0.35;
+    if (this.phase === 'lobby' && !this.team) {
+      const team = this.i % RULES.MAX_TEAMS + 1;
       const r = getRoom(layout, `2-${team}`)!;
-      const dx = r.doors[0]!.pos.x, cz = (r.rect.z0 + r.rect.z1) / 2;
-      this.plan = [{ to: { x: dx, z: 0 } }, { to: { x: dx, z: cz } },
-        { to: { x: dx, z: cz }, then: () => { send(this.ws, { t: 'team', team }); this.teamed = true; } },
-        { to: { x: dx, z: 0 } }];
+      this.run = true;
+      const x = r.doors[0]!.pos.x;
+      this.plan = [{ floor: this.f, pos: { x, z: 0 } },
+        { floor: this.f, pos: { x, z: roomCenter(r).z }, then: () => send(this.ws!, { t: 'team', team }) },
+        { floor: this.f, pos: { x, z: 0 } }];
       return;
     }
-    if (Math.random() < 0.3) {
-      // 가장 가까운 문을 여닫기
-      const doors = doorsOn(this.f);
-      const d = doors.reduce<InteractableDef | null>((b, o) => (!b || Math.abs(o.pos.x - this.x) < Math.abs(b.pos.x - this.x) ? o : b), null);
-      if (d) {
-        const stand = { x: d.pos.x, z: Math.sign(d.pos.z) * 0.6 };
-        this.plan = [{ to: { x: stand.x, z: this.z } }, { to: stand, then: () => {
-          const open = (this.objs.get(d.id) ?? d.state) === 'open';
-          send(this.ws, { t: 'interact', id: d.id, action: open ? 'close' : 'open' });
-        } }];
+    if (this.phase === 'playing') {
+      const mate = bots.find(b => b.team === this.team && !b.selfRelease && b.releaseAt > now + 15000 && !claims.has(b.id));
+      if (mate && Math.random() < 0.5 && this.route(hold.floor, roomCenter(hold), () => {
+        if (mate.releaseAt > Date.now() + RULES.RESCUE_HOLD_S * 1000 + 500) {
+          send(this.ws!, { t: 'rescue', target: mate.id, hold: true });
+          this.waitingUntil = Date.now() + (RULES.RESCUE_HOLD_S + 1) * 1000;
+        } else this.reset();
+      })) {
+        this.run = true;
+        this.target = mate.id;
+        claims.set(mate.id, this.id);
+        return;
+      }
+      if (Math.random() < 0.2 && fl.hideSpots.length) {
+        const spot = fl.hideSpots[Math.floor(Math.random() * fl.hideSpots.length)]!;
+        if (this.route(this.f, spot.pos, () => {
+          if (this.chaser && Math.hypot(this.chaser[0] - this.x, this.chaser[1] - this.z) < CHASER.SIGHT + 2) return;
+          send(this.ws!, { t: 'hide', spot: spot.id });
+          this.hiding = true;
+          this.waitingUntil = Date.now() + rnd(2000, 9000);
+        })) return;
+      }
+      if (Math.random() < 0.15 && this.chaser && Math.abs(this.chaser[1]) < 1) {
+        this.run = true;
+        if (this.route(this.f, { x: this.chaser[0], z: this.chaser[1] })) return;
+      }
+    }
+    const edge = annexEdge(fl) + 3;
+    if (Math.random() < 0.2) {
+      const door = fl.objects.find(o => o.kind === 'door' && o.state !== 'locked' && o.pos.x > edge &&
+        Math.abs(o.pos.x - this.x) < 5 && Math.abs(o.pos.z) === WORLD.CORRIDOR_HALF && (doorsUsed.get(o.id) ?? 0) < now);
+      if (door && this.route(this.f, { x: door.pos.x, z: Math.sign(door.pos.z) * 0.6 }, () => {
+        send(this.ws!, { t: 'interact', id: door.id, action: (this.objs.get(door.id) ?? door.state) === 'open' ? 'close' : 'open' });
+      })) {
+        doorsUsed.set(door.id, now + 15000);
         return;
       }
     }
-    this.run = Math.random() < 0.3;
-    this.plan = [{ to: this.corridor() }];
+    this.route(this.f, { x: rnd(edge, floorExtent(fl) - 3), z: rnd(-0.9, 0.9) });
   }
-  step(dt: number) {
-    if (!this.id || this.ws.readyState !== WebSocket.OPEN || this.phase === 'paused' || this.phase === 'ended') return;
-    if (this.plan.length === 0) this.makePlan();
-    const s = this.plan[0]!;
+  step(dt: number, now: number) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.phase === 'paused' || this.phase === 'ended') return;
+    if (this.releaseAt) {
+      if (now > this.releaseAt + 150 && now > this.waitingUntil) {
+        send(this.ws, { t: 'standUp' });
+        this.waitingUntil = now + 2000;
+      }
+      return;
+    }
+    if (now < this.waitingUntil) return;
+    if (this.hiding) { send(this.ws, { t: 'hide', spot: null }); this.hiding = false; }
+    if (!this.plan.length) {
+      if (this.target) this.reset();
+      this.makePlan(now);
+    }
+    const s = this.plan[0];
+    if (!s) return;
     const speed = (this.run ? PLAYER.RUN : PLAYER.WALK) * dt;
-    const dx = s.to.x - this.x, dz = s.to.z - this.z, d = Math.hypot(dx, dz);
-    if (d <= speed) { this.x = s.to.x; this.z = s.to.z; this.plan.shift(); s.then?.(); }
-    else { this.x += (dx / d) * speed; this.z += (dz / d) * speed; this.yaw = Math.atan2(dz, dx); }
+    const dx = s.pos.x - this.x, dz = s.pos.z - this.z, d = Math.hypot(dx, dz);
+    const arrived = d <= speed || s.floor !== this.f;
+    if (arrived) { this.f = s.floor; this.x = s.pos.x; this.z = s.pos.z; this.plan.shift(); }
+    else { this.x += dx / d * speed; this.z += dz / d * speed; this.yaw = Math.atan2(-dx, -dz); }
     send(this.ws, { t: 'pose', f: this.f, x: this.x, z: this.z, yaw: this.yaw, run: this.run ? 1 : 0, crouch: 0 });
+    if (arrived) s.then?.();
     if (Math.random() < 0.005) send(this.ws, { t: 'land' });
   }
 }
 
-async function teacherRoom(): Promise<{ ws: WebSocket | null; code: string }> {
-  const given = args.get('room');
-  if (given) return { ws: null, code: given };
-  const ws = new WebSocket(URL);
-  return new Promise((resolve, reject) => {
-    ws.on('open', () => send(ws, { t: 'hello', room: '', name: '', role: 'teacher', pin: PIN }));
-    ws.on('message', (d) => {
-      const m = JSON.parse(d.toString()) as S2C;
-      if (m.t === 'welcome') resolve({ ws, code: m.room });
-      if (m.t === 'roster') stats.rosterTeamed = m.players.filter((p) => p.team > 0).length;
-      if (m.t === 'error') reject(new Error(`teacher: ${m.code}`));
+let teacher: WebSocket | undefined;
+async function createRoom() {
+  return new Promise<string>((ready, reject) => {
+    const timer = setTimeout(() => reject(Error('Teacher connection timed out')), 15000);
+    connect({ t: 'hello', room: '', name: '', role: 'teacher', pin }, (m, ws) => {
+      if (m.t === 'welcome') { clearTimeout(timer); teacher = ws; ready(m.room); }
+      if (m.t === 'error') reject(Error(m.code));
+      if (m.t === 'roster') stats.teamed = m.players.filter(p => p.team > 0).length;
+      if (m.t === 'overview') for (const [id, , , , state] of m.p) {
+        if (state === STATE_CODE.hidden) {
+          if (!hidden.has(id)) stats.hidden++;
+          hidden.add(id);
+        } else hidden.delete(id);
+      }
     });
-    ws.on('error', reject);
   });
 }
 
-const { ws: teacher, code } = await teacherRoom();
-console.log(`room ${code}, bots ${COUNT}, ${MINUTES} min`);
-const bots = Array.from({ length: COUNT }, (_, i) => new Bot(i, code));
-const t0 = Date.now();
+if (args.local) await startServer();
+const code = args.room ?? await createRoom();
+t0 = performance.now();
+record({ count, duration, startAfter });
+const bots = Array.from({ length: count }, (_, i) => new Bot(i, code));
 let last = Date.now();
 const loop = setInterval(() => {
-  const now = Date.now(), dt = (now - last) / 1000; last = now;
-  for (const b of bots) b.step(Math.min(dt, 0.2));
+  const now = Date.now(), dt = (now - last) / 1000;
+  last = now;
+  for (const b of bots) b.step(Math.min(dt, 0.15), now);
 }, 1000 / NET.POSE_HZ);
-if (teacher && START_AFTER > 0) setTimeout(() => {
-  console.log(`start (teamed ${stats.rosterTeamed}/${COUNT})`);
-  send(teacher, { t: 'admin', cmd: 'start' });
-}, START_AFTER * 1000);
-let prevSnap = 0;
-const report = setInterval(() => {
-  const el = (Date.now() - t0) / 1000;
-  console.log(JSON.stringify({ t: Math.round(el), welcome: stats.welcome, snapPerS: Math.round((stats.snap - prevSnap) / 30), correct: stats.correct, obj: stats.obj, noise: stats.noise, errors: stats.errors, closed: stats.closed, teamed: stats.rosterTeamed }));
-  prevSnap = stats.snap;
-}, 30_000);
+if (teacher && startAfter > 0 && startAfter < duration) setTimeout(() => {
+  record({ start: true });
+  send(teacher!, { t: 'admin', cmd: 'start' });
+}, startAfter);
+if (!args.local) setInterval(() => record({}), 30000);
 setTimeout(() => {
-  clearInterval(loop); clearInterval(report);
-  console.log(JSON.stringify({ done: true, ...stats }));
-  for (const b of bots) b.ws.close();
+  stopping = true;
+  clearInterval(loop);
+  record({ done: true });
+  if (args.local && duration >= 30000 && !writeLoadReport(out)) process.exitCode = 1;
+  for (const b of bots) b.ws?.close();
   teacher?.close();
-  setTimeout(() => process.exit(0), 500);
-}, MINUTES * 60_000);
+  const startExpected = teacher && startAfter > 0 && startAfter < duration;
+  if (stats.welcome !== count || Object.keys(stats.errors).length || stats.closed !== stats.reconnected ||
+      (startExpected && stats.night !== count)) process.exitCode = 1;
+  setTimeout(() => process.exit(), 500);
+}, duration + (args.local ? 1000 : 0)); // Allow the last server interval to flush before closing sockets.

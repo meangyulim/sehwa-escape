@@ -106,12 +106,14 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 주요 반영: 감시·하대 어감(`다 보고 있어~`, `옳지`) 및 18자 초과 줄(`spotDay[0]`·`spotNight[0]`) 정리, `dayRun`·`dayBow` 각 3줄 추가, `spotNight`에 귀걸이 대사 1줄 보완.
 총괄 확인(12/13): dayRun·dayBow 6줄씩, style 대사 톤 확인. JSON 정상, 해당 키 밖 변경 없음.
 
-## H-12 [Codex Astra 6.3] T2-4 멀티 검증 도구와 30분 부하 시험 — 상태: 진행 (12/13)
+## H-12 [Codex Astra 6.3] T2-4 멀티 검증 도구와 30분 부하 시험 — 상태: 완료
 읽기: docs/TASKS.md T2-1·T2-3·T2-3c 결과 줄과 T2-4, tools/bots.ts, tools/night-stage2.ts, docs/DEPLOY.md, CONTRACTS 3절
 구역: `tools/`만(새 파일 자유). server·shared·client는 고치지 않는다(버그는 결과에 재현 절차로).
 할 일: ① `tools/bots.ts`를 밤 게임까지 쓰도록 확장(낮 착석→교사 시작→밤에 돌아다니기·숨기·잡힘·구출·일어나기 무작위)해서 봇 30개로 30분: 틱 평균·최대(30초 구간별), 오류 0, 메모리(heap·RSS) 시작 대비 증가율, 끊김·재접속 횟수 표. 교사 PIN은 실행 때 환경변수로만 준다(임시값, 파일에 쓰지 않음). ② `tools/multi-check.ts --base <주소> --server <wss 주소>`: Playwright로 학생 2탭 + 교사 1탭을 지정한 주소로 열어 낮→밤→잡힘→구출까지 확인(night-stage2.ts 재사용 가능). 기본값은 로컬. 터널·Pages 쪽 실행은 총괄이 이 도구로 한다.
 완료 기준: ① 결과 표(틱 평균 ≤2ms·최대 ≤5ms 목표, 오류 0, 메모리 증가 10% 이하) `tools/out/multi/`와 HANDOFF 결과에 ② 로컬에서 multi-check 통과 / typecheck·test·build·lint 통과 / 구역 밖 변경 없음.
-결과:
+결과: `TEACHER_PIN` 환경변수 설정 후 `npx tsx tools/bots.ts --local --count 30 --minutes 30 --start-after 180` → `tools/out/multi/report.md` 60구간. 틱 평균 1.980ms·최대 12.792ms(22분, 5ms 초과 11구간으로 목표 미달), 힙 −0.7%·RSS +2.2%, 오류·끊김·재접속 0건, 위치 보정 10회.
+로컬 multi-check 교사 1·학생 2탭 낮→밤→잡힘→구출 및 typecheck·test 181개·build·lint 통과. `tools/out/multi/browser/result.txt`에 기록, Pages·터널은 총괄 실행.
+총괄 확인(12/13): 구역 밖 변경 없음(tools/만). 30분 30명: 평균 1.98ms, 최대 12.8ms(60구간 중 11구간 5ms 초과), 메모리 평탄, 오류·끊김 0. 틱 튐은 T2-5a에서 원인 찾기.
 
 ## H-13 [Antigravity Carbon] 2단계 서버·통신 독립 리뷰 (T2-5, 진단만) — 상태: 완료
 읽기: docs/CONTRACTS.md 1·3·4절, docs/GDD.md 4·5절, docs/ARCHITECTURE.md 4·5·8절, shared/protocol.ts, server/src/(hub·room·validate·world·index·chaser), client/src/net/(index·interp), docs/DEPLOY.md, server/scripts/*.ps1, 직전 리뷰 docs/reviews/2026-12-12-stage1-code.md

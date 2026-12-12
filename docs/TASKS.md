@@ -257,8 +257,9 @@
   완료 기준: 로컬 서버(`TEACHER_PIN` 임시값) + 학생 탭 2개 + 교사 탭 1개로 낮→밤 전환, 서로 보임, 한 명이 잡히고 다른 한 명이 구출(Playwright 스크립트로 자동), 콘솔 에러 0, typecheck·test·build·lint 통과. ui/의 teacher.ts는 고치지 않는다(H-10 진행 중).
   결과(12/13): ui/night.ts·remote.ts 신설(lobby.ts 연결), 서버 snap 보간으로 원격 학생·교무부장님(낮 DAY 서류철·합장 'pray')·잡힘 코코아 머그(CocoaWait, releaseAt)·일어나기 standUp·구하기 5초 hold 버튼·가장자리 조임·chaserSay 자막·greet. lines.json ui.act에 `rescue.hold`·`greet` 2키 추가(content-writer 확인 요청). tools/night-stage2.ts 실서버 3탭: 낮→밤, 서로 보임, 잡힘, 구출(B가 숨었다가 구출), --standup 경로, 콘솔 에러 0. typecheck·test 176·build·lint 통과. 계단 걷기가 아직 없어(T3-1) 테스트는 nav 경로를 걷는 디버그 훅(?debug=1 `__sehwa`)을 씀.
   총괄 확인(12/13): typecheck·test 176 통과, night-stage2 캡처 확인. 잡힘 화면(코코아 머그)이 T2-6 종이·명찰 UI와 아직 안 맞음 → T5-2a 목록. 계단 실제 이동 검증은 T3-1 뒤.
-- [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
+- [x] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
+  결과(12/13, Codex Astra H-12): 30명 30분 평균 1.98ms·최대 12.8ms(→T2-5a ⑥), 메모리 평탄, 오류·끊김 0, 로컬 3탭 낮→밤→잡힘→구출 통과(`tools/multi-check.ts`). 터널·Pages 접속은 T2-5a 뒤 총괄이 같은 도구로, 학교 와이파이 시험은 REVIEW_QUEUE.
 - [x] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
 
 - [x] **T2-6 UI 아트 패스: 'AI 같지 않은' 인디 게임 UI (선생님 요청 12/12)** · art-director(opus)
@@ -273,6 +274,7 @@
 - [ ] **T2-5a 2단계 리뷰 반영 (H-13 '3단계 전에 고칠 것' 5건)** · server-dev(opus) — H-12(30분 부하) 끝난 뒤
   읽기: docs/reviews/2026-12-13-stage2-code.md 맨 위 5건과 ①~④ 판정, server/src/(hub·room·validate·index), client/src/net/index.ts, server/scripts/*.ps1, docs/DEPLOY.md
   ① ping/pong 하트비트로 반쪽 끊김 감지 → asleep, 버리면 안 되는 메시지도 느린 소켓 상한(넘으면 끊고 재접속 유도), 끝난 방 정리(마지막 탭이 남아도 일정 시간 뒤), 재접속 지수 백오프+지터 ② 교사 PIN: IP·전역 시도 제한과 잠금(예: 5회 실패 1분), 방 개수 상한과 방 코드 생성 무한 루프 제거 ③ 밤 진행 중 늦게 들어온 학생은 인원이 가장 적은 조에 자동 배정(P-23 '시작 때 미정자 자동 배정'과 같은 원칙, 교사 setTeam도 진행 중 허용), 재접속 때 판서·점수·교사 토큰 상태 복구 ④ 강제 이동 직후 옛 pose 무시(이동 순번), 웅크림·걷기 속도 예산 분리, 벽 관통·숨기·던지기·층 전환 검증 ⑤ 터널 스크립트: pull --rebase 먼저 하고 config.json만 커밋, 충돌 시 원격 우선으로 되돌리고 로그, 중복 실행 잠금.
+  ⑥ 추가(H-12 결과): 30명 30분 밤 게임에서 틱 최대 12.8ms(60구간 중 11구간 5ms 초과, 평균 1.98ms). `tools/out/multi/report.md`·`samples.jsonl`을 보고 튀는 원인(추격자 길찾기·잡힘 방송·사물 방송 등)을 프로파일로 찾아 고친다. 재측정은 `npx tsx tools/bots.ts`(H-12 확장판, 사용법은 HANDOFF H-12 결과).
   완료 기준: 각 건 테스트(실패 먼저), typecheck·test·build·lint 통과, `TEACHER_PIN=임시 npx tsx tools/bots.ts`(H-12 확장판)로 30개 10분 틱 최대 ≤5ms, DEPLOY.md 갱신.
 
 ## 3단계 — 건물 전체
@@ -296,8 +298,9 @@
   계단실 중앙 벽·난간·반층 방 벽을 layout의 충돌 벽과 시야 벽에 넣어 서버 이동 검증·추격자 시야·길찾기가 월드와 같게. 층 전환 판정(계단 노드)이 클라 stairLink와 같은 위치인지 테스트.
   완료 기준: 테스트, typecheck·test·build 통과, 시뮬 `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안. server/src/는 validate의 벽 출처만 바뀌는 정도로(T2-5a가 뒤이어 손댐).
   결과(12/13, integrator): 원인 = 중앙 벽이 클라 extraWalls에만 있고 layout walls에 없었음, 그리고 nav 계단 노드가 중앙 벽 선 위(x=cx)에 있었음. shared `stairGeom(rect)`·`LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD`(클라 dims·stairs.ts가 이 값을 씀), 중앙 벽을 `FloorLayout.walls`로 옮김(서버 validate·시야·길찾기·클라 충돌 공통, server/src 코드 변경 없음). nav 계단 = out·S + 층 사이 U·L·D, L 주인 = 반층이면 아래층 아니면 위층. 테스트 176→181: 중앙 벽·층 전환 간선(shared), 중앙 벽 관통 거부(validate), nav 경로를 월드 stairGroundRel/stairLinkRel로 걸어 층이 같은 자리에서 바뀌는지(client/src/world/stairs.test.ts). typecheck·test·lint·build 통과, 시뮬 시드1 따돌림 56.4%·잡힘 1.94·끼임 0(전 57.1%·1.99). 남은 것: 2D 시야라 같은 층 안 위·아래 층참(±1.8m)끼리는 서로 보인다(실제는 층참 슬래브가 가림, 영향 작음).
-- [ ] **T3-1d 전 층 화면 점검 (특별실·급식실·강당)** · art-director(opus) — T3-1b 뒤
+- [x] **T3-1d 전 층 화면 점검 (특별실·급식실·강당)** · art-director(opus) — T3-1b 뒤
   읽기: STYLE.md, SPACES 특별실 절, TASKS T3-1 결과 줄. `npx tsx tools/world-tour.ts`로 층마다 3~4장 캡처해 직접 보고, 급식실·강당 달빛(창 없음) 조정, 특별실 가구가 STYLE과 맞는지, 삼각형·드로콜 한도. 고친 뒤 캡처를 `tools/out/world-all/`에.
+  결과(12/13, art-director): 급식실 = 동쪽 높은 띠창 달빛(바닥 창틀 빛 + 빛줄기, 데칼) + 유도등, 강당 = 프로젝터 '신호 없음' 대기 화면이 유일한 빛(무대·객석 앞 번짐) + 유도등, 프리셋 `cafeteria`·`hall`. 자습실·에듀테크실 바닥 회색 카펫(`carpet`). 강당 무대 시점 40만 삼각형(한도 초과) → 19만(반층 방 안에서 본관 방 안쪽 숨김 + 의자 각진 상자). 전 시점 고 56~136콜·25만 이하, 콘솔 에러 0, lint·test 181 통과. 캡처 `tools/out/world-all/{before,high,low}`. STYLE 1·2·3·7절 갱신. 남은 것(world-builder 몫, 작음): B1 창밖이 벽돌만 보이는데 바닥에 달빛 창틀이 듦(지하 채광창으로 볼지 결정 필요), 에듀테크실 곡선 모둠 테이블·시청각실 흰 격자벽은 단순화된 상태.
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
 - [ ] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
