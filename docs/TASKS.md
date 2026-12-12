@@ -153,11 +153,12 @@
   읽기: GDD 4·4-1·8절, constants PLAYER, CONTRACTS 1절, T1-1a 결과
   완료 기준: 터치(조이스틱+드래그)와 키보드(WASD+마우스) 이동, 벽 충돌(layout.walls), 문 통과, 달리기 스태미나, 웅크리기, 숨기 지점 상호작용. 벽 끼임 없음. 낮은 점프(0.45m, 웅크림·은신 중 불가, 착지 소리 이벤트 — Q-1). 사물 1단계 로컬: 문 여닫기(조용히/쾅), 전등, 은신, 의자 넘어뜨리기, 수도꼭지(P-13).
   결과(12/12, client-dev): client/src/player(controller·physics·objects·input·tuning, 테스트 6개)와 ui/touchControls. 터치(떠 있는 조이스틱·한 손가락 시점·조사/점프/달리기·웅크리기 토글 버튼 44px↑)·키보드(WASD·Shift·C·Space·E)·마우스, 벽·닫힌 문·책상 충돌(끼임 6000스텝 시험 통과), 스태미나, 점프 0.45m(웅크림·은신 불가, land 소리·onLand 훅), 문·전등·수도꼭지·의자(달리다 부딪힘)·분필·간식·은신 로컬 사물(LocalObjects, 2단계에서 서버 어댑터로 교체). 시험장 `?mode=player`(월드 T1-1 전 임시). lines.json에 `ui` 절을 추가함(버튼·동작 이름 — content-writer 확인 요청). typecheck·lint·test 42 통과, 커밋 안 함.
-- [ ] **T1-3 추격자 두뇌 (로컬)** · server-dev(opus)
+- [x] **T1-3 추격자 두뇌 (로컬)** · server-dev(opus)
   읽기: GDD 5절, constants CHASER, ARCHITECTURE 3절(nav)·5절, STORY '왜 이 구조인가'
   할 일: `server/src/chaser.ts`를 순수 함수형(입력: layout, 플레이어들, dt → 출력: 새 상태)으로 작성. 1단계에서는 클라가 같은 코드를 로컬로 돌린다(서버 없이).
   추가(P-13·Q-1·Q-2): 닫힌 문은 시야를 막고 여는 데 1.5초, 열린 문 닫기·켜진 불 끄기·물 잠그기, 흔적(열린 문·켜진 불) 있는 방 먼저 살피기, 착지·엘리베이터 '딩'·사물 소리에 반응. 교무부장님은 점프하지 않는다.
   완료 기준: 4개 상태 전이 단위 테스트 / 벽 뒤는 못 봄 / 달리기 소리에 반응 / 같은 대상 20초 추격 후 포기 / 시뮬 1000틱 동안 벽에 끼지 않음 / 닫힌 문 지연·흔적 조사 테스트.
+  결과(12/12): `server/src/chaser.ts` 순수 함수 `stepChaser(state,{layout,players,noises,objs,dt,speedMul}) → {state,events(obj·caught·say)}`, `createChaser`·`chaserCode`·`chaserSees`(hide 무효 판정용)·`pickChaserLine`. 닫힌 문 1.5초 열기, 흔적 방 우선 조사 후 불·물·전자칠판 끄고 문은 밖에서 닫기, 블라인드 올라간 창으로 서 있는 사람 엿보기(웅크리면 안 보임), 20초 포기 후 15초 무시. Node API 없음(클라 로컬 실행 가능). 테스트 15개(전체 57) 통과, 30명 틱 평균 0.16ms. 층간 이동·방송 유인은 T3-2.
 - [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet) — 캐릭터 모델·애니메이션은 T1-0 결과를 사용, 읽기에 docs/STYLE.md 추가
   읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
   완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
@@ -234,3 +235,4 @@
 - 12/12 · shared/types.ts: RoomDef.zone에 'end', stairs.south·floors, RoomLayout.deadEnd 추가(optional). FloorLayout.stairs의 Rect는 z0>0이면 남쪽 줄 계단(입구 z0 쪽=복도 쪽 벽), z1<0이면 북쪽 줄(입구 z1 쪽). constants LAYOUT.ROOM_UNIT_W 추가. 6F 부분 층 연결 계단 2개→1개
 - 12/12 · 화면 캡처 담당을 Antigravity → 총괄/qa-runner(Playwright `tools/lookdev-capture.ts`)로 옮기고, Antigravity는 명령 없이 이미지만 읽고 검수(COLLAB 4-1·5절) · agy 비대화형 실행이 명령 권한을 받을 수 없어서(선생님 결정)
 - 12/12 · T1-1a 사물 상호작용 계약: types `InteractableDef{id,kind,roomId,pos,dir,state}`·`InteractableKind`·`ObjState`·`ObjAction`·`Seat`, `FloorLayout.objects`(필수), RoomType `elevator` 추가 / 새 파일 shared/interactables.ts / layout `classroomSeats()` / protocol C2S `interact`·`throw`·`land`, S2C `obj`·`objs`·`loot`·`noise`(f 포함) / constants `SEAT`, `LAYOUT.OBJ_INSET·SWITCH_OFF·SMARTBOARD_DZ·CHALK_DZ·SNACK_COUNT`, `PLAYER.JUMP_H·JUMP_MIN_S·REACH·THROW_RANGE·EAT_S`, `CHASER.DOOR_OPEN_S·REVERT_S·TRACE_NOTICE·TRACE_INSPECT_S·TRACE_MEMORY_S` · P-13·Q-1·Q-2 (CONTRACTS 1·3·4절). 과제 원문 대비 추가: 사물 방향 `dir`, 늦게 들어온 사람용 `objs`, 획득 알림 `loot`, noise 층 `f`. CONTRACTS 1절 segmentsBlock 인자 순서 오기를 실제(walls,a,b)로 정정
+- 12/12 · constants `CHASER.GIVE_UP_IGNORE_S·CATCH_PAUSE_S·SUSPECT_LOOK_S·SEARCH_RADIUS·SEARCH_LOOK_S·LOOK_SPIN·SAME_SPOT·STAND_OFF·STUCK_S` 추가(모두 임시) · T1-3 추격자 두뇌 세부값. protocol 변경 없음

@@ -45,6 +45,16 @@ export const CHASER = {
   TRACE_NOTICE: 14,                    // 흔적(열린 문·켜진 불·틀린 물·켜진 전자칠판)을 알아채는 거리. 시야·벽 가림 적용 (임시)
   TRACE_INSPECT_S: 6,                  // 흔적이 있는 방을 살피는 시간 ★ (임시)
   TRACE_MEMORY_S: 90,                  // 알아챈 흔적을 기억하는 시간. 지나면 순찰 우선순위에서 뺀다 (임시)
+  // 두뇌(server/src/chaser.ts) 세부값 — 모두 임시, T1-5 시뮬레이션으로 조정
+  GIVE_UP_IGNORE_S: 15,                // 20초 추격 후 포기한 대상을 다시 쫓지 않는 시간
+  CATCH_PAUSE_S: 3,                    // 잡은 뒤 그 자리에 서 있는 시간
+  SUSPECT_LOOK_S: 3,                   // 소리 난 곳에 도착해 둘러보는 시간
+  SEARCH_RADIUS: 8,                    // 수색 중 놓친 지점에서 돌아다니는 반경
+  SEARCH_LOOK_S: 1.5,                  // 수색 지점마다 둘러보는 시간
+  LOOK_SPIN: 1.6,                      // 둘러볼 때 도는 속도 (rad/s)
+  SAME_SPOT: 2,                        // 확인하러 가는 곳에서 이 거리 안의 새 소리는 같은 소리로 본다(계속 나는 물소리 등)
+  STAND_OFF: 0.5,                      // 사물을 되돌릴 때 사물 앞에 서는 거리 (문은 방 바깥쪽)
+  STUCK_S: 3,                          // 걷는 중 이 시간 동안 제자리면 계획을 버리고 새로 짠다
 } as const;
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5, TEAM_WIPE_RESPAWN_S: 60,
