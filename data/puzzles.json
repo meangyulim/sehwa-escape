@@ -1,6 +1,6 @@
 {
-  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다.",
-  "startRooms": ["3-1", "3-3", "3-5", "3-7", "3-9", "3-11"],
+  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다. lead(선택)는 풀었을 때 보상 종이 맨 아래에 뜨는 '다음 갈 곳' 한 줄이다(GDD 7절, P-25). 방 이름으로 말하고 층은 꼭 필요할 때만. startRooms는 조 번호 순서(1조 = 3-1 … 6조 = 3-6, GDD 6절). p-5f-locker의 clue는 낮 대기실의 조 교실(3층 2-N반) 칠판에도 같은 글자로 적힌다.",
+  "startRooms": ["3-1", "3-2", "3-3", "3-4", "3-5", "3-6"],
   "puzzles": [
     { "id": "p-5f-locker", "kind": "code", "roomId": "@start", "title": "사물함 자물쇠",
       "prompt": "교실 뒤 사물함에 네 자리 자물쇠가 걸려 있다.",
@@ -9,10 +9,11 @@
         { "answer": "0723", "clue": "칠판 구석: '오늘 주번 7번, 23번' (두 자리씩)" },
         { "answer": "3004", "clue": "칠판 구석: '오늘 주번 30번, 4번' (두 자리씩)" }
       ],
+      "lead": "손전등이다. 칠판 아랫줄을 다시 보자.",
       "reward": { "item": "flashlight", "noteId": "n1", "score": 50 } },
 
     { "id": "p-4f-piano", "kind": "sequence", "roomId": "4f-music", "clueRoomId": "4f-council", "title": "종소리 건반",
-      "prompt": "피아노 건반 네 개에 스티커가 붙어 있다. 순서대로 누르면…",
+      "prompt": "피아노 건반 네 개에 스티커가 붙어 있다. 스티커 귀퉁이에 작게 '순서는 학생회실에'.",
       "options": ["도", "레", "미", "솔"],
       "variants": [
         { "answer": ["미", "도", "레", "솔"], "clue": "학생회 메모: '시작종 멜로디 = 미 도 레 솔'" },
@@ -23,15 +24,17 @@
 
     { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치",
       "prompt": "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 방화문 잠금이 풀림'.",
+      "lead": "출입증이 나왔다. 컴퓨터실습실에 대 보자.",
       "requires": ["p-5f-locker"], "reward": { "item": "officePass", "noteId": "n3", "score": 50 } },
 
     { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터",
-      "prompt": "화면: '보안 질문 3개에 답하면 열쇠함 위치를 알려 드립니다.'",
+      "prompt": "화면: '출입증을 대고 보안 질문 3개에 답하면 교무실 열쇠함 번호판이 켜집니다.'",
       "quizTags": ["mixed"], "quizCount": 3,
+      "lead": "교무실 열쇠함에 불이 들어왔다. 번호는 달력에.",
       "requires": ["p-3f-switch"], "reward": { "item": "safeHint", "score": 50 } },
 
     { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함",
-      "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. (출입증이 있어야 교무실 문이 열린다)",
+      "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. 번호판이 꺼져 있으면 실습실 컴퓨터가 켜 준다. (교무실 문은 잠겨 있지 않다)",
       "variants": [
         { "answer": "0917", "clue": "교무실 달력: 9일과 17일에 동그라미 (작은 수부터, 두 자리씩)" },
         { "answer": "0321", "clue": "교무실 달력: 3일과 21일에 동그라미 (작은 수부터, 두 자리씩)" },
@@ -46,6 +49,7 @@
         { "answer": "637", "clue": "사서 메모: '예술 → 사회과학 → 언어' 서가의 첫 숫자" },
         { "answer": "815", "clue": "사서 메모: '문학 → 철학 → 기술과학' 서가의 첫 숫자" }
       ],
+      "lead": "방송실 열쇠다. 마이크는 두 번까지.",
       "reward": { "item": "broadcastKey", "noteId": "n5", "score": 50 } },
 
     { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "title": "지시약 비커",
@@ -66,6 +70,7 @@
         { "answer": ["S3", "S2", "S1"], "clue": "칠판: '가지 스위치를 아래에서부터 먼저 닫고, 마지막에 전체 스위치를 닫아라'" },
         { "answer": ["S1", "S2", "S3"], "clue": "칠판: '전체 스위치를 먼저 닫고, 위쪽 전구부터 차례로 켜라'" }
       ],
+      "lead": "옆 지구과학실 표본 상자에 불이 들어왔다.",
       "reward": { "score": 100 } },
 
     { "id": "p-b1-earth", "kind": "quiz", "roomId": "b1-earth", "title": "암석 표본 상자",
@@ -81,7 +86,7 @@
   "specials": [
     { "id": "s-broadcast", "kind": "broadcast", "roomId": "1f-broadcast", "requiresItem": "broadcastKey" },
     { "id": "s-exit", "kind": "exit", "roomId": "1f-door-main" },
-    { "id": "s-detention", "kind": "detention", "roomId": "2f-main-office", "_note": "잡힌 학생 대기석. officePass 없이도 구출 목적 진입은 허용(교무실 문은 구출 시 항상 열림, 열쇠함 퍼즐만 pass 필요)" }
+    { "id": "s-detention", "kind": "detention", "roomId": "2f-main-office", "_note": "잡힌 학생 대기석. 교무실 문은 잠기지 않는다(누구나 출입, GDD 4절 P-25). 열쇠함은 requires(p-2f-pc)로만 막는다. 달력(열쇠함 clue)은 대기석에서 읽힌다." }
   ],
   "keyRule": "A·B·C 중 어느 것이든 BONUS 1개로 대체 가능. 3개 모이면 s-exit 사용 가능."
 }

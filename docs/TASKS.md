@@ -335,11 +335,16 @@
   결과(12/13, art-director): 프리셋 `holdOffice`(대기 방 안에서만, STYLE 1-2절) + 늘 켜진 호박색 천장등·스탠드, 복도 쪽 창 시트지 발광(`warmFrost`)·복도 바닥 번짐·맞은편 벽 창살 무늬·문 안쪽 빛·문 쪽 실내등(복도에서 kOut), 밤에만(`rig.registerWarm` × warmK). 방 재배치: 마주 보는 책상 섬 4개(24자리) + 동쪽 대기석(holdSeats 그대로 소파 3·보조 의자 2, 낮은 탁자·머그·러그·스탠드·탕비 선반·게시판·시계). 캐릭터 `sit` 자세·`mug` 들기(김). 캡처 `tools/out/office-final/`(1-corridor-door·2-seat 외 5장, low/ 3장): 고 89~234콜·15~28만 삼각형(대기석 8명 최악 234/27.9만), 저 59~146콜, 콘솔 에러 0, client typecheck·test·build·lint 통과. **남은 연결(ui 구역)**: `ui/remote.ts`에서 상태 caught인 학생을 `setState('sit')`+`setCarry('mug')`+탁자 쪽 회전(CONTRACTS 1절) — 지금은 서 있는 자세로 보인다.
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
-- [ ] **T3-12 3단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable) — H-19(Astra 다른 눈) 뒤
+- [x] **T3-12 3단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable) — H-19(Astra 다른 눈) 뒤
   보고 첫 줄에 지금 쓰는 모델 이름.
   자료: H-19와 같은 지표·캡처 3장(`tools/out/office-final/2b-rescue.png`, `tools/out/ui-stage3/teacher-section.png`, `tools/out/ui-stage3b/night-subtitle.png`), 리뷰 요약(docs/reviews/2026-12-13-stage3.md, 2026-12-13-stage3-code.md), Astra 다른 눈 `docs/reviews/2026-12-13-stage3-plan-astra.md`. PLANNING_INBOX Q-9.
   할 일: ① Q-9 답 ② Astra 지시의 채택 여부 ③ 4단계로 넘어가기 전 지시 최대 3개(Astra 채택분 포함) ④ 결정은 PLANNING_INBOX(새 P-번호)와 기획 문서에. 코드는 고치지 않는다.
+- [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
+  읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
+  엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
+  완료 기준: 규칙마다 테스트, typecheck·test·build·lint, sim-floors 목표 안.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
+  결과(12/13, planner = Fable 5.2): Q-9 = 딩은 같은 층 20m·추격은 못 끊음·체류 재시작은 방문당 1번, 방송은 조당 2번. 지시 3개 = P-25(퍼즐 종이 든 채 도망, 첫 5분 낮의 메아리·조별 첫 행선지, 교무실 문 안 잠김·잡힌 60초가 단서). Astra ②는 T5-2a로. 선생님 질문 R-7.
 - [x] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
   읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
   ① 5층 → 지하 1층 걸어 내려가기(반층 포함, 끼임 0) ② 로컬 서버에서 교무부장님이 계단으로 층을 넘어 쫓아옴(학생 탭이 계단을 내려가면 따라옴, 층 기록) ③ 봇 30 + 브라우저 학생 2탭 15분: 오류·끊김 0, 틱 최대·평균(다른 무거운 작업이 없는 조용한 상태, 목표 최대 ≤5ms·평균 ≤2ms) ④ 콘솔 에러 0. 임시 TEACHER_PIN은 환경변수만, 띄운 프로세스만 끈다.
@@ -357,18 +362,27 @@
   완료 기준: 항목마다 테스트, typecheck·test·build·lint, sim-chase(3층)·sim-floors 목표 안, stage3-check load 15분(봇 30 + 2탭) 틱 평균 ≤2ms·최대 ≤5ms, 평균이 시간에 따라 오르지 않음. client 쪽(net/interp·chaser/view)을 고치면 결과에 적기.
 
 ## 4단계 — 퍼즐과 스토리
+- [ ] **T4-0 4단계 계약 (P-25)** · integrator(opus) — T3-10·T3-13 뒤, T4-1 전에
+  읽기: PLANNING_INBOX P-25 전문, GDD 4절 '잡힘'·7절 '첫 5분', SPACES office, shared/types.ts PuzzleDef, data/puzzles.json `lead`·`_note`, CONTRACTS 3절 5번·4절
+  ① `PuzzleDef.lead?: string` ② 로비(낮)에서 서버가 그 조의 사물함 clue 한 줄을 내려줌(메시지·필드) ③ 대기석의 그 조 학생에게는 puzzleOpen 없이 교무실 달력 clue가 보임(계약 예외 한 줄) ④ 잡힌 학생의 조작은 '조사'(대기석 분실물 상자 notes.lostbox)와 '일어나기'뿐.
+  완료 기준: 계약 테스트, typecheck·test·build, CONTRACTS·계약 변경 기록.
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
+  추가(P-25): 읽기에 GDD 4절 '잡힘' 하위 2줄·7절 '첫 5분', SPACES office. 교무실 문에 출입증 조건 없음(열쇠함만 requires), 로비 사물함 clue, 대기석 달력 clue, 방송 횟수(T3-13). puzzles.json `startRooms` 3-1~3-6.
 - [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · Codex Astra 6.3 (ui/·puzzle/, 예비 client-dev) + client-dev(player/ 쪽 사물) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방, GDD 4-1절 4단계분(분필 던지기, 간식·정수기, 칠판 표식, 블라인드·전자칠판·악기·엘리베이터 호출 등 나머지 — P-13)
+  추가(P-25 ①): 읽기에 GDD 7절 마지막 묶음. 퍼즐·쪽지 종이를 펴도 게임은 멈추지 않음 — 가로 62%·세로 84% 이하, 뒤를 덮지 않음, 그리는 순서 월드 < 종이 < 자막·남색 조임·잡힘 연출, 같은 층 9m 안 교무부장님이면 가까운 쪽 가장자리 호박색(9m 0 → 5m 최대, 아이콘·글자·깜빡임 없음), 조이스틱·종이 밖 누르면 0.2초 안에 내려가고 적던 답·틀린 횟수 유지. 낮 칠판 사물함 단서·시작 칠판 `lines.startBoard`·보상 종이 `lead` 한 줄. 대기석에서 달력이 읽히고 분실물 상자를 앉은 채 조사.
 - [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · Codex Astra 6.3(결과 화면 등 ui/) + client-dev(sonnet, 연출) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
   추가(P-14): 에필로그 뒤 아침 5초 컷(T1-0j 아침 프리셋, 쪽지 3장 이상이면 책상마다 소보로빵, 합장 인사, 대사 없음 — STORY 4-1절).
+  추가(P-25 ③): 읽기에 GDD 4절 '잡힘' 하위 2줄, SPACES office(달력·분실물 상자 자리).
 - [ ] **T4-4 콘텐츠 확장** · Antigravity Neon (HANDOFF, 예비 content-writer; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
   ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
+  추가(P-25 ②): 읽기에 GDD 7절 '첫 5분'. `lines.startBoard`(routes·spare)와 퍼즐 `lead`를 변형마다 맞추기.
 
 - [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
+  추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).
 - [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + Codex Astra 6.3(낮 대기실 선택 UI) + client-dev(거울에서 다시 바르기·물티슈 연출) — 대사는 data/lines.json `style`.
 
 ## 5단계 — 마감
@@ -377,7 +391,7 @@
 - [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
   추가 목록(12/12): docs/reviews/2026-12-12-stage1.md '5단계 아트 패스(T5-2a)로' 7건(블라인드 그림자 모아레, 나무 패널 암부, 저품질 창빛·유도등 반사, 계단참 창, 화장실 칸 문 명도, 낮 블룸·반사, 교무부장님 라펠·앞머리 외곽선).
   추가(12/13): 잡힘 화면(코코아 머그·일어나기·구하기 버튼)을 T2-6 UI 규칙(STYLE 6절)에 맞추기. 잡힌 학생 화면에 일반 조작 버튼(달리기·조사)이 그대로 보임.
-  추가(12/13, 3단계 검수): docs/reviews/2026-12-13-stage3.md '5단계 아트 패스로' 전부, 계단 층참 흰 선 1개, 5F 바닥-벽 가는 선, B1 지구과학실 띠창 위 하늘 한 줄.
+  추가(12/13, 3단계 검수): docs/reviews/2026-12-13-stage3.md '5단계 아트 패스로' 전부, 계단 층참 흰 선 1개, 5F 바닥-벽 가는 선, B1 지구과학실 띠창 위 하늘 한 줄. 급식실 문 위 큰 숫자 사인(P-25, SPACES cafeteria).
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + Codex Astra 6.3(측정 도구)
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
