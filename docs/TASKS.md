@@ -251,6 +251,10 @@
   완료 기준: 외부망(휴대폰 데이터)에서 Pages 주소로 접속해 2명이 함께 쫓김. 
   ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
   결과(12/13): room.ts에 세계별 교무부장님(낮 DAY·밤은 대기 방에서 시작, 빈 층이면 학생 많은 층으로 이동, 시간 따라 순찰 ×1.3까지)·잡힘(대기 방, −50, caught/releaseAt)·구출(대기 방 안 5초 hold, +30)·standUp·숨기(canHide)·일시정지 코코아 지연·snap.c·overview.c·chaserHint 1Hz·낮 dayRun/dayBow(C greet, S chaserSay). docs/DEPLOY.md + server/scripts(자동 시작·터널 A 고정/B quick tunnel이 config.json 갱신·push), Pages 워크플로는 기존 것. 테스트 176 통과(신규 15), 봇 30개 약 2분: 틱 평균 1.6~1.9ms·최대 3.8~4.8ms. **외부망 실접속은 미확인**(실제 미니PC·터널 필요 → T2-4·⛳). 클라 몫: CHASER_STATE.DAY(4)·chaserSay·greet 처리, 교사 화면 serverUrl 직접 입력(DEPLOY 5절).
+- [ ] **T2-3c 밤 게임을 서버에 연결 (클라)** · client-dev(sonnet)
+  읽기: CONTRACTS 1·3절(snap·caught·releaseAt·standUp·rescued·chaserSay·greet·CHASER_STATE.DAY·obj), TASKS T2-2n·T2-3 결과 줄, GDD 4절(잡힘·구출·60초)
+  ① net 모드(`?fake=1` 아님)에서 밤 게임: 원격 학생은 `net.getInterpolated`로 표시(T1-0m 학생 모델, 조 색 스카프), 사물 상태는 서버 obj로, 교무부장님은 서버 snap으로(로컬 stepChaser 끔, `?mode=player` 단독 연습은 그대로) ② 상태 코드 4(DAY)는 낮 자세(서류철), `chaserSay`는 자막(14m·2초 규칙), 교무부장님 앞에서 조사하면 `greet` ③ 잡힘: 코코아 머그가 `releaseAt`까지 줄고 다 줄면 '일어나기' 버튼 → `standUp`, 조원이 5초 붙잡으면 구출 ④ 쫓기는 본인만 가장자리 조임(snap 5번째 칸).
+  완료 기준: 로컬 서버(`TEACHER_PIN` 임시값) + 학생 탭 2개 + 교사 탭 1개로 낮→밤 전환, 서로 보임, 한 명이 잡히고 다른 한 명이 구출(Playwright 스크립트로 자동), 콘솔 에러 0, typecheck·test·build·lint 통과. ui/의 teacher.ts는 고치지 않는다(H-10 진행 중).
 - [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
 - [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회

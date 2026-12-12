@@ -88,3 +88,20 @@
 결과: 낮 대기실·교사 화면 구현. Playwright 가짜 네트워크 2탭에서 착석·정원·조 유지, 시작→종례·노을·암전→`sehwa:B0`, 일시정지·재개·종료 확인(콘솔 오류 0, 캡처 `tools/out/ui-stage2/`). 타입 검사·테스트 132개·빌드 통과.
 실서버 연동은 `client/src/net/index.ts`의 `net` 내보내기가 필요함. 현 계약은 교사에게 위치를 보내지 않고 조 수 설정·교사의 조 이동 메시지가 없어 이 세 기능은 가짜 네트워크에서만 검증함.
 총괄 확인(12/12): 구역 밖 변경 없음(ui/, main.ts 3줄, lines.json ui 키, HANDOFF). lobby·teacher 캡처 확인. 계약 부족 3건(교사 위치 수신·조 수 설정·교사 조 이동)은 T2-2n(server-dev)으로.
+
+## H-10 [Codex Astra 6.3] 교사 화면 비상용 서버 주소 칸 (T2-3 남은 일) — 상태: 완료
+읽기: docs/DEPLOY.md, client/public/config.json(형식만), client/src/ui/entry.ts·teacher.ts·session.ts, docs/STYLE.md 6절(T2-6 새 UI 규칙)
+구역: `client/src/ui/`(entry.ts·teacher.ts만), `data/lines.json` `ui` 키 추가. net·chaser·player·server는 고치지 않는다(T2-3c 진행 중).
+할 일: 교사 입장 회신서 맨 아래에 접힌 '서버 주소 직접 입력(비상용)' 줄. 펼치면 wss 주소 입력칸, 입력값은 이 기기 localStorage에만 저장하고 config.json보다 우선, '기본값으로' 버튼. 학생 입장에도 같은 접힌 줄(교사가 불러 주는 주소를 칠 수 있게). 형식이 wss:// 또는 ws://localhost가 아니면 안내 한 줄. T2-6 종이 회신서 스타일을 그대로 따른다.
+완료 기준: `?teacher=1&fake=1` 캡처(접힘·펼침) `tools/out/ui-stage2/`, 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음.
+결과: 교사·학생 입장 회신서에 비상용 서버 주소 칸 추가. 주소 검증·기기 저장·config.json보다 우선 적용·기본값 복원을 Chrome과 모의 WebSocket으로 확인.
+typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` 태블릿·폰 접힘/펼침 4장, 콘솔 오류 0건. 글꼴은 구역 밖이라 총괄이 문구 병합 후 `npx tsx tools/fonts.ts` 재실행 필요.
+총괄 확인(12/13): 구역 밖 변경 없음(entry.ts, lines.json ui 키). 태블릿 펼침 캡처 확인. 글꼴은 총괄이 `npx tsx tools/fonts.ts`로 다시 만듦.
+
+## H-11 [Antigravity Neon] 한국어 대사 검수: 낮 교무부장님 대사·멋 부리기 대사 — 상태: 완료
+읽기: docs/STORY.md 0절(주제)·4-1절(낮·밤·아침), docs/GDD.md 4-2절, docs/SPACES.md '교무부장님 캐릭터', data/lines.json `chaser.dayRun`·`chaser.dayBow`·`style` 전체
+할 일: **명령을 실행하지 않는다.** 위 대사를 STORY 톤(교무부장님은 끝까지 품위 있고 다정, 학생을 창피 주지 않음, 희화화 금지)으로 다듬어 data/lines.json의 해당 키만 고친다. dayRun·dayBow는 각 5~6줄로 늘리고, 한 줄 18자 이내(자막 2초). 바꾼 줄은 `docs/reviews/2026-12-13-lines.md`에 전·후 표로.
+완료 기준: JSON 문법 유지, 해당 키 밖 변경 없음, 표 1개.
+결과: 명령 실행 없이 `data/lines.json`의 `chaser.dayRun`(6줄)·`chaser.dayBow`(6줄)·`style`만 STORY 톤과 18자 이내 기준에 맞춰 다듬고(JSON 문법 유지, 타 키 미변경), 수정·추가 12건의 전·후 표를 `docs/reviews/2026-12-13-lines.md`에 작성함.
+주요 반영: 감시·하대 어감(`다 보고 있어~`, `옳지`) 및 18자 초과 줄(`spotDay[0]`·`spotNight[0]`) 정리, `dayRun`·`dayBow` 각 3줄 추가, `spotNight`에 귀걸이 대사 1줄 보완.
+총괄 확인(12/13): dayRun·dayBow 6줄씩, style 대사 톤 확인. JSON 정상, 해당 키 밖 변경 없음.
