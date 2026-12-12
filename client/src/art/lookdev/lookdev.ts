@@ -107,6 +107,9 @@ const VIEWS: Record<number, View> = {
   // 7 교무부장님 1.5m 근접 정면(T1-0i: 얼굴·안경·머리 조형 검수). 합장 대기 자세
   7: { x: 38.5, z: 0.0, yaw: -Math.PI / 2, pitch: -0.14, chaser: { x: 40, z: 0.0, ry: -Math.PI / 2, state: 'idle' } },
   // 8 교무부장님 10m 복도(T1-0i: 실루엣만으로 알아보는지 — 머리 볼륨 + 안경 + 재킷 + 랜턴)
+  // 9 학생 얼굴 1.2m 근접(T1-0k: 머리카락과 얼굴 면 분리 확인, 단발·묶음·긴머리는 hair 옵션 차이)
+  9: { x: 38.8, z: 0.0, yaw: -Math.PI / 2, pitch: -0.12, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true },
+       friend: { x: 40, z: 0.0, ry: -Math.PI / 2, state: 'idle' } },
   8: { x: 30, z: 0.3, yaw: -Math.PI / 2, pitch: -0.02, chaser: { x: 40, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
 };
 const v = VIEWS[view];

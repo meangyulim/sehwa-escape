@@ -175,12 +175,30 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   p.push(P('props', at(paint(rbox(cd - 0.04, ch - 0.17, cz0 - cz1 - 0.04, 0.01), GREIGE, 0x9c958a), ix0 + cd / 2 - 0.02, 0.12 + (ch - 0.17) / 2, ccz)));
   p.push(P('props', at(paint(box(0.4, 0.1, cz0 - cz1 - 0.1), 0x6f6a63), ix0 + 0.2, 0.05, ccz)));                // 걸레받이(들어간 받침)
   for (let i = 1; i < 4; i++) p.push(P('props', at(paint(box(0.004, ch - 0.2, 0.006), 0x8f887d), ix0 + cd - 0.018, 0.12 + (ch - 0.17) / 2, cz0 - (cz0 - cz1) * i / 4)));   // 문 틈(손잡이 없음)
+  const CHROME = 0xd4d8dc, CHROME_D = 0x9aa0a6;
   for (let i = 0; i < 3; i++) {
-    const bz = cz0 - (cz0 - cz1) * (i + 0.5) / 3;
-    p.push(P('props', at(paint(new THREE.CircleGeometry(0.2, 24).scale(0.85, 1.2, 1).rotateX(-Math.PI / 2), 0xe7e6e2), ix0 + 0.3, ch + 0.026, bz)));   // 볼 오목한 면(살짝 어둡게)
-    p.push(P('props', at(paint(cyl(0.015, 0.018, 0.24, 8), 0xd4d8dc, 0x9aa0a6), ix0 + 0.08, ch + 0.14, bz)));                                 // 수전
-    p.push(P('props', at(paint(cyl(0.012, 0.012, 0.15, 8).rotateZ(Math.PI / 2), 0xd4d8dc), ix0 + 0.15, ch + 0.25, bz)));
-    if (i === 1) p.push(P('props', at(paint(cyl(0.03, 0.035, 0.14, 10), 0xf2f0ea), ix0 + 0.1, ch + 0.1, bz + 0.3)));   // 물비누
+    const bz = cz0 - (cz0 - cz1) * (i + 0.5) / 3, bx = ix0 + 0.3;
+    // 볼(T1-0k): 둥근 테두리 + 안쪽 오목한 어두운 면(두 겹 그라디언트로 깊이) + 배수구. 타원 언더볼이라 테두리는 상판에 닿게 낮게
+    const oval = (g: THREE.BufferGeometry) => g.scale(0.85, 1.2, 1).rotateX(-Math.PI / 2);
+    p.push(P('props', at(paint(oval(new THREE.TorusGeometry(0.2, 0.011, 6, 32)), WHITE, 0xdcdbd6), bx, ch + 0.03, bz)));
+    p.push(P('props', at(paint(oval(new THREE.CircleGeometry(0.192, 32)), 0xcfd0cc), bx, ch + 0.0268, bz)));
+    p.push(P('props', at(paint(oval(new THREE.CircleGeometry(0.135, 28)), 0xb4b7b6), bx + 0.012, ch + 0.0274, bz)));
+    p.push(P('props', at(paint(oval(new THREE.CircleGeometry(0.03, 14)), 0x5a5e64), bx + 0.02, ch + 0.028, bz)));
+    // 수전: 받침 + 기둥 + 위로 솟았다 볼 쪽으로 꺾인 주둥이 + 옆 레버
+    const fx = ix0 + 0.085;
+    p.push(P('props', at(paint(cyl(0.03, 0.034, 0.02, 12), CHROME, CHROME_D), fx, ch + 0.035, bz)));
+    p.push(P('props', at(paint(cyl(0.016, 0.019, 0.2, 10), CHROME, CHROME_D), fx, ch + 0.14, bz)));
+    p.push(P('props', at(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(fx, ch + 0.235, bz), new THREE.Vector3(fx + 0.025, ch + 0.272, bz), new THREE.Vector3(fx + 0.1, ch + 0.272, bz), new THREE.Vector3(fx + 0.14, ch + 0.235, bz)]), 12, 0.0125, 8, false), CHROME), 0, 0, 0)));
+    p.push(P('props', at(paint(cyl(0.015, 0.012, 0.04, 8), CHROME_D), fx + 0.14, ch + 0.21, bz)));            // 분사구
+    p.push(P('props', at(paint(rbox(0.012, 0.012, 0.07, 0.004), CHROME), fx + 0.005, ch + 0.2, bz + 0.045, 0, 0, 0)));  // 레버(옆으로)
+  }
+  // 물비누 펌프(세면기 사이 두 곳): 반투명 연두 통 + 목 + 흰 펌프 머리(볼 쪽으로 코)
+  for (let k = 1; k <= 2; k++) {
+    const sz = cz0 - (cz0 - cz1) * k / 3, sx = ix0 + 0.1;
+    p.push(P('props', at(paint(cyl(0.032, 0.036, 0.15, 12), 0xbfe0d2, 0x9cc4b6), sx, ch + 0.1, sz)));
+    p.push(P('props', at(paint(cyl(0.01, 0.01, 0.05, 8), 0xf2f0ea), sx, ch + 0.2, sz)));
+    p.push(P('props', at(paint(rbox(0.06, 0.02, 0.026, 0.008), 0xf2f0ea, 0xd6d5d0), sx + 0.02, ch + 0.235, sz)));
   }
   boxes.push(new THREE.Box3(new THREE.Vector3(ix0 - 0.1, -1, cz1), new THREE.Vector3(ix0 + cd, ch + 0.1, cz0)));
   // 거울 3×1.2 + 뒤에서 새어 나오는 간접조명(테두리 빛)
@@ -189,6 +207,27 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   p.push(P('wcGlow', at(box(0.01, 1.25, 3.05), ix0 + 0.055, my, ccz)));
   p.push(P('mirror', at(paint(box(0.02, 1.2, 3.0), 0xc8d0da, 0x5c6674), ix0 + 0.075, my, ccz)));   // 위가 밝은 반사 그라디언트(r2: 무광 단색 판)
   for (const [dz, wd] of [[-0.75, 0.22], [-0.42, 0.08]] as const) p.push(P('mirror', at(paint(box(0.004, 1.05, wd), 0xe4e9ef, 0x8a94a2), ix0 + 0.087, my, ccz + dz, 0, 0.45, 0)));   // 사선으로 스친 반사 띠 두 줄(옅게)
+  // 거울에 비친 방(T1-0k, 가짜 반사): 맞은편 칸 문 윗부분(어두운 회색 판 + 짙은 틈) · 천장 매입등 번짐 · 위쪽 밝은 천장 띠. 판은 거울면(+x 0.085) 바로 앞 2mm
+  {
+    const rx = ix0 + 0.0865, zlo = ccz - 1.5, zhi = ccz + 1.5;
+    const clampZ = (a: number, b: number) => [Math.max(zlo + 0.01, Math.min(a, b)), Math.min(zhi - 0.01, Math.max(a, b))] as const;
+    const strip = (za: number, zb: number, y0: number, y1: number, c: number, c2: number) => {
+      const [a, b] = clampZ(za, zb); if (b - a < 0.02) return;
+      p.push(P('mirror', at(paint(box(0.002, y1 - y0, b - a), c, c2), rx, (y0 + y1) / 2, (a + b) / 2)));
+    };
+    const s0m = zp - 0.08, sLm = (s0m - iz0) / 3;
+    for (let i = 0; i < 3; i++) {
+      const za = s0m - sLm * i, zb = za - sLm;
+      strip(za - 0.04, zb + 0.04, 1.04, 2.2, i === 1 ? 0x2a3142 : 0x566078, 0x3e4860);     // 문(가운데 칸은 열려 어두운 안쪽)
+      strip(za - 0.04, za + 0.04, 1.04, 2.2, 0x8f99aa, 0x7a8496);                          // 칸 사이 틈(밝은 앞판 모서리)
+    }
+    strip(iz0, s0m - sLm * 3, 1.04, 2.2, 0xb4bccb, 0x9aa3b3);                              // 맨 끝 벽
+    for (const fz of [0.3, 0.7]) {                                                          // 천장 등 번짐
+      const zc2 = iz0 + D * fz; const [a, b] = clampZ(zc2 - 0.1, zc2 + 0.1);
+      if (b - a > 0.05) p.push(P('mirror', at(paint(new THREE.CylinderGeometry(0.1, 0.1, 0.002, 14).rotateZ(Math.PI / 2), 0xf0e6d2), rx + 0.0005, 2.12, (a + b) / 2)));
+    }
+    strip(zlo, zhi, 2.18, 2.22, 0xe6e4dc, 0xe6e4dc);                                       // 천장 가장자리 띠
+  }
   // 오픈 선반 (그레이지, 칸 6개): 거울 옆
   const sz0 = cz1 - 0.2, sw = 0.72;
   //   뒤판은 줄무늬 타일 앞으로 띄우고(r2: 같은 면에 겹쳐 빗살 z-fighting), 칸막이·선반은 판으로 조립
@@ -220,8 +259,20 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
     p.push(P('props', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x555a62), xs, ceil / 2, zb + (sL - dw) / 4)));
     const open = i === 1;
     const door = paint(box(0.04, ceil - 0.06, dw - 0.02), 0x7c828c, 0x5c626a);   // 문은 앞판보다 한 톤 밝게
-    if (open) { door.translate(0, 0, -(dw - 0.02) / 2); door.rotateY(-1.1); door.translate(0, 0, (dw - 0.02) / 2); }
-    p.push(P('props', at(door, xs, ceil / 2 - 0.01, zc)));
+    const dcy = ceil / 2 - 0.01;
+    // 문 면 디테일(T1-0k, 문 로컬 좌표 = 문 중심 기준 / 복도 쪽 면 x=-0.02): 가로 구분선 3줄 + 하단 킥플레이트 + 당김 손잡이
+    const dd: THREE.BufferGeometry[] = [];
+    const dwi = dw - 0.05, fx = -0.021, rel = (y: number) => y - dcy;
+    for (const y of [0.3, 1.05, ceil - 0.3]) dd.push(paint(box(0.006, 0.012, dwi), 0x4a4f57).translate(fx, rel(y), 0));
+    dd.push(paint(box(0.006, 0.16, dwi), 0x9aa0a8, 0x888e96).translate(fx, rel(0.16), 0));
+    const hz = dw / 2 - 0.2;
+    dd.push(paint(cyl(0.009, 0.009, 0.16, 8), 0xc8cdd2, 0x9aa0a6).translate(fx - 0.025, rel(1.05), hz));
+    for (const dy of [-0.06, 0.06]) dd.push(paint(cyl(0.005, 0.005, 0.03, 6).rotateZ(Math.PI / 2), 0x9aa0a6).translate(fx - 0.01, rel(1.05) + dy, hz));
+    if (open) {
+      for (const g of [door, ...dd]) { g.translate(0, 0, -(dw - 0.02) / 2); g.rotateY(-1.1); g.translate(0, 0, (dw - 0.02) / 2); }
+    }
+    p.push(P('props', at(door, xs, dcy, zc)));
+    for (const g of dd) p.push(P('props', at(g, xs, dcy, zc)));
     for (const e of [-1, 1]) p.push(P('props', at(paint(box(0.054, ceil - 0.06, 0.01), 0x24272c), xs, ceil / 2 - 0.01, zc + e * (dw / 2 - 0.005))));   // 문틈(r2: 경계 없는 판)
     if (!open) {
       p.push(P('props', at(paint(rbox(0.03, 0.03, 0.08, 0.008), 0xa8adb3), xs - 0.035, 1.0, zc + dw / 2 - 0.1)));     // 잠금 표시

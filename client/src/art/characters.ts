@@ -406,10 +406,12 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       hp.push(C(at(sphere(0.008, 6, 4), sx * 0.3, hr * 0.62, 0.03), 0xc8a45e));     // 고리
     }
   } else {
-    hp.push(C(at(sphere(hr * 1.07, 20, 14), 0, hr * 1.0, -0.06), hairCol, hairDark));
-    // 앞머리: 이마 곡면을 따라 내려오게(r2: 선반처럼 튀어나왔다) — 얇게, 뒤로 넣고, 앞쪽을 아래로 기울인다
-    const bang = sphere(hr * 0.92, 16, 10); bang.scale(1.06, 0.44, 0.68); bang.rotateX(0.32);
-    hp.push(C(at(bang, 0.0, hr * 1.42, 0.05), hairCol));
+    // 머리카락과 얼굴 면 분리(T1-0k): 구 두 개가 얼굴 구와 교차하면 이마에 톱니 얼룩이 생겼다.
+    //   뒤통수 덩어리는 얼굴 구 안쪽(뒤)으로 밀어 앞면이 닿지 않게 하고, 앞머리는 얼굴보다 1cm 큰 구면 모자 한 장으로 덮는다
+    //   → 헤어라인이 교차선이 아니라 모자 가장자리(깨끗한 곡선)가 된다. 약간 기울여 가르마 느낌.
+    hp.push(C(at(sphere(hr * 1.06, 28, 18), 0, hr * 0.98, -0.11), hairCol, hairDark));
+    const fringe = new THREE.SphereGeometry(hr * 1.035, 44, 26, 0, Math.PI * 2, 0, 1.75);
+    hp.push(C(at(fringe.translate(0, 0, 0), 0, cy, 0, 0, -0.5, 0.07), hairCol, hairDark));
     if ((o.hair ?? 0) === 0) {
       // 단발: 열린 면 없이 닫힌 덩어리(양옆 + 뒤)로 만든다. 열린 원통은 외곽선이 안쪽에서 비쳐 검은 고리가 생겼다
       for (const sx of [-1, 1]) {
