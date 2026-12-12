@@ -4,6 +4,12 @@ import { FEEL } from '../player/tuning';
 import './theme.css';
 import type { InputState } from '../player/input';
 
+// The offline player scene loads this module even on desktops without touch controls.
+const query = new URLSearchParams(location.search);
+if (query.get('mode') === 'player' && query.get('world') === '1') {
+  void import('./offlineMap').then(({ mountOfflineMap }) => mountOfflineMap());
+}
+
 export interface UiLines { interact: string; run: string; crouch: string; stand: string; jump: string; stamina: string; act: Record<string, string> }
 
 const CSS = `

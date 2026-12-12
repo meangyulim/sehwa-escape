@@ -13,6 +13,7 @@ import { TouchControls } from './touchControls';
 import { colors, floor, layout, ui, teamName, teamOf, label, full, type Net, type Message } from './session';
 import { dismissal } from './transition';
 import { createNight } from './night';
+import { createMinimap } from './minimap';
 import { RemoteView, type Snapshot } from './remote';
 
 function signs(scene: THREE.Scene) {
@@ -181,6 +182,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
 
   const audio = new GameAudio();
   const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y);
+  const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
   const sub = new Subtitle();
   let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
   net.on('snap', m => { lastSnap = m; });
@@ -227,6 +229,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     const room = world.roomAt(player.pos.x,player.pos.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
     remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY },players);
+    minimap.update(now, player, seated?.pos);
     world.update(dt,time,camera.position);
     art.frame(dt,time);
   }

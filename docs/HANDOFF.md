@@ -123,9 +123,11 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 3단계 전 고칠 것 5건: ① WS `ping`/`pong` 하트비트·`ended` 방 정리 부재 및 `attach`/`detach` 동기 `roster` 재접속 폭주(`index.ts:23`, `room.ts:148,161,376`, `hub.ts:60`) ② 교사 PIN 시도 제한·`MAX_ROOMS` 상한(`while` 무한 루프) 부재(`hub.ts:77,109`) ③ 밤 진행 중 입장/폴백 `team:0` 고착 및 재접속 `chalk`·교사 만료 토큰 처리(`hub.ts:68,98`, `room.ts:126,145`, `net/index.ts:90,125`) ④ 강제 이동 후 옛 `pose` 역덮어쓰기·무음 질주·`eatingUntil` 미검증·벽 너머 조작/은신/투척/층 전환(`room.ts:198,236,594`, `validate.ts:104,115,175`) ⑤ `start-tunnel.ps1` 선커밋-후리베이스 충돌 마비 및 숨은 창 git 대기(`start-tunnel.ps1:35-38`).
 총괄 확인(12/13): 리뷰 파일 1개, 고칠 것 5개. 코드 변경 없음. → T2-5a(server-dev).
 
-## H-14 [Codex Astra 6.3] T3-3 미니맵·층 표시·조원 위치 (ui/) — 상태: 진행 (12/13)
+## H-14 [Codex Astra 6.3] T3-3 미니맵·층 표시·조원 위치 (ui/) — 상태: 완료
 읽기: docs/GDD.md 6-1절(HUD)·3절, docs/STYLE.md 6절(T2-6 UI 규칙: 종이·명찰·도장, 글꼴), docs/CONTRACTS.md 1절(World `groundAt`·`stairLink`, net)·3절(snap, overview), shared/layout.ts(내보내는 평면 정보만), client/src/ui/night.ts·remote.ts(연결 지점만), client/src/ui/teacher.ts(교사 평면도 그리는 방식 참고)
 구역: `client/src/ui/`(새 파일 자유, night.ts는 HUD 붙이는 몇 줄만), `data/lines.json` `ui` 키 추가. server·shared·world·player·chaser·art는 고치지 않는다(server-dev T2-5a 진행 중).
 할 일: ① 현재 층 표시(명찰 옆 작은 층 팻말, 층이 바뀌면 살짝 넘어가는 연출, 반층 방은 '2.5층 급식실'처럼) ② 접는 미니맵: 지금 층 평면(layout에서 그림, 교사 평면도와 같은 종이 스타일), 내 위치·방향, 같은 조원 점(조 색, 다른 층이면 가장자리에 '↑3층' 표시), 교무부장님은 표시하지 않는다(GDD: 소리와 빛으로만). 태블릿에서 화면을 가리지 않게 오른쪽 위 작은 종이, 탭하면 크게. ③ 저품질 모드에서도 60fps 영향 없게(캔버스 2D, 층 바뀔 때만 다시 그림, 점은 초당 10회).
 완료 기준: `?mode=player&world=1`(오프라인)과 로컬 서버 2탭에서 캡처 `tools/out/minimap/`(층 이동 전후, 조원 다른 층), 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음. 글꼴에 없는 글자가 생기면 결과에 적기(총괄이 `npx tsx tools/fonts.ts`).
-결과:
+결과: 층·반층 팻말과 접이식 미니맵(내 방향·조원 점·다른 층 화살표) 구현. 오프라인 3층→2층→2.5층 및 로컬 2탭 4층↔5층 캡처 `tools/out/minimap/`, 콘솔 오류 0, typecheck·test(183개)·build·lint 통과.
+저품질 비교에서 지도 끔 55.4~56.3fps, 켬 55.9~56.4fps. 두 글꼴에 `펼 강 당 ↑ ↓` 누락(ui에 추가함), 총괄이 `npx tsx tools/fonts.ts` 실행 필요.
+총괄 확인(12/13): 구역 밖 변경 없음(ui/ minimap·offlineMap·lobby·touchControls 몇 줄, lines.json ui). offline-3F 캡처 확인. 글꼴 다시 만듦.
