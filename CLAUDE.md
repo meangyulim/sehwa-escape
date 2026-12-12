@@ -1,0 +1,29 @@
+# 세화여고 탈출하기 (Sehwa Escape)
+
+세화여고 건물 전체를 무대로 한 3D 웹 멀티플레이 탈출 게임. 학생 30명이 태블릿/폰으로 동시 접속, 조별 경쟁. 교무부장님(마스코트 캐릭터)에게 잡히면 아웃.
+
+## 구조
+- `client/`  Three.js + Vite + TypeScript. GitHub Pages로 배포 (정적).
+- `server/`  Node.js + ws + TypeScript. 미니PC에서 24시간 실행, 터널로 wss 공개.
+- `shared/`  클라·서버 공용 타입과 상수. **모듈 간 약속은 여기와 docs/CONTRACTS.md 뿐.**
+- `data/`    건물·퍼즐·대사 JSON. 내용 수정은 코드가 아니라 여기서.
+- `docs/`    GDD.md(기획) · STORY.md(스토리) · ARCHITECTURE.md(설계) · CONTRACTS.md(계약) · SPACES.md(공간 외형) · ASSETS.md(이미지) · TASKS.md(작업 목록)
+
+## 작업 규칙 (토큰 절약이 최우선)
+1. 작업 시작 시 `docs/TASKS.md`에서 자기 작업 항목과 거기 적힌 문서 절만 읽는다. 문서 전체·다른 모듈 코드를 훑지 않는다.
+2. 다른 모듈이 필요하면 코드를 읽지 말고 `shared/` 타입과 `docs/CONTRACTS.md`를 본다. 계약이 부족하면 계약을 먼저 고치고 TASKS.md에 기록한다.
+3. 참고 사진은 열지 않는다. 공간 외형은 `docs/SPACES.md`에 글로 정리돼 있다.
+4. 총괄(메인 세션)은 직접 구현하지 않고 `.claude/agents/`의 에이전트에 작업 단위로 위임한다. 위임 프롬프트에는 TASKS 항목 ID만 넘긴다.
+5. 작업이 끝나면 TASKS.md의 해당 항목에 체크하고 한 줄 결과를 남긴다.
+6. 한국어 UI. 코드·식별자·커밋 메시지는 영어.
+7. Codex CLI·Antigravity와 구역을 나눠 협업한다. 구역과 넘김 방법은 `docs/COLLAB.md`, 넘김 목록은 `docs/HANDOFF.md`. 남의 구역은 수정하지 않는다.
+8. 모델은 Opus와 Sonnet만 쓴다(Haiku·경량 모델 금지). 에이전트 정의의 model·effort 값을 임의로 바꾸지 않는다. 노력 단계: 총괄 세션 = 높음(선생님이 세션에서 설정), server-dev·integrator = high, 나머지 = medium. 첫 위임 때 에이전트가 정의대로 도는지 한 번 확인하고, effort 설정이 적용되지 않으면 보고한다.
+9. 이미지 생성이 필요하면 Codex CLI(GPT 이미지 모델)로 만든다. 절차와 목록은 `docs/ASSETS.md`.
+
+## 절대 금지
+- 학생 실명·사진, 수집한 참고 사진, 배치도 PDF, 좌석배치표를 저장소에 넣지 않는다 (공개 저장소).
+- 교무부장님 캐릭터 이미지는 `client/public/private/`(gitignore)에 두고, 본인 허락 확인 전에는 커밋하지 않는다.
+- 서버 주소·토큰을 코드에 하드코딩하지 않는다 (`client/public/config.json`, 서버는 환경변수).
+
+## 품질 기준
+태블릿(중급 안드로이드/아이패드)에서 30fps 이상, 첫 로딩 5MB 이하, 30명 접속에서 끊김 없이 30분.

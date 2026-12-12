@@ -1,0 +1,17 @@
+{
+  "_note": "문제은행 씨앗. 콘텐츠 에이전트가 과목별 20문항 이상, 총 120문항으로 늘린다. tags: mixed(전 과목 공통 출제 풀에 포함), earth, physics, chem, bio, korean, math, english, history, society. 고1 공통 수준, 4지선다, answer는 0부터. 모든 문항에 'mixed' 태그도 함께 붙인다.",
+  "items": [
+    { "id": "q-earth-001", "tags": ["earth", "mixed"], "q": "마그마가 지표 근처에서 빠르게 식어 만들어진 어두운색 화산암은?", "choices": ["화강암", "현무암", "사암", "대리암"], "answer": 1 },
+    { "id": "q-earth-002", "tags": ["earth", "mixed"], "q": "태양계에서 가장 큰 행성은?", "choices": ["토성", "해왕성", "목성", "지구"], "answer": 2 },
+    { "id": "q-earth-003", "tags": ["earth", "mixed"], "q": "지진파 중 가장 먼저 도착하는 것은?", "choices": ["P파", "S파", "표면파", "해일"], "answer": 0 },
+    { "id": "q-phys-001", "tags": ["physics", "mixed"], "q": "질량 2 kg인 물체에 6 N의 알짜힘이 작용할 때 가속도는?", "choices": ["12 m/s²", "8 m/s²", "4 m/s²", "3 m/s²"], "answer": 3 },
+    { "id": "q-phys-002", "tags": ["physics", "mixed"], "q": "소리가 전달되지 않는 곳은?", "choices": ["물속", "진공", "철 막대 속", "공기 중"], "answer": 1 },
+    { "id": "q-chem-001", "tags": ["chem", "mixed"], "q": "물 분자 1개를 이루는 원자의 개수는?", "choices": ["2개", "3개", "4개", "5개"], "answer": 1 },
+    { "id": "q-bio-001", "tags": ["bio", "mixed"], "q": "세포에서 에너지를 만드는 세포 호흡이 주로 일어나는 곳은?", "choices": ["핵", "리보솜", "미토콘드리아", "세포벽"], "answer": 2 },
+    { "id": "q-math-001", "tags": ["math", "mixed"], "q": "x² − 5x + 6 = 0 의 두 근의 합은?", "choices": ["−5", "5", "6", "−6"], "answer": 1 },
+    { "id": "q-kor-001", "tags": ["korean", "mixed"], "q": "훈민정음을 창제한 임금은?", "choices": ["태종", "세종", "성종", "정조"], "answer": 1 },
+    { "id": "q-eng-001", "tags": ["english", "mixed"], "q": "다음 중 'escape'의 뜻으로 알맞은 것은?", "choices": ["숨다", "탈출하다", "쫓다", "잠그다"], "answer": 1 },
+    { "id": "q-hist-001", "tags": ["history", "mixed"], "q": "3·1 운동이 일어난 해는?", "choices": ["1910년", "1919년", "1926년", "1945년"], "answer": 1 },
+    { "id": "q-soc-001", "tags": ["society", "mixed"], "q": "대한민국 국회의원의 임기는?", "choices": ["3년", "4년", "5년", "6년"], "answer": 1 }
+  ]
+}

@@ -1,0 +1,85 @@
+# 작업 목록 (TASKS)
+
+읽는 법: 각 항목 = 에이전트 1회 위임 단위. `읽기`에 적힌 것만 읽는다. `완료 기준`을 전부 만족하면 [x]로 바꾸고 결과 한 줄을 적는다.
+총괄은 단계가 끝날 때마다 선생님에게 직접 플레이 확인을 받고 다음 단계로 간다. **단계를 건너뛰지 않는다.**
+
+## 0단계 — 뼈대 (반나절)
+- [x] **T0-0 환경 점검·설치** · 총괄이 직접 (터미널만 사용)
+  결과(12/12): 기존 node v26.13.1·git 2.55.0·codex-cli 0.169.0 / winget 설치 gh 2.106.1·cloudflared 2026.12.0·Antigravity CLI(agy) 1.5.27. UAC 없음. gh는 미로그인.
+  할 일: `node -v`, `git --version`, `gh --version`, `codex --version`, `cloudflared --version`으로 설치 여부 확인. 없는 것은 터미널에서 설치한다 (Windows: winget — `OpenJS.NodeJS.LTS`, `Git.Git`, `GitHub.cli`, `Cloudflare.cloudflared` / npm 전역 패키지는 npm으로). 설치 후 새 셸에서 버전 재확인.
+  규칙: 공식 배포처(winget, npm 공식 레지스트리)만 사용. 출처 불명의 설치 스크립트를 내려받아 실행하지 않는다. 관리자 권한 창(UAC)이 뜨면 선생님이 승인. winget에 없는 것은 설치하지 말고 보고. cloudflared는 2단계 전까지 없어도 진행 가능.
+  완료 기준: 위 명령이 모두 버전을 출력(cloudflared 제외 가능). 설치한 것과 버전을 이 항목에 한 줄 기록.
+- [x] **T0-1 프로젝트 초기화** · integrator(opus)
+  결과(12/12): workspaces shared·server·client, TS strict(tsconfig.base.json), Vite 8 + three, ws + tsx, vitest(루트 vitest.config.ts), eslint flat. `npm run dev`/`test`/`typecheck`/`lint`/`build` 확인. 로컬 git 첫 커밋.
+  읽기: CLAUDE.md, ARCHITECTURE 1·8절
+  할 일: npm workspaces(client, server, shared), TypeScript strict, Vite, vitest, eslint. `npm run dev`(클라+서버 동시), `npm test`. git init, 첫 커밋(로컬만). GitHub 설정은 하지 않는다 → 끝나면 총괄이 Codex에 HANDOFF H-0을 넘긴다.
+  완료 기준: `npm run dev`로 빈 Three.js 화면과 서버 "listening 8787" 로그. `npm test` 통과(더미 1개).
+- [ ] **T0-2 건물 레이아웃 생성기** · world-builder(sonnet)
+  읽기: ARCHITECTURE 2·3절, shared/types.ts, data/building.json
+  할 일: `shared/layout.ts` — buildLayout, segmentsBlock, findPath(A*). 단위 테스트.
+  완료 기준: 7개 층 모두 방이 겹치지 않고 길이 130을 채움 / 모든 방 중심에서 중앙현관까지 경로 존재 / `tools/layout-svg.ts`가 층별 평면도 SVG를 `tools/out/`에 출력(선생님 확인용).
+  ⚠ 선생님 확인: SVG를 보여드리고 계단 위치·3층 이름 없는 방 2개·6층 구조를 실제와 맞춘다 → building.json 수정.
+
+## 1단계 — 혼자 하는 시제품: 3층 한 층 (재미 검증)
+- [ ] **T1-1 3층 월드** · world-builder(sonnet)
+  읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
+  완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150.
+- [ ] **T1-2 플레이어 조작** · client-dev(sonnet)
+  읽기: GDD 4·8절, constants PLAYER, CONTRACTS 1절
+  완료 기준: 터치(조이스틱+드래그)와 키보드(WASD+마우스) 이동, 벽 충돌(layout.walls), 문 통과, 달리기 스태미나, 웅크리기, 숨기 지점 상호작용. 벽 끼임 없음.
+- [ ] **T1-3 추격자 두뇌 (로컬)** · server-dev(opus)
+  읽기: GDD 5절, constants CHASER, ARCHITECTURE 3절(nav)·5절, STORY '왜 이 구조인가'
+  할 일: `server/src/chaser.ts`를 순수 함수형(입력: layout, 플레이어들, dt → 출력: 새 상태)으로 작성. 1단계에서는 클라가 같은 코드를 로컬로 돌린다(서버 없이).
+  완료 기준: 4개 상태 전이 단위 테스트 / 벽 뒤는 못 봄 / 달리기 소리에 반응 / 같은 대상 20초 추격 후 포기 / 시뮬 1000틱 동안 벽에 끼지 않음.
+- [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet)
+  읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
+  완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
+- [ ] **T1-5 1단계 점검** · qa-runner(sonnet) → 문제는 integrator(opus)
+  완료 기준: Playwright로 60초 자동 이동 중 콘솔 에러 0, 평균 fps 기록. 태블릿 실기 테스트 체크리스트를 선생님께 전달.
+  ⛳ 선생님 확인: "쫓기는 게 재미있는가? 따돌릴 수 있는가? 속도·시야 값 조정" → constants 수정 후 다음 단계.
+
+## 2단계 — 멀티플레이 (미니PC 서버)
+- [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
+  읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절
+  완료 기준: 방 생성/입장/조 선택/재접속(token) / 봇 30개(tools/bots.ts)가 접속해 10분간 pose 전송 시 틱 ≤5ms, 메모리 안정.
+- [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + client-dev(ui/)
+  읽기: CONTRACTS 1·3절, GDD 2·3절
+  완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
+- [ ] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
+  읽기: GDD 4·5절, ARCHITECTURE 8절
+  할 일: T1-3 코드를 서버 루프에 연결, 잡힘/구출/졸음 판정. 미니PC 자동 시작 스크립트와 터널 설정 문서(docs/DEPLOY.md), GitHub Pages 배포 워크플로.
+  완료 기준: 외부망(휴대폰 데이터)에서 Pages 주소로 접속해 2명이 함께 쫓김. 
+  ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
+
+## 3단계 — 건물 전체
+- [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체, ARCHITECTURE 3절 4항
+- [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
+- [ ] **T3-3 미니맵·층 표시·조원 위치** · client-dev(sonnet)
+  완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
+
+## 4단계 — 퍼즐과 스토리
+- [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
+- [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · client-dev(sonnet) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방
+- [ ] **T4-3 스토리 연출 B0~B6, 엔딩 분기** · client-dev(sonnet) — 읽기: STORY 전체
+- [ ] **T4-4 콘텐츠 확장** · content-writer(sonnet) — 읽기: data/*.json의 _note, STORY 쪽지 절
+  할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
+  완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
+  ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
+
+## 5단계 — 마감
+- [ ] **T5-0 이미지 에셋 생성** (Codex CLI, docs/ASSETS.md 목록) · client-dev — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
+- [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · client-dev
+- [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
+- [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + qa-runner
+- [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · content-writer
+  ⛳ 최종: 실제 한 반 리허설.
+
+## 선생님이 해 주실 일 (코드 밖)
+- [ ] 교무부장님께 캐릭터·얼굴 그림 사용 허락 받기 (공개 저장소에 올라간다는 점 포함) → 허락 후 `client/public/private/chaser-face.png` 처리 방식 결정
+- [ ] 계단·복도·지하 실험실·현관 사진 직접 촬영 (SPACES의 (확인) 항목)
+- [ ] T0-2 평면도 SVG 확인, 실제와 다른 점 알려주기
+- [ ] 설치 중 관리자 권한 창이 뜨면 승인, `gh auth login`의 브라우저 로그인 1회 (설치 자체는 T0-0에서 총괄이 터미널로 함)
+
+## 계약 변경 기록
+(날짜 · 무엇을 · 왜)
+- 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)

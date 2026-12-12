@@ -1,0 +1,124 @@
+{
+  "_note": "출처: 2026 교실배치도(3.4) PDF를 눈으로 옮김. 축척 없는 도식이라 폭(w)과 계단 위치는 추정. 복도는 동서 방향 1줄, south=복도 남쪽(교실 줄), north=복도 북쪽(화장실·소형실). 순서는 서→동. verified=false 인 항목은 선생님 확인 필요.",
+  "unit": { "roomWidthM": 9, "roomDepthM": 7.5, "corridorWidthM": 3, "floorHeightM": 3.6 },
+  "stairs": { "_note": "추정: 도식에서 화장실 옆 작은 칸 4곳", "xRatio": [0.08, 0.2, 0.52, 0.97], "verified": false },
+  "floors": [
+    { "id": "B1", "name": "지하층", "south": [
+        {"id":"b1-store","name":"매점","type":"store","w":1},
+        {"id":"b1-pine","name":"소나무방","type":"room","w":1},
+        {"id":"b1-ulti","name":"얼티룸","type":"room","w":1},
+        {"id":"b1-edutech","name":"에듀테크실","type":"edutech","w":1.5},
+        {"id":"b1-art2","name":"예능실","type":"room","w":0.8},
+        {"id":"b1-pe-office","name":"체육교과실","type":"office","w":0.6},
+        {"id":"b1-av","name":"시청각실","type":"av","w":1},
+        {"id":"b1-earth","name":"지구과학실험실","type":"lab","w":1.5},
+        {"id":"b1-physics","name":"물리실험실","type":"lab","w":1.5},
+        {"id":"b1-sports","name":"운동부실","type":"room","w":1},
+        {"id":"b1-pe-store","name":"체육기재실","type":"storage","w":0.7}
+      ], "north": [
+        {"id":"b1-recycle","name":"재활용품 보관실","type":"storage","x":0.2},
+        {"id":"b1-power","name":"변전실","type":"locked","x":0.5},
+        {"id":"b1-archive","name":"자료보관실","type":"storage","x":0.58},
+        {"id":"b1-tools","name":"교구보관실","type":"storage","x":0.97}
+      ] },
+    { "id": "1F", "name": "1층", "south": [
+        {"id":"1f-meeting","name":"회의실","type":"room","w":0.6},
+        {"id":"1f-door-w","name":"현관(서)","type":"exit","w":0.3},
+        {"id":"1f-admin","name":"행정실","type":"office","w":0.6},
+        {"id":"1f-door-w2","name":"현관","type":"exit","w":0.3},
+        {"id":"1f-library","name":"도서관","type":"library","w":2},
+        {"id":"1f-counsel","name":"상담실","type":"room","w":0.7},
+        {"id":"1f-health","name":"보건실","type":"health","w":0.8},
+        {"id":"1f-door-main","name":"중앙현관","type":"exit","w":1},
+        {"id":"1f-broadcast","name":"방송실","type":"broadcast","w":1},
+        {"id":"1f-art","name":"미술실","type":"art","w":1.2},
+        {"id":"1f-bio","name":"생물실험실","type":"lab","w":1},
+        {"id":"1f-sci-prep","name":"과학준비실","type":"storage","w":0.8},
+        {"id":"1f-chem","name":"화학실험실","type":"lab","w":1},
+        {"id":"1f-door-e","name":"현관(동)","type":"exit","w":0.3}
+      ], "north": [
+        {"id":"1f-wc1","name":"화장실","type":"wc","x":0.02},
+        {"id":"1f-print","name":"인쇄실","type":"room","x":0.1},
+        {"id":"1f-wc2","name":"화장실","type":"wc","x":0.2},
+        {"id":"1f-office","name":"1층 교무실","type":"office","x":0.5},
+        {"id":"1f-data","name":"자료실","type":"storage","x":0.56},
+        {"id":"1f-wc3","name":"화장실","type":"wc","x":0.62},
+        {"id":"1f-wc-staff","name":"교직원 화장실","type":"wc","x":0.97}
+      ] },
+    { "id": "2F", "name": "2층", "south": [
+        {"id":"2f-chair","name":"이사장실","type":"office","w":0.7},
+        {"id":"2f-principal","name":"교장실","type":"office","w":0.7},
+        {"id":"2f-g2-office","name":"2학년부 교무실","type":"office","w":1.2},
+        {"id":"2f-computer","name":"컴퓨터실습실","type":"computer","w":1.3},
+        {"id":"2f-info","name":"교육정보실","type":"room","w":0.7},
+        {"id":"2f-main-office","name":"중앙교무실(행정부)","type":"office","w":2},
+        {"id":"2f-vice","name":"교감실","type":"office","w":0.6},
+        {"id":"2f-lounge-m","name":"휴게실(남)","type":"room","w":0.5},
+        {"id":"2f-lounge-f","name":"휴게실(여)","type":"room","w":0.5},
+        {"id":"2f-g1-office","name":"1학년부 교무실","type":"office","w":0.8},
+        {"id":"2f-lecture1","name":"종합강의실1","type":"classroom","w":0.7},
+        {"id":"2f-lecture2","name":"종합강의실2","type":"classroom","w":0.7}
+      ], "north": [
+        {"id":"2f-wc1","name":"화장실","type":"wc","x":0.02},
+        {"id":"2f-meeting","name":"회의실","type":"room","x":0.09},
+        {"id":"2f-wc-f","name":"여교사 화장실","type":"wc","x":0.2},
+        {"id":"2f-exam","name":"평가관리실","type":"locked","x":0.5},
+        {"id":"2f-teach-data","name":"교무자료실","type":"storage","x":0.56},
+        {"id":"2f-wc-m","name":"남교사 화장실","type":"wc","x":0.62},
+        {"id":"2f-wc2","name":"화장실","type":"wc","x":0.97}
+      ] },
+    { "id": "3F", "name": "3층", "south": [
+        {"id":"3f-blank1","name":"(이름 없음)","type":"room","w":0.7,"verified":false},
+        {"id":"3f-blank2","name":"(이름 없음)","type":"room","w":0.7,"verified":false},
+        {"id":"2-1","name":"2-1","type":"classroom","w":1},{"id":"2-2","name":"2-2","type":"classroom","w":1},
+        {"id":"2-3","name":"2-3","type":"classroom","w":1},{"id":"2-4","name":"2-4","type":"classroom","w":1},
+        {"id":"2-5","name":"2-5","type":"classroom","w":1},{"id":"2-6","name":"2-6","type":"classroom","w":1},
+        {"id":"1-1","name":"1-1","type":"classroom","w":1},{"id":"1-2","name":"1-2","type":"classroom","w":1},
+        {"id":"1-3","name":"1-3","type":"classroom","w":1},{"id":"1-4","name":"1-4","type":"classroom","w":1},
+        {"id":"1-5","name":"1-5","type":"classroom","w":1},{"id":"1-6","name":"1-6","type":"classroom","w":1},
+        {"id":"1-7","name":"1-7","type":"classroom","w":1}
+      ], "north": [
+        {"id":"3f-wc1","name":"화장실","type":"wc","x":0.02},
+        {"id":"3f-wc2","name":"화장실","type":"wc","x":0.2},
+        {"id":"3f-rights","name":"교권보호 상담실","type":"room","x":0.5},
+        {"id":"3f-wc3","name":"화장실","type":"wc","x":0.58},
+        {"id":"3f-wc4","name":"화장실","type":"wc","x":0.97}
+      ] },
+    { "id": "4F", "name": "4층", "south": [
+        {"id":"4f-music","name":"음악실","type":"music","w":1.8},
+        {"id":"2-12","name":"2-12","type":"classroom","w":1},{"id":"2-11","name":"2-11","type":"classroom","w":1},
+        {"id":"2-10","name":"2-10","type":"classroom","w":1},{"id":"2-9","name":"2-9","type":"classroom","w":1},
+        {"id":"2-8","name":"2-8","type":"classroom","w":1},{"id":"2-7","name":"2-7","type":"classroom","w":1},
+        {"id":"4f-g3-office","name":"3학년부 교무실","type":"office","w":0.8},
+        {"id":"1-12","name":"1-12","type":"classroom","w":1},{"id":"1-11","name":"1-11","type":"classroom","w":1},
+        {"id":"1-10","name":"1-10","type":"classroom","w":1},{"id":"1-9","name":"1-9","type":"classroom","w":1},
+        {"id":"1-8","name":"1-8","type":"classroom","w":1}
+      ], "north": [
+        {"id":"4f-wc1","name":"화장실","type":"wc","x":0.02},
+        {"id":"4f-wc2","name":"화장실","type":"wc","x":0.2},
+        {"id":"4f-council","name":"학생회실","type":"room","x":0.5},
+        {"id":"4f-wc3","name":"화장실","type":"wc","x":0.58},
+        {"id":"4f-wc4","name":"화장실","type":"wc","x":0.97}
+      ] },
+    { "id": "5F", "name": "5층", "south": [
+        {"id":"5f-study","name":"자기주도학습실","type":"study","w":1.6},
+        {"id":"5f-lecture3","name":"종합강의실3","type":"classroom","w":0.8},
+        {"id":"3-1","name":"3-1","type":"classroom","w":1},{"id":"3-2","name":"3-2","type":"classroom","w":1},
+        {"id":"3-3","name":"3-3","type":"classroom","w":1},{"id":"3-4","name":"3-4","type":"classroom","w":1},
+        {"id":"3-5","name":"3-5","type":"classroom","w":1},{"id":"3-6","name":"3-6","type":"classroom","w":1},
+        {"id":"3-7","name":"3-7","type":"classroom","w":1},{"id":"3-8","name":"3-8","type":"classroom","w":1},
+        {"id":"3-9","name":"3-9","type":"classroom","w":1},{"id":"3-10","name":"3-10","type":"classroom","w":1},
+        {"id":"3-11","name":"3-11","type":"classroom","w":1},{"id":"3-12","name":"3-12","type":"classroom","w":1}
+      ], "north": [
+        {"id":"5f-wc1","name":"화장실","type":"wc","x":0.2},
+        {"id":"5f-career","name":"진학상담실","type":"room","x":0.5},
+        {"id":"5f-wc2","name":"화장실","type":"wc","x":0.58},
+        {"id":"5f-wc3","name":"화장실","type":"wc","x":0.97}
+      ] },
+    { "id": "6F", "name": "6층", "partial": true, "_note": "서쪽 일부만 있는 층으로 보임 (확인 필요)", "south": [
+        {"id":"6f-study","name":"자기주도학습실","type":"study","w":1.6}
+      ], "north": [
+        {"id":"6f-cafe","name":"6층 수업나눔카페","type":"lounge","x":0.5}
+      ] }
+  ]
+}
