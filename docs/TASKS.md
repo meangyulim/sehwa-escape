@@ -173,12 +173,13 @@
   완료 기준: Playwright로 60초 자동 이동 중 콘솔 에러 0, 평균 fps 기록. 태블릿 실기 테스트 체크리스트를 선생님께 전달.
   ⛳ 선생님 확인: "쫓기는 게 재미있는가? 따돌릴 수 있는가? 속도·시야 값 조정" → constants 수정 후 다음 단계. (AUTOPILOT: 멈추지 않고 sim-chase 지표로 대신, REVIEW_QUEUE에 남김. 단계 끝 planner 기획 검토 + Neon 화면 검수 1회.)
 
-- [ ] **T1-5b 추격 균형 조정 (AUTOPILOT 3절, 최대 5회)** · integrator(opus)
+- [x] **T1-5b 추격 균형 조정 (AUTOPILOT 3절, 최대 5회)** · integrator(opus)
   읽기: docs/HANDOFF.md H-5 결과, tools/out/sim-chase.json, shared/constants.ts CHASER·PLAYER, GDD 4·5절(★ 값은 조정 대상)
   현재(200판, 시드 1): 따돌림 16.6%(목표 40~60%), 봇 1명당 판별 잡힘 5.05회(목표 1~3), 끼임 0초.
   할 일: CHASER·PLAYER 상수만 바꿔 `npx tsx tools/sim-chase.ts --games 200 --seed 1`을 다시 돌린다(최대 5회). 매 회 값과 지표를 표로 남기고, 목표에 들면 다른 시드(2·3)로도 확인. 시뮬 코드(tools/)는 고치지 않는다(버그가 보이면 적기만). 바꾼 값은 계약 변경 기록에, 지표 표는 REVIEW_QUEUE R-항목으로.
   완료 기준: 두 지표가 목표 범위(시드 3개 평균) / typecheck·test·build 통과. 5회 안에 못 맞추면 가장 가까운 값으로 두고 원인을 적는다.
   결과(12/12, 1회 시도 후 중단): 목표 미달, 상수 원래 값 유지(변경 기록 없음). 원인은 시뮬 봇 — 잡힘의 88%가 봇이 추격자 쪽으로 도망친 경우(`escapeRoute`가 추격자 위치 무시). CHASE 3.8·FOV 60도 16.9%·4.82회로 거의 그대로. 표·다음 할 일은 REVIEW_QUEUE R-1. 봇 수정(tools/, Codex 구역) 후 재조정 필요. typecheck·test·build 통과.
+  총괄 확인(12/12): 원인은 상수가 아니라 시뮬 봇(H-6에서 수정). 기본 상수 그대로 시드 1·2·3 = 따돌림 54.2%·54.2%·54.1%, 봇당 판별 잡힘 1.99·1.99·2.00회, 끼임 0초 → 목표 범위. 상수 변경 없음.
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
