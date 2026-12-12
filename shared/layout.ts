@@ -1,8 +1,10 @@
 // 건물 생성기 — 클라이언트(메시)와 서버(시야·길찾기)가 공유하는 유일한 구현. ARCHITECTURE 3절.
 // 순수 함수만 둔다(DOM·Node API 금지). data/building.json 을 읽는 일은 호출자가 한다.
-import { LAYOUT, WORLD } from './constants';
+import { LAYOUT, SEAT, WORLD } from './constants';
+import { OBJ } from './interactables';
 import type {
-  BuildingDef, FloorDef, FloorId, FloorLayout, HideSpot, Layout, NavNode, Rect, RoomDef, RoomLayout, Segment, Vec2,
+  BuildingDef, FloorDef, FloorId, FloorLayout, HideSpot, InteractableDef, InteractableKind, Layout, NavNode, ObjState,
+  Rect, RoomDef, RoomLayout, Seat, Segment, Vec2,
 } from './types';
 
 export const FLOOR_INDEX: Record<FloorId, number> = { B1: -1, '1F': 0, '2F': 1, '3F': 2, '4F': 3, '5F': 4, '6F': 5 };
@@ -291,7 +293,134 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true));
   for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false));
 
-  return { id: fd.id, y: FLOOR_INDEX[fd.id] * WORLD.FLOOR_H, rooms, walls, stairs, hideSpots };
+  return { id: fd.id, y: FLOOR_INDEX[fd.id] * WORLD.FLOOR_H, rooms, walls, stairs, hideSpots, objects: placeObjects(rooms, hideSpots) };
+}
+
+// ───────────── 교실 좌석 · 사물 자동 배치 (T1-1a, GDD 4-1) ─────────────
+
+/** 교실 좌석(GDD 0절: 4열×6행, 열 사이 통로 SEAT.AISLE). 앞(칠판)=rect.x0. 방이 짧으면 행 수를 줄인다.
+ *  월드(책상·의자 메시)와 서버(의자 사물)가 같은 결과를 쓴다. */
+export function classroomSeats(rect: Rect): Seat[] {
+  const { COLS, ROWS, DESK_W, DESK_D, CHAIR_OFF, CHAIR_BACK, AISLE, FRONT, BACK, MIN_ROW_GAP } = SEAT;
+  const side = (rect.z1 - rect.z0 - COLS * DESK_W - (COLS - 1) * AISLE) / 2;   // 창가·복도 벽 쪽 여유
+  const unit = DESK_D / 2 + CHAIR_OFF + CHAIR_BACK;                             // 책상 앞 모서리 → 의자 등받이 끝
+  const avail = rect.x1 - rect.x0 - FRONT - BACK;
+  if (side < 0 || avail < unit) return [];
+  const rows = Math.min(ROWS, Math.floor((avail - unit) / (unit + MIN_ROW_GAP) + EPS) + 1);
+  const pitch = rows > 1 ? (avail - unit) / (rows - 1) : 0;
+  const out: Seat[] = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < COLS; col++) {
+    const x = rect.x0 + FRONT + DESK_D / 2 + row * pitch;
+    const z = rect.z0 + side + DESK_W / 2 + col * (DESK_W + AISLE);
+    out.push({ row, col, desk: { x, z }, chair: { x: x + CHAIR_OFF, z } });
+  }
+  return out;
+}
+
+const NO_LIGHT = new Set(['exit', 'locked', 'elevator']);
+const BLIND_ROOMS = new Set(['classroom', 'lab', 'music', 'art', 'computer', 'edutech', 'office', 'library', 'study']);
+const FAUCET_ROOMS = new Set(['wc', 'lab']);
+
+/** 문이 놓인 벽에서 방 안쪽을 향하는 단위 벡터 */
+function inwardOf(r: RoomLayout, p: Vec2): Vec2 {
+  if (Math.abs(p.z - r.rect.z0) < EPS) return { x: 0, z: 1 };
+  if (Math.abs(p.z - r.rect.z1) < EPS) return { x: 0, z: -1 };
+  if (Math.abs(p.x - r.rect.x0) < EPS) return { x: 1, z: 0 };
+  return { x: -1, z: 0 };
+}
+
+/** 방의 복도 쪽 벽(남쪽 줄 z0=+1.5, 북쪽 줄 z1=-1.5). 복도가 없는 방(별동·막다른 방)은 null */
+function corridorWall(r: RoomLayout): { z: number; dir: Vec2 } | null {
+  if (!r.annex && !r.deadEnd && Math.abs(r.rect.z0 - Z_SOUTH_WALL) < EPS) return { z: Z_SOUTH_WALL, dir: { x: 0, z: 1 } };
+  if (Math.abs(r.rect.z1 - Z_NORTH_WALL) < EPS && r.rect.z0 < Z_NORTH_WALL) return { z: Z_NORTH_WALL, dir: { x: 0, z: -1 } };
+  return null;
+}
+
+/** 복도 쪽 벽 위에서 문들과 가장 먼 x (후보: 폭의 0.5·0.3·0.7 지점) */
+function wallSpotAwayFromDoors(r: RoomLayout, wallZ: number): number {
+  const doorsX = r.doors.filter((d) => Math.abs(d.pos.z - wallZ) < EPS).map((d) => d.pos.x);
+  const w = r.rect.x1 - r.rect.x0;
+  let best = r.rect.x0 + w / 2, bestD = -1;
+  for (const f of [0.5, 0.3, 0.7]) {
+    const x = r.rect.x0 + w * f;
+    const d = Math.min(Infinity, ...doorsX.map((q) => Math.abs(q - x)));
+    if (d > bestD + EPS) { best = x; bestD = d; }
+  }
+  return best;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableDef[] {
+  const out: InteractableDef[] = [];
+  const put = (id: string, kind: InteractableKind, roomId: string, pos: Vec2, dir: Vec2, state?: ObjState) =>
+    out.push({ id, kind, roomId, pos, dir, state: state ?? OBJ[kind].initial });
+  const seenDoor = new Set<string>();
+  const IN = LAYOUT.OBJ_INSET;
+
+  for (const r of rooms) {
+    const { x0, x1, z0, z1 } = r.rect;
+    const inside = (p: Vec2, m = 0.1): Vec2 => ({ x: clamp(p.x, x0 + m, x1 - m), z: clamp(p.z, z0 + m, z1 - m) });
+    const cw = corridorWall(r);
+    const doors = r.doors.filter((d) => !d.isExit);
+
+    // 문: 출입구 홀(exit)의 복도 쪽은 트인 공간이라 문을 두지 않는다. 이웃 방과 같이 쓰는 문은 한 번만
+    if (r.type !== 'exit' && r.type !== 'elevator') doors.forEach((d, i) => {
+      const key = `${d.pos.x.toFixed(3)}|${d.pos.z.toFixed(3)}`;
+      if (seenDoor.has(key)) return;
+      seenDoor.add(key);
+      put(`${r.id}-door${i + 1}`, 'door', r.id, d.pos, inwardOf(r, d.pos), r.type === 'locked' ? 'locked' : undefined);
+    });
+    // 전등 스위치: 첫 문 옆 벽, 방 가운데 쪽으로 SWITCH_OFF
+    const d0 = doors[0];
+    if (d0 && !NO_LIGHT.has(r.type)) {
+      const n = inwardOf(r, d0.pos);
+      const c = roomCenter(r);
+      const along = n.z !== 0 ? { x: Math.sign(c.x - d0.pos.x) || 1, z: 0 } : { x: 0, z: Math.sign(c.z - d0.pos.z) || 1 };
+      const p = { x: d0.pos.x + along.x * LAYOUT.SWITCH_OFF + n.x * IN, z: d0.pos.z + along.z * LAYOUT.SWITCH_OFF + n.z * IN };
+      put(`${r.id}-light`, 'lightSwitch', r.id, inside(p), n);
+    }
+    // 블라인드: 복도 쪽 창(문에서 가장 먼 지점)
+    if (cw && BLIND_ROOMS.has(r.type)) {
+      put(`${r.id}-blind`, 'blind', r.id, { x: wallSpotAwayFromDoors(r, cw.z), z: cw.z + cw.dir.z * IN }, cw.dir);
+    }
+    // 수도꼭지: 화장실·실험실, 첫 문이 있는 벽에서 문과 먼 쪽
+    if (d0 && FAUCET_ROOMS.has(r.type)) {
+      const n = inwardOf(r, d0.pos);
+      const x = n.z !== 0 ? wallSpotAwayFromDoors(r, d0.pos.z) : d0.pos.x;
+      put(`${r.id}-faucet`, 'faucet', r.id, inside({ x: x + n.x * 0.5, z: d0.pos.z + n.z * 0.5 }), n);
+    }
+    // 교실: 전자칠판·분필(앞벽 x0), 의자(좌석)
+    if (r.type === 'classroom') {
+      const cz = (z0 + z1) / 2, front = { x: 1, z: 0 };
+      put(`${r.id}-board`, 'smartBoard', r.id, inside({ x: x0 + IN, z: cz + LAYOUT.SMARTBOARD_DZ }), front);
+      put(`${r.id}-chalk`, 'chalk', r.id, { x: x0 + IN + 0.05, z: cz + LAYOUT.CHALK_DZ }, front);
+      classroomSeats(r.rect).forEach((s, i) => put(`${r.id}-chair${i + 1}`, 'chair', r.id, s.chair, { x: -1, z: 0 }));
+    }
+    // 매점: 간식 SNACK_COUNT개, 안쪽 벽을 따라
+    if (r.type === 'store') {
+      const back = cw ? (cw.dir.z > 0 ? z1 : z0) : z1;
+      const dirZ = back === z1 ? -1 : 1;
+      for (let i = 0; i < LAYOUT.SNACK_COUNT; i++) {
+        put(`${r.id}-snack${i + 1}`, 'snack', r.id, inside({ x: x0 + 1 + i * 0.6, z: back + dirZ * 0.6 }), { x: 0, z: dirZ });
+      }
+    }
+    // 엘리베이터: 호출 버튼은 복도 쪽, 문 옆
+    if (r.type === 'elevator' && d0) {
+      const n = inwardOf(r, d0.pos);
+      const out2 = { x: -n.x, z: -n.z };
+      const p = { x: d0.pos.x + (n.z !== 0 ? LAYOUT.SWITCH_OFF : 0) + out2.x * IN, z: d0.pos.z + (n.x !== 0 ? LAYOUT.SWITCH_OFF : 0) + out2.z * IN };
+      put(`${r.id}-call`, 'elevatorCall', r.id, p, out2);
+    }
+  }
+  // 은신처: hideSpots 와 같은 id
+  for (const h of hideSpots) {
+    const r = rooms.find((q) => q.id === h.roomId)!;
+    const c = roomCenter(r);
+    const len = Math.hypot(c.x - h.pos.x, c.z - h.pos.z);
+    put(h.id, 'hideSpot', h.roomId, h.pos, len < 1e-6 ? { x: 1, z: 0 } : { x: (c.x - h.pos.x) / len, z: (c.z - h.pos.z) / len });   // 방 가운데 쪽
+  }
+  return out;
 }
 
 function makeRoom(def: RoomDef, floor: FloorId, rect: Rect): RoomLayout {

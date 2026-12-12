@@ -1,7 +1,8 @@
 // 건물·퍼즐 데이터 타입. data/*.json 과 buildLayout() 결과의 모양.
 export type FloorId = 'B1' | '1F' | '2F' | '3F' | '4F' | '5F' | '6F';
 export type RoomType = 'classroom' | 'lab' | 'office' | 'library' | 'music' | 'study' | 'edutech' | 'computer'
-  | 'broadcast' | 'art' | 'health' | 'store' | 'av' | 'lounge' | 'wc' | 'storage' | 'locked' | 'exit' | 'room';
+  | 'broadcast' | 'art' | 'health' | 'store' | 'av' | 'lounge' | 'wc' | 'storage' | 'locked' | 'exit' | 'room'
+  | 'elevator';   // 못 타는 엘리베이터(Q-2). 복도 쪽 호출 버튼만 있다. 데이터는 T3-0에서 building.json에 넣는다
 
 export interface Vec2 { x: number; z: number }
 export interface Segment { a: Vec2; b: Vec2 }
@@ -22,9 +23,22 @@ export interface BuildingDef {
 
 export interface Door { roomId: string; pos: Vec2; isExit: boolean }
 export interface HideSpot { id: string; roomId: string; pos: Vec2 }
+
+// ---- 사물 상호작용 (GDD 4-1, P-13). 종류별 효과는 shared/interactables.ts 의 OBJ 표 ----
+export type InteractableKind = 'door' | 'lightSwitch' | 'hideSpot' | 'blind' | 'faucet' | 'smartBoard'
+  | 'chair' | 'chalk' | 'snack' | 'elevatorCall';
+export type ObjState = 'closed' | 'open' | 'locked' | 'off' | 'on' | 'up' | 'down' | 'upright' | 'fallen'
+  | 'present' | 'taken' | 'idle';
+export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'lower' | 'raise' | 'push' | 'pickup' | 'eat' | 'press';
+/** 배치된 사물 하나. id 는 건물 전체에서 유일. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
+ *  dir: 사물이 보는 방향의 단위 벡터 — 벽 사물(문·스위치·블라인드·전자칠판·분필)은 벽에서 방 안쪽,
+ *  엘리베이터 호출 버튼은 벽에서 복도 쪽, 의자는 앉은 학생이 보는 쪽(칠판). 문의 문짝은 dir 에 수직, 폭 WORLD.DOOR_W. */
+export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState }
+/** 교실 한 좌석. row 0 = 칠판 쪽 첫 행, col 0 = z 가 작은 쪽(북쪽; 남쪽 줄 교실이면 복도 쪽) 첫 열. */
+export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[] }
 export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean }   // annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지)
-export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[] }
+export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
 export interface Layout { floors: FloorLayout[]; nav: NavNode[] }
 
 // ---- 퍼즐 ----

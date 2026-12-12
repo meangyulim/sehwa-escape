@@ -19,10 +19,7 @@
 
 
 ## 미처리
-- [ ] P-21 (12/12) **모델 배치 v2 (선생님 결정: 토큰을 세 회사에 나눠 쓴다).** docs/COLLAB.md 맨 위 '모델 배치 v2'를 읽고 적용한다. 요지: 기획 = Fable(예비 Astra), 서버·통합·아트 = Opus, 월드·조작 = Sonnet, **화면 UI·도구·테스트·이미지 = Astra 6.3(Codex)**, **한국어 콘텐츠 작성과 검수 = Neon(Antigravity)**, 서버 코드 독립 리뷰와 막힌 버그 진단 = Carbon. 구역이 다르면 동시에 돌리고, 한도에 걸리면 표의 예비로 넘겨 계속한다. 필요한 일: COLLAB '호출 명령'에 Astra·Neon·Carbon 각각의 모델 지정 명령을 확인해 적기, TASKS 각 항목의 담당을 이 표대로 고치기, client-dev·content-writer·qa-runner 에이전트는 예비로 남기기.
-- [ ] P-20 (12/12) **GPT-6.3 Astra 반영 (12/11 출시, 선생님 확인).** ① Codex CLI의 모델을 `gpt-6.3-astra`로 올린다(COLLAB 0절 '각 도구의 최상위 모델' 규칙). `codex` 도움말·모델 목록에서 선생님 계정으로 선택되는지 확인하고 COLLAB '호출 명령'을 고친다. 선택이 안 되면 지금 모델을 유지하고 REVIEW_QUEUE에 남긴다. ② 기획은 Fable planner가 기본, Astra는 예비 기획자이자 3·5단계 끝의 '다른 눈' 검토(AUTOPILOT 1절). ③ Astra의 긴 작업 모드(Persistent)는 쓰지 않는다: 이 프로젝트는 Claude Code 총괄이 작업 단위로 넘기는 구조다.
-- [ ] P-19 (12/12) **기획은 Fable이 한다 (선생님 결정).** `.claude/agents/planner.md`(model: fable, effort high)를 추가했고 AUTOPILOT 1절을 고쳤다. 총괄은 기획 판단을 스스로 정하지 않고 Q 항목으로 쌓았다가 planner를 모아서 호출한다(단계 끝·막혔을 때·5개 쌓였을 때). 각 단계 끝에는 planner의 기획 검토(지시 최대 3개)를 받는다. 새 에이전트는 세션 시작 때 등록되므로, 지금 세션에서 planner가 안 보이면 다음 새 세션부터 쓴다. 첫 호출 때 실제로 Fable로 도는지 확인한다.
-- [ ] P-18 (12/12) **자율 진행 모드 (선생님 결정: 여기서부터 완성까지 한 번에).** `docs/AUTOPILOT.md`를 새로 썼고 CLAUDE.md에 연결했다. ⛳ 확인 지점에서 멈추지 않고 REVIEW_QUEUE.md에 남기고 진행, 기획 판단은 스스로 정해 DECISIONS.md에 기록, 사람 대신 자동 검증(추격 시뮬레이션, 봇 30, 자동 완주)을 쓴다. 멈추는 조건은 AUTOPILOT 2절의 다섯 가지뿐. P-17(기준 장면 종료·병렬)은 이 모드의 첫 단계로 바로 적용한다. 필요한 TASKS 항목(tools/sim-chase.ts, 자동 완주 테스트 등)은 총괄이 추가한다.
+
 
 ## 처리 완료
 - [x] P-1 (12/12) 스토리 v0.2: docs/STORY.md 전면 개정, data/lines.json·notes.json 수정, GDD 6-1절 추가. 캐릭터 연출·결과 화면(체크리스트)·에필로그는 STORY 3·5절이 원본.
@@ -108,3 +105,15 @@
   4. ASSETS.md 목록의 chaser-face 항목과 TASKS T1-0g의 '얼굴 일러스트는 커밋·배포해도 된다' 문구를 이에 맞게 고친다(일러스트 이미지는 쓰지 않음).
   P-15의 '일러스트 파일 공개 여부 확인 중'은 이 결정으로 필요 없어졌다(쓰지 않으므로 올리지 않는다).
   결과(12/12): T1-0i(art-director)로 처리. 그림 사용 제거, chaser-face.webp를 private로 옮김(추적 안 됨 확인), 빌드 결과에서 private 폴더 제외. 얼굴은 3D 머리·안경 + 평면 그림 눈·눈썹·입·홍조, 표정 3종. 캡처 tools/out/lookdev/chaser-close-high.png·chaser-10m-high.png. ASSETS·TASKS 문구 정정.
+
+- [x] P-18 (12/12) **자율 진행 모드 (선생님 결정: 여기서부터 완성까지 한 번에).** `docs/AUTOPILOT.md`를 새로 썼고 CLAUDE.md에 연결했다. ⛳ 확인 지점에서 멈추지 않고 REVIEW_QUEUE.md에 남기고 진행, 기획 판단은 스스로 정해 DECISIONS.md에 기록, 사람 대신 자동 검증(추격 시뮬레이션, 봇 30, 자동 완주)을 쓴다. 멈추는 조건은 AUTOPILOT 2절의 다섯 가지뿐. P-17(기준 장면 종료·병렬)은 이 모드의 첫 단계로 바로 적용한다. 필요한 TASKS 항목(tools/sim-chase.ts, 자동 완주 테스트 등)은 총괄이 추가한다.
+  결과(12/12, 선생님 채팅 지시로 적용): AUTOPILOT 모드 시작. TASKS에 T1-5 추격 시뮬레이션(tools/sim-chase.ts), T2-4 멀티 검증(봇 30·30분), T2-5 Carbon 리뷰, T4-6 자동 완주 테스트를 넣고 ⛳는 REVIEW_QUEUE로 대체. docs/STATUS.md 작성.
+
+- [x] P-19 (12/12) **기획은 Fable이 한다 (선생님 결정).** `.claude/agents/planner.md`(model: fable, effort high)를 추가했고 AUTOPILOT 1절을 고쳤다. 총괄은 기획 판단을 스스로 정하지 않고 Q 항목으로 쌓았다가 planner를 모아서 호출한다(단계 끝·막혔을 때·5개 쌓였을 때). 각 단계 끝에는 planner의 기획 검토(지시 최대 3개)를 받는다. 새 에이전트는 세션 시작 때 등록되므로, 지금 세션에서 planner가 안 보이면 다음 새 세션부터 쓴다. 첫 호출 때 실제로 Fable로 도는지 확인한다.
+  결과(12/12): planner 에이전트가 이 세션에 등록돼 있음(에이전트 목록 확인). 첫 호출 때 Fable로 도는지 확인 예정(호출 조건: 단계 끝·막힐 때·Q 5개).
+
+- [x] P-20 (12/12) **GPT-6.3 Astra 반영 (12/11 출시, 선생님 확인).** ① Codex CLI의 모델을 `gpt-6.3-astra`로 올린다(COLLAB 0절 '각 도구의 최상위 모델' 규칙). `codex` 도움말·모델 목록에서 선생님 계정으로 선택되는지 확인하고 COLLAB '호출 명령'을 고친다. 선택이 안 되면 지금 모델을 유지하고 REVIEW_QUEUE에 남긴다. ② 기획은 Fable planner가 기본, Astra는 예비 기획자이자 3·5단계 끝의 '다른 눈' 검토(AUTOPILOT 1절). ③ Astra의 긴 작업 모드(Persistent)는 쓰지 않는다: 이 프로젝트는 Claude Code 총괄이 작업 단위로 넘기는 구조다.
+  결과(12/12): gpt-6.3-astra 선택 가능 확인. PATH 맨 앞 codex.exe(데스크톱 앱 동봉 0.169)는 6.3을 몰라 npm 판(0.177.3)을 `%APPDATA%\npm\codex.cmd`로 경로째 부르게 COLLAB '호출 명령'을 고침. Persistent 모드는 쓰지 않음.
+
+- [x] P-21 (12/12) **모델 배치 v2 (선생님 결정: 토큰을 세 회사에 나눠 쓴다).** docs/COLLAB.md 맨 위 '모델 배치 v2'를 읽고 적용한다. 요지: 기획 = Fable(예비 Astra), 서버·통합·아트 = Opus, 월드·조작 = Sonnet, **화면 UI·도구·테스트·이미지 = Astra 6.3(Codex)**, **한국어 콘텐츠 작성과 검수 = Neon(Antigravity)**, 서버 코드 독립 리뷰와 막힌 버그 진단 = Carbon. 구역이 다르면 동시에 돌리고, 한도에 걸리면 표의 예비로 넘겨 계속한다. 필요한 일: COLLAB '호출 명령'에 Astra·Neon·Carbon 각각의 모델 지정 명령을 확인해 적기, TASKS 각 항목의 담당을 이 표대로 고치기, client-dev·content-writer·qa-runner 에이전트는 예비로 남기기.
+  결과(12/12): COLLAB '호출 명령'에 Astra(codex.cmd -m gpt-6.3-astra, high)·Neon(gemini-4-neon-high)·Carbon(gemini-4-carbon-high, 최상위가 high) 기록, 셋 다 응답 확인. TASKS 담당을 표대로 바꿈(UI·도구·테스트·이미지 → Astra, 콘텐츠·안내문 → Neon, 리뷰 → Carbon). client-dev·content-writer·qa-runner는 예비.

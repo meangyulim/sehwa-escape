@@ -3,8 +3,39 @@
 세 도구를 쓴다. 목적은 (1) 각 도구가 잘하는 일을 맡기고 (2) 한 도구의 사용량 한도에 몰리지 않게 나누는 것.
 **원칙: 한 폴더는 한 번에 한 도구만 쓴다. 같은 일을 두 도구에 시키지 않는다(토큰 2배).**
 
+## 모델 배치 v2 (12/12, 선생님 결정) — 아래 1절 표·3절 브랜치 규칙·4절 '한도가 바닥나면 대기'보다 우선한다
+목적: 세 회사의 사용량 한도에 일을 고르게 나눠 **멈추지 않게** 한다. 한 종류의 일은 한 모델이 맡고, 한도에 걸리면 정해진 예비로 넘긴다.
+
+### 누가 무엇을 (구역 = 폴더, 한 폴더는 한 번에 한 모델만)
+| 일 | 1순위 | 예비(한도·실패 시) | 쓰는 폴더 |
+|---|---|---|---|
+| 기획 결정, 단계 끝 기획 검토 | **Fable** (planner 에이전트) | Astra 6.3 → Carbon | docs의 기획 문서, data 설계 |
+| 총괄(위임·확인·커밋) | **Opus** (메인 세션) | — | TASKS, STATUS, HANDOFF |
+| 서버·네트워크·추격자·공용 계약·통합 디버깅 | **Opus** (server-dev, integrator) | Astra 6.3 | `server/` `shared/` `client/src/net/` |
+| 화면 품질(조명·재질·캐릭터) | **Opus** (art-director) | Astra 6.3 | `client/src/art/` `client/public/models/` |
+| 월드(방·가구 배치), 플레이어 조작, 추격자 표시 | **Sonnet** (world-builder, client-dev) | Astra 6.3 | `client/src/world/` `player/` `chaser/` `audio/` |
+| **화면 UI 전부**(HUD, 낮 대기실 UI, 교사 화면, 퍼즐 UI 4종, 쪽지·체크리스트 결과 화면) | **Astra 6.3** (Codex) | Sonnet client-dev | `client/src/ui/` `client/src/puzzle/` |
+| 도구·테스트(봇, 추격 시뮬레이션, 자동 완주, 캡처, 데이터 검증), GitHub 설정, 이미지 생성 | **Astra 6.3** (Codex) | Sonnet qa-runner | `tools/` `tests/` `.github/` `client/public/img/` |
+| **한국어 콘텐츠 작성**(퀴즈 120문항, 퍼즐 변형, 대사·쪽지 확장, UI 문구, 교사용 안내) | **Neon** (Antigravity) | Sonnet content-writer | `data/*.json`(building 제외) `docs/TEACHER_GUIDE.md` |
+| 화면 캡처 검수, 한국어 문장 검수 | **Neon** | Astra 6.3 | `docs/reviews/` (읽기 전용 검수) |
+| 서버·계약 코드의 독립 리뷰, 두 번 실패한 버그의 세 번째 진단 | **Carbon** (Antigravity) | Astra 6.3 | `docs/reviews/` (코드는 고치지 않고 진단만) |
+- 콘텐츠를 Neon이 직접 쓰므로 4-2절의 '작성 후 검수' 두 단계가 한 단계로 줄어든다. 단, 교무부장님 대사·쪽지를 새로 쓰거나 바꿀 때는 Neon이 안을 내고 planner가 STORY 3절 기준으로 채택한다.
+- Carbon은 비싸고 느리니 단계당 리뷰 1회, 막힌 버그 진단에만 쓴다. Antigravity는 비대화형에서 명령 실행 권한이 없으므로 **파일 읽기·쓰기만으로 끝나는 일**만 맡긴다(실행·캡처·테스트는 총괄 쪽에서 하고 결과 파일을 넘김).
+- Astra에게 UI를 맡길 때는 HANDOFF 항목의 '읽기'에 docs/STYLE.md, ART.md 6절, CONTRACTS 1·3절, 해당 STORY 절을 적는다. world·net·art 모듈은 CONTRACTS의 인터페이스로만 쓰게 한다.
+
+### 동시에 돌리기
+- 같은 작업 폴더에서 **구역이 다른 일은 동시에** 돌린다: Claude 서브에이전트 + Codex 1개 + Antigravity 1개까지. 브랜치를 나누지 않는다(한 체크아웃에서 브랜치를 바꾸면 서로 깨진다). 커밋은 총괄만 하고, 구역별로 따로 커밋한다.
+- 외부 도구는 자기 구역 밖 파일을 고치면 안 된다. 총괄은 외부 도구 작업이 끝나면 `git status`로 구역 밖 변경이 없는지 보고, 있으면 되돌린 뒤 HANDOFF에 적는다.
+- `shared/`(계약)를 바꾸는 작업이 도는 동안에는 그것을 쓰는 다른 구역 작업을 시작하지 않는다.
+
+### 한도에 걸렸을 때
+- 표의 예비로 넘기고 계속한다. 넘길 때 HANDOFF에 '원래 담당·넘긴 이유'를 적는다. 한도가 풀리면 다음 작업부터 1순위로 돌아간다.
+- 1순위와 예비가 모두 막힌 일만 미루고, 다른 구역 일을 먼저 한다. 전부 막히면 STATUS.md를 쓰고 멈춘다.
+- 모델을 낮은 등급(Haiku, Sol 이하, Hydrogen, mini 계열)으로 내리지 않는다.
+- 각 도구의 실제 소진 속도를 `docs/STATUS.md`의 '사용량 메모'에 한 줄씩 남겨, 한쪽만 빨리 닳으면 표의 분담을 총괄이 조정한다(조정 내용은 DECISIONS.md).
+
 ## 0. 모델 등급
-낮은 등급 모델은 쓰지 않는다. Claude Code는 Opus(서버·추격자·통합)와 Sonnet(그 외)만, Haiku 금지. Codex CLI는 고를 수 있는 최상위 모델(`gpt-6.2-sol`)로, Antigravity는 Gemini 4 Neon 사고 수준 high(`gemini-4-neon-high`)로 직접 지정하고, 경량·미니 모델로 내리지 않는다. Antigravity의 Hydrogen 모델과 Orchestrator 모드는 쓰지 않는다. 한도가 부족하면 모델을 낮추지 말고 작업을 미룬다.
+낮은 등급 모델은 쓰지 않는다. Claude Code는 Opus(서버·추격자·통합)와 Sonnet(그 외)만, Haiku 금지. Codex CLI는 고를 수 있는 최상위 모델(12/12부터 `gpt-6.3-astra`, 이전 `gpt-6.2-sol`)로, Antigravity는 Gemini 4 Neon 사고 수준 high(`gemini-4-neon-high`)로 직접 지정하고, 경량·미니 모델로 내리지 않는다. Antigravity의 Hydrogen 모델과 Orchestrator 모드는 쓰지 않는다. 한도가 부족하면 모델을 낮추지 말고 작업을 미룬다.
 
 ## 1. 담당 구역
 | 도구 | 역할 | 쓰는 곳 | TASKS 항목 |
@@ -35,11 +66,13 @@
 
 ### 호출 명령 (첫 확인 후 기록)
 (12/12 확인. 둘 다 game 폴더에서 실행. 출력은 마지막 메시지만 본다.)
-- Codex (codex-cli 0.169.0, ChatGPT 로그인): `codex exec -C . -m gpt-6.2-sol -s workspace-write -o "$env:TEMP\codex-last.txt" "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`
-  - 최상위 모델 = `gpt-6.2-sol` (`codex debug models` 카탈로그 1순위, config 기본 effort high). GitHub 등 네트워크가 필요한 항목은 `-c sandbox_workspace_write.network_access=true` 추가.
-- Antigravity (Antigravity CLI `agy` 1.5.27, winget `Google.AntigravityCLI`): `agy -p "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해." --model gemini-4-neon-high --mode auto`
-  - 모델 = Gemini 4 Neon, 사고 수준 high (`agy models`의 `gemini-4-neon-high`). Hydrogen·Orchestrator는 쓰지 않는다.
-  - 모델 목록 `agy models`, 한도 `agy usage`. 작업 폴더 옵션이 없으므로 game 폴더로 이동 후 실행. `--model`이 틀리면 print 모드는 실패로 끝남(자동 강등 없음).
+- (12/12 모델 배치 v2 확인) **Codex = Astra 6.3**: PATH 맨 앞의 `codex.exe`(데스크톱 앱 동봉, 0.169)는 6.3을 모른다. npm 판 `%APPDATA%\npm\codex.cmd`(0.177.3, `npm i -g @openai/codex@latest`)를 경로째 부른다.
+  `& "$env:APPDATA\npm\codex.cmd" exec -C . -m gpt-6.3-astra -c model_reasoning_effort=high -s workspace-write -o "$env:TEMP\codex-last.txt" "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`
+  - 네트워크가 필요하면 `-c sandbox_workspace_write.network_access=true`. 긴 작업 모드(Persistent)는 쓰지 않는다(P-20). 예비 기획자로 쓸 때도 같은 명령(추론 high).
+  - 확인: `codex.cmd debug models` 1순위 `gpt-6.3-astra`, `exec -m gpt-6.3-astra` 응답 정상(12/12).
+- **Antigravity Neon** (agy 1.5.27): `agy -p "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해." --model gemini-4-neon-high --mode auto` — 한국어 콘텐츠 작성·화면/문장 검수. agy는 `%LOCALAPPDATA%\Microsoft\WinGet\Links`를 PATH에 더해 부른다.
+- **Antigravity Carbon**: 같은 명령에 `--model gemini-4-carbon-high`(Carbon은 high가 최상위) — 서버·계약 코드 독립 리뷰, 두 번 실패한 버그 진단. 단계당 1회. 응답 확인(12/12).
+  - agy 비대화형은 명령 실행 권한이 없다 → 파일 읽기·쓰기만으로 끝나는 일만. Hydrogen·Orchestrator 금지. `--dangerously-skip-permissions` 금지.
 
 ## 3. git 규칙
 - GitHub 쪽 설정(저장소 생성, origin 연결, Pages·Actions 워크플로, 브랜치 보호)은 Codex 담당. Claude는 로컬 커밋과 push만 한다.

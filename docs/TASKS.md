@@ -133,19 +133,22 @@
 - [ ] **T1-0j 낮·전환·아침 조명 프리셋 (PLANNING_INBOX P-14, P-17에 따라 T1-4 무렵)** · art-director(opus, high)
   읽기: ART_SIGNATURE 2-1절, STORY 4-1절, GDD 6-1절
   할 일: 새 모델·텍스처 없이 조명 프리셋 3개(낮 #FFE9C4 늦은 오후 남쪽 창 햇빛·복도 전등 켜짐 / 전환 10초 주황→보라→남색 / 아침 #FFF4E0 동쪽 햇빛·먼지). 낮의 교무부장님은 랜턴 대신 서류철. 같은 시점들을 낮 프리셋으로 캡처해 선생님께 한 번 보인다. STYLE.md에 낮·아침 수치. 밤 승인은 이것을 기다리지 않는다.
-- [ ] **T1-0k 화장실 디테일·학생 얼굴 (P-11 ①②, P-17 ②b)** · client-dev(sonnet) — **T1-0i가 끝난 뒤**(characters.ts를 같이 건드리지 않게)
+- [x] **T1-0k 화장실 디테일·학생 얼굴 (P-11 ①②, P-17 ②b)** · client-dev(sonnet) — **T1-0i가 끝난 뒤**(characters.ts를 같이 건드리지 않게)
   읽기: docs/STYLE.md, PLANNING_INBOX P-11 ①②
   할 일: ① 학생 캐릭터 얼굴의 검은 얼룩(앞머리가 얼굴을 파고듦) — 머리카락과 얼굴 면 분리. ② 화장실 부품(prefabs.ts): 세면기 3개의 볼·수전, 물비누, 칸 문 3~4개 구분선·손잡이, 거울에 방이 어렴풋이 비치는 가짜 반사. T1-1은 이 부품을 그대로 쓴다.
   완료 기준: lookdev 캡처에서 학생 얼굴 깨끗 / 화장실 시점 6 디테일 / 콘솔 에러 0 / typecheck·테스트 통과.
+  결과(12/12): 학생 얼굴 얼룩 제거(characters.ts, 앞머리를 구면 모자로 교체) / prefabs.ts 화장실 — 세면기 볼 테두리·오목면·배수구, 주둥이 휘어진 수전+레버, 물비누 펌프 2개, 칸 문 구분선 3줄·킥플레이트·손잡이, 거울 가짜 반사(칸 문·틈·등 번짐). 근접 시점 `?view=9` 추가. 캡처 tools/out/lookdev-k/(view9 학생 얼굴, view6 화장실). typecheck·테스트 36개 통과, 콘솔 에러 0(HMR 재요청 중단 제외).
 - [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   추가 읽기: GDD 0절(재현 원칙, 교실 24석 4×6·통로 1.0m 이상·특징점 3개)
   후속(P-11): ② 화장실은 T1-0k가 고친 prefabs 부품을 그대로 쓴다 ③ 삼각형 수: 기준 장면 캡처에서 프레임당 약 42만(그림자 패스 포함)으로 ART 10절 한계 30만을 넘음 → 가구 InstancedMesh·LOD로 줄이고 측정 방식(그림자 패스 포함 여부)을 ART.md에 적는다. 엘리베이터 문 안내문 '야간 운행 정지 -교무부-'(Q-2). 교실 24석(4×6, 통로 1.0m 이상 — T1-1a 배치 사용). 창밖은 T1-0g ④의 지도 기준 북·남 풍경(기준 장면 exterior.ts 재사용).
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150. 프레임당 삼각형 ≤30만.
-- [ ] **T1-1a 사물 상호작용·점프 소리 계약 (PLANNING_INBOX P-13, Q-1, Q-2, 설계 변경)** · integrator(opus) — T1-2 전에
+- [x] **T1-1a 사물 상호작용·점프 소리 계약 (PLANNING_INBOX P-13, Q-1, Q-2, 설계 변경)** · integrator(opus) — T1-2 전에
   읽기: GDD 4절(점프)·4-1절(사물 상호작용)·5절(엘리베이터 호출), PLANNING_INBOX P-13 전문, shared/types.ts·protocol.ts·constants.ts·layout.ts, CONTRACTS 3절
   할 일: ① `shared/types.ts`에 `InteractableDef {id, kind, roomId, pos, state}` ② `shared/interactables.ts`에 kind별 효과표(noiseRadius, blocksSight, hide, loot, cooldown) — 문·전등 스위치·은신처·블라인드·수도꼭지·전자칠판·의자·분필·간식·엘리베이터 호출(반경 20m, 층별 쿨다운 30초)·착지 소리(반경 6m) ③ layout이 방 type별로 사물 자동 배치(문은 Door에서, 스위치는 문 옆, 의자는 좌석에서, 교실 24석) ④ protocol: C2S `interact {id, action}`·`throw {x,z}`·착지 이벤트, S2C `obj {id, state}`·`noise {x,z,kind}` ⑤ 닫힌 문을 segmentsBlock 시야 판정에 선분으로 ⑥ constants에 추격자 '문 열기 지연 1.5초'·'흔적 조사' 값 ⑦ CONTRACTS 3절 흐름과 계약 변경 기록. 서버는 점프를 위치 검증에 넣지 않는다(2D 유지).
   완료 기준: typecheck·기존 테스트 + 사물 배치·닫힌 문 시야 차단 테스트 통과 / CONTRACTS 기록.
+  결과(12/12, integrator): types(InteractableDef·ObjState·ObjAction·Seat, FloorLayout.objects, RoomType elevator), interactables.ts(OBJ 효과표·NOISE_RADIUS·nextState·actionNoise·isTrace·sightWalls), layout.ts 자동 배치(문·스위치·블라인드·수도꼭지·전자칠판·분필·의자·간식·엘리베이터 호출·은신처)와 `classroomSeats`(4열×6행, 열 통로 1.05m — 짧은 방은 행 수를 줄임: 5f-lecture3 20석), protocol C2S interact·throw·land / S2C obj·objs·loot·noise, constants SEAT·PLAYER.JUMP_H 등·CHASER.DOOR_OPEN_S·TRACE_*. 3층 사물 443개(의자 312). typecheck·eslint·테스트 36개 통과(신규 17). 커밋 안 함. T1-1은 책상을 `classroomSeats` 결과대로 놓아야 한다(지금 lookdev는 6열×4행).
+  총괄 확인(12/12): typecheck·test 36·build 통과. 3층 사물 443개(의자 312), classroomSeats 4×6·통로 1.05m. 기준 장면 교실(2인 짝 배치)은 T1-1에서 classroomSeats대로 다시 놓는다.
 - [ ] **T1-2 플레이어 조작** · client-dev(sonnet)
   읽기: GDD 4·4-1·8절, constants PLAYER, CONTRACTS 1절, T1-1a 결과
   완료 기준: 터치(조이스틱+드래그)와 키보드(WASD+마우스) 이동, 벽 충돌(layout.walls), 문 통과, 달리기 스태미나, 웅크리기, 숨기 지점 상호작용. 벽 끼임 없음. 낮은 점프(0.45m, 웅크림·은신 중 불가, 착지 소리 이벤트 — Q-1). 사물 1단계 로컬: 문 여닫기(조용히/쾅), 전등, 은신, 의자 넘어뜨리기, 수도꼭지(P-13).
@@ -157,16 +160,17 @@
 - [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet) — 캐릭터 모델·애니메이션은 T1-0 결과를 사용, 읽기에 docs/STYLE.md 추가
   읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
   완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
-- [ ] **T1-5 1단계 점검** · qa-runner(sonnet) → 문제는 integrator(opus)
+- [ ] **T1-5 1단계 점검 + 추격 시뮬레이션** · Codex Astra 6.3 (HANDOFF, 예비 qa-runner) → 문제는 integrator(opus) — T1-3 다음
+  AUTOPILOT 3절: `tools/sim-chase.ts` — 도망 봇 5명(시야에 들면 가장 가까운 문·코너로 달림, 숨기 지점 6m 안이면 숨음)과 추격자를 3층에서 5분씩 200판. 목표: 따돌림 성공률 40~60%, 봇 1명당 한 판 잡힘 1~3회, 추격자 끼임 0. 벗어나면 constants CHASER·PLAYER 조정 후 재실행(최대 5회, 조정은 integrator). 결과 표는 REVIEW_QUEUE에.
   완료 기준: Playwright로 60초 자동 이동 중 콘솔 에러 0, 평균 fps 기록. 태블릿 실기 테스트 체크리스트를 선생님께 전달.
-  ⛳ 선생님 확인: "쫓기는 게 재미있는가? 따돌릴 수 있는가? 속도·시야 값 조정" → constants 수정 후 다음 단계.
+  ⛳ 선생님 확인: "쫓기는 게 재미있는가? 따돌릴 수 있는가? 속도·시야 값 조정" → constants 수정 후 다음 단계. (AUTOPILOT: 멈추지 않고 sim-chase 지표로 대신, REVIEW_QUEUE에 남김. 단계 끝 planner 기획 검토 + Neon 화면 검수 1회.)
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
   읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절
   추가(P-13): 사물 상태(obj)를 서버가 갖고 방 전체에 공유, noise 이벤트 중계, 엘리베이터 호출 층별 쿨다운.
   완료 기준: 방 생성/입장/조 선택/재접속(token) / 봇 30개(tools/bots.ts)가 접속해 10분간 pose 전송 시 틱 ≤5ms, 메모리 안정 / 한 탭에서 연 문이 다른 탭에도 열림.
-- [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + client-dev(ui/)
+- [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + Codex Astra 6.3(ui/, 예비 client-dev)
   읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
   완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
@@ -175,6 +179,9 @@
   할 일: T1-3 코드를 서버 루프에 연결, 잡힘/구출/졸음 판정. 낮(lobby) 동안 chaser `mode: 'day'`(순찰만, 잡지 않음, 달리는 학생 근처에서 "뛰지 말고~!", 조사하면 합장 인사 — P-14). 미니PC 자동 시작 스크립트와 터널 설정 문서(docs/DEPLOY.md), GitHub Pages 배포 워크플로.
   완료 기준: 외부망(휴대폰 데이터)에서 Pages 주소로 접속해 2명이 함께 쫓김. 
   ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
+- [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
+  `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
+- [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
 
 ## 3단계 — 건물 전체
 - [ ] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
@@ -185,29 +192,31 @@
   완료 기준: 반층 세 방이 SVG에 보임 / 모든 방(반층 포함) 중심에서 중앙현관까지 경로 / 북쪽 벽 창 처리 / 기존 테스트 + 반층 테스트 통과 / 계약 변경 기록.
 - [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
-- [ ] **T3-3 미니맵·층 표시·조원 위치** · client-dev(sonnet)
+- [ ] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
 
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
-- [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · client-dev(sonnet) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방, GDD 4-1절 4단계분(분필 던지기, 간식·정수기, 칠판 표식, 블라인드·전자칠판·악기·엘리베이터 호출 등 나머지 — P-13)
-- [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · client-dev(sonnet) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
+- [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · Codex Astra 6.3 (ui/·puzzle/, 예비 client-dev) + client-dev(player/ 쪽 사물) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방, GDD 4-1절 4단계분(분필 던지기, 간식·정수기, 칠판 표식, 블라인드·전자칠판·악기·엘리베이터 호출 등 나머지 — P-13)
+- [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · Codex Astra 6.3(결과 화면 등 ui/) + client-dev(sonnet, 연출) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
   추가(P-14): 에필로그 뒤 아침 5초 컷(T1-0j 아침 프리셋, 쪽지 3장 이상이면 책상마다 소보로빵, 합장 인사, 대사 없음 — STORY 4-1절).
-- [ ] **T4-4 콘텐츠 확장** · content-writer(sonnet) — 읽기: data/*.json의 _note, STORY 쪽지 절
+- [ ] **T4-4 콘텐츠 확장** · Antigravity Neon (HANDOFF, 예비 content-writer; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
   ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
 
 - [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
+- [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
+  봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
 
 ## 5단계 — 마감
-- [ ] **T5-0 이미지 에셋 생성** (Codex CLI, docs/ASSETS.md 목록) · client-dev — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
+- [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
 - [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · client-dev
 - [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
-- [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + qa-runner
+- [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + Codex Astra 6.3(측정 도구)
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
-- [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · content-writer
+- [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
   ⛳ 최종: 실제 한 반 리허설.
 
 ## 선생님이 해 주실 일 (코드 밖)
@@ -223,3 +232,4 @@
 - 12/12 · shared/types.ts: RoomDef.zone, BuildingDef.annex·stairs.alignToRoom, RoomLayout.annex 추가(모두 optional) · 서쪽 별동 표현. layout.ts에 annexEdge() 추가, floorExtent()는 벽 기준으로 변경
 - 12/12 · shared/types.ts: RoomDef.zone에 'end', stairs.south·floors, RoomLayout.deadEnd 추가(optional). FloorLayout.stairs의 Rect는 z0>0이면 남쪽 줄 계단(입구 z0 쪽=복도 쪽 벽), z1<0이면 북쪽 줄(입구 z1 쪽). constants LAYOUT.ROOM_UNIT_W 추가. 6F 부분 층 연결 계단 2개→1개
 - 12/12 · 화면 캡처 담당을 Antigravity → 총괄/qa-runner(Playwright `tools/lookdev-capture.ts`)로 옮기고, Antigravity는 명령 없이 이미지만 읽고 검수(COLLAB 4-1·5절) · agy 비대화형 실행이 명령 권한을 받을 수 없어서(선생님 결정)
+- 12/12 · T1-1a 사물 상호작용 계약: types `InteractableDef{id,kind,roomId,pos,dir,state}`·`InteractableKind`·`ObjState`·`ObjAction`·`Seat`, `FloorLayout.objects`(필수), RoomType `elevator` 추가 / 새 파일 shared/interactables.ts / layout `classroomSeats()` / protocol C2S `interact`·`throw`·`land`, S2C `obj`·`objs`·`loot`·`noise`(f 포함) / constants `SEAT`, `LAYOUT.OBJ_INSET·SWITCH_OFF·SMARTBOARD_DZ·CHALK_DZ·SNACK_COUNT`, `PLAYER.JUMP_H·JUMP_MIN_S·REACH·THROW_RANGE·EAT_S`, `CHASER.DOOR_OPEN_S·REVERT_S·TRACE_NOTICE·TRACE_INSPECT_S·TRACE_MEMORY_S` · P-13·Q-1·Q-2 (CONTRACTS 1·3·4절). 과제 원문 대비 추가: 사물 방향 `dir`, 늦게 들어온 사람용 `objs`, 획득 알림 `loot`, noise 층 `f`. CONTRACTS 1절 segmentsBlock 인자 순서 오기를 실제(walls,a,b)로 정정

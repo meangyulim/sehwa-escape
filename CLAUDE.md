@@ -17,7 +17,7 @@
 5. 작업이 끝나면 TASKS.md의 해당 항목에 체크하고 한 줄 결과를 남긴다.
 6. 한국어 UI. 코드·식별자·커밋 메시지는 영어.
 7. Codex CLI·Antigravity와 구역을 나눠 협업한다. 구역과 넘김 방법은 `docs/COLLAB.md`, 넘김 목록은 `docs/HANDOFF.md`. 남의 구역은 수정하지 않는다.
-8. 모델은 Opus와 Sonnet만 쓴다(Haiku·경량 모델 금지). 에이전트 정의의 model·effort 값을 임의로 바꾸지 않는다. 노력 단계: 총괄 세션 = 높음(선생님이 세션에서 설정), server-dev·integrator·art-director = high, 나머지 = medium. 첫 위임 때 에이전트가 정의대로 도는지 한 번 확인하고, effort 설정이 적용되지 않으면 보고한다.
+8. 모델은 Opus와 Sonnet만 쓴다(Haiku·경량 모델 금지). 예외: 기획 담당 `planner` 에이전트만 Fable을 쓴다(호출 조건은 AUTOPILOT 1절, 모아서 부를 것). 에이전트 정의의 model·effort 값을 임의로 바꾸지 않는다. 노력 단계: 총괄 세션 = 높음(선생님이 세션에서 설정), server-dev·integrator·art-director = high, 나머지 = medium. 첫 위임 때 에이전트가 정의대로 도는지 한 번 확인하고, effort 설정이 적용되지 않으면 보고한다.
 9. 이미지 생성이 필요하면 Codex CLI(GPT 이미지 모델)로 만든다. 절차와 목록은 `docs/ASSETS.md`.
 
 ## 자율 진행 모드

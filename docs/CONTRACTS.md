@@ -6,7 +6,8 @@
 | 경로 | 소유 에이전트 | 남이 써도 되는 것 |
 |---|---|---|
 | `shared/*` | integrator (변경은 총괄 승인) | 전부 import 가능 |
-| `shared/layout.ts` | world-builder가 구현, 이후 integrator 소유 | `buildLayout(def): Layout`, `segmentsBlock(a,b,walls): boolean`, `findPath(nav, from, to): Vec2[]` |
+| `shared/layout.ts` | world-builder가 구현, 이후 integrator 소유 | `buildLayout(def): Layout`(층마다 `objects: InteractableDef[]` 포함), `segmentsBlock(walls, a, b): boolean`, `findPath(layout, from, to): PathPoint[] \| null`, `classroomSeats(rect): Seat[]`(교실 책상·의자 위치 — 월드는 이 결과대로 책상을 놓는다) |
+| `shared/interactables.ts` | integrator | `OBJ`(kind별 효과표), `NOISE_RADIUS`, `nextState`, `actionNoise`, `isTrace`, `panelSegment`, `sightWalls(floor, stateOf)` |
 | `server/*` | server-dev | 없음 (protocol로만 대화) |
 | `client/src/world/*` | world-builder | `createWorld(layout): World` , `world.setFloor(id)`, `world.root`(THREE.Group), `world.getInteractables(): Interactable[]` |
 | `client/src/net/*` | server-dev | `net.connect(url)`, `net.send(msg: C2S)`, `net.on(type, handler)`, `net.getInterpolated(ts): 원격 pose 목록` |
@@ -30,12 +31,18 @@
 6. 잡힘: S `caught`(방 전체) → 해당 클라는 대기석으로 이동 연출. 구출: C `rescue hold=true` 5초 유지 → S `rescued`.
 7. 방송: C `broadcast floor` → S `announce broadcast`(방 전체) 또는 `error cooldown`.
 8. 탈출: C `useExit` → 조건 충족 시 S `announce escape` + `board`. 종료 시 S `end`.
+9. 사물(GDD 4-1, T1-1a): 사물 목록·처음 상태는 `buildLayout()`의 `FloorLayout.objects`(클라·서버가 같은 결과를 만든다, 메시지로 보내지 않음). 접속·재접속 시 S `objs`(처음과 달라진 상태만). C `interact {id, action}` → 서버가 `nextState`로 판정 → S `obj {id, state}`(방 전체) + 소리가 있으면 S `noise`(그 층) + 획득이면 본인에게 S `loot`. 불가능한 동작·쿨다운·거리 밖은 S `error notAllowed|cooldown`. 은신처는 `interact`가 아니라 기존 `hide`. 저절로 돌아가는 사물(수도꼭지 20초·의자 30초)과 교무부장님이 되돌린 사물도 S `obj`로 알린다. 계속 나는 소리(물·전자칠판)는 서버가 `NOISE_LOOP_S`마다 `noise`를 다시 보낸다.
+10. 던지기: C `throw {x,z}` → 분필을 들고 있으면 S `noise chalk`(그 지점) + 분필 소모. 
+11. 점프: 점프는 클라 연출만, 서버 위치 검증은 2D 그대로. 착지 때 C `land` → S `noise land`(최근 pose 위치). 웅크림·은신 중이거나 `PLAYER.JUMP_MIN_S`보다 잦으면 버린다.
+12. 소리: `noise {f,x,z,kind}`는 그 층 플레이어 전원에게(소리 재생용) 가고, 같은 값이 추격자 청각 입력이 된다. 반경은 `NOISE_RADIUS[kind]`. 달리기 발소리(run)·퍼즐 실패음(puzzleFail)도 같은 종류 이름을 쓴다.
 
 ## 4. 서버 판정 규칙 (클라는 믿지 않는다)
 - 퍼즐 정답·조별 변형 배정·requires 충족·아이템 보유는 서버가 판정. 클라는 정답을 받지 않는다(틀리면 ok:false만).
 - `puzzleOpen`은 플레이어가 그 퍼즐의 roomId 방 안에 있을 때만 허용. clue는 clueRoomId 방 안에서 `puzzleOpen`(또는 소품 상호작용)했을 때만 내려준다.
 - `roomId: "@start"`는 그 조의 시작 교실(puzzles.json startRooms[team-1])을 뜻한다.
 - 닉네임: 1~8자, 공백 제거, 금칙어 목록(server/src/badwords.ts) 통과.
+- 사물: `interact`는 같은 층, 사물과 `PLAYER.REACH` 안, `nextState(kind, 현재 상태, action)`가 null이 아니고 쿨다운(`OBJ[kind].cooldownS`, scope floor면 층 단위)이 끝났을 때만. 소리 크기는 클라가 정하지 않고 서버가 최근 pose의 run/crouch로 `actionNoise`를 부른다. 분필은 1개만 소지, `throw`는 `PLAYER.THROW_RANGE` 안. 간식은 먹는 `PLAYER.EAT_S` 동안 무방비. 엘리베이터 호출은 문이 열리지 않는다(상태 idle 유지, 소리만).
+- 시야: 추격자 시야는 `segmentsBlock(sightWalls(floor, stateOf), 눈, 대상)`. 닫힌·잠긴 문이 선분으로 막는다. 교무부장님은 닫힌 문을 `CHASER.DOOR_OPEN_S` 걸려 연다. 흔적(`isTrace`: 열린 문·켜진 불·틀어진 물·켜진 전자칠판)은 `CHASER.TRACE_*` 값으로 순찰 우선순위에 쓴다. 플레이어 이동 충돌에 닫힌 문을 넣을지는 클라 몫(같은 `panelSegment` 사용 가능).
 
 ## 5. 데이터 파일 규칙
 - `building.json`: BuildingDef. `puzzles.json`: PuzzleDef[] + specials. `quiz.json`: QuizItem[]. `notes.json`, `lines.json`: 문자열. 스키마는 shared/types.ts.

@@ -10,12 +10,41 @@ export const LAYOUT = {
   NAV_STEP: 3, ROOM_UNIT_W: 9,                          // 복도 노드 간격 상한
   NAV_OUT: 0.5, NAV_IN: 0.6,           // 문 밖(복도 쪽) / 문 안 노드가 벽에서 떨어진 거리
   STAIR_NODE_S: 1.0, STAIR_NODE_N: 1.0, // 계단 노드: 복도 벽에서 / 안쪽 벽에서 떨어진 거리
+  // 사물 자동 배치(T1-1a). 앞=칠판=방의 서쪽 벽(x0).
+  OBJ_INSET: 0.15,                     // 벽에 붙는 사물(스위치·블라인드·전자칠판)이 벽에서 방 안쪽으로 떨어진 거리
+  SWITCH_OFF: 0.6,                     // 전등 스위치: 문 중심에서 벽을 따라 떨어진 거리
+  SMARTBOARD_DZ: 2.75, CHALK_DZ: -1.0, // 교실 앞벽 중심 z에서 전자칠판·분필의 z 오프셋
+  SNACK_COUNT: 3,                      // 매점 간식 수량(방 전체 한정) ★
+} as const;
+// 교실 좌석(GDD 0절, Q-5): 4열 × 6행, 열 사이 통로 3개 각 1.0m 이상. 좌석 수는 classroomSeats() 결과에서 읽는다.
+//  열 = 칠판에서 본 좌우(z 방향)로 늘어선 책상 줄, 행 = 앞(칠판)→뒤(사물함, x 방향).
+export const SEAT = {
+  COLS: 4, ROWS: 6,
+  DESK_W: 0.6, DESK_D: 0.46,           // 책상 폭(z) · 깊이(x)
+  CHAIR_OFF: 0.17, CHAIR_BACK: 0.205,  // 책상 중심 → 밀어 넣은 의자 중심 / 의자 중심 → 등받이 끝 (x, 뒤쪽)
+  AISLE: 1.05,                         // 열 사이 통로 폭(책상 모서리 사이)
+  FRONT: 2.2,                          // 앞벽(x0) → 첫 행 책상 앞 모서리 (칠판·교탁·교탁 앞 통로)
+  BACK: 1.5,                           // 뒷벽(x1) → 마지막 행 의자 등받이 끝 (사물함 0.47 + 통로)
+  MIN_ROW_GAP: 0.1,                    // 행 사이 최소 여유. 방이 짧으면 행 수를 줄인다
 } as const;
 export const NET ={ TICK_HZ: 10, POSE_HZ: 10, TEAM_HZ: 2, INTERP_MS: 100, PORT: 8787 } as const;
-export const PLAYER = { WALK: 2.2, RUN: 4.2, CROUCH: 1.1, RADIUS: 0.3, EYE: 1.5, STAMINA_S: 6, STAMINA_REGEN_S: 10 } as const;
+export const PLAYER = {
+  WALK: 2.2, RUN: 4.2, CROUCH: 1.1, RADIUS: 0.3, EYE: 1.5, STAMINA_S: 6, STAMINA_REGEN_S: 10,
+  JUMP_H: 0.45,                        // 낮은 점프(Q-1). 서버는 위치 검증에 넣지 않고 착지 소리만 처리
+  JUMP_MIN_S: 0.6,                     // 착지 이벤트 최소 간격(서버가 이보다 잦은 land 는 버린다)
+  REACH: 1.6,                          // 사물 조작 거리(서버 판정)
+  THROW_RANGE: 8,                      // 분필 던지기 최대 거리 ★
+  EAT_S: 2,                            // 간식 먹는 동안 무방비 ★
+} as const;
+// 사물·소리 효과 수치(소리 반경·쿨다운·되돌림 시간)는 shared/interactables.ts 의 OBJ·NOISE_RADIUS 표에 있다.
 export const CHASER = {
   WALK: 2.0, CHASE: 4.4, FOV_DEG: 70, SIGHT: 14, HEAR_RUN: 12, HEAR_FAIL: 20,
   CATCH_DIST: 1.2, SEARCH_S: 8, MAX_CHASE_SAME_S: 20, RESCUE_GRACE_S: 5,
+  DOOR_OPEN_S: 1.5,                    // 닫힌 문을 여는 데 걸리는 시간 ★ (P-13)
+  REVERT_S: 1.0,                       // 열린 문 닫기·불 끄기·물 잠그기 동작 시간 (임시)
+  TRACE_NOTICE: 14,                    // 흔적(열린 문·켜진 불·틀린 물·켜진 전자칠판)을 알아채는 거리. 시야·벽 가림 적용 (임시)
+  TRACE_INSPECT_S: 6,                  // 흔적이 있는 방을 살피는 시간 ★ (임시)
+  TRACE_MEMORY_S: 90,                  // 알아챈 흔적을 기억하는 시간. 지나면 순찰 우선순위에서 뺀다 (임시)
 } as const;
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5, TEAM_WIPE_RESPAWN_S: 60,
