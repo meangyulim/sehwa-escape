@@ -335,6 +335,10 @@
   결과(12/13, art-director): 프리셋 `holdOffice`(대기 방 안에서만, STYLE 1-2절) + 늘 켜진 호박색 천장등·스탠드, 복도 쪽 창 시트지 발광(`warmFrost`)·복도 바닥 번짐·맞은편 벽 창살 무늬·문 안쪽 빛·문 쪽 실내등(복도에서 kOut), 밤에만(`rig.registerWarm` × warmK). 방 재배치: 마주 보는 책상 섬 4개(24자리) + 동쪽 대기석(holdSeats 그대로 소파 3·보조 의자 2, 낮은 탁자·머그·러그·스탠드·탕비 선반·게시판·시계). 캐릭터 `sit` 자세·`mug` 들기(김). 캡처 `tools/out/office-final/`(1-corridor-door·2-seat 외 5장, low/ 3장): 고 89~234콜·15~28만 삼각형(대기석 8명 최악 234/27.9만), 저 59~146콜, 콘솔 에러 0, client typecheck·test·build·lint 통과. **남은 연결(ui 구역)**: `ui/remote.ts`에서 상태 caught인 학생을 `setState('sit')`+`setCarry('mug')`+탁자 쪽 회전(CONTRACTS 1절) — 지금은 서 있는 자세로 보인다.
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
+- [ ] **T3-12 3단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable) — H-19(Astra 다른 눈) 뒤
+  보고 첫 줄에 지금 쓰는 모델 이름.
+  자료: H-19와 같은 지표·캡처 3장(`tools/out/office-final/2b-rescue.png`, `tools/out/ui-stage3/teacher-section.png`, `tools/out/ui-stage3b/night-subtitle.png`), 리뷰 요약(docs/reviews/2026-12-13-stage3.md, 2026-12-13-stage3-code.md), Astra 다른 눈 `docs/reviews/2026-12-13-stage3-plan-astra.md`. PLANNING_INBOX Q-9.
+  할 일: ① Q-9 답 ② Astra 지시의 채택 여부 ③ 4단계로 넘어가기 전 지시 최대 3개(Astra 채택분 포함) ④ 결정은 PLANNING_INBOX(새 P-번호)와 기획 문서에. 코드는 고치지 않는다.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
 - [x] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
   읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
