@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import building from '../../../data/building.json';
+import { PLAYER } from '@sehwa/shared/constants';
+import { buildLayout, getFloor } from '@sehwa/shared/layout';
+import { sightWalls } from '@sehwa/shared/interactables';
+import type { BuildingDef, InteractableDef, Segment, Vec2 } from '@sehwa/shared/types';
+import { PlayerController } from './controller';
+import { InputState } from './input';
+import { LocalObjects } from './objects';
+import { closestOnSegment, deskSegments } from './physics';
+
+const layout = buildLayout(building as unknown as BuildingDef);
+const f3 = getFloor(layout, '3F');
+const cam = { position: { set() {} }, rotation: { order: '', set() {} } } as never;
+const yawFacing = (d: Vec2): number => Math.atan2(-d.x, -d.z);
+
+function make(spawn: Vec2, yaw: number, hooks = {}) {
+  const objs = new LocalObjects(layout.floors);
+  const input = new InputState();
+  const pc = new PlayerController(layout, cam, input, objs, { floor: '3F', pos: spawn, yaw }, hooks);
+  return { objs, input, pc };
+}
+const run = (pc: PlayerController, objs: LocalObjects, s: number): void => { for (let i = 0; i < s * 60; i++) { objs.update(1 / 60); pc.update(1 / 60); } };
+const classDoor = (): { door: InteractableDef; out: Vec2 } => {
+  const door = f3.objects.find((o) => o.kind === 'door' && f3.rooms.find((r) => r.id === o.roomId)?.type === 'classroom')!;
+  return { door, out: { x: door.pos.x - door.dir.x * 1.2, z: door.pos.z - door.dir.z * 1.2 } };
+};
+const depth = (p: Vec2, door: InteractableDef): number => (p.x - door.pos.x) * door.dir.x + (p.z - door.pos.z) * door.dir.z;
+
+describe('player movement', () => {
+  it('closed door blocks, open door lets the player in', () => {
+    const { door, out } = classDoor();
+    const a = make(out, yawFacing(door.dir));
+    a.input.kbY = 1; run(a.pc, a.objs, 3);
+    expect(depth(a.pc.pos, door)).toBeLessThan(0);
+    const b = make(out, yawFacing(door.dir));
+    b.objs.request(door, 'open', out, { run: false, crouch: true });
+    b.input.kbY = 1; run(b.pc, b.objs, 3);
+    expect(depth(b.pc.pos, door)).toBeGreaterThan(0.8);
+  });
+
+  it('never ends up inside walls, doors or desks over a long random walk', () => {
+    const { door, out } = classDoor();
+    const { pc, objs, input } = make(out, 0);
+    objs.request(door, 'open', out, { run: false, crouch: true });
+    let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    input.runLatched = true;
+    for (let i = 0; i < 6000; i++) {
+      if (i % 40 === 0) { input.kbX = Math.round(rnd() * 2 - 1); input.kbY = rnd() < 0.8 ? 1 : 0; input.addLook((rnd() - 0.5) * 3, 0); }
+      objs.update(1 / 60); pc.update(1 / 60);
+      const segs: Segment[] = [...sightWalls(f3, (id) => objs.stateOf(id)), ...deskSegments(f3)];
+      for (const s of segs) {
+        const c = closestOnSegment(pc.pos, s);
+        if (Math.hypot(pc.pos.x - c.x, pc.pos.z - c.z) < PLAYER.RADIUS - 1e-3) throw new Error(`stuck in wall at step ${i}`);
+      }
+    }
+  });
+
+  it('stamina drains while running and the player cannot run when empty', () => {
+    const { door, out } = classDoor();
+    const { pc, objs, input } = make(out, yawFacing({ x: -door.dir.x, z: -door.dir.z }));
+    input.kbY = 1; input.runHeld = true;
+    run(pc, objs, 1); expect(pc.running).toBe(true); expect(pc.stamina).toBeLessThan(0.9);
+    run(pc, objs, PLAYER.STAMINA_S);
+    expect(pc.stamina).toBeLessThan(0.3); expect(pc.running).toBe(false);
+  });
+});
+
+describe('jump and crouch', () => {
+  it('jumps ~0.45 m, emits land noise once, and is refused while crouching', () => {
+    const { door, out } = classDoor();
+    const noises: string[] = []; let lands = 0, maxY = 0;
+    const camSpy = { position: { set(_x: number, y: number) { maxY = Math.max(maxY, y); } }, rotation: { order: '', set() {} } } as never;
+    const objs = new LocalObjects(layout.floors), input = new InputState();
+    const pc = new PlayerController(layout, camSpy, input, objs, { floor: '3F', pos: out, yaw: yawFacing(door.dir) }, { onNoise: (n) => noises.push(n.kind), onLand: () => lands++ });
+    input.pressCrouch(); run(pc, objs, 1); input.pressJump(); run(pc, objs, 1);
+    expect(lands).toBe(0); expect(pc.crouching).toBe(true);
+    input.pressCrouch(); run(pc, objs, 1);
+    const base = maxY; input.pressJump(); run(pc, objs, 1);
+    expect(maxY - base).toBeGreaterThan(PLAYER.JUMP_H * 0.9); expect(maxY - base).toBeLessThan(PLAYER.JUMP_H * 1.1);
+    expect(lands).toBe(1); expect(noises.filter((k) => k === 'land')).toHaveLength(1);
+  });
+});
+
+describe('objects and hiding', () => {
+  it('interact toggles the nearest door and a run-bump topples a chair', () => {
+    const { door, out } = classDoor();
+    const { pc, objs, input } = make(out, yawFacing(door.dir));
+    run(pc, objs, 0.1);
+    expect(pc.prompt?.key).toBe('door.open');
+    input.pressInteract(); run(pc, objs, 0.1);
+    expect(objs.stateOf(door.id)).toBe('open');
+    const chair = f3.objects.find((o) => o.kind === 'chair')!;
+    const c = make({ x: chair.pos.x, z: chair.pos.z + 0.825 }, yawFacing({ x: 0, z: -1 }));   // 통로 가운데에서 의자 쪽으로 달림
+    c.input.runLatched = true; c.input.kbY = 1; run(c.pc, c.objs, 1.5);
+    expect(c.objs.stateOf(chair.id)).toBe('fallen');
+  });
+
+  it('hides and leaves, restoring the entry position', () => {
+    const spot = f3.objects.find((o) => o.kind === 'hideSpot')!;
+    const start = { x: spot.pos.x + spot.dir.x * 0.7, z: spot.pos.z + spot.dir.z * 0.7 };
+    const seen: (string | null)[] = [];
+    const { pc, objs, input } = make(start, yawFacing({ x: -spot.dir.x, z: -spot.dir.z }), { onHide: (s: string | null) => seen.push(s) });
+    run(pc, objs, 0.1); expect(pc.prompt?.key).toBe('hideSpot.enter');
+    input.pressInteract(); run(pc, objs, 0.1);
+    expect(pc.hiddenIn).toBe(spot.id); expect(pc.getPose().crouch).toBe(1);
+    input.pressInteract(); run(pc, objs, 0.1);
+    expect(pc.hiddenIn).toBeNull(); expect(seen).toEqual([spot.id, null]);
+  });
+});

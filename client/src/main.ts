@@ -2,4 +2,5 @@
 import './ui/noZoom';
 
 const mode = new URLSearchParams(location.search).get('mode') ?? 'lookdev';
+if (mode === 'player') void import('./player/demo');
 if (mode === 'lookdev') void import('./art/lookdev/lookdev');

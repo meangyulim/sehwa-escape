@@ -1,0 +1,248 @@
+// 1인칭 플레이어. 이동·충돌·스태미나·웅크리기·점프·사물 조작·은신. 판정은 서버 몫이라 여기서는 연출과 요청만 한다(1단계는 LocalObjects 가 서버 역할).
+import type * as THREE from 'three';
+import { PLAYER } from '@sehwa/shared/constants';
+import { getFloor } from '@sehwa/shared/layout';
+import { nextState, OBJ, sightWalls, type NoiseKind } from '@sehwa/shared/interactables';
+import type { FloorId, InteractableDef, Layout, ObjAction, Segment, Vec2, FloorLayout } from '@sehwa/shared/types';
+import { deskSegments, moveCircle } from './physics';
+import type { InputState } from './input';
+import type { ObjectSync, RequestResult } from './objects';
+import { FEEL } from './tuning';
+
+export interface PlayerHooks {
+  /** 소리가 났다(착지·달리기 발소리 등). 사물 소리는 ObjectSync 쪽이 낸다 */
+  onNoise?(n: { f: FloorId; x: number; z: number; kind: NoiseKind }): void;
+  /** 착지(C2S land 로 보낼 것) */
+  onLand?(): void;
+  /** 은신 시작/종료(C2S hide 로 보낼 것). spot=null 이면 나옴 */
+  onHide?(spot: string | null): void;
+  /** 사물 요청 결과 (cooldown·notAllowed 등 안내용) */
+  onResult?(def: InteractableDef, action: ObjAction, r: RequestResult): void;
+  onLoot?(kind: 'chalk' | 'stamina'): void;
+}
+
+/** 지금 '조사' 버튼이 하는 일. key 는 lines.json ui.act 의 키 */
+export interface Prompt { id: string; key: string; def: InteractableDef; action: ObjAction | 'hide' | 'unhide' | null }
+
+export class PlayerController {
+  pos: Vec2;
+  yaw = 0; pitch = 0;
+  floor: FloorLayout;
+  stamina = 1;                 // 0..1
+  crouching = false;
+  running = false;
+  hiddenIn: string | null = null;
+  hasChalk = false;
+  prompt: Prompt | null = null;
+
+  private y = 0; private vy = 0;                // 점프 높이(바닥 기준)
+  private eye: number = PLAYER.EYE;
+  private exhausted = false;
+  private lastJumpAt = -10; private clock = 0;
+  private busyUntil = 0;                        // 먹는 동안 무방비
+  private runNoiseAt = 0;
+  private enterPos: Vec2 | null = null;
+  private colliders: Segment[] = [];
+  private seenVersion = -1;
+  private desks: Segment[] = [];
+  private readonly objs: InteractableDef[] = [];
+
+  constructor(
+    private readonly layout: Layout,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly input: InputState,
+    private readonly sync: ObjectSync & { version?: number },
+    spawn: { floor: FloorId; pos: Vec2; yaw?: number },
+    private readonly hooks: PlayerHooks = {},
+  ) {
+    this.floor = getFloor(layout, spawn.floor);
+    this.pos = { ...spawn.pos };
+    this.yaw = spawn.yaw ?? 0;
+    this.loadFloor();
+  }
+
+  get floorId(): FloorId { return this.floor.id; }
+  get airborne(): boolean { return this.y > 0 || this.vy > 0; }
+  get busy(): boolean { return this.clock < this.busyUntil; }
+
+  /** C2S pose 에 그대로 쓴다 */
+  getPose(): { f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 } {
+    return { f: this.floor.id, x: this.pos.x, z: this.pos.z, yaw: this.yaw, run: this.running ? 1 : 0, crouch: this.crouching || this.hiddenIn ? 1 : 0 };
+  }
+
+  setFloor(id: FloorId, pos?: Vec2): void {
+    this.floor = getFloor(this.layout, id);
+    if (pos) this.pos = { ...pos };
+    this.loadFloor();
+  }
+
+  /** 서버가 위치를 옮길 때(잡힘 등). 은신·웅크림 해제 */
+  teleport(floor: FloorId, pos: Vec2): void {
+    if (this.hiddenIn) this.leaveHide(false);
+    this.crouching = false; this.y = 0; this.vy = 0;
+    this.setFloor(floor, pos);
+  }
+
+  private loadFloor(): void {
+    this.desks = deskSegments(this.floor);
+    this.objs.length = 0; this.objs.push(...this.floor.objects);
+    this.seenVersion = -1;
+    this.prompt = null;
+  }
+
+  private rebuildColliders(): void {
+    this.colliders = [...sightWalls(this.floor, (id) => this.sync.stateOf(id)), ...this.desks];
+    this.seenVersion = this.sync.version ?? 0;
+  }
+
+  update(dtRaw: number): void {
+    const dt = Math.min(dtRaw, FEEL.DT_MAX);
+    this.clock += dt;
+    const look = this.input.consumeLook();
+    this.yaw += look.yaw;
+    this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
+    const edges = this.input.takeEdges();
+    if ((this.sync.version ?? 0) !== this.seenVersion) this.rebuildColliders();
+
+    if (this.hiddenIn) {
+      this.running = false;
+      this.refreshPrompt();
+      if (edges.interact) this.leaveHide(true);
+    } else {
+      if (this.busy) { this.running = false; }
+      else {
+        if (edges.crouch && !this.airborne) this.crouching = !this.crouching;
+        this.tryJump(edges.jump);
+        this.move(dt);
+      }
+      this.refreshPrompt();
+      if (edges.interact && !this.busy) this.interact();
+      this.bumpChairs();
+    }
+    this.integrateJump(dt);
+    this.applyCamera(dt);
+  }
+
+  // ───────── 이동 ─────────
+  private move(dt: number): void {
+    const mx = this.input.moveX, my = this.input.moveY;
+    const mag = Math.min(1, Math.hypot(mx, my));
+    const moving = mag > 0.01;
+    // 달리기: 웅크림·소진 중에는 불가. 바닥나면 STAMINA_RESUME 까지 차야 다시 달린다
+    if (this.exhausted && this.stamina >= FEEL.STAMINA_RESUME) this.exhausted = false;
+    this.running = moving && this.input.wantsRun && !this.crouching && !this.exhausted && this.stamina > 0;
+    if (this.running) {
+      this.stamina = Math.max(0, this.stamina - dt / PLAYER.STAMINA_S);
+      if (this.stamina === 0) { this.exhausted = true; this.running = false; this.input.runLatched = false; }
+    } else {
+      this.stamina = Math.min(1, this.stamina + dt / PLAYER.STAMINA_REGEN_S);
+    }
+    if (this.running && this.clock >= this.runNoiseAt) {
+      this.runNoiseAt = this.clock + FEEL.RUN_NOISE_S;
+      this.hooks.onNoise?.({ f: this.floor.id, x: this.pos.x, z: this.pos.z, kind: 'run' });
+    }
+    if (!moving) return;
+    const speed = this.crouching ? PLAYER.CROUCH : this.running ? PLAYER.RUN : PLAYER.WALK;
+    // 시점 yaw 기준: 앞 = (-sin, -cos), 오른쪽 = (cos, -sin)
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    const dx = (fx * my + rx * mx) / Math.max(1, Math.hypot(mx, my)) * speed * dt;
+    const dz = (fz * my + rz * mx) / Math.max(1, Math.hypot(mx, my)) * speed * dt;
+    this.pos = moveCircle(this.pos, { x: dx, z: dz }, PLAYER.RADIUS, this.colliders);
+  }
+
+  // ───────── 점프 ─────────
+  private tryJump(pressed: boolean): void {
+    if (!pressed || this.airborne || this.crouching || this.hiddenIn || this.busy) return;
+    if (this.clock - this.lastJumpAt < PLAYER.JUMP_MIN_S) return;
+    this.lastJumpAt = this.clock;
+    this.vy = Math.sqrt(2 * FEEL.GRAVITY * PLAYER.JUMP_H);
+  }
+
+  private integrateJump(dt: number): void {
+    if (this.vy === 0 && this.y === 0) return;
+    this.vy -= FEEL.GRAVITY * dt;
+    this.y += this.vy * dt;
+    if (this.y <= 0) {
+      this.y = 0; this.vy = 0;
+      this.hooks.onNoise?.({ f: this.floor.id, x: this.pos.x, z: this.pos.z, kind: 'land' });
+      this.hooks.onLand?.();
+    }
+  }
+
+  // ───────── 사물 조작 ─────────
+  private actionFor(def: InteractableDef): ObjAction | null {
+    const st = this.sync.stateOf(def.id);
+    for (const a of Object.keys(OBJ[def.kind].actions) as ObjAction[]) if (nextState(def.kind, st, a)) return a;
+    return null;
+  }
+
+  private refreshPrompt(): void {
+    if (this.hiddenIn) {
+      const def = this.objs.find((o) => o.id === this.hiddenIn)!;
+      this.prompt = { id: def.id, key: 'hideSpot.leave', def, action: 'unhide' };
+      return;
+    }
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    let best: Prompt | null = null, bestScore = Infinity;
+    for (const o of this.objs) {
+      const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > PLAYER.REACH) continue;
+      if (d > FEEL.NEAR_ANY && (dx * fx + dz * fz) / d < FEEL.FACE_COS) continue;
+      const score = d + (o.kind === 'chair' ? FEEL.CHAIR_BIAS : 0);
+      if (score >= bestScore) continue;
+      if (o.kind === 'hideSpot') { best = { id: o.id, key: 'hideSpot.enter', def: o, action: 'hide' }; bestScore = score; continue; }
+      const a = this.actionFor(o);
+      if (!a) { if (this.sync.stateOf(o.id) === 'locked') { best = { id: o.id, key: `${o.kind}.locked`, def: o, action: null }; bestScore = score; } continue; }
+      best = { id: o.id, key: `${o.kind}.${a}`, def: o, action: a }; bestScore = score;
+    }
+    this.prompt = best;
+  }
+
+  private interact(): void {
+    const p = this.prompt;
+    if (!p || !p.action) return;
+    if (p.action === 'hide') { this.enterHide(p.def); return; }
+    if (p.action === 'unhide') return;
+    const r = this.sync.request(p.def, p.action, this.pos, { run: this.running, crouch: this.crouching });
+    this.hooks.onResult?.(p.def, p.action, r);
+    if (r !== 'ok') return;
+    const loot = OBJ[p.def.kind].loot;
+    if (loot === 'chalk') { this.hasChalk = true; this.hooks.onLoot?.('chalk'); }
+    if (loot === 'stamina') { this.stamina = 1; this.exhausted = false; this.busyUntil = this.clock + PLAYER.EAT_S; this.hooks.onLoot?.('stamina'); }
+  }
+
+  /** 달리다 의자에 부딪히면 넘어진다(P-13). 걷기·웅크리기는 닿아도 괜찮다 */
+  private bumpChairs(): void {
+    if (!this.running) return;
+    for (const o of this.objs) {
+      if (o.kind !== 'chair') continue;
+      if (Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) > PLAYER.RADIUS + FEEL.CHAIR_BUMP) continue;
+      if (this.sync.stateOf(o.id) !== 'upright') continue;
+      const r = this.sync.request(o, 'push', this.pos, { run: true, crouch: false });
+      this.hooks.onResult?.(o, 'push', r);
+    }
+  }
+
+  // ───────── 은신 ─────────
+  private enterHide(def: InteractableDef): void {
+    this.hiddenIn = def.id; this.enterPos = { ...this.pos };
+    this.pos = { ...def.pos }; this.crouching = false; this.input.runLatched = false;
+    this.hooks.onHide?.(def.id);
+  }
+
+  private leaveHide(notify: boolean): void {
+    if (this.enterPos) this.pos = moveCircle(this.enterPos, { x: 0, z: 0 }, PLAYER.RADIUS, this.colliders);
+    this.hiddenIn = null; this.enterPos = null;
+    if (notify) this.hooks.onHide?.(null);
+  }
+
+  // ───────── 카메라 ─────────
+  private applyCamera(dt: number): void {
+    const target = this.hiddenIn ? FEEL.EYE_HIDDEN : this.crouching ? FEEL.EYE_CROUCH : PLAYER.EYE;
+    this.eye += (target - this.eye) * Math.min(1, FEEL.EYE_LERP * dt);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.position.set(this.pos.x, this.floor.y + this.eye + this.y, this.pos.z);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+}

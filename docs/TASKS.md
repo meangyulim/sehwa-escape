@@ -149,9 +149,10 @@
   완료 기준: typecheck·기존 테스트 + 사물 배치·닫힌 문 시야 차단 테스트 통과 / CONTRACTS 기록.
   결과(12/12, integrator): types(InteractableDef·ObjState·ObjAction·Seat, FloorLayout.objects, RoomType elevator), interactables.ts(OBJ 효과표·NOISE_RADIUS·nextState·actionNoise·isTrace·sightWalls), layout.ts 자동 배치(문·스위치·블라인드·수도꼭지·전자칠판·분필·의자·간식·엘리베이터 호출·은신처)와 `classroomSeats`(4열×6행, 열 통로 1.05m — 짧은 방은 행 수를 줄임: 5f-lecture3 20석), protocol C2S interact·throw·land / S2C obj·objs·loot·noise, constants SEAT·PLAYER.JUMP_H 등·CHASER.DOOR_OPEN_S·TRACE_*. 3층 사물 443개(의자 312). typecheck·eslint·테스트 36개 통과(신규 17). 커밋 안 함. T1-1은 책상을 `classroomSeats` 결과대로 놓아야 한다(지금 lookdev는 6열×4행).
   총괄 확인(12/12): typecheck·test 36·build 통과. 3층 사물 443개(의자 312), classroomSeats 4×6·통로 1.05m. 기준 장면 교실(2인 짝 배치)은 T1-1에서 classroomSeats대로 다시 놓는다.
-- [ ] **T1-2 플레이어 조작** · client-dev(sonnet)
+- [x] **T1-2 플레이어 조작** · client-dev(sonnet)
   읽기: GDD 4·4-1·8절, constants PLAYER, CONTRACTS 1절, T1-1a 결과
   완료 기준: 터치(조이스틱+드래그)와 키보드(WASD+마우스) 이동, 벽 충돌(layout.walls), 문 통과, 달리기 스태미나, 웅크리기, 숨기 지점 상호작용. 벽 끼임 없음. 낮은 점프(0.45m, 웅크림·은신 중 불가, 착지 소리 이벤트 — Q-1). 사물 1단계 로컬: 문 여닫기(조용히/쾅), 전등, 은신, 의자 넘어뜨리기, 수도꼭지(P-13).
+  결과(12/12, client-dev): client/src/player(controller·physics·objects·input·tuning, 테스트 6개)와 ui/touchControls. 터치(떠 있는 조이스틱·한 손가락 시점·조사/점프/달리기·웅크리기 토글 버튼 44px↑)·키보드(WASD·Shift·C·Space·E)·마우스, 벽·닫힌 문·책상 충돌(끼임 6000스텝 시험 통과), 스태미나, 점프 0.45m(웅크림·은신 불가, land 소리·onLand 훅), 문·전등·수도꼭지·의자(달리다 부딪힘)·분필·간식·은신 로컬 사물(LocalObjects, 2단계에서 서버 어댑터로 교체). 시험장 `?mode=player`(월드 T1-1 전 임시). lines.json에 `ui` 절을 추가함(버튼·동작 이름 — content-writer 확인 요청). typecheck·lint·test 42 통과, 커밋 안 함.
 - [ ] **T1-3 추격자 두뇌 (로컬)** · server-dev(opus)
   읽기: GDD 5절, constants CHASER, ARCHITECTURE 3절(nav)·5절, STORY '왜 이 구조인가'
   할 일: `server/src/chaser.ts`를 순수 함수형(입력: layout, 플레이어들, dt → 출력: 새 상태)으로 작성. 1단계에서는 클라가 같은 코드를 로컬로 돌린다(서버 없이).

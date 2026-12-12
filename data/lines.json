@@ -76,5 +76,32 @@
       "rescuer": "가자.",
       "rescued": "…조금만 더 있다 가면 안 돼?"
     }
-  ]
+  ],
+  "ui": {
+    "interact": "조사",
+    "run": "달리기",
+    "crouch": "웅크리기",
+    "stand": "일어서기",
+    "jump": "점프",
+    "stamina": "체력",
+    "act": {
+      "door.open": "문 열기",
+      "door.close": "문 닫기",
+      "door.locked": "잠겨 있다",
+      "lightSwitch.on": "불 켜기",
+      "lightSwitch.off": "불 끄기",
+      "blind.lower": "블라인드 내리기",
+      "blind.raise": "블라인드 올리기",
+      "faucet.on": "물 틀기",
+      "faucet.off": "물 잠그기",
+      "smartBoard.on": "전자칠판 켜기",
+      "smartBoard.off": "전자칠판 끄기",
+      "chair.push": "의자 밀기",
+      "chalk.pickup": "분필 줍기",
+      "snack.eat": "먹기",
+      "elevatorCall.press": "호출 버튼",
+      "hideSpot.enter": "숨기",
+      "hideSpot.leave": "나오기"
+    }
+  }
 }

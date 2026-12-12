@@ -1,0 +1,70 @@
+// 입력 상태 하나에 키보드·마우스와 터치 UI가 같이 쓴다. 컨트롤러는 이것만 읽는다.
+import { FEEL } from './tuning';
+
+export class InputState {
+  kbX = 0; kbY = 0;            // 키보드 이동 (-1..1, Y+ = 앞)
+  joyX = 0; joyY = 0;          // 조이스틱 이동
+  runHeld = false;             // Shift 누르는 동안
+  runLatched = false;          // 터치 '달리기' 토글
+  private lookX = 0; private lookY = 0;
+  private edgeJump = false; private edgeInteract = false; private edgeCrouch = false;
+
+  get moveX(): number { return clamp1(this.kbX + this.joyX); }
+  get moveY(): number { return clamp1(this.kbY + this.joyY); }
+  get wantsRun(): boolean { return this.runHeld || this.runLatched; }
+
+  addLook(dx: number, dy: number): void { this.lookX += dx; this.lookY += dy; }
+  consumeLook(): { yaw: number; pitch: number } { const r = { yaw: this.lookX, pitch: this.lookY }; this.lookX = 0; this.lookY = 0; return r; }
+  pressJump(): void { this.edgeJump = true; }
+  pressInteract(): void { this.edgeInteract = true; }
+  pressCrouch(): void { this.edgeCrouch = true; }
+  takeEdges(): { jump: boolean; interact: boolean; crouch: boolean } {
+    const e = { jump: this.edgeJump, interact: this.edgeInteract, crouch: this.edgeCrouch };
+    this.edgeJump = this.edgeInteract = this.edgeCrouch = false;
+    return e;
+  }
+}
+
+const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
+
+/** WASD/방향키 이동, Shift 달리기, C 웅크리기(토글), Space 점프, E·F 조사, 마우스 시점(클릭하면 포인터 잠금, 잠금 없이도 드래그로 시점). 해제 함수를 돌려준다. */
+export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () => void {
+  const down = new Set<string>();
+  const refresh = (): void => {
+    input.kbX = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
+    input.kbY = (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0);
+    input.runHeld = down.has('ShiftLeft') || down.has('ShiftRight');
+  };
+  const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (!e.repeat) {
+      if (e.code === 'Space') input.pressJump();
+      else if (e.code === 'KeyE' || e.code === 'KeyF') input.pressInteract();
+      else if (e.code === 'KeyC') input.pressCrouch();
+    }
+    down.add(e.code); refresh();
+  };
+  const onKeyUp = (e: KeyboardEvent): void => { down.delete(e.code); refresh(); };
+  const onBlur = (): void => { down.clear(); refresh(); };
+
+  let dragging = false;
+  const locked = (): boolean => document.pointerLockElement === canvas;
+  const onMouseDown = (e: MouseEvent): void => {
+    if (e.button !== 0) return;
+    dragging = true;
+    if (!locked()) void canvas.requestPointerLock?.();
+  };
+  const onMouseUp = (): void => { dragging = false; };
+  const onMouseMove = (e: MouseEvent): void => {
+    if (locked() || dragging) input.addLook(-e.movementX * FEEL.LOOK_MOUSE, -e.movementY * FEEL.LOOK_MOUSE);
+  };
+
+  addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp); addEventListener('blur', onBlur);
+  canvas.addEventListener('mousedown', onMouseDown); addEventListener('mouseup', onMouseUp); addEventListener('mousemove', onMouseMove);
+  return () => {
+    removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
+    canvas.removeEventListener('mousedown', onMouseDown); removeEventListener('mouseup', onMouseUp); removeEventListener('mousemove', onMouseMove);
+  };
+}
