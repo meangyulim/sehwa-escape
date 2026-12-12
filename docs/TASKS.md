@@ -71,6 +71,22 @@
   완료 기준: 리뷰 파일 아래에 문제마다 반영/보류(이유) 표시 / ART_SIGNATURE 1절이 보이는 고정 시점 있음 / ART.md 통합 / `npm test`·typecheck 통과 / 커밋하지 않음.
   결과(12/12, art-director): 리뷰 33건 모두 반영(리뷰 파일 아래 표). 시점 4 = 모퉁이에서 빛이 먼저 오는 장면(ART 3-1절), 시점 5 = 랜턴 들고 교실 들여다보기 + 입 막고 숨은 학생. ART_SIGNATURE → ART 3-1~3-6·7·9절 통합. 창밖 반포 고층 아파트(코드, 그림 불필요), favicon.svg, 콘솔 에러 0. 고품질 116~184콜, 저품질 54~95콜. typecheck·test 19개·build 통과, 커밋 안 함. 남은 것: ART 3-3절(달 이동)은 T1-1 이후.
   총괄 확인(12/12): `npx tsx tools/lookdev-capture.ts`로 다시 찍음 → 10장, 콘솔 에러 0, 저품질 드로콜 54~95(한계 150 이내), 헤드리스 PC 59.9~60fps. view4-high에서 계단실 입구로 호박색 빛이 먼저 번지는 장면, view5-high에서 랜턴 든 교무부장님·숨은 학생·교실 창 확인. 태블릿 실기 30fps 미확인, 커밋 안 함. 검수 1/3회 사용.
+- [x] **T1-0c 브라우저 확대·축소 막기 (선생님 실기 테스트에서 발견)** · client-dev(sonnet)
+  읽기: 이 항목, client/index.html, client/src/art/lookdev/controls.ts·hud.css(입력·HUD 부분만)
+  증상(12/12): 웹으로 접속해 조작하면 페이지 자체가 확대·축소된다. viewport의 user-scalable=no와 canvas touch-action:none은 이미 있음 → iPad Safari는 user-scalable=no를 무시하고, 핀치·두 번 탭·트랙패드 핀치(ctrl+wheel)는 HUD·body 위에서 여전히 확대된다.
+  할 일: html·body·HUD(조이스틱 포함)에 touch-action:none·overscroll-behavior:none, iOS gesturestart/gesturechange/gestureend preventDefault, ctrl+wheel과 dblclick 확대 막기(passive:false), Ctrl +/-/0 키 확대 막기. 게임 조작(조이스틱·드래그 시점·버튼·포인터 잠금)은 그대로 동작해야 한다. 커밋하지 않는다(다음 검수 회차 커밋에 포함).
+  완료 기준: Playwright(hasTouch, 1280×800)에서 두 번 탭·ctrl+wheel 후 `visualViewport.scale`이 1 그대로 / 조이스틱·드래그로 카메라가 움직임 / typecheck·테스트 통과 / 콘솔 에러 0.
+  결과(12/12, client-dev): client/src/ui/noZoom.ts 신설(gesture*·dblclick·ctrl+wheel·Ctrl+/-/0·다중터치 touchmove 차단, passive:false), main.ts에서 import, index.html에 html·body·* touch-action:none·overscroll-behavior:none. Playwright(hasTouch 1280×800): 두 번 탭·ctrl+wheel·Ctrl+= 후 scale=1, 터치 드래그로 화면 변화, 콘솔 에러 0, typecheck·test 19개 통과. 커밋 안 함.
+  총괄 확인(12/12): main.ts에서 ui/noZoom 불러옴, typecheck·테스트 19개 통과. 실기기(iPad Safari)는 선생님 확인 필요. 커밋은 다음 검수 회차에.
+- [x] **T1-0d 창밖 풍경 바로잡기 (선생님 확인 12/12)** · art-director(opus, high)
+  읽기: 이 항목, T1-0b ⑥, SPACES의 classroom·복도 절
+  사실(선생님이 지도·거리 사진으로 설명. 사진은 저장소에 넣지 않음):
+  - 교실 창(복도 반대편 벽) 밖 = 학교 인조잔디 운동장(녹색 인조잔디, 흰 라인, 가장자리 펜스). T1-0b ⑥의 '교실 창밖 아파트'는 총괄이 잘못 전달한 것 → 운동장으로 바꾼다.
+  - 복도 쪽 창 밖 = 도로 건너편의 재건축 고층 아파트 단지와 반포중학교. 아파트는 30층 넘는 가는 타워 여러 동, 짙은 회색·검정 외벽에 구리·청동색 가로 발코니 띠, 평평한 옥상, 높이가 들쭉날쭉. 반포중은 4~5층 낮은 크림색 학교 건물에 큰 유리창, 앞에 펜스. 밤 장면이라 아파트는 불 켜진 창이 점점이 있는 실루엣. 단지명·브랜드 로고·학교 간판 글자는 넣지 않는다.
+  할 일: 기준 장면에 반영(복도 창밖이 5개 고정 시점 중 하나에서 보이게), SPACES.md의 해당 공간 설명에 창밖 사실을 적는다. ART 10절 성능 한계 유지. 커밋하지 않는다.
+  완료 기준: `npx tsx tools/lookdev-capture.ts` 10장에서 교실 창밖 운동장, 복도 창밖 아파트·학교 확인 / 콘솔 에러 0 / 드로콜 한계 이내 / typecheck·테스트 통과.
+  결과(12/12, art-director): 창밖을 `client/src/art/lookdev/exterior.ts`로 분리. 교실 창(남) = 인조잔디 운동장(흰 라인·골대·철망 펜스·스탠드), 복도 창(북: 계단실 옆 큰 창 + 사물함 위 띠창) = 도로 건너 반포중(크림색 5층·큰 유리창·펜스) + 고층 아파트(짙은 외벽·청동 발코니 띠·불 켜진 창). 시점 4를 계단실 서쪽으로 옮겨 빛 + 복도 창밖이 한 화면에. 창밖 6드로콜·2.3만 삼각형, 장면 21.5만. 고품질 89~163콜, 저품질 39~73콜, 콘솔 에러 0, typecheck·test 19개 통과, 커밋 안 함. SPACES 복도·classroom·외부 절, ART 8절 고침. 참고: SPACES v0.2의 '복도에 사물함 없음·흰 벽·돌출 팻말·복도 쪽 미닫이 창'은 아직 기준 장면에 반영 전.
+  총괄 확인(12/12): `npx tsx tools/lookdev-capture.ts` 재캡처 10장, 콘솔 에러 0, 드로콜 고품질 89~162·저품질 39~73. view3-high 교실 창밖 인조잔디 운동장·펜스, view4-high 복도 창밖 불 켜진 아파트 실루엣 확인. T1-0c와 함께 커밋.
 - [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150.
