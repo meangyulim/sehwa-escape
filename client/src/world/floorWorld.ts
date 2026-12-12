@@ -117,10 +117,14 @@ export class FloorWorld {
     }
     this.visibleChunks = vis;
     // 반층 방 안쪽: 계단실 뒤쪽·방 안에 있을 때만
+    let inMezz = false;
     for (const m of this.build.mezz) {
       const r = m.room.rect;
       m.group.visible = cam.x > r.x0 - 3 && cam.x < r.x1 + 3 && cam.z < -3.5 && cam.z > r.z0 - 3;
+      if (cam.x > r.x0 && cam.x < r.x1 && cam.z > r.z0 && cam.z < r.z1 - 0.6) inMezz = true;
     }
+    // 반층 방 안에서는 본관 방 안쪽(가구)이 벽에 다 가려진다: 그리지 않는다(T3-1d, 강당 무대에서 40만 삼각형 → 한도 안)
+    if (inMezz) for (const c of chunks) c.innerGroup.visible = false;
     let lo = -1, hi = -1;
     chunks.forEach((c, i) => { if (c.group.visible) { if (lo < 0) lo = i; hi = i; } });
     this.capMat.color.copy(art.rig.fog.color);

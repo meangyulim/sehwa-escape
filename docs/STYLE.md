@@ -19,6 +19,10 @@
 - 상태 = 랜턴 높이(T1-8a, `character.setAlert(a)`, 매 프레임 호출 가능): `patrol` 허리 0.45m · `suspect` 머리 위 1.45m(번짐 넓고 옅게) · `chase` 가슴 앞 0.7m, 세기 +15%, 일렁임 ±22% · `lost` 0.25m. 서버 PATROL/SUSPECT/CHASE/SEARCH → patrol/suspect/chase/lost. 머리 위 아이콘 없음.
 - 따뜻한 점광 화면당 최대 3개, 전부 그림자 없음: 랜턴 · 실내등(#FFE2C0 1.5 / 6.5m / 1.2) · 단서(#FFC878 0.4 / 1.7m / 1.4).
 - 창틀 바닥 빛(`lightPatchMaterial`): 교실 달빛 #9DB8FF 0.55 격자 2×2(고품질은 그림자 범위 밖만 ×0.8), 복도 반사 웅덩이 0.055 격자 3×1 soft 0.24. 빛줄기 `shaftMaterial` 0.05.
+- **반층 방 빛 (T3-1d, `world/mezz.ts`)**: 달빛 그림자 범위 밖이라 실제 달빛이 닿지 않는다. 점광을 더하지 않고 교실 '범위 밖' 방식으로 만든다. 프리셋 `cafeteria` exposure 1.2 · 반구 1.35(저 2.2) · 안개 8~34, `hall` exposure 1.15 · 반구 1.2(저 1.9) · 안개 9~38.
+  - 급식실: 높은 띠창(방 바닥 +2.15~2.85m, 북·동·서 벽, `moonGlow` 판, 바깥 껍데기 창띠와 같은 높이). 달이 드는 동쪽 창 3개 → 바닥 창틀 빛 #9DB8FF 0.7(격자 3×1, soft 0.05, 투영이 방 밖으로 나가지 않게 창 위치를 남쪽으로 1.8m 민다) + 빛줄기 0.12.
+  - 강당(창 없음): 유일한 빛 = 프로젝터 대기 화면('신호 없음' + HDMI 1, 가운데 #3C5C9C → 가장자리 #16264C). 화면 빛 번짐(가산, 타원) 무대 바닥 #6A88C8 0.3 · 객석 앞 바닥 0.12. 객석 의자는 빛 앞의 실루엣.
+  - 두 방 공통: 문 위 유도등(방 안쪽) + 바닥 초록 번짐 0.07(복도와 같은 값).
 - **북쪽 창 바깥 불빛 (편복도, P-11 ④)** — 프리셋 이름 `northWindow`: 광원을 추가하지 않는다. ① 복도 바닥 창 아래 가산 데칼 #C8D6FF 0.04, 격자 = 창살 수×1, soft 0.2(달빛 웅덩이보다 약하게; 기준 장면에는 아직 없음, T1-1에서 `lightPatchMaterial`로 놓는다) ② 창밖(`exterior.ts`, 구현됨): 가로등 머리 #DFE8FF×1.3 + 번짐 #C8D6FF×0.55(가로등은 차가운 흰빛), 아파트 불 켜진 창 8% — 70% #FFC878×0.5~0.75, 30% #D8E4FF×0.38, 먼 타워일수록 ×(1−0.7k), 중학교 창 7% ×0.18~0.40. 단지명·간판 글자 없음.
 
 ## 1-1. 시간대 프리셋 (T1-0j, ART_SIGNATURE 2-1절) — 같은 건물·재질, 프리셋만 바꾼다
@@ -37,6 +41,7 @@ API: `art.setTimeOfDay('day'|'morning'|'night', instant?)`(2초 보간) · `art.
 - 측정(1280×800 PC 헤드리스, `--tod day`): 고 89~138콜 · 35~44만 삼각형(낮은 해 그림자 범위가 넓어 밤보다 +1~4만) / 저 42~83콜 · 18~26만. 캡처: `npx tsx tools/lookdev-capture.ts --tod day|morning` 또는 `--dusk 0~1`, 결과 `tools/out/lookdev-day/`.
 
 ## 2. 팔레트 (`palette.ts` PAL, 원색 고정 · 밤 채도 −30%는 셰이더 `NIGHT_DESAT 0.3`)
+보조: 카펫·무광 장판 #8E9196(SPACES study·edutech '회색 카펫').
 어둠 #0E1626~#1B2A4A(순수 검정 금지) · 달빛 #9DB8FF · 따뜻함 #FFC878(사람·안전·단서 전용) · 유도등 #46E08A(×1.3까지) · 손전등·가로등 #DCE6FF 계열.
 학교: 벽 #EFEAE0 · 나무 패널 #B98A5E · 교실 바닥 #C9A777 · 복도 바닥 #BDB8AE · 책상 #A8C64A/상판 #E9E2CF · 사물함 #C8B08A · 칠판 #2F5D4A · 벽돌 #B4513E · 강당 #1F8A78. 보조: 천장 #E4E0D6 · 금속 #6B7078/#3A3F47 · 창틀 #D9D4C8 · 알루미늄 #C3C7CC/#9EA3AA · 문 #A8825C. 조 색 6: #E0463C #F08A2C #F2C94C #3FAE5A #3A78D8 #8A58C8.
 
@@ -48,6 +53,7 @@ API: `art.setTimeOfDay('day'|'morning'|'night', instant?)`(2초 보간) · `art.
 | floorWood | 0.5 | planks(0.18×1.2m) · 0.1 | tex-floor-wood 1.2 |
 | floorCorr | 0.6 | terrazzo(1.2m 줄눈) · 0.1 | tex-floor-corridor 1.2 |
 | brick | 0.9 | brick(0.21×0.075m) · 0.08 | – |
+| carpet (자습실·에듀테크실 바닥, #8E9196) | 0.97 | none · 0.12 · 0 | – |
 | props(버텍스 색 가구) | 0.6 | none · 0.08 · 0.35 | – |
 | metal | 0.4, metalness 0.6 | 0.06 | – |
 - 유리 #9FB4D8 불투명도 0.12 · 시트지 유리 #DFE5EC 0.5 · 칠판 글씨 흰색 0.85 · 발광: warmGlow ×2.4, moonGlow ×1.6, wcGlow #FFE6C8 ×1.05, exitWhite ×0.95.
@@ -85,4 +91,5 @@ API: `art.setTimeOfDay('day'|'morning'|'night', instant?)`(2초 보간) · `art.
 ## 7. 성능 한계와 측정
 한계(고품질): 태블릿 30fps · 드로콜 ≤ 250 · 한 층 삼각형 ≤ 300k · 초기 ≤ 8MB + 층별 ≤ 4MB · 메모리 ≤ 400MB. 저품질 드로콜 ≤ 150.
 측정: `npx tsx tools/lookdev-capture.ts [--out 폴더]` → 1280×800, DPR 1, 로드 후 1.5s 대기, `window.__stats`(fps = 0.5s 이동 평균, calls·tris = `renderer.info` 한 프레임 전체 패스 합, 그림자 패스 포함) → `stats.json`. 게임 안에서는 ` 키.
+전 층 월드(12/13 T3-1d, `npx tsx tools/world-tour.ts`, 특별실·반층 방 19시점): 고 56~136콜 · 8~25만 삼각형(최대 3F 복도 25.3만). 반층 방 안에서는 본관 방 안쪽 묶음을 숨긴다(강당 무대 시점 40만 → 19만). 수백 개 반복 의자는 각진 상자만(강당 의자 72삼각형).
 현재(12/12 기준 장면): 고 70~136콜 · 31~42만 삼각형(초과, T1-1에서 LOD·인스턴싱으로 30만 이하) / 저 32~82콜 · 14~24만 / PC 헤드리스 60fps, 태블릿 실측 미완.

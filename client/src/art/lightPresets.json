@@ -83,6 +83,20 @@
     "exposure": 1.1,
     "hemiInt": 1.7
   },
+  "cafeteria": {
+    "exposure": 1.2,
+    "hemiInt": 1.35,
+    "low_hemiInt": 2.2,
+    "fogNear": 8,
+    "fogFar": 34
+  },
+  "hall": {
+    "exposure": 1.15,
+    "hemiInt": 1.2,
+    "low_hemiInt": 1.9,
+    "fogNear": 9,
+    "fogFar": 38
+  },
   "day": {
     "exposure": 1.0,
     "hemiSky": "#DDE5EF",

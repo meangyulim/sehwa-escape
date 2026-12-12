@@ -316,10 +316,15 @@ function buildStore(rm: Rm): void {
   const fz = [rm.z0 + 1.8, rm.z0 + 3.2].map((v) => (rm.sgn > 0 ? v + 0.3 : rm.z1 - (v - rm.z0) - 0.3));
   for (const z of fz) {
     const fx = rm.x1 - 0.5;
-    blk(rm, 0.7, 1.9, 1.2, fx, 0, z, 0xe4e4e4, 0xc8c8c8); solid(rm, fx, z, 0.7, 1.2, 1.9);
-    rm.b.add('wcGlow', at(box(0.02, 1.6, 1.0), fx - 0.36, rm.base + 1.0, z));
-    rm.b.add('glass', at(box(0.02, 1.7, 1.1), fx - 0.37, rm.base + 1.0, z));
-    for (let t = 0; t < 4; t++) for (let k = 0; k < 5; k++) rm.b.add('props', at(paint(cyl(0.035, 0.035, 0.2, 7), colors[(t + k) % colors.length]!), fx - 0.2, rm.base + 0.36 + t * 0.38, z - 0.4 + k * 0.2));
+    // 몸통은 껍데기(뒤·옆·위·아래 + 앞 틀)로: 안쪽 뒤판이 빛나고 병이 그 앞에 실루엣으로 보이게(T3-1d: 통짜 상자 앞에 발광판을 붙여 빛나는 판처럼 보였다)
+    blk(rm, 0.08, 1.9, 1.2, fx + 0.31, 0, z, 0xe4e4e4, 0xc8c8c8);
+    for (const e of [-1, 1]) blk(rm, 0.7, 1.9, 0.06, fx, 0, z + e * 0.57, 0xe4e4e4, 0xc8c8c8);
+    blk(rm, 0.7, 0.18, 1.2, fx, 1.72, z, 0xe4e4e4, 0xc8c8c8); blk(rm, 0.7, 0.16, 1.2, fx, 0, z, 0xd4d4d4, 0xb8b8b8);
+    solid(rm, fx, z, 0.7, 1.2, 1.9);
+    rm.b.add('wcGlow', at(box(0.02, 1.5, 1.06), fx + 0.26, rm.base + 0.94, z));
+    rm.b.add('glass', at(box(0.02, 1.56, 1.08), fx - 0.33, rm.base + 0.94, z));
+    for (let t = 0; t < 4; t++) sq(rm, 0.5, 0.015, 1.06, fx - 0.02, 0.2 + t * 0.38, z, 0xc9ced4);
+    for (let t = 0; t < 4; t++) for (let k = 0; k < 5; k++) rm.b.add('props', at(paint(cyl(0.035, 0.035, 0.2, 7), colors[(t + k) % colors.length]!), fx - 0.12, rm.base + 0.32 + t * 0.38, z - 0.4 + k * 0.2));
     glowSpot(rm, fx - 0.9, 1.1, z);
   }
   // 계산대

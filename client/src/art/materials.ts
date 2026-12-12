@@ -20,6 +20,8 @@ export function createMaterials() {
     wainscot: std(PAL.wainscot, 0.55, { pattern: 'panel', noise: 0.06, contact: 0.3 }),
     floorWood: std(PAL.floorClass, 0.5, { pattern: 'planks', noise: 0.1, noiseScale: 0.7, rough: 0.3 }),
     floorCorr: std(PAL.floorCorr, 0.6, { pattern: 'terrazzo', noise: 0.1, noiseScale: 0.5, rough: 0.5 }),
+    /** 회색 카펫·무광 장판(자습실·에듀테크실). 결 없이 고운 얼룩만, 광택 없음 */
+    carpet: std(PAL.carpet, 0.97, { pattern: 'none', noise: 0.12, noiseScale: 3.2, contact: 0 }),
     ceiling: std(PAL.ceiling, 0.95, { pattern: 'paint', noise: 0.05, contact: 0 }),
     /** 붉은 벽돌 바깥벽(계단실·화장실 돌출부, 별관). 복도 창 너머 가까운 층 */
     brick: std(PAL.brick, 0.9, { pattern: 'brick', noise: 0.08, noiseScale: 1.5, contact: 0 }),

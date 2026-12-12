@@ -9,6 +9,9 @@ import * as P from '../art/props';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_MEZZ, DOOR_H, T } from './dims';
 import { blk, sq, solid, blob, inst, lights, glowPlane, makeRm, type Rm, type Xf } from './furn';
+import { PAL } from '../art/palette';
+import { lightPatchMaterial, shaftMaterial } from '../art/materials';
+import { mergeAll } from './util';
 
 export interface MezzBuild { room: RoomLayout; group: THREE.Group }
 
@@ -25,12 +28,69 @@ function band(rm: Rm, h: number, color: number, key = 'props', bottom?: number):
   add(t, rm.d, rm.x0 + t / 2, rm.cz); add(t, rm.d, rm.x1 - t / 2, rm.cz);
 }
 
+// ── 빛 (T3-1d, art-director): 반층 방은 달빛 그림자 범위 밖이라 실제 달빛이 닿지 않는다. 교실과 같은 방식(STYLE 1절)으로
+//    창틀 바닥 빛 데칼 + 빛줄기 + 유도등 초록 번짐을 놓아, 점광 없이 방마다 '빛이 드는 쪽'을 만든다.
+const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
+/** 바닥(또는 무대) 위 가산 번짐 한 장: 가운데가 밝고 타원으로 사라진다(유도등·스크린 빛). 점광 없음 */
+function floorGlow(rm: Rm, x: number, y: number, z: number, w: number, d: number, color: number, k: number, pow = 2.2): void {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: VERT,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uK: { value: k }, uP: { value: pow } },
+    fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uK; uniform float uP; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*uK*pow(max(0.0,1.0-d),uP), 1.0); }',
+  }));
+  m.renderOrder = 2; m.frustumCulled = false;
+  rm.ch.innerGroup.add(m);
+}
+/** 문 위 유도등(방 안쪽, 남쪽 벽 z1) + 아래 바닥 초록 번짐 */
+function exitSigns(rm: Rm): void {
+  for (const d of rm.r.doors) {
+    P.place(rm.b, P.exitSign(1), d.pos.x, rm.base + DOOR_H + 0.28, rm.z1 - 0.04, Math.PI / 2);
+    floorGlow(rm, d.pos.x, rm.base + 0.007, rm.z1 - 1.0, 2.6, 2.6, PAL.exitGlow, 0.07);
+  }
+}
+/** 동쪽 벽(x1) 높은 띠창에서 드는 달빛: 바닥 창틀 빛 + 빛줄기(달 방향으로 CPU 투영, decals.ts 와 같은 방식).
+ *  zs = 창 [z0, z1] 목록, y0~y1 = 창 높이(방 바닥 기준). 투영이 방 밖으로 나가지 않는 창만 넘긴다 */
+function eastMoon(rm: Rm, zs: [number, number][], y0: number, y1: number, cols: number): void {
+  const { art } = rm.ctx;
+  const d = art.rig.moonDir, fy = rm.base + 0.006, x = rm.x1 - 0.01;
+  const proj = (y: number, z: number) => { const t = (fy - y) / d.y; return new THREE.Vector3(x + t * d.x, fy, z + t * d.z); };
+  const quad = (vs: THREE.Vector3[]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(vs.flatMap((v) => [v.x, v.y, v.z]), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    return g;
+  };
+  const patches: THREE.BufferGeometry[] = [], shafts: THREE.BufferGeometry[] = [];
+  for (const [za, zb] of zs) {
+    const Y0 = rm.base + y0, Y1 = rm.base + y1;
+    const top = [new THREE.Vector3(x, Y0, za), new THREE.Vector3(x, Y0, zb), new THREE.Vector3(x, Y1, zb), new THREE.Vector3(x, Y1, za)];
+    const c = [proj(Y0, za), proj(Y0, zb), proj(Y1, zb), proj(Y1, za)];
+    patches.push(quad(c));
+    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) shafts.push(quad([top[a]!, top[b]!, c[b]!, c[a]!]));
+  }
+  const pm = lightPatchMaterial(PAL.moon, 0.7, cols, 1, 0.05);
+  pm.userData.base = 0.7; pm.userData.highScale = 1; art.rig.registerPatch(pm);
+  const sm = shaftMaterial(PAL.moon, 0.12); sm.userData.base = 0.12; art.rig.registerShaft(sm);
+  const pg = mergeAll(patches), sg = mergeAll(shafts);
+  if (pg) { const m = new THREE.Mesh(pg, pm); m.renderOrder = 2; m.frustumCulled = false; rm.ch.innerGroup.add(m); }
+  if (sg) { const m = new THREE.Mesh(sg, sm); m.renderOrder = 3; m.frustumCulled = false; rm.ch.innerGroup.add(m); }
+}
+
+/** 급식실 높은 띠창 높이(방 바닥 기준). 바깥 껍데기 창띠와 같게 */
+const CAFE_WIN = [2.15, 2.85] as const;
+
 function buildCafeteria(rm: Rm): void {
   const H = CEIL_MEZZ.cafeteria!;
   band(rm, 1.2, LIME, 'props', LIME_D);
   band(rm, 0.05, 0xf4f1e8);
-  // 높은 곳의 가로 띠창(북쪽·서쪽 벽, 달빛 색)
-  for (let k = 0; k < 6; k++) rm.b.add('moonGlow', at(box(3.6, 0.5, 0.02), rm.x0 + 2.6 + k * 5.0, rm.base + H - 0.7, rm.z0 + 0.03));
+  // 높은 곳의 가로 띠창(북·동·서 벽). 북·서 = 하늘빛 판, 동 = 달이 드는 쪽(바닥 창틀 빛 + 빛줄기)
+  const wy = rm.base + (CAFE_WIN[0] + CAFE_WIN[1]) / 2, wh = CAFE_WIN[1] - CAFE_WIN[0];
+  for (let k = 0; k < 6; k++) rm.b.add('moonGlow', at(box(3.6, wh, 0.02), rm.x0 + 2.6 + k * 5.0, wy, rm.z0 + 0.03));
+  const eastWins: [number, number][] = [-1, 0, 1].map((k) => [rm.cz + 1.8 + k * 5.6 - 1.8, rm.cz + 1.8 + k * 5.6 + 1.8]);
+  for (const [za, zb] of eastWins) for (const sx of [rm.x0 + 0.03, rm.x1 - 0.03]) rm.b.add('moonGlow', at(box(0.02, wh, zb - za), sx, wy, (za + zb) / 2));
+  eastMoon(rm, eastWins, CAFE_WIN[0], CAFE_WIN[1], 3);
+  exitSigns(rm);
   // 식탁 5줄 × 4: 베이지 긴 식탁(5.4×0.8) + 양쪽 갈색 회전 의자 + 투명 아크릴 칸막이
   const tbl = (): P.Part[] => [
     at0(pp(rbox(5.4, 0.05, 0.8, 0.012), 0xe6d8bc, 0xcdbd9c), 0, 0.74, 0),
@@ -38,7 +98,7 @@ function buildCafeteria(rm: Rm): void {
     at0(pp(box(0.06, 0.72, 0.6), 0x8a7a62), 0, 0.36, 0),
   ];
   const chr = (): P.Part[] => [
-    at0(pp(cyl(0.2, 0.2, 0.05, 10), 0x6a4a32), 0, 0.46, 0), at0(pp(rbox(0.04, 0.3, 0.34, 0.02), 0x6a4a32), 0.2, 0.68, 0),
+    at0(pp(cyl(0.2, 0.2, 0.05, 10), 0x6a4a32), 0, 0.46, 0), at0(pp(box(0.04, 0.3, 0.34), 0x6a4a32), 0.2, 0.68, 0),
     at0(pp(cyl(0.025, 0.025, 0.44, 6), 0x6b7078), 0, 0.22, 0), at0(pp(cyl(0.2, 0.2, 0.02, 8), 0x3a3f47), 0, 0.01, 0),
   ];
   const tx: Xf[] = [], cx: Xf[] = [];
@@ -72,6 +132,22 @@ function buildCafeteria(rm: Rm): void {
   lights(rm, 6, 4, H, 6);
 }
 
+/** 프로젝터 대기 화면('신호 없음'): 가운데가 밝은 남청 + 작은 안내 상자. 빈 파란 판으로 보이지 않게 */
+function standbyScreen(): THREE.CanvasTexture {
+  const w = 512, h = 240, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d') as CanvasRenderingContext2D;
+  const g = c.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.5, w * 0.62);
+  g.addColorStop(0, '#3c5c9c'); g.addColorStop(0.6, '#2a4682'); g.addColorStop(1, '#16264c');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(8,14,32,0.55)'; c.fillRect(w / 2 - 92, h / 2 - 26, 184, 52);
+  c.strokeStyle = 'rgba(200,214,255,0.5)'; c.lineWidth = 2; c.strokeRect(w / 2 - 92, h / 2 - 26, 184, 52);
+  c.fillStyle = '#c8d6ff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = "26px 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif"; c.fillText('신호 없음', w / 2, h / 2 + 1);
+  c.textAlign = 'left'; c.font = "15px 'Malgun Gothic', sans-serif"; c.fillStyle = 'rgba(200,214,255,0.6)'; c.fillText('HDMI 1', 18, 20);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 function buildHall(rm: Rm): void {
   const H = CEIL_MEZZ.hall!;
   const STAGE = 0x1f8a78, STAGE_D = 0x14665a;
@@ -87,12 +163,16 @@ function buildHall(rm: Rm): void {
   for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
   // 대형 스크린(희미한 대기 화면)
   rm.b.add('props', at(paint(rbox(10.2, 5.0, 0.08, 0.02), 0x15171a), rm.cx, rm.base + 4.6, rm.z0 + 0.55));
-  glowPlane(rm, 9.8, 4.6, new THREE.Vector3(rm.cx, rm.base + 4.6, rm.z0 + 0.6), 0, 0x4a68a0, 0.45);
+  const scr = glowPlane(rm, 9.8, 4.6, new THREE.Vector3(rm.cx, rm.base + 4.6, rm.z0 + 0.6), 0, 0xffffff, 1);
+  (scr.material as THREE.MeshBasicMaterial).map = standbyScreen();
+  // 창이 없는 방: 대기 화면이 유일한 빛. 무대 바닥 → 앞줄 바닥으로 차가운 번짐이 옅어진다(의자 등받이가 빛 앞에 실루엣으로 줄지어 보이게)
+  floorGlow(rm, rm.cx, rm.base + 1.1 + 0.006, rm.z0 + 1.2, 17, 8, 0x6a88c8, 0.3, 1.4);
+  floorGlow(rm, rm.cx, rm.base + 0.006, rm.z0 + sd + 2.5, 28, 12, 0x6a88c8, 0.12, 1.6);
   // 회색 접이식 의자: 좌우 두 블록 × 12줄
+  // 374개라 각진 상자만(의자 하나 72삼각형, T3-1d: 둥근 상자·원기둥 다리였을 때 296)
   const chair = (): P.Part[] => [
-    at0(pp(rbox(0.44, 0.04, 0.42, 0.01), 0x8a9098), 0, 0.46, 0), at0(pp(rbox(0.04, 0.4, 0.42, 0.01), 0x8a9098, 0x70767e), 0.2, 0.7, 0),
-    at0(pp(cyl(0.012, 0.012, 0.44, 5), 0x3a3f47), 0.17, 0.22, 0.17), at0(pp(cyl(0.012, 0.012, 0.44, 5), 0x3a3f47), 0.17, 0.22, -0.17),
-    at0(pp(cyl(0.012, 0.012, 0.44, 5), 0x3a3f47), -0.17, 0.22, 0.17), at0(pp(cyl(0.012, 0.012, 0.44, 5), 0x3a3f47), -0.17, 0.22, -0.17),
+    at0(pp(box(0.44, 0.04, 0.42), 0x8a9098), 0, 0.46, 0), at0(pp(box(0.03, 0.4, 0.42), 0x8a9098, 0x70767e), 0.2, 0.7, 0),
+    ...[[0.17, 0.17], [0.17, -0.17], [-0.17, 0.17], [-0.17, -0.17]].map(([x, z]) => at0(pp(box(0.022, 0.46, 0.022), 0x3a3f47), x!, 0.23, z!)),
   ];
   const cx: Xf[] = [];
   const perRow = 17, pitchX = 0.5, rowsN = 11, pitchZ = 0.9, zA = rm.z0 + sd + 2.0;
@@ -106,6 +186,7 @@ function buildHall(rm: Rm): void {
   band(rm, 1.2, 0xb98a5e, 'wainscot');
   for (const e of [-1, 1]) rm.b.add('props', at(paint(rbox(0.5, 0.8, 0.4, 0.04), 0x15171a), rm.cx + e * 9, rm.base + 5.2, rm.z0 + 0.8));
   for (let k = 0; k < 5; k++) rm.b.add('props', at(paint(cyl(0.12, 0.16, 0.25, 8), 0x2a2e35), rm.x0 + 4 + k * 5.6, rm.base + H - 0.5, rm.z0 + 3.2));
+  exitSigns(rm);
   lights(rm, 6, 5, H, 6);
 }
 
@@ -156,7 +237,7 @@ export function buildMezzShell(layout: Layout, art: Art): THREE.Group | null {
   b.add('ceiling', at(box(x1 - x0 + 0.8, 0.4, z1 - z0 + 0.8), (x0 + x1) / 2, roofY + 0.1, (z0 + z1) / 2));
   // 층별 가로 창띠(북·동·서 면): 어두운 유리
   for (const lv of fp.levels) {
-    const wy = lv.type === 'hall' ? lv.y + 3.4 : lv.y + 2.2, wh = lv.type === 'hall' ? 2.2 : 0.7;
+    const wy = lv.type === 'hall' ? lv.y + 3.4 : lv.y + (CAFE_WIN[0] + CAFE_WIN[1]) / 2, wh = lv.type === 'hall' ? 2.2 : CAFE_WIN[1] - CAFE_WIN[0];
     for (let x = x0 + 2; x < x1 - 2; x += 5) b.add('screen', at(box(3.6, wh, 0.05), x + 1.8, wy, z0 - e - 0.04));
     for (let z = z0 + 2; z < z1 - 2; z += 5) for (const sx of [x0 - e - 0.04, x1 + e + 0.04]) b.add('screen', at(box(0.05, wh, 3.6), sx, wy, z + 1.8));
   }
@@ -181,7 +262,7 @@ export function mezzSouthFace(ctx: FloorCtx, fp: NonNullable<ReturnType<typeof m
     if (c - a < 0.3) continue;
     batch.add('wall', at(box(c - a, fp.roofY + 0.2, 0.06), (a + c) / 2, (fp.roofY - 0.2) / 2, z));
     for (const lv of fp.levels) {
-      const wy = lv.type === 'hall' ? lv.y + 3.4 : lv.y + 2.2, wh = lv.type === 'hall' ? 2.2 : 0.7;
+      const wy = lv.type === 'hall' ? lv.y + 3.4 : lv.y + (CAFE_WIN[0] + CAFE_WIN[1]) / 2, wh = lv.type === 'hall' ? 2.2 : CAFE_WIN[1] - CAFE_WIN[0];
       for (let x = Math.ceil((a + 0.4) / 5) * 5 + 0.0; x + 3.6 <= c - 0.4; x += 5) batch.add('screen', at(box(3.6, wh, 0.05), x + 1.8, wy, z + 0.04));
     }
   }

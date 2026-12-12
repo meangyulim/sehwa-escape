@@ -119,7 +119,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (r.dy !== undefined) continue;   // 반층 방은 mezz.ts 가 따로 만든다
     if (r.type !== 'wc') {
-      ch.batch.add('floorWood', at(box(w, 0.1, d), cx, FY - 0.05, cz));
+      ch.batch.add(r.type === 'study' || r.type === 'edutech' ? 'carpet' : 'floorWood', at(box(w, 0.1, d), cx, FY - 0.05, cz));
       ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
     }
     if (r.type === 'classroom') buildClassroom(ctx, ch, r);

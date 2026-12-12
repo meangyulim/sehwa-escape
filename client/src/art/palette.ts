@@ -25,6 +25,7 @@ export const PAL = {
   blind: 0xf2f0ea,
   doorWood: 0xa8825c,
   tile: 0xe6e8ea,
+  carpet: 0x8e9196,       // 회색 카펫·무광 장판(자습실·에듀테크실, SPACES)
 } as const;
 
 export const TEAM_COLORS = [0xe0463c, 0xf08a2c, 0xf2c94c, 0x3fae5a, 0x3a78d8, 0x8a58c8] as const;
