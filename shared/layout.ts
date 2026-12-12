@@ -384,8 +384,10 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
     if (cw && BLIND_ROOMS.has(r.type)) {
       put(`${r.id}-blind`, 'blind', r.id, { x: wallSpotAwayFromDoors(r, cw.z), z: cw.z + cw.dir.z * IN }, cw.dir);
     }
-    // 수도꼭지: 화장실·실험실, 첫 문이 있는 벽에서 문과 먼 쪽
-    if (d0 && FAUCET_ROOMS.has(r.type)) {
+    // 수도꼭지: 북쪽 줄 화장실은 세면대(서쪽 벽, 가운데 볼) 앞. 그 밖(실험실 등)은 첫 문이 있는 벽에서 문과 먼 쪽
+    if (r.type === 'wc' && cw && cw.dir.z < 0) {
+      put(`${r.id}-faucet`, 'faucet', r.id, inside({ x: x0 + LAYOUT.WC_SINK_DX, z: cw.z - LAYOUT.WC_SINK_DZ }), { x: 1, z: 0 });
+    } else if (d0 && FAUCET_ROOMS.has(r.type)) {
       const n = inwardOf(r, d0.pos);
       const x = n.z !== 0 ? wallSpotAwayFromDoors(r, d0.pos.z) : d0.pos.x;
       put(`${r.id}-faucet`, 'faucet', r.id, inside({ x: x + n.x * 0.5, z: d0.pos.z + n.z * 0.5 }), n);

@@ -75,6 +75,23 @@ describe('object placement', () => {
     expect(allObjs.filter((o) => o.kind === 'snack').length).toBe(3);
   });
 
+  it('north wc faucet sits at the middle basin of the west-wall vanity (T1-1b)', () => {
+    // client prefabs.wcRoom: 세면대 x0+0.09..x0+0.64, 가운데 볼 z = z1 - 3.3 (3층 복도 벽 z1=-1.5 → -4.8)
+    let n = 0;
+    for (const f of layout.floors) for (const r of f.rooms) {
+      if (r.type !== 'wc' || Math.abs(r.rect.z1 + WORLD.CORRIDOR_HALF) > 1e-6) continue;
+      const o = f.objects.find((q) => q.roomId === r.id && q.kind === 'faucet')!;
+      expect(o.pos.z, r.id).toBeCloseTo(r.rect.z1 - 3.3);
+      expect(o.pos.x - r.rect.x0, r.id).toBeGreaterThan(0.09);
+      expect(o.pos.x - r.rect.x0, r.id).toBeLessThan(0.64);
+      expect(o.dir, r.id).toEqual({ x: 1, z: 0 });
+      n++;
+    }
+    expect(n).toBeGreaterThan(0);
+    const wc3 = getFloor(layout, '3F').objects.find((q) => q.kind === 'faucet' && getRoom(layout, q.roomId)?.type === 'wc')!;
+    expect(wc3.pos.z).toBeCloseTo(-4.8);
+  });
+
   it('elevator room: call button on the corridor side, no door object', () => {
     const d = JSON.parse(JSON.stringify(def)) as BuildingDef;
     const f3 = d.floors.find((f) => f.id === '3F')!;

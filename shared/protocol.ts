@@ -25,7 +25,8 @@ export type C2S =
   | { t: 'admin'; cmd: 'create' | 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number; mode?: 'shared' | 'separate' };
 
 // ---------- 서버 -> 클라 ----------
-export interface PlayerInfo { id: number; name: string; team: number; state: PState }
+// style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
+export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
 export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null }
 export type S2C =
   | { t: 'welcome'; you: number; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null }
@@ -51,3 +52,6 @@ export type S2C =
 
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3 } as const;
+/** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
+export const STYLE_BIT = { TINT: 1, HOOD: 2, EARRING: 4 } as const;
+export const STYLE_MASK = 7;
