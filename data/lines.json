@@ -84,6 +84,7 @@
     "stand": "일어서기",
     "jump": "점프",
     "stamina": "체력",
+    "restart": "다시 시작",
     "act": {
       "door.open": "문 열기",
       "door.close": "문 닫기",

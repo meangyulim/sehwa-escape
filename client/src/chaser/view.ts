@@ -1,0 +1,129 @@
+// 교무부장님 표시: 캐릭터 모델(art.createCharacter('chaser')) + 머리 위 상태 아이콘 + 구두 소리.
+// 입력은 S2C snap 의 c([x, z, yaw, 상태코드])와 같은 모양이라, 2단계에서 서버 스냅샷으로 그대로 바꿔 끼운다.
+import * as THREE from 'three';
+import type { FloorId } from '@sehwa/shared/types';
+import { CHASER_STATE } from '@sehwa/shared/protocol';
+import type { Art, Character, CharState } from '../art';
+import type { GameAudio } from '../audio/gameAudio';
+
+export interface ChaserPose {
+  floor: FloorId; x: number; z: number;
+  /** 두뇌 규칙의 yaw: atan2(dz, dx) (0 = +x) */
+  yaw: number;
+  /** CHASER_STATE 코드: 0 순찰 · 1 의심 · 2 추격 · 3 수색 */
+  mode: number;
+  /** 로컬 두뇌만 아는 동작(잡은 직후 'catch', 놓친 직후 'sigh'). 서버 스냅샷에는 없다 */
+  pose?: CharState | null;
+}
+
+const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?' };
+const ICON_COLOR: Record<number, string> = { 0: '#FFD6A0', 1: '#FFC878', 2: '#FFBB5C', 3: '#FFC878' };
+const STRIDE_WALK = 0.55, STRIDE_RUN = 0.9;      // 캐릭터 걸음 주기와 같은 보폭(characters.ts)
+const ICON_FADE_FAR = 16;
+
+function iconTexture(glyph: string, color: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(14,22,38,0.72)';
+  g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 5; g.strokeStyle = color; g.stroke();
+  g.fillStyle = color; g.font = 'bold 76px system-ui, "Malgun Gothic", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(glyph, 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class ChaserView {
+  readonly character: Character;
+  readonly root = new THREE.Group();
+  private readonly icon: THREE.Sprite;
+  private readonly iconMat: THREE.SpriteMaterial;
+  private readonly textures = new Map<number, THREE.CanvasTexture>();
+  private target: ChaserPose | null = null;
+  private x = 0; private z = 0; private ry = 0;
+  private placed = false;
+  private speed = 0;
+  private stepAcc = 0;
+  private shownMode = -1; private pop = 0;
+  private floor: FloorId | null = null;
+  /** floorY: 층 id → 바닥 높이(m) */
+  constructor(art: Art, scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number) {
+    this.character = art.createCharacter('chaser');
+    this.root.add(this.character.root);
+    for (const m of Object.values(CHASER_STATE)) this.textures.set(m, iconTexture(ICON[m]!, ICON_COLOR[m]!));
+    this.iconMat = new THREE.SpriteMaterial({ map: this.textures.get(0)!, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    this.icon = new THREE.Sprite(this.iconMat);
+    this.icon.position.y = 1.95; this.icon.scale.setScalar(0.3); this.icon.renderOrder = 5;
+    this.root.add(this.icon);
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  get pos(): { x: number; z: number } { return { x: this.x, z: this.z }; }
+  get floorId(): FloorId | null { return this.floor; }
+  get currentSpeed(): number { return this.speed; }
+  get mode(): number { return this.target?.mode ?? 0; }
+
+  /** 새 상태를 받는다(로컬 두뇌 틱 또는 서버 snap). 순간이동처럼 큰 변화는 보간 없이 바로 놓는다 */
+  set(p: ChaserPose | null, snap = false): void {
+    this.target = p;
+    if (!p) { this.root.visible = false; this.placed = false; return; }
+    if (!this.placed || snap || p.floor !== this.floor || Math.hypot(p.x - this.x, p.z - this.z) > 6) {
+      this.x = p.x; this.z = p.z; this.ry = Math.PI / 2 - p.yaw; this.placed = true; this.speed = 0;
+    }
+    this.floor = p.floor;
+  }
+
+  /** 듣는 사람이 있는 층에서만 보이고 들린다 */
+  update(dt: number, viewerFloor: FloorId): void {
+    const p = this.target;
+    if (!p || p.floor !== viewerFloor) { this.root.visible = false; return; }
+    this.root.visible = true;
+    const k = 1 - Math.exp(-dt * 14);
+    const px = this.x, pz = this.z;
+    this.x += (p.x - this.x) * k; this.z += (p.z - this.z) * k;
+    const tryaw = Math.PI / 2 - p.yaw;
+    let dy = tryaw - this.ry; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.ry += dy * (1 - Math.exp(-dt * 9));
+    const moved = Math.hypot(this.x - px, this.z - pz);
+    const inst = dt > 1e-4 ? moved / dt : 0;
+    this.speed += (inst - this.speed) * Math.min(1, dt * 10);
+    this.root.position.set(this.x, this.floorY(p.floor), this.z);
+    this.character.root.rotation.y = this.ry;
+
+    // 동작: 추격 = 몸을 앞으로, 서서 의심·수색 = 랜턴 들어 올려 살피기, 걷는 중 = 걷기
+    let st: CharState = this.speed > 0.2 ? (this.speed > 3 ? 'run' : 'walk') : 'idle';
+    if (p.mode === CHASER_STATE.CHASE) st = 'chase';
+    else if (this.speed <= 0.2 && (p.mode === CHASER_STATE.SUSPECT || p.mode === CHASER_STATE.SEARCH)) st = 'peek';
+    if (p.pose) st = p.pose;
+    this.character.setState(st);
+    this.character.update(dt, this.speed);
+
+    // 구두 소리: 걸음 주기마다 한 번. 거리 감쇠는 audio 쪽(listener 기준)
+    if (this.speed > 0.2) {
+      const run = this.speed > 3;
+      this.stepAcc += moved;
+      const stride = run ? STRIDE_RUN : STRIDE_WALK;
+      if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }); }
+    } else this.stepAcc = 0;
+
+    // 머리 위 아이콘: 상태가 바뀌면 톡 튀어 오른다. 멀면 흐려진다(카메라 거리는 sprite 가 안다)
+    if (p.mode !== this.shownMode) {
+      this.shownMode = p.mode;
+      this.iconMat.map = this.textures.get(p.mode) ?? this.textures.get(0)!;
+      this.iconMat.needsUpdate = true;
+      this.pop = 1;
+    }
+    this.pop = Math.max(0, this.pop - dt * 3);
+    const s = 0.3 * (1 + 0.5 * Math.sin(this.pop * Math.PI)) * (p.mode === CHASER_STATE.CHASE ? 1.25 : 1);
+    this.icon.scale.setScalar(s);
+    this.icon.position.y = 1.95 + 0.04 * Math.sin(performance.now() / 400);
+  }
+
+  /** 카메라와의 거리로 아이콘을 흐리게(먼 곳의 점이 깜박이지 않게) */
+  fadeIcon(cameraPos: THREE.Vector3): void {
+    const d = Math.hypot(cameraPos.x - this.x, cameraPos.z - this.z);
+    this.iconMat.opacity = Math.max(0, Math.min(1, (ICON_FADE_FAR - d) / 5));
+  }
+}

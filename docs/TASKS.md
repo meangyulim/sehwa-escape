@@ -159,9 +159,10 @@
   추가(P-13·Q-1·Q-2): 닫힌 문은 시야를 막고 여는 데 1.5초, 열린 문 닫기·켜진 불 끄기·물 잠그기, 흔적(열린 문·켜진 불) 있는 방 먼저 살피기, 착지·엘리베이터 '딩'·사물 소리에 반응. 교무부장님은 점프하지 않는다.
   완료 기준: 4개 상태 전이 단위 테스트 / 벽 뒤는 못 봄 / 달리기 소리에 반응 / 같은 대상 20초 추격 후 포기 / 시뮬 1000틱 동안 벽에 끼지 않음 / 닫힌 문 지연·흔적 조사 테스트.
   결과(12/12): `server/src/chaser.ts` 순수 함수 `stepChaser(state,{layout,players,noises,objs,dt,speedMul}) → {state,events(obj·caught·say)}`, `createChaser`·`chaserCode`·`chaserSees`(hide 무효 판정용)·`pickChaserLine`. 닫힌 문 1.5초 열기, 흔적 방 우선 조사 후 불·물·전자칠판 끄고 문은 밖에서 닫기, 블라인드 올라간 창으로 서 있는 사람 엿보기(웅크리면 안 보임), 20초 포기 후 15초 무시. Node API 없음(클라 로컬 실행 가능). 테스트 15개(전체 57) 통과, 30명 틱 평균 0.16ms. 층간 이동·방송 유인은 T3-2.
-- [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet) — 캐릭터 모델·애니메이션은 T1-0 결과를 사용, 읽기에 docs/STYLE.md 추가
+- [x] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet) — 캐릭터 모델·애니메이션은 T1-0 결과를 사용, 읽기에 docs/STYLE.md 추가
   읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
   완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
+  결과(12/12, client-dev): client/src/chaser(view 모델+♪?! 아이콘·구두 걸음 소리, local = server stepChaser 20Hz 로컬 구동, overlay 자막·B1 가장자리 조임·B2 코코아 컷+다시 시작 버튼 52px)와 audio/gameAudio(WebAudio 합성 굽 소리, 제곱 감쇠 24m·먹먹함·좌우 패닝, 용량 0). ?mode=player 시험장에 art 연결(조명은 art.rig, ?chaser=0 으로 끔). lines.json ui.restart 추가. LocalObjects.changed()/setByChaser() 추가. Playwright 시험: 추격→잡힘→컷→재시작 동작, 콘솔 에러 0, typecheck·lint·test 57 통과. 주의: STYLE 6절 '머리 위 아이콘 금지'와 SPACES의 상태 아이콘 요구가 충돌 — 추격자에게만 작은 호박색 아이콘을 둠(art-director 확인 요청). 커밋 안 함.
 - [ ] **T1-5 1단계 점검 + 추격 시뮬레이션** · Codex Astra 6.3 (HANDOFF, 예비 qa-runner) → 문제는 integrator(opus) — T1-3 다음
   AUTOPILOT 3절: `tools/sim-chase.ts` — 도망 봇 5명(시야에 들면 가장 가까운 문·코너로 달림, 숨기 지점 6m 안이면 숨음)과 추격자를 3층에서 5분씩 200판. 목표: 따돌림 성공률 40~60%, 봇 1명당 한 판 잡힘 1~3회, 추격자 끼임 0. 벗어나면 constants CHASER·PLAYER 조정 후 재실행(최대 5회, 조정은 integrator). 결과 표는 REVIEW_QUEUE에.
   완료 기준: Playwright로 60초 자동 이동 중 콘솔 에러 0, 평균 fps 기록. 태블릿 실기 테스트 체크리스트를 선생님께 전달.

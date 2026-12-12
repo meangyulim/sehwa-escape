@@ -8,6 +8,11 @@ import type { BuildingDef, FloorId } from '@sehwa/shared/types';
 import { TouchControls } from '../ui/touchControls';
 import { PlayerController, InputState, LocalObjects, bindKeyboardMouse } from './index';
 import { deskSegments } from './physics';
+import { createArt } from '../art';
+import { GameAudio } from '../audio/gameAudio';
+import { ChaserView } from '../chaser/view';
+import { LocalChaser } from '../chaser/local';
+import { CaughtCut, EdgeSqueeze, Subtitle } from '../chaser/overlay';
 
 const layout = buildLayout(building as unknown as BuildingDef);
 const params = new URLSearchParams(location.search);
@@ -19,11 +24,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1020); scene.fog = new THREE.Fog(0x0b1020, 4, 30);
-scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x202030, 1.6));
-const lamp = new THREE.PointLight(0xfff2d0, 40, 14); scene.add(lamp);
+scene.background = new THREE.Color(0x0e1626);   // 조명·안개는 art.rig 가 맡는다
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 80);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+const art = createArt(renderer, scene, camera);
+art.setAct(2); art.applyRoomPreset('corridor'); art.setFloorY(fl.y);
+art.resize(innerWidth, innerHeight);
+addEventListener('resize', () => art.resize(innerWidth, innerHeight));
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b7aa0 }), deskMat = new THREE.MeshStandardMaterial({ color: 0x7ab36b });
 const seg = (s: { a: { x: number; z: number }; b: { x: number; z: number } }, h: number, t: number, m: THREE.Material, y0 = 0): THREE.Mesh => {
@@ -65,20 +71,31 @@ const hud = document.createElement('div');
 hud.style.cssText = 'position:fixed;left:12px;bottom:12px;color:#fff;font:14px monospace;pointer-events:none;text-shadow:0 0 3px #000';
 document.body.append(hud);
 const log: string[] = [];
-const pc = new PlayerController(layout, camera, input, objs, { floor: floorId, pos: { x: door.pos.x, z: door.pos.z + (door.pos.z < 5 ? -1.2 : 1.2) }, yaw: door.pos.z < 5 ? Math.PI : 0 }, {
-  onNoise: (n) => log.push(`noise ${n.kind}`), onLand: () => log.push('land'), onHide: (s) => log.push(`hide ${s}`),
+let chaser: LocalChaser | null = null;
+const spawn = { floor: floorId, pos: { x: door.pos.x, z: door.pos.z + (door.pos.z < 5 ? -1.2 : 1.2) }, yaw: door.pos.z < 5 ? Math.PI : 0 };
+const pc = new PlayerController(layout, camera, input, objs, spawn, {
+  onNoise: (n) => { log.push(`noise ${n.kind}`); chaser?.pushNoise(n); }, onLand: () => log.push('land'), onHide: (s) => log.push(`hide ${s}`),
   onResult: (d, a, r) => log.push(`${d.kind}.${a} ${r}`),
 });
-objs.onNoise = (n) => log.push(`noise ${n.kind}`);
-(window as unknown as Record<string, unknown>).__player = { pc, objs, input, log };
+objs.onNoise = (n) => { log.push(`noise ${n.kind}`); chaser?.pushNoise(n); };
+
+// 추격자(T1-4): ?chaser=0 으로 끈다
+const audio = new GameAudio();
+if (params.get('chaser') !== '0') {
+  const view = new ChaserView(art, scene, audio, (f) => getFloor(layout, f).y);
+  const cut = new CaughtCut({ lines: lines.caughtSelf, restart: lines.ui.restart }, () => audio.play('cocoaChime'));
+  chaser = new LocalChaser(layout, objs, pc, view, audio, new Subtitle(), new EdgeSqueeze(), cut, lines, spawn);
+}
+(window as unknown as Record<string, unknown>).__player = { pc, objs, input, log, get chaser() { return chaser; } };
 
 let last = performance.now();
 renderer.setAnimationLoop((t) => {
   const dt = (t - last) / 1000; last = t;
-  objs.update(dt); pc.update(dt);
-  lamp.position.copy(camera.position);
+  objs.update(dt);
+  if (!chaser?.frozen) pc.update(dt);
+  chaser?.update(dt, camera);
   touch?.setPrompt(pc.prompt ? (lines.ui.act as Record<string, string>)[pc.prompt.key] ?? null : null);
   touch?.sync(pc.stamina, pc.crouching);
   hud.textContent = `${pc.floorId} (${pc.pos.x.toFixed(1)}, ${pc.pos.z.toFixed(1)}) stam ${(pc.stamina * 100) | 0}% ${pc.crouching ? 'crouch ' : ''}${pc.running ? 'run ' : ''}${pc.prompt ? '> ' + pc.prompt.key : ''}\n${log.slice(-4).join(' | ')}`;
-  renderer.render(scene, camera);
+  art.frame(dt, t / 1000);
 });

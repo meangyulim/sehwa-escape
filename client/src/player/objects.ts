@@ -31,6 +31,21 @@ export class LocalObjects implements ObjectSync {
 
   stateOf(id: string): ObjState { return this.state.get(id) ?? 'idle'; }
 
+  /** 배치 때와 다른 사물만(추격자 두뇌 입력 objs) */
+  changed(): Map<string, ObjState> {
+    const out = new Map<string, ObjState>();
+    for (const [id, st] of this.state) if (st !== this.defs.get(id)!.state) out.set(id, st);
+    return out;
+  }
+
+  /** 교무부장님이 사물을 바꿨다(문 열기·닫기, 불 끄기 …). 소리·쿨다운 없이 상태만 바꾼다 */
+  setByChaser(id: string, s: ObjState): void {
+    const def = this.defs.get(id);
+    if (!def || this.state.get(id) === s) return;
+    this.revert.delete(id);
+    this.set(def, s);
+  }
+
   private set(def: InteractableDef, s: ObjState): void {
     this.state.set(def.id, s);
     if (def.kind === 'door') this.version++;
