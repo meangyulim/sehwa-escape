@@ -61,6 +61,16 @@ describe('pushSnap', () => {
     expect(buf).toHaveLength(BUFFER_MAX);
     expect(buf.at(-1)!.ts).toBe(1000 + BUFFER_MAX + 4);
   });
+  it('a newer snap on another floor drops the old floor at once; a late old-floor snap is ignored (T3-2)', () => {
+    const buf: Snap[] = [];
+    pushSnap(buf, snap(100, [[1, 0, 0, 0, 0, 0]])); pushSnap(buf, snap(200, [[1, 1, 0, 0, 0, 0]]));
+    pushSnap(buf, snap(300, [[2, 9, 9, 0, 0, 0]], null, '4F'));
+    expect(buf.map((s) => s.f)).toEqual(['4F']);
+    const r = interpolate(buf, 150)!;                  // render time still behind the switch → already the new floor
+    expect(r.f).toBe('4F'); expect(r.p.map((p) => p[0])).toEqual([2]);
+    pushSnap(buf, snap(250, [[1, 2, 0, 0, 0, 0]]));    // late packet from the old floor
+    expect(buf.map((s) => s.ts)).toEqual([300]);
+  });
 });
 
 describe('nextOffset', () => {

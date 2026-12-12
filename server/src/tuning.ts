@@ -35,6 +35,8 @@ export const SRV = {
   TEAM_ROOMS: ['2-1', '2-2', '2-3', '2-4', '2-5', '2-6'], // n조 교실 = 3층 2-n반 (GDD 3-1)
   LOBBY_FLOOR: '3F' as FloorId,  // 낮 대기실
   NIGHT_FLOOR: '5F' as FloorId,  // 밤 시작
+  NIGHT_ROOMS: ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6'], // n조 밤 시작 교실 = 5층 3-n반 (GDD 5절 P-24)
+  NIGHT_FRONT: 1.2,          // 밤 시작 자리: 교실 앞벽(칠판)에서 떨어진 거리(첫 줄 책상 SEAT.FRONT 2.2 앞)
   SPAWN_EDGE: 3,             // 시작 위치를 복도 양 끝에서 떨어뜨리는 거리
   SPAWN_Z: 0.9,              // 시작 위치 z 퍼짐(복도 중심선 ± 이 값 안)
   BOARD_S: 5,                // 순위표 주기

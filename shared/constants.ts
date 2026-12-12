@@ -69,6 +69,16 @@ export const CHASER = {
   GREET_DIST: 2.0,                     // 낮: 이 거리 안에서 C greet → 합장 인사 (임시)
   DAY_BOW_S: 2,                        // 낮: 합장 인사하며 멈춰 있는 시간 (임시)
   SPEEDUP_MAX: 0.3,                    // 밤: 판 끝 무렵 순찰·확인·수색 걸음 배율 1 + 이 값 (시간에 비례, GDD 5절 (b)) (임시)
+  // T3-2 층 고르기(GDD 5절 P-24) · 층간 추격 · 방송 유인 · 보조 순찰자(3단계 0명, 두뇌만)
+  FLOOR_STAY_S: 60,                    // 한 층에 머무는 시간 ★. 방송·딩이면 새로 센다
+  FLOOR_STAY_EXTRA_S: 30,              // 시간이 찼을 때 추격·수색 중이면 끝날 때까지, 최대 이만큼 더 ★
+  FLOOR_UNVISITED_DIV: 30,             // 다음 층 가중치 = 학생 수 + 안 간 시간(초) ÷ 이 값
+  OPENING_S: 60,                       // 밤 시작 후 이 시간 동안 밤 시작 층(5층)은 후보에서 뺀다 ★
+  HUM_GAP_S: 12, HUM_JITTER_S: 8,      // 순찰 혼잣말 간격(밤 patrolHum 클라·낮 dayHum 서버 같은 값): GAP + 0~JITTER 초
+  FOLLOW_S: 10,                        // 놓친 뒤 이 시간 안에 계단 근처에 도착했고 대상이 바로 위·아래층이면 계단을 따라 그 층으로 간다 (임시)
+  FOLLOW_STAIR_R: 3,                   // '계단 근처' = 계단실 사각형을 이만큼 넓힌 안 (임시)
+  HELPER_CALL_GAP_S: 8,                // 보조 순찰자: 학생을 보고 교무부장님을 부르는 최소 간격 (임시)
+  HELPER_CALL_S: 1.5,                  // 보조 순찰자: 부르는 동안 멈춰 서 있는 시간 (임시)
 } as const;
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,

@@ -3,6 +3,7 @@ import { buildLayout } from '@sehwa/shared/layout';
 import type { BuildingDef, FloorId, FloorLayout, InteractableDef, Layout } from '@sehwa/shared/types';
 import building from '../../data/building.json' with { type: 'json' };
 import linesJson from '../../data/lines.json' with { type: 'json' };
+import puzzlesJson from '../../data/puzzles.json' with { type: 'json' };
 
 export const BUILDING = building as unknown as BuildingDef;
 export const LAYOUT: Layout = buildLayout(BUILDING);
@@ -21,3 +22,7 @@ export const FLOORS = new Map<FloorId, FloorLayout>(LAYOUT.floors.map((f) => [f.
 
 type Lines = { prologue?: string[] } & Record<string, unknown>;
 export const LINES = linesJson as unknown as Lines;
+
+/** puzzles.json specials(방송실·현관·대기석). 방송실: roomId 방 안에서 requiresItem 을 가진 사람만 C broadcast */
+export interface SpecialDef { id: string; kind: string; roomId: string; requiresItem?: string }
+export const SPECIALS: SpecialDef[] = ((puzzlesJson as unknown as { specials?: SpecialDef[] }).specials ?? []);

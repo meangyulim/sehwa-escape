@@ -61,6 +61,8 @@ function started(n = 1, mode?: 'shared' | 'separate') {
   const ss = Array.from({ length: n }, (_, i) => student(t.code, `s${i}`));
   for (const s of ss) send(t.s, { t: 'setTeam', id: s.id, team: 1 });
   send(t.s, { t: 'admin', cmd: 'start' });
+  // 밤 시작 자리는 조 교실(nightSpot) — 이 파일의 시나리오는 복도에서 시작한다
+  for (const s of ss) t.room.place(t.room.players.get(s.id)!, t.room.spawnSpot(SRV.NIGHT_FLOOR, s.id), 'spawn', now);
   chaserAway(t.room);
   return { t, ss };
 }

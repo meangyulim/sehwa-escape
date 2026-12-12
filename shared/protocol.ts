@@ -86,8 +86,8 @@ export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 400
 export const TEACHER_ID = 0;
 /** DAY = 낮 대기실(phase lobby)의 교무부장님: 랜턴 없이 순찰만, 잡지 않는다(P-14). 밤 시작 때 PATROL 로 바뀐다 */
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3, DAY: 4 } as const;
-/** S chaserSay 의 key (lines.chaser 의 묶음 이름) */
-export type ChaserSayKey = 'dayRun' | 'dayBow';
+/** S chaserSay 의 key (lines.chaser 의 묶음 이름). dayHum = 낮 순찰 혼잣말(to = NO_TARGET, T3-2) */
+export type ChaserSayKey = 'dayRun' | 'dayBow' | 'dayHum';
 /** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
 export const NO_TARGET = 0;
 /** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */

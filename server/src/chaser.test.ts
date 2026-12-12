@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import building from '../../data/building.json';
 import { CHASER } from '@sehwa/shared/constants';
 import { panelSegment } from '@sehwa/shared/interactables';
-import { buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock } from '@sehwa/shared/layout';
+import { buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import type { BuildingDef, ObjState, Vec2 } from '@sehwa/shared/types';
 import {
   canHide, chaserSees, createChaser, stepChaser, type ChaserEvent, type ChaserInput, type ChaserNoise, type ChaserPlayer, type ChaserState,
@@ -20,13 +20,13 @@ const inRect = (id: string, p: Vec2) => { const r = getRoom(layout, id)!.rect; r
 /** n틱 돌리며 obj 이벤트를 objs 에 반영. onTick 으로 플레이어를 움직일 수 있다 */
 function run(
   s0: ChaserState, ticks: number,
-  opts: { players?: ChaserPlayer[]; objs?: Map<string, ObjState>; noises?: (t: number) => ChaserNoise[]; onTick?: (s: ChaserState, ev: ChaserEvent[]) => boolean | void } = {},
+  opts: { players?: ChaserPlayer[]; objs?: Map<string, ObjState>; noises?: (t: number) => ChaserNoise[]; onTick?: (s: ChaserState, ev: ChaserEvent[]) => boolean | void; extra?: Partial<ChaserInput> } = {},
 ) {
   let s = s0;
   const objs = opts.objs ?? new Map<string, ObjState>();
   const all: { t: number; e: ChaserEvent }[] = [];
   for (let i = 0; i < ticks; i++) {
-    const inp: ChaserInput = { layout, players: opts.players ?? [], objs, dt: DT, noises: opts.noises?.(s.t) ?? [] };
+    const inp: ChaserInput = { layout, players: opts.players ?? [], objs, dt: DT, noises: opts.noises?.(s.t) ?? [], ...opts.extra };
     const r = stepChaser(s, inp);
     s = r.state;
     for (const e of r.events) { all.push({ t: s.t, e }); if (e.t === 'obj') objs.set(e.id, e.state); }
@@ -443,7 +443,7 @@ describe('chaser — 시뮬레이션', () => {
 });
 
 describe('chaser — 낮(DAY, P-14)', () => {
-  const day = (x: number, yaw = 0) => createChaser(F, { x, z: 0 }, 1, yaw, 'DAY');
+  const day = (x: number, yaw = 0) => ({ ...createChaser(F, { x, z: 0 }, 1, yaw, 'DAY'), humAt: 1e9 });   // 혼잣말은 따로 본다
   it('코앞의 학생도 쫓지도 잡지도 않고, 그 층만 순찰한다', () => {
     const { s, events } = run(day(40), 300, { players: [P(1, 40.8, 0, { run: true }), P(2, 46, 0)] });
     expect(s.mode).toBe('DAY');
@@ -459,6 +459,14 @@ describe('chaser — 낮(DAY, P-14)', () => {
     expect(step1(day(40), { players: [P(1, 40 + CHASER.DAY_SCOLD_DIST + 1, 0, { run: true })] }).events).toEqual([]);
     const c = center('2-1');
     expect(step1(day(c.x), { players: [P(1, c.x, c.z, { run: true })] }).events.filter((e) => e.t === 'daySay')).toEqual([]);
+  });
+  it('dayHum: 같은 층 SIGHT 안에 학생이 있으면 HUM_GAP_S ~ +JITTER 에 한 번, 없으면 없음', () => {
+    const s0 = createChaser(F, { x: 40, z: 0 }, 1, 0, 'DAY');
+    const hums = (pl: ChaserPlayer[]) => run(s0, 600, { players: pl }).events.filter((x) => x.e.t === 'daySay' && x.e.key === 'dayHum');
+    const h = hums([P(1, 45, 0, { state: 'free' })]);
+    expect(h[0]!.e).toEqual({ t: 'daySay', key: 'dayHum', to: 0 });
+    for (let i = 1; i < h.length; i++) expect(h[i]!.t - h[i - 1]!.t).toBeGreaterThanOrEqual(CHASER.HUM_GAP_S - 1e-6);
+    expect(hums([{ id: 1, floor: '5F', pos: { x: 45, z: 0 }, state: 'free' }])).toHaveLength(0);
   });
   it('greet: GREET_DIST 안이면 그 학생을 보고 DAY_BOW_S 동안 멈춰 합장 인사', () => {
     const r = step1(day(40), { players: [P(3, 38.5, 0)], greet: [3] });
@@ -486,6 +494,152 @@ describe('chaser — 층 이동(T2-3)', () => {
     expect(run(createChaser(F, center('2-3'), 2, 0), 600, { players: others }).s.floor).toBe(F);
     const far = getRoom(layout, '2-1')!;
     const mates = [...others, { id: 4, floor: '5F', pos: { x: 60, z: 0 }, state: 'free' } as ChaserPlayer, P(5, roomCenter(far).x, far.rect.z1 - 0.5, { state: 'hidden' })];
-    expect(run(createChaser(F, center('2-3'), 2, 0), 600, { players: mates }).s.floor).toBe(F);
+    expect(run(createChaser(F, center('2-3'), 2, 0), Math.round(CHASER.FLOOR_STAY_S / DT) - 20, { players: mates }).s.floor).toBe(F);
+  });
+});
+
+describe('chaser — 층간 추격·방송 유인·보조 순찰자(T3-2)', () => {
+  const stair = (f: typeof F | '4F' | '5F', i: number) => getFloor(layout, f).stairs[i]!;
+  const inside = (r: { x0: number; x1: number; z0: number; z1: number }, p: Vec2) => p.x > r.x0 - 0.01 && p.x < r.x1 + 0.01 && p.z > r.z0 - 0.01 && p.z < r.z1 + 0.01;
+
+  it('계단으로 위층에 올라간 학생을 계단을 따라 올라가 잡는다', () => {
+    const g3 = stairGeom(stair(F, 1)), g4 = stairGeom(stair('4F', 1));
+    const pl: ChaserPlayer[] = [P(1, g3.cx - 2, 0)];
+    let s = step1(createChaser(F, { x: g3.cx + 8, z: 0 }, 1, Math.PI), { players: pl }).state;
+    expect(s.mode).toBe('CHASE');
+    pl[0] = { id: 1, floor: '4F', pos: { x: g4.cx, z: g4.zEntryNode }, state: 'free' };   // 계단을 올라감
+    const r = run(s, 600, { players: pl, onTick: (_q, ev) => ev.some((e) => e.t === 'caught') });
+    s = r.s;
+    expect(r.events.map((x) => x.e)).toContainEqual({ t: 'caught', id: 1 });
+    expect(s.floor).toBe('4F');
+  });
+
+  it('위층에서 계단을 내려가 반층 급식실(아래층 소속)로 간 학생도 따라 내려간다', () => {
+    const g4 = stairGeom(stair('4F', 0));
+    const pl: ChaserPlayer[] = [{ id: 1, floor: '4F', pos: { x: g4.cx + 2, z: 0 }, state: 'free' }];
+    const s0 = stepChaser(createChaser('4F', { x: g4.cx + 9, z: 0 }, 1, Math.PI), { layout, players: pl, dt: DT }).state;
+    expect(s0.mode).toBe('CHASE');
+    pl[0] = { id: 1, floor: F, pos: center('m35-cafeteria'), state: 'free' };
+    const { s } = run(s0, 600, { players: pl, onTick: (q) => q.floor === F });
+    expect(s.floor).toBe(F);
+    expect(inside(stair(F, 0), s.pos)).toBe(true);   // 층참(반층 방 쪽 계단실 안)에서 3층이 된다
+  });
+
+  it('두 층 떨어졌거나 FOLLOW_S 가 지나면 따라가지 않고 그 층에서 수색한다', () => {
+    const g3 = stairGeom(stair(F, 1)), g5 = stairGeom(stair('5F', 1));
+    const pl: ChaserPlayer[] = [P(1, g3.cx - 2, 0)];
+    const s0 = step1(createChaser(F, { x: g3.cx + 8, z: 0 }, 1, Math.PI), { players: pl }).state;
+    pl[0] = { id: 1, floor: '5F', pos: { x: g5.cx, z: g5.zEntryNode }, state: 'free' };
+    const r = run(s0, 100, { players: pl });
+    expect(r.s.floor).toBe(F);
+    expect(r.s.mode).toBe('SEARCH');
+  });
+
+  it('방송: 그 층으로 빠르게 가서 LURE_STAY_S 동안 머물고, 가는 동안 소리는 듣지 않는다', () => {
+    const r0 = step1(createChaser(F, center('2-3'), 2, 0), { broadcast: '1F' });
+    expect(r0.state.mode).toBe('SUSPECT');
+    expect(r0.events).toContainEqual({ t: 'say', key: 'suspect' });
+    expect(r0.state.lure).toEqual({ floor: '1F', until: null });
+    const pl: ChaserPlayer[] = [{ id: 9, floor: '5F', pos: { x: 60, z: 0 }, state: 'free' }];   // 학생은 다른 층에만
+    let ran = 0;
+    const r = run(r0.state, 1200, {
+      players: pl,
+      noises: (t) => (t < 3 ? [{ floor: F, pos: { x: center('2-3').x + 3, z: 0 }, kind: 'run' }] : []),
+      onTick: (q) => { ran++; return q.lure?.until !== null && q.lure !== null; },
+    });
+    expect(r.s.floor).toBe('1F');
+    expect(r.s.suspectAt?.floor).toBe('1F');
+    expect(ran * DT).toBeLessThan(60);
+    const stay = run(r.s, Math.round((CHASER.FLOOR_STAY_S - 2) / DT), { players: pl });
+    expect(stay.s.floor).toBe('1F');                     // 학생이 없어도 머문다
+    const after = run(stay.s, 3000, { players: pl, onTick: (q) => q.floor === '5F' });
+    expect(after.s.floor).toBe('5F');                    // 머문 뒤에는 학생이 있는 층으로
+  });
+
+  it('방송을 받고 가다가 눈앞의 학생은 쫓는다(유인 취소)', () => {
+    const s0 = step1(createChaser(F, { x: 40, z: 0 }, 1, 0), { broadcast: '1F' }).state;
+    const r = step1(s0, { players: [P(3, 45, 0)] });
+    expect(r.state.mode).toBe('CHASE');
+    expect(r.state.lure).toBeNull();
+  });
+
+  it('보조 순찰자: 보면 부르기만 하고(HELPER_CALL_GAP_S 에 한 번) 쫓지도 잡지도 않는다', () => {
+    const h0 = createChaser(F, { x: 40, z: 0 }, 1, 0, 'PATROL', 'helper');
+    const pl = [P(4, 41, 0)];
+    const r = run(h0, 200, { players: pl });
+    const ev = r.events.map((x) => x.e);
+    expect(ev.some((e) => e.t === 'caught')).toBe(false);
+    const calls = ev.filter((e) => e.t === 'call');
+    expect(calls[0]).toEqual({ t: 'call', at: { floor: F, pos: { x: 41, z: 0 } }, id: 4 });
+    expect(calls.length).toBeLessThanOrEqual(Math.ceil((200 * DT) / CHASER.HELPER_CALL_GAP_S));
+    expect(r.s.mode).toBe('PATROL');
+    expect(step1(h0, { broadcast: '1F' }).state.lure).toBeNull();   // 방송은 교무부장님만
+  });
+
+  it('교무부장님은 보조 순찰자가 부른 곳(다른 층도)으로 확인하러 간다', () => {
+    const at = { floor: '4F' as const, pos: { x: 60, z: 0 } };
+    const r0 = step1(createChaser(F, center('2-3'), 2, 0), { calls: [at] });
+    expect(r0.state.mode).toBe('SUSPECT');
+    expect(r0.state.suspectAt).toEqual(at);
+    const { s } = run(r0.state, 2000, { onTick: (q) => q.floor === '4F' && Math.hypot(q.pos.x - 60, q.pos.z) < 1 });
+    expect(s.floor).toBe('4F');
+  });
+
+  it('보조 순찰자는 교무부장님 층(avoid)을 비워 두고 학생이 있는 다른 층으로 간다', () => {
+    const pl: ChaserPlayer[] = [{ id: 1, floor: F, pos: { x: 100, z: 0 }, state: 'hidden' }, { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const { s } = run(createChaser(F, center('2-3'), 3, 0, 'PATROL', 'helper'), 3000, { players: pl, extra: { avoid: F }, onTick: (q) => q.floor === '5F' });
+    expect(s.floor).toBe('5F');
+  });
+});
+
+describe('chaser — 층 고르기(GDD 5절 P-24)', () => {
+  const hid = (id: number, floor: ChaserPlayer['floor'], x = 60): ChaserPlayer => ({ id, floor, pos: { x, z: 0 }, state: 'hidden' });
+  it('학생이 있는 층에는 FLOOR_STAY_S 머문 뒤 학생이 있는 다른 층으로 간다', () => {
+    const pl = [hid(1, F, 100), hid(2, '5F')];
+    const a = run(createChaser(F, center('2-3'), 2, 0), Math.round(CHASER.FLOOR_STAY_S / DT) - 10, { players: pl });
+    expect(a.s.floor).toBe(F);
+    const b = run(a.s, 2000, { players: pl, onTick: (q) => q.floor === '5F' });
+    expect(b.s.floor).toBe('5F');
+    expect(b.s.floorSince).toBeCloseTo(b.s.t);
+  });
+  it('가중 무작위: 지금 층은 빼고 학생 있는 층들 중에서 고른다(시드마다 다르다)', () => {
+    const pl = [hid(1, F, 100), hid(2, '4F'), hid(3, '5F')];
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const s0 = { ...createChaser(F, center('2-3'), seed, 0), floorSince: -CHASER.FLOOR_STAY_S };
+      const go = step1(s0, { players: pl }).state.tasks.find((q) => q.k === 'go' && q.hop);
+      if (go && go.k === 'go') seen.add(go.to.floor);
+    }
+    expect([...seen].sort()).toEqual(['4F', '5F']);
+  });
+  it('밤 첫 1분: avoid(5층)는 후보에서 빼고, 학생이 5층에만 있으면 4층으로 가서 머문다', () => {
+    const pl = [hid(1, '5F'), hid(2, '5F', 80)];
+    const r = run(createChaser('2F', { x: 60, z: 0 }, 1, 0), 900, { players: pl, extra: { avoid: '5F' } });
+    expect(r.s.floor).toBe('4F');
+  });
+  it('추격·수색 중이면 +FLOOR_STAY_EXTRA_S 까지 기다리고, 그 뒤에는 옮긴다', () => {
+    const pl = [hid(2, '5F')];
+    const base = { ...createChaser(F, center('2-3'), 1, 0), mode: 'SEARCH' as const, searchLeft: 5, lostAt: 0 };
+    const hop = (since: number) => step1({ ...base, floorSince: since }, { players: pl }).state.tasks.some((q) => q.k === 'go' && q.hop);
+    expect(hop(-CHASER.FLOOR_STAY_S - 1)).toBe(false);
+    expect(hop(-CHASER.FLOOR_STAY_S - CHASER.FLOOR_STAY_EXTRA_S - 1)).toBe(true);
+  });
+  it("들린 엘리베이터 '딩'은 머무는 시간을 새로 센다", () => {
+    const s0 = { ...createChaser(F, { x: 60, z: 0 }, 1, Math.PI), t: 50, floorSince: 0 };
+    const r = step1(s0, { players: [hid(1, F, 100)], noises: [{ floor: F, pos: { x: 70, z: 0 }, kind: 'elevator' }] });
+    expect(r.state.floorSince).toBeCloseTo(r.state.t);
+  });
+});
+
+describe('chaser — 추격 중 층 옮기기(+EXTRA)', () => {
+  it('+FLOOR_STAY_EXTRA_S 가 지나 끊고 떠나는 층에서는 새로 쫓지도 소리를 듣지도 않는다', () => {
+    const pl: ChaserPlayer[] = [P(1, 46, 0), { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
+    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), mode: 'SEARCH' as const, searchLeft: 5, target: 9, floorSince: -CHASER.FLOOR_STAY_S - CHASER.FLOOR_STAY_EXTRA_S - 1 };
+    const r = step1(s0, { players: pl, noises: [{ floor: F, pos: { x: 42, z: 0 }, kind: 'run' }] });
+    expect(r.state.mode).toBe('PATROL');
+    expect(r.state.leaving).toBe(F);
+    expect(r.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+    const r2 = step1(r.state, { players: pl, noises: [{ floor: F, pos: { x: 42, z: 0 }, kind: 'run' }] });
+    expect(r2.state.mode).toBe('PATROL');
   });
 });

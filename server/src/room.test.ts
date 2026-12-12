@@ -6,7 +6,7 @@ import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
 import { FLOORS, LAYOUT, LINES, OBJECTS } from './data';
 import { Hub } from './hub';
-import { HOLD, type Room, type Session } from './room';
+import { HOLD, HOLD_SEATS, releaseSpot, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
 class FakeConn {
@@ -284,6 +284,7 @@ describe('objects shared across the room (P-13)', () => {
     into(t.room, a.s, a.id, '2-1'); send(a.s, { t: 'team', team: 1 });
     into(t.room, b.s, b.id, '2-2'); send(b.s, { t: 'team', team: 2 });
     send(t.s, { t: 'admin', cmd: 'start' });
+    for (const q of [a, b]) t.room.place(player(t.room, q.id), t.room.spawnSpot(SRV.NIGHT_FLOOR, q.id), 'spawn', now);
     const night = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'door' && e.def.state === 'closed')!;
     const pa = player(t.room, a.id), pb = player(t.room, b.id);
     const nb = { x: night.def.pos.x, z: Math.sign(night.def.pos.z) * 0.6 };
@@ -460,6 +461,8 @@ function started(n = 1, mode?: 'shared' | 'separate') {
   const ss = Array.from({ length: n }, (_, i) => student(t.code, `s${i}`));
   for (const s of ss) send(t.s, { t: 'setTeam', id: s.id, team: 1 });
   send(t.s, { t: 'admin', cmd: 'start' });
+  // 밤 시작 자리는 조 교실(nightSpot) — 이 파일의 시나리오는 복도에서 시작한다
+  for (const s of ss) t.room.place(t.room.players.get(s.id)!, t.room.spawnSpot(SRV.NIGHT_FLOOR, s.id), 'spawn', now);
   return { t, ss };
 }
 
@@ -482,7 +485,7 @@ describe('day chaser in the lobby (P-14)', () => {
     const t = teacher();
     const a = student(t.code), b = student(t.code, '친구');
     const p = player(t.room, a.id);
-    t.room.chasers.set(0, createChaser(p.f, { x: p.x - 1.5, z: p.z }, 1, 0, 'DAY'));
+    t.room.chasers.set(0, { ...createChaser(p.f, { x: p.x - 1.5, z: p.z }, 1, 0, 'DAY'), humAt: 1e9 });   // 혼잣말 dayHum 은 chaser.test
     now += 100;
     send(a.s, { t: 'pose', f: p.f, x: p.x + 0.3, z: p.z, yaw: 0, run: 1, crouch: 0 });
     hub.tick(now);
@@ -492,7 +495,7 @@ describe('day chaser in the lobby (P-14)', () => {
     expect(b.c.last('chaserSay')).toEqual(say);          // 같은 층 모두 듣는다
     expect(t.c.of('chaserSay')).toHaveLength(0);         // 교사는 받지 않는다
     ticks(20);
-    expect(a.c.of('chaserSay')).toHaveLength(1);          // 계속 뛰어도 LINE_GAP_S 안에는 한 번
+    expect(a.c.of('chaserSay').filter((m) => m.key === 'dayRun')).toHaveLength(1);   // 계속 뛰어도 LINE_GAP_S 안에는 한 번
     // 인사: 가까이(GREET_DIST)에서만
     const c = t.room.chasers.get(0)!;
     t.room.chasers.set(0, createChaser(c.floor, { x: player(t.room, a.id).x - 1, z: player(t.room, a.id).z }, 1, 0, 'DAY'));
@@ -652,5 +655,136 @@ describe('hide (CONTRACTS 3절 4)', () => {
     expect(player(t.room, a!.id).state).toBe('hidden');
     walk(a!.s, t.room, a!.id, { x: p.x + d.x * 2.5, z: p.z + d.z * 2.5 });
     expect(player(t.room, a!.id).state).toBe('free');
+  });
+});
+
+describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
+  const studio = getRoom(LAYOUT, '1f-broadcast')!;
+  const inStudio = (room: Room, id: number) =>
+    room.place(player(room, id), { f: studio.floor, x: (studio.rect.x0 + studio.rect.x1) / 2, z: (studio.rect.z0 + studio.rect.z1) / 2, yaw: 0 }, 'spawn', now);
+  it('needs night, the studio and the key; then announce + chaser lured to that floor; cooldown per world', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAway(t.room);
+    send(a!.s, { t: 'broadcast', floor: '4F' });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');                 // 방송실 밖
+    inStudio(t.room, a!.id);
+    send(a!.s, { t: 'broadcast', floor: '4F' });
+    expect(a!.c.last('error')?.msg).toContain('열쇠');                   // 열쇠 없음
+    player(t.room, a!.id).items.add('broadcastKey');
+    const errs = a!.c.of('error').length;
+    send(a!.s, { t: 'broadcast', floor: '4F' });
+    expect(a!.c.of('error')).toHaveLength(errs);
+    const ann = a!.c.last('announce')!;
+    expect(ann).toMatchObject({ kind: 'broadcast', floor: '4F' });
+    expect(ann.text).toContain('4층');
+    expect(t.c.last('announce')?.kind).toBe('broadcast');                // 교사도 받는다
+    ticks(1);
+    expect(t.room.chasers.get(0)).toMatchObject({ mode: 'SUSPECT', lure: { floor: '4F' } });
+    send(a!.s, { t: 'broadcast', floor: '2F' });
+    expect(a!.c.last('error')?.code).toBe('cooldown');
+    ticks(RULES.BROADCAST_COOLDOWN_S * 10);
+    inStudio(t.room, a!.id);
+    send(a!.s, { t: 'broadcast', floor: '2F' });
+    expect(a!.c.last('announce')?.floor).toBe('2F');
+  });
+  it('separate mode: only that team world hears it and only its chaser moves', () => {
+    const t = teacher('separate');
+    const a = student(t.code, 'a'), b = student(t.code, 'b');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    inStudio(t.room, a.id);
+    player(t.room, a.id).items.add('broadcastKey');
+    send(a.s, { t: 'broadcast', floor: '4F' });
+    expect(a.c.last('announce')?.kind).toBe('broadcast');
+    expect(b.c.last('announce')?.kind).not.toBe('broadcast');
+    ticks(1);
+    expect(t.room.chasers.get(1)!.lure?.floor).toBe('4F');
+    expect(t.room.chasers.get(2)!.lure).toBeNull();
+  });
+  it('refused in the lobby', () => {
+    const t = teacher();
+    const a = student(t.code);
+    inStudio(t.room, a.id);
+    player(t.room, a.id).items.add('broadcastKey');
+    send(a.s, { t: 'broadcast', floor: '4F' });
+    expect(a.c.last('error')?.code).toBe('notAllowed');
+  });
+});
+
+describe('building-wide chaser (T3-2, GDD 5절 P-24)', () => {
+  it('night spawn: team n starts in 5F classroom 3-n', () => {
+    const t = teacher();
+    const a = student(t.code, 'a'), b = student(t.code, 'b');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    for (const [q, room] of [[a, '3-1'], [b, '3-2']] as const) {
+      const r = getRoom(LAYOUT, room)!, p = player(t.room, q.id);
+      expect(p.f).toBe(SRV.NIGHT_FLOOR);
+      expect(p.x > r.rect.x0 && p.x < r.rect.x1 && p.z > r.rect.z0 && p.z < r.rect.z1).toBe(true);
+      expect(q.c.last('correct')).toMatchObject({ f: SRV.NIGHT_FLOOR, x: p.x, z: p.z, why: 'spawn' });
+    }
+  });
+  it('first OPENING_S: never on the night floor even if everyone is there; afterwards it comes', () => {
+    const { t } = started(3);
+    const floors = new Set<string>();
+    for (let i = 0; i < CHASER.OPENING_S * 10 - 5; i++) { now += 100; hub.tick(now); floors.add(t.room.chasers.get(0)!.floor); }
+    expect(floors.has(SRV.NIGHT_FLOOR)).toBe(false);
+    expect(t.room.chasers.get(0)!.floor).toBe('4F');
+    let came = false;
+    for (let i = 0; i < 1200 && !came; i++) { now += 100; hub.tick(now); came = t.room.chasers.get(0)!.floor === SRV.NIGHT_FLOOR; }
+    expect(came).toBe(true);
+  });
+  it('a chaser inside a stairwell shows in the snap of the floor just above/below', () => {
+    const { t, ss: [a, b] } = started(2);
+    const st = FLOORS.get('4F')!.stairs[1]!;
+    t.room.place(player(t.room, b!.id), { ...t.room.spawnSpot('2F', b!.id) }, 'spawn', now);
+    t.room.chasers.set(0, createChaser('4F', { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2 }, 1, 0));
+    now += 100; hub.tick(now);
+    expect(a!.c.last('snap')!.f).toBe(SRV.NIGHT_FLOOR);
+    expect(a!.c.last('snap')!.c).not.toBeNull();                  // 5층에서 계단실의 교무부장님이 보인다
+    expect(b!.c.last('snap')!.c).toBeNull();                      // 두 층 아래는 아니다
+    t.room.chasers.set(0, createChaser('4F', { x: 60, z: 0 }, 1, 0));
+    now += 100; hub.tick(now);
+    expect(a!.c.last('snap')!.c).toBeNull();                      // 복도에 있으면 5층에서는 안 보인다
+  });
+  it('hide capacity (default 1): a full spot answers ui.hideFull', () => {
+    const { t, ss: [a, b] } = started(2);
+    chaserAway(t.room);
+    const spot = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'hideSpot')!;
+    const at = { f: spot.floor, x: spot.def.pos.x + spot.def.dir.x * 0.5, z: spot.def.pos.z + spot.def.dir.z * 0.5, yaw: 0 };
+    for (const q of [a!, b!]) t.room.place(player(t.room, q.id), at, 'spawn', now);
+    send(a!.s, { t: 'hide', spot: spot.def.id });
+    expect(player(t.room, a!.id).state).toBe('hidden');
+    send(b!.s, { t: 'hide', spot: spot.def.id });
+    expect(b!.c.last('error')?.msg).toBe((LINES.ui as { hideFull: string }).hideFull);
+  });
+});
+
+describe('hold seats & hide capacity (T3-4 data)', () => {
+  it('caught players sit in holdSeats order; a freed seat is reused; release spots are far from every seat', () => {
+    expect(HOLD_SEATS.length).toBeGreaterThanOrEqual(2);
+    const { t, ss: [a, b, c] } = started(3);
+    for (const q of [a!, b!]) { chaserAt(t.room, q.id); ticks(1); }
+    expect(player(t.room, a!.id)).toMatchObject({ state: 'caught', seat: 0 });
+    expect(player(t.room, b!.id)).toMatchObject({ state: 'caught', seat: 1 });
+    expect(player(t.room, a!.id).x).toBeCloseTo(HOLD_SEATS[0]!.x, 1);
+    now += RULES.SELF_RELEASE_S * 1000; send(a!.s, { t: 'standUp' });
+    expect(player(t.room, a!.id).seat).toBeNull();
+    chaserAt(t.room, c!.id); ticks(1);
+    expect(player(t.room, c!.id).seat).toBe(0);
+    for (let i = 1; i <= 30; i++) for (const s of HOLD_SEATS) expect(Math.hypot(releaseSpot(i).x - s.x, releaseSpot(i).z - s.z)).toBeGreaterThan(SRV.ANCHOR_R + 0.5);
+  });
+  it('a spot with capacity 2 takes two, the third gets ui.hideFull', () => {
+    const fl = FLOORS.get(SRV.NIGHT_FLOOR)!;
+    const h = fl.hideSpots.find((q) => q.capacity === 2) ?? [...FLOORS.values()].flatMap((f) => f.hideSpots).find((q) => q.capacity === 2);
+    if (!h) return;   // 정원 2 은신처가 데이터에 없으면 건너뜀
+    const e = OBJECTS.get(h.id)!;
+    const { t, ss } = started(3);
+    t.room.chasers.set(0, createChaser(e.floor === 'B1' ? '6F' : 'B1', { x: 20, z: 0 }, 1, 0));
+    const at = { f: e.floor, x: e.def.pos.x + e.def.dir.x * 0.5, z: e.def.pos.z + e.def.dir.z * 0.5, yaw: 0 };
+    for (const q of ss) t.room.place(player(t.room, q.id), at, 'spawn', now);
+    for (const q of ss) send(q.s, { t: 'hide', spot: h.id });
+    expect(ss.map((q) => player(t.room, q.id).state)).toEqual(['hidden', 'hidden', 'free']);
+    expect(ss[2]!.c.last('error')?.msg).toBe((LINES.ui as { hideFull: string }).hideFull);
   });
 });

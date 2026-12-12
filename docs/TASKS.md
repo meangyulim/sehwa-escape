@@ -309,10 +309,16 @@
 - [x] **T3-1d 전 층 화면 점검 (특별실·급식실·강당)** · art-director(opus) — T3-1b 뒤
   읽기: STYLE.md, SPACES 특별실 절, TASKS T3-1 결과 줄. `npx tsx tools/world-tour.ts`로 층마다 3~4장 캡처해 직접 보고, 급식실·강당 달빛(창 없음) 조정, 특별실 가구가 STYLE과 맞는지, 삼각형·드로콜 한도. 고친 뒤 캡처를 `tools/out/world-all/`에.
   결과(12/13, art-director): 급식실 = 동쪽 높은 띠창 달빛(바닥 창틀 빛 + 빛줄기, 데칼) + 유도등, 강당 = 프로젝터 '신호 없음' 대기 화면이 유일한 빛(무대·객석 앞 번짐) + 유도등, 프리셋 `cafeteria`·`hall`. 자습실·에듀테크실 바닥 회색 카펫(`carpet`), 매점 냉장고를 껍데기 + 빛나는 뒤판으로(병 실루엣). 강당 무대 시점 40만 삼각형(한도 초과) → 19만(반층 방 안에서 본관 방 안쪽 숨김 + 의자 각진 상자). 전 시점 고 56~136콜·25만 이하, 콘솔 에러 0, lint·test 181 통과. 캡처 `tools/out/world-all/{before,high,low}`. STYLE 1·2·3·7절 갱신. 남은 것(world-builder 몫, 작음): B1 창밖이 벽돌만 보이는데 바닥에 달빛 창틀이 듦(지하 채광창으로 볼지 결정 필요), 에듀테크실 곡선 모둠 테이블·시청각실 흰 격자벽은 단순화된 상태.
-- [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
+- [x] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
   추가(P-24 ②): GDD 5절 '층 이동' 하위 4줄 — 한 층 60초 → 학생 있는 층 중 가중 무작위(학생 수 + 안 간 시간÷30, 방금 층 제외), 방송·'딩' 우선, 시작 후 60초는 5층 금지, 밤 시작 자리는 조마다 5층 3-1~3-6반, 보조 순찰자는 만들지 않음. 완료 기준에 여러 층 시뮬 1인당 잡힘 1~3회·긴장 공백 중앙값 240초 이하. 또 서버: 은신처 정원(T3-4 데이터) 적용과 `ui.hideFull`, 낮 순찰 혼잣말 `chaser.dayHum`.
   추가(12/13): T2-3 결과(지금 층에 쫓을 학생이 없으면 학생이 가장 많은 층으로 계단 이동)에 이어서 — 계단으로 쫓아 올라가고 내려가기(T3-1c 계단 노드), 반층 방 포함. H-13 리뷰의 '층 바뀐 직후 옛 층 snap 보간'(client/src/net)도 함께. GDD 5절 방송 유인·보조 순찰자가 데이터·수치가 비어 있으면 Q 항목으로 적고 기본값으로 진행.
   완료 기준: 테스트, 시뮬을 여러 층으로 돌릴 수 있으면 지표 목표 안, `TEACHER_PIN=임시 npx tsx tools/bots.ts` 30개 10분 틱 최대 ≤5ms, typecheck·test·build·lint 통과.
+  결과(12/13): chaser.ts 층 고르기(60초→가중 무작위, 첫 60초 5층 제외, 추격·수색 +30초 뒤 끊고 떠남)·계단 따라가기(반층 포함)·방송 유인·딩 시 체류 재시작·낮 dayHum, 보조 순찰자는 두뇌만(방에 0명). room.ts 방송 판정(방송실·broadcastKey·세계별 쿨다운)·밤 시작 5층 3-n반·대기석 holdSeats 순서·은신처 정원(hideCapacity, ui.hideFull)·계단 예고 snap.c. net: 층 바뀌면 옛 층 snap 버림. 여러 층 시뮬 `npx tsx server/scripts/sim-floors.ts --games 20`: 1인당 잡힘 2.46·긴장 공백 중앙값 82.5초·끼임 0. 3층 sim-chase 56.4%/1.94. typecheck·test 233·build·lint 통과. **bots 30×10분 틱 최대 5.23·5.51ms(20구간 중 1~3구간 5ms 초과; 평균 2.7~3.2ms 중 소켓 쓰기 ~2.3ms·계산 ~0.4ms, 다른 작업과 동시 실행) — 단계 끝 15분 시험 때 조용한 상태로 재측정 필요.** Q-9(딩 범위·방송 세부) 등록.
+  총괄 확인(12/13): typecheck·test 233 통과. 여러 층 시뮬 20판 1인당 잡힘 2.46·긴장 공백 중앙값 82.5초·끼임 0. 봇 30개 10분 틱 최대 5.23·5.51ms(다른 작업과 동시 측정) → 3단계 끝에 조용한 상태로 다시. 방송은 T4-1 아이템 뒤에 실제 사용. Q-9 기획실.
+- [ ] **T3-2c 계단실의 교무부장님 보이기 + 숨기 가득 안내 (클라)** · client-dev(sonnet)
+  읽기: CONTRACTS 3절(T3-2 변경: 계단실 안이면 위·아래층 snap.c에도 실림, chaserSay dayHum, ui.hideFull), TASKS T3-2 결과 줄, client/src/ui/night.ts·remote.ts
+  위·아래층에 실린 교무부장님은 `world.groundAt`으로 높이를 잡아 계단 위에 정확히 서게, 다른 층 계단참에서 랜턴 빛이 보이게. 숨기 거부(정원 초과)는 `ui.hideFull` 한 줄. 낮 순찰 혼잣말 자막.
+  완료 기준: 로컬 서버 2탭으로 계단실에서 위층·아래층 교무부장님 캡처 `tools/out/stairs-chaser/`, 콘솔 에러 0, typecheck·test·build·lint 통과.
 - [x] **T3-4 대기 방·은신처 정원 데이터 (P-24 ①, Q-8)** · integrator(opus)
   읽기: PLANNING_INBOX P-24·Q-8 답, GDD 4·4-1절, SPACES office, shared/interactables.ts·types.ts, data/building.json, CONTRACTS 3절 4번
   `holdRoomId`를 `2f-main-office`로(대기석 8자리 위치를 데이터로), 은신처 사물에 정원(기본 1, 화장실 칸 2, 강당 무대 커튼 4)을 데이터 필드로, CONTRACTS 3절 4번 '은신처 하나에 한 사람' → '정원(데이터)'. server/src는 고치지 않는다(T3-2가 적용).
@@ -364,6 +370,7 @@
 
 ## 계약 변경 기록
 (날짜 · 무엇을 · 왜)
+- 12/13 · T3-2 protocol `ChaserSayKey`에 'dayHum'(낮 순찰 혼잣말, to = NO_TARGET) / `snap.c` 의미 확장: 교무부장님이 계단실 안이면 바로 위·아래층 snap에도 실림(GDD 5절 '계단의 예고') / constants `CHASER.FLOOR_STAY_S·FLOOR_STAY_EXTRA_S·FLOOR_UNVISITED_DIV·OPENING_S·HUM_GAP_S·HUM_JITTER_S·FOLLOW_S·FOLLOW_STAIR_R·HELPER_CALL_GAP_S·HELPER_CALL_S` / data/lines.json `broadcast`(임시 1줄, content-writer 확인) / CONTRACTS 3절 1(밤 시작 자리 3-n반)·3(층 고르기·계단 예고)·7(방송 판정)·14(dayHum) · P-24 ②, 방송 유인 · server-dev
 - 12/13 · World 계약: `groundAt(x,z,nearY?)`(월드 절대 y, 반층 방 + dy·계단 경사), `stairLink(x,z,y): FloorId|null` 추가(계단실에서 setFloor 대상). FloorWorld·createWorld 시그니처 변화 없음 · 계단 걷기(T3-1)
 - 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)
 - 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해

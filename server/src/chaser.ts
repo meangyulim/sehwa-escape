@@ -13,15 +13,23 @@
 //
 // 상태: PATROL(순찰·흔적 조사) → SUSPECT(소리 확인) → CHASE(시야 내 추격) → SEARCH(놓친 지점 수색) → PATROL.
 // DAY(낮 대기실, P-14): 그 층만 순찰. 보지도 쫓지도 잡지도 않는다. 가까이서 달리는 학생에게 dayRun, greet 한 학생에게 합장 인사(dayBow).
-// 순찰 중 지금 층에 쫓을 학생이 없으면 학생이 가장 많은 층으로 계단을 따라 옮겨 간다(밤만).
+// 층 고르기(밤, GDD 5절 P-24): 한 층에 FLOOR_STAY_S(추격·수색 중이면 끝날 때까지 최대 +EXTRA) 머문 뒤 학생이 있는 다른 층 중
+//  가중 무작위(학생 수 + 안 간 시간 ÷ FLOOR_UNVISITED_DIV)로 계단을 따라 옮긴다. 순찰 중 지금 층에 학생이 없으면 기다리지 않는다.
+//  input.avoid 층(밤 첫 OPENING_S 동안의 5층)은 후보에서 빼고, 학생이 거기에만 있으면 그 바로 아래층을 순찰한다.
+//  들린 엘리베이터 '딩'은 머무는 시간을 새로 센다.
+// 층간 추격(T3-2): 놓친 대상이 계단으로 바로 위·아래층에 갔으면 놓친 지점(계단 근처)에 도착한 뒤 계단을 따라 그 층 계단실로 가서 수색한다.
+// 방송 유인(T3-2): input.broadcast 층으로 빠르게(CHASE 속도) 가서 LURE_STAY_S 동안 그 층을 순찰한다. 가는 동안 소리는 듣지 않지만 눈에 띈 학생은 쫓는다.
+// 보조 순찰자(T3-2, role 'helper'): 보지만 쫓지도 잡지도 듣지도 않는다. 학생을 보면 event call → 서버가 다음 틱 교무부장님 input.calls 로 넘긴다.
 // 교무부장님은 점프하지 않는다 — 이동은 2D 길찾기 그래프(layout.nav)만 따른다.
 import { CHASER, WORLD } from '@sehwa/shared/constants';
 import { NOISE_RADIUS, OBJ, isTrace, panelSegment, sightWalls, type NoiseKind } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, findPath, getFloor, roomCenter, segmentsBlock, type PathPoint } from '@sehwa/shared/layout';
-import { CHASER_STATE, type ChaserSayKey, type PState } from '@sehwa/shared/protocol';
-import type { FloorId, FloorLayout, InteractableDef, Layout, ObjState, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
+import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, roomCenter, segmentsBlock, stairGeom, type PathPoint } from '@sehwa/shared/layout';
+import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type PState } from '@sehwa/shared/protocol';
+import type { FloorId, FloorLayout, InteractableDef, Layout, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 
 export type ChaserMode = keyof typeof CHASER_STATE;
+/** main = 교무부장님, helper = 보조 순찰자(당직 선생님 실루엣, GDD 5절 (c)) */
+export type ChaserRole = 'main' | 'helper';
 export type ChaserLineKey = 'suspect' | 'chaseStart' | 'lost' | 'caught';
 
 export interface ChaserPlayer {
@@ -38,27 +46,38 @@ export interface ChaserInput {
   dt: number;
   speedMul?: number;         // 순찰·확인·수색 걸음 배율(시간이 지날수록 ↑, GDD 5절). 기본 1
   greet?: readonly number[]; // DAY: 이번 틱에 교무부장님에게 인사(C greet)한 플레이어 id. 같은 층·GREET_DIST 안인지는 두뇌가 본다
+  broadcast?: FloorId;       // 이번 틱에 울린 전교 방송이 부른 층(방송실·열쇠·쿨다운은 서버가 검증한 뒤). main 만
+  calls?: readonly PathPoint[];   // 이번 틱에 보조 순찰자가 학생을 보고 부른 지점(같은 세계). main 만
+  avoid?: FloorId;           // 층 고르기에서 뺄 층. main: 밤 첫 OPENING_S 동안 밤 시작 층 / helper: 교무부장님이 있는 층
 }
 export type ChaserEvent =
   | { t: 'obj'; id: string; state: ObjState }
   | { t: 'caught'; id: number }
   | { t: 'say'; key: ChaserLineKey }
-  | { t: 'daySay'; key: ChaserSayKey; to: number };   // 낮(DAY) 대사: to = 들은 학생 → 서버가 S chaserSay 로
+  | { t: 'daySay'; key: ChaserSayKey; to: number }    // 낮(DAY) 대사: to = 들은 학생 → 서버가 S chaserSay 로
+  | { t: 'call'; at: PathPoint; id: number };          // helper: 학생 id 를 at 에서 봤다 → 서버가 다음 틱 main 의 calls 로
 
 export type ChaserTask =
-  | { k: 'go'; to: PathPoint; fast: boolean; path: PathPoint[] | null; ifIn?: string }   // ifIn: 그 방 안에 있을 때만 간다(아니면 건너뜀)
+  | { k: 'go'; to: PathPoint; fast: boolean; path: PathPoint[] | null; ifIn?: string; hop?: true }   // ifIn: 그 방 안에 있을 때만 간다(아니면 건너뜀) / hop: 층 옮기기
   | { k: 'look'; left: number }
   | { k: 'revert'; id: string; left: number }
   | { k: 'tidy'; roomId: string }      // 그 방의 흔적을 되돌리는 작업들로 바뀐다
-  | { k: 'arm' }                       // 놓친 지점 도착 → 수색 타이머 시작
+  | { k: 'arm' }                       // 놓친 지점 도착 → (대상이 계단으로 다른 층에 갔으면 따라가고) 수색 타이머 시작
+  | { k: 'arrive' }                    // 방송 유인 층 도착 → LURE_STAY_S 머물기 시작
   | { k: 'shut'; id: string };         // 직접 연 문 닫기 표지(앞의 go 가 실패하면 그 문은 포기)
 
 export interface ChaserState {
-  t: number; rng: number;
+  t: number; rng: number; role: ChaserRole;
   mode: ChaserMode; floor: FloorId; pos: Vec2; yaw: number;
   tasks: ChaserTask[];
   door: { id: string; left: number } | null;            // 닫힌 문을 여는 중
   target: number | null; chaseS: number; lastSeen: PathPoint | null;
+  lostAt: number;                                        // CHASE → SEARCH 로 놓친 시각(t). SEARCH 동안 target 은 놓친 대상
+  lure: { floor: FloorId; until: number | null } | null; // 방송 유인: until null = 가는 중, 숫자 = 그 시각까지 그 층에 머문다
+  floorSince: number;                                    // 지금 층에 온(머무는 시간을 새로 센) 시각
+  lastOn: Partial<Record<FloorId, number>>;              // 층별 마지막으로 떠난 시각(없으면 0 = 판 시작)
+  humAt: number;                                         // DAY: 다음 dayHum 시각
+  leaving: FloorId | null;                               // 추격·수색을 끊고(+EXTRA) 떠나는 층: 그 층을 떠날 때까지 새로 쫓지 않는다
   suspectAt: PathPoint | null;
   searchLeft: number | null;                             // null = 아직 놓친 지점에 도착 전
   traces: Record<string, { roomId: string; floor: FloorId; until: number }>;
@@ -67,7 +86,7 @@ export interface ChaserState {
   ownStuck: string[];                                    // own 중 닫으러 가는 길이 막혀 포기한 문(되풀이 방지)
   stuckS: number;
   pauseS: number;                                        // 잡은 뒤 멈춤(CATCH_PAUSE_S)·낮 인사(DAY_BOW_S) 남은 시간: 이 동안 보지도 듣지도 움직이지도 않는다
-  sayAt: number;                                         // DAY: 마지막 dayRun 시각(t)
+  sayAt: number;                                         // DAY: 마지막 dayRun 시각(t) / helper: 마지막 call 시각
 }
 export interface ChaserStep { state: ChaserState; events: ChaserEvent[] }
 
@@ -75,12 +94,12 @@ const EPS = 1e-6;
 const NUDGE = 0.05;                     // 벽 위의 점을 보는 쪽으로 살짝 당기는 기하 허용치
 const EMPTY: ReadonlyMap<string, ObjState> = new Map();
 
-/** mode 'DAY' = 낮 대기실의 교무부장님(잡지 않음). 밤은 기본 'PATROL' 로 새로 만든다 */
-export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode: 'PATROL' | 'DAY' = 'PATROL'): ChaserState {
+/** mode 'DAY' = 낮 대기실의 교무부장님(잡지 않음). 밤은 기본 'PATROL' 로 새로 만든다. role 'helper' = 보조 순찰자(밤만) */
+export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode: 'PATROL' | 'DAY' = 'PATROL', role: ChaserRole = 'main'): ChaserState {
   return {
-    t: 0, rng: seed | 0, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
-    target: null, chaseS: 0, lastSeen: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
-    sayAt: -1e9,
+    t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
+    target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
+    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null,
   };
 }
 
@@ -107,24 +126,30 @@ function rand(s: ChaserState): number {          // mulberry32, 상태에 시드
 
 const stateOf = (objs: ReadonlyMap<string, ObjState>, o: InteractableDef) => objs.get(o.id) ?? o.state;
 
-interface LayoutIndex { objs: Map<string, InteractableDef>; patrol: Map<FloorId, Vec2[]> }
+interface LayoutIndex { objs: Map<string, InteractableDef>; patrol: Map<FloorId, Vec2[]>; lure: Map<FloorId, Vec2> }
 const indexCache = new WeakMap<Layout, LayoutIndex>();
 const NO_PATROL = new Set(['locked', 'elevator']);
 
 function indexOf(layout: Layout): LayoutIndex {
   let idx = indexCache.get(layout);
   if (!idx) {
-    idx = { objs: new Map(), patrol: new Map() };
+    idx = { objs: new Map(), patrol: new Map(), lure: new Map() };
     for (const f of layout.floors) {
       for (const o of f.objects) idx.objs.set(o.id, o);
       const pts = layout.nav.filter((n) => n.floor === f.id).map((n) => n.pos)
         .filter((p) => { const r = roomAt(f, p); return !r || !NO_PATROL.has(r.type); });
       idx.patrol.set(f.id, pts);
+      // 방송 유인 지점: 본관 복도 가운데에서 가장 가까운 순찰 지점
+      const mid = { x: (annexEdge(f) + floorExtent(f)) / 2, z: 0 };
+      const lp = [...pts].sort((a, b) => dist(a, mid) - dist(b, mid))[0];
+      if (lp) idx.lure.set(f.id, lp);
     }
     indexCache.set(layout, idx);
   }
   return idx;
 }
+
+const inRect = (r: Rect, p: Vec2, m: number) => p.x > r.x0 - m && p.x < r.x1 + m && p.z > r.z0 - m && p.z < r.z1 + m;
 
 function roomAt(fl: FloorLayout, p: Vec2): RoomLayout | undefined {
   return fl.rooms.find((r) => p.x > r.rect.x0 - EPS && p.x < r.rect.x1 + EPS && p.z > r.rect.z0 - EPS && p.z < r.rect.z1 + EPS);
@@ -250,7 +275,7 @@ function enterPatrol(s: ChaserState): void {
   s.mode = 'PATROL'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.suspectAt = null; s.tasks = [];
 }
 
-const go = (to: PathPoint, fast: boolean, ifIn?: string): ChaserTask =>
+const go = (to: PathPoint, fast: boolean, ifIn?: string): Extract<ChaserTask, { k: 'go' }> =>
   ({ k: 'go', to: { floor: to.floor, pos: { ...to.pos } }, fast, path: null, ...(ifIn !== undefined ? { ifIn } : {}) });
 
 /** 이 플레이어의 소리를 무시하는가: 무적(구출 직후)·포기 대상 */
@@ -272,10 +297,12 @@ function heard(s: ChaserState, inp: ChaserInput): PathPoint | null {
   return best;
 }
 
-/** 지금 층에 쫓을 수 있는 학생이 없고 다른 층에 있으면, 그런 학생이 가장 많은 층(같으면 가까운 층). 아니면 null */
-function busierFloor(s: ChaserState, players: readonly ChaserPlayer[]): FloorId | null {
+/** 지금 층에 쫓을 수 있는 학생이 없고 다른 층에 있으면, 그런 학생이 가장 많은 층(같으면 가까운 층). 아니면 null.
+ *  avoid 층(helper: 교무부장님이 있는 층)은 학생이 없는 층으로 본다 */
+function busierFloor(s: ChaserState, players: readonly ChaserPlayer[], avoid?: FloorId): FloorId | null {
   const n = new Map<FloorId, number>();
   for (const p of players) if (targetable(s, p)) n.set(p.floor, (n.get(p.floor) ?? 0) + 1);
+  if (avoid !== undefined) n.delete(avoid);
   if ((n.get(s.floor) ?? 0) > 0) return null;
   let best: FloorId | null = null, bestN = 0, bestD = Infinity;
   for (const [f, k] of n) {
@@ -285,9 +312,103 @@ function busierFloor(s: ChaserState, players: readonly ChaserPlayer[]): FloorId 
   return best;
 }
 
+/** 층간 추격: 놓친 대상(SEARCH 의 target)이 FOLLOW_S 안이고 바로 위·아래층에 있으며 지금 계단 근처(FOLLOW_STAIR_R)이면
+ *  같은 계단의 그 층 쪽 계단 노드(계단실 안, 대상에 가장 가까운 것). 아니면 null */
+function followStairs(s: ChaserState, inp: ChaserInput): PathPoint | null {
+  if (s.mode !== 'SEARCH' || s.target === null || s.t - s.lostAt > CHASER.FOLLOW_S + EPS) return null;
+  const p = inp.players.find((q) => q.id === s.target);
+  if (!p || !targetable(s, p) || Math.abs(FLOOR_INDEX[p.floor] - FLOOR_INDEX[s.floor]) !== 1) return null;
+  const here = getFloor(inp.layout, s.floor), there = inp.layout.floors.find((f) => f.id === p.floor);
+  const st = here.stairs.find((r) => inRect(r, s.pos, CHASER.FOLLOW_STAIR_R));
+  if (!st || !there) return null;
+  const g = stairGeom(st);
+  const to = there.stairs.find((r) => { const h = stairGeom(r); return Math.abs(h.cx - g.cx) < EPS && h.sg === g.sg; });
+  if (!to) return null;
+  let best: Vec2 | null = null, bestD = Infinity;
+  for (const n of inp.layout.nav) {
+    if (n.floor !== p.floor || !inRect(to, n.pos, NUDGE)) continue;
+    const d = dist(n.pos, p.pos);
+    if (d < bestD) { best = n.pos; bestD = d; }
+  }
+  return best ? { floor: p.floor, pos: { ...best } } : null;
+}
+
+/** 전교 방송: 그 층 복도 가운데로 빠르게 간다(SUSPECT). 도착하면 LURE_STAY_S 동안 그 층에 머문다 */
+function startLure(s: ChaserState, layout: Layout, floor: FloorId, ev: ChaserEvent[]): void {
+  const p = indexOf(layout).lure.get(floor);
+  if (!p) return;
+  if (s.mode !== 'SUSPECT') ev.push({ t: 'say', key: 'suspect' });
+  const at: PathPoint = { floor, pos: { ...p } };
+  s.mode = 'SUSPECT'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.lastSeen = null; s.suspectAt = at;
+  s.tasks = [go(at, true), { k: 'arrive' }, { k: 'look', left: CHASER.SUSPECT_LOOK_S }];
+  s.lure = { floor, until: null };
+}
+
+/** 보조 순찰자가 부른 지점 중 가장 가까운 곳(같은 층 우선, 다른 층은 층 차이로 멀게) */
+function nearestCall(s: ChaserState, calls: readonly PathPoint[]): PathPoint | null {
+  let best: PathPoint | null = null, bestD = Infinity;
+  for (const c of calls) {
+    const d = dist(s.pos, c.pos) + Math.abs(FLOOR_INDEX[c.floor] - FLOOR_INDEX[s.floor]) * WORLD.L;
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best;
+}
+
+/** 층 고르기 후보 수: free·hidden 학생(코코아·졸음·탈출·구출 직후 무적 제외), 반층 방은 이미 아래층 */
+function floorCounts(players: readonly ChaserPlayer[]): Map<FloorId, number> {
+  const n = new Map<FloorId, number>();
+  for (const p of players) if ((p.state === 'free' || p.state === 'hidden') && !p.immune) n.set(p.floor, (n.get(p.floor) ?? 0) + 1);
+  return n;
+}
+
+/** 다음 층(GDD 5절 P-24): 학생이 있는 층 중 지금 층·avoid 를 빼고 가중 무작위. 후보가 없는데 avoid 층에만 학생이 있으면
+ *  avoid 바로 아래층(없으면 위층). 그것도 지금 층이면 null(머문다) */
+function pickFloor(s: ChaserState, layout: Layout, n: ReadonlyMap<FloorId, number>, avoid?: FloorId): FloorId | null {
+  const cands: [FloorId, number][] = [];
+  let sum = 0;
+  for (const [f, k] of n) {
+    if (k <= 0 || f === s.floor || f === avoid || !layout.floors.some((q) => q.id === f)) continue;
+    const w = k + Math.max(0, s.t - (s.lastOn[f] ?? 0)) / CHASER.FLOOR_UNVISITED_DIV;
+    cands.push([f, w]); sum += w;
+  }
+  if (cands.length) {
+    let r = rand(s) * sum;
+    for (const [f, w] of cands) { r -= w; if (r <= 0) return f; }
+    return cands[cands.length - 1]![0];
+  }
+  if (avoid === undefined || !(n.get(avoid) ?? 0)) return null;
+  const i = FLOOR_INDEX[avoid];
+  const near = layout.floors.find((q) => FLOOR_INDEX[q.id] === i - 1) ?? layout.floors.find((q) => FLOOR_INDEX[q.id] === i + 1);
+  return near && near.id !== s.floor ? near.id : null;
+}
+
+/** main 의 층 옮기기: 머무는 시간이 찼거나(추격·수색은 +EXTRA 까지 기다림) 순찰 중 지금 층이 비었으면 다음 층으로 간다 */
+function floorTurn(s: ChaserState, inp: ChaserInput): void {
+  if (s.lure || s.tasks.some((q) => q.k === 'go' && q.hop)) return;
+  s.leaving = null;
+  const busy = s.mode === 'CHASE' || s.mode === 'SEARCH';
+  const on = s.t - s.floorSince;
+  const n = floorCounts(inp.players);
+  const empty = !busy && s.mode === 'PATROL' && !(n.get(s.floor) ?? 0);
+  if (!empty && on < (busy ? CHASER.FLOOR_STAY_S + CHASER.FLOOR_STAY_EXTRA_S : CHASER.FLOOR_STAY_S) - EPS) return;
+  const f = pickFloor(s, inp.layout, n, inp.avoid);
+  if (!f) { if (!empty) s.floorSince = s.t; return; }   // 후보 없음 → 이 층에서 다시 센다
+  const pts = indexOf(inp.layout).patrol.get(f) ?? [];
+  const q = pts[Math.floor(rand(s) * pts.length)];
+  if (!q) return;
+  if (busy) s.leaving = s.floor;
+  if (busy || s.mode === 'SUSPECT') enterPatrol(s);
+  s.door = null;
+  // 떠나기 전에 이 층에서 직접 열어 둔 문(가까운 순)을 닫는다 — 영구 개방 방지
+  const fl = getFloor(inp.layout, s.floor);
+  const doors = fl.objects.filter((o) => s.own.includes(o.id) && !s.ownStuck.includes(o.id)).sort((a, b) => dist(a.pos, s.pos) - dist(b.pos, s.pos));
+  s.tasks = [...doors.flatMap((o): ChaserTask[] => [...closeTasks(fl.id, o), { k: 'shut', id: o.id }]), { ...go({ floor: f, pos: q }, false), hop: true }];
+}
+
 /** 할 일이 비었을 때 다음 계획 */
-function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] = []): void {
+function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] = [], avoid?: FloorId): void {
   const fl = getFloor(layout, s.floor);
+  if (s.lure && s.lure.until === null) s.lure = null;   // 유인 층으로 가다 끊겼다(길 막힘·끼임)
   if (s.mode === 'SUSPECT') { enterPatrol(s); }
   if (s.mode === 'SEARCH') {
     if (s.searchLeft === null) s.searchLeft = CHASER.SEARCH_S;   // 놓친 지점에 못 갔다(길 막힘·끼임) → 이 자리에서 수색 시작
@@ -319,8 +440,8 @@ function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] =
     s.tasks = [go({ floor: s.floor, pos: roomCenter(room) }, false), { k: 'look', left: CHASER.TRACE_INSPECT_S }, { k: 'tidy', roomId: room.id }];
     return;
   }
-  // 지금 층이 비었으면 학생이 있는 층으로 옮겨 간다(낮에는 그 층만)
-  const hop = s.mode === 'DAY' ? null : busierFloor(s, players);
+  // 보조 순찰자: 지금 층이 비었으면(또는 avoid 층이면) 학생이 가장 많은 층으로. main 의 층 옮기기는 floorTurn
+  const hop = s.role === 'helper' && !s.lure ? busierFloor(s, players, avoid) : null;
   if (hop) {
     const far = indexOf(layout).patrol.get(hop) ?? [];
     const q = far[Math.floor(rand(s) * far.length)];
@@ -413,7 +534,12 @@ function runTasks(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Ob
   for (let guard = 0; guard < 8 && s.tasks.length; guard++) {
     const task = s.tasks[0]!;
     switch (task.k) {
-      case 'arm': s.searchLeft = CHASER.SEARCH_S; s.tasks.shift(); continue;
+      case 'arm': {
+        const up = followStairs(s, inp);
+        if (up) { s.lastSeen = up; s.tasks.splice(0, 1, go(up, true), { k: 'arm' }); continue; }
+        s.searchLeft = CHASER.SEARCH_S; s.tasks.shift(); continue;
+      }
+      case 'arrive': if (s.lure) s.lure.until = s.t + CHASER.FLOOR_STAY_S; s.floorSince = s.t; s.tasks.shift(); continue;
       case 'shut': s.tasks.shift(); continue;
       case 'tidy': s.tasks.splice(0, 1, ...tidyTasks(s, inp.layout, objs, task.roomId)); continue;
       case 'look':
@@ -457,6 +583,13 @@ function withEvents(objs: ReadonlyMap<string, ObjState>, ev: readonly ChaserEven
 }
 
 export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
+  const r = stepInner(prev, inp);
+  const s = r.state;
+  if (s.floor !== prev.floor) { s.lastOn[prev.floor] = s.t; s.floorSince = s.t; s.leaving = null; }   // 층을 옮겼다 → 머무는 시간을 새로 센다
+  return r;
+}
+
+function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const s = structuredClone(prev);
   const ev: ChaserEvent[] = [];
   const dt = Math.max(0, inp.dt);
@@ -465,9 +598,13 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   s.t += dt;
   for (const [k, until] of Object.entries(s.ignore)) if (until <= s.t) delete s.ignore[Number(k)];
   for (const [k, tr] of Object.entries(s.traces)) if (tr.until <= s.t) delete s.traces[k];
+  if (s.lure && s.lure.until !== null && s.lure.until <= s.t) s.lure = null;
   const stillOpen = (id: string) => { const d = idx.objs.get(id); return !!d && stateOf(objs, d) !== d.state; };
   s.own = s.own.filter(stillOpen);
   s.ownStuck = s.ownStuck.filter((id) => s.own.includes(id));
+
+  // 방송은 잡은 뒤 멈춤 중에도 받아 두고(멈춤이 끝나면 간다), 낮·보조 순찰자는 듣지 않는다
+  if (inp.broadcast !== undefined && s.mode !== 'DAY' && s.role === 'main') startLure(s, inp.layout, inp.broadcast, ev);
 
   // 0) 잡은 뒤 멈춤: CATCH_PAUSE_S 동안 그 자리에 서 있는다(옆 학생 시야·소리로 덮어쓰지 않음)
   if (s.pauseS > EPS) {
@@ -477,6 +614,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   }
 
   if (s.mode === 'DAY') { stepDay(s, inp, objs, ev); return { state: s, events: ev }; }
+  if (s.role === 'helper') { stepHelper(s, inp, objs, ev); return { state: s, events: ev }; }
 
   if (s.mode === 'SEARCH' && s.searchLeft !== null) {
     s.searchLeft -= dt;
@@ -492,7 +630,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
     const p = inp.players.find((q) => q.id === s.target);
     if (p && targetable(s, p) && sees(s, p, v, true)) seen = p;
   }
-  if (!seen) {
+  if (!seen && s.leaving !== s.floor) {
     let bestD = Infinity;
     for (const p of inp.players) {
       if (!targetable(s, p) || !sees(s, p, v, false)) continue;
@@ -504,7 +642,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   if (seen) {
     if (s.mode !== 'CHASE') ev.push({ t: 'say', key: 'chaseStart' });
     if (seen.id !== s.target) s.chaseS = 0;
-    s.mode = 'CHASE'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null;
+    s.mode = 'CHASE'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null; s.lure = null;
     s.lastSeen = { floor: seen.floor, pos: { ...seen.pos } };
     s.chaseS += dt;
     if (s.chaseS >= CHASER.MAX_CHASE_SAME_S - EPS) {            // 공정성: 같은 대상 20초 → 포기
@@ -515,24 +653,29 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
     }
   } else if (s.mode === 'CHASE') {                                // 놓쳤다 → 놓친 지점으로 달려가 수색
     ev.push({ t: 'say', key: 'lost' });
-    s.mode = 'SEARCH'; s.searchLeft = null;
+    s.mode = 'SEARCH'; s.searchLeft = null; s.lostAt = s.t;
     s.tasks = s.lastSeen ? [go(s.lastSeen, true), { k: 'arm' }] : [{ k: 'arm' }];
   }
 
-  // 2) 청각: 추격 중이 아니면 들린 곳(가장 가까운 소리)을 확인하러 간다
-  if (s.mode !== 'CHASE') {
-    const n = heard(s, inp);
+  // 2) 청각: 추격 중이 아니면 들린 곳(가장 가까운 소리)을 확인하러 간다. 없으면 보조 순찰자가 부른 곳.
+  //    방송으로 불려 가는 중에는 듣지 않는다
+  //    다른 층으로 옮겨 가는 중(hop)에도 듣지 않는다 — 떠나는 층의 소리에 붙잡혀 제자리걸음하지 않게
+  if (s.mode !== 'CHASE' && !(s.lure && s.lure.until === null) && !s.tasks.some((q) => q.k === 'go' && q.hop)) {
+    const n = heard(s, inp) ?? nearestCall(s, inp.calls ?? []);
     const same = n && s.mode === 'SUSPECT' && s.suspectAt && dist(s.suspectAt.pos, n.pos) <= CHASER.SAME_SPOT;
     if (n && !same) {
       if (s.mode !== 'SUSPECT') ev.push({ t: 'say', key: 'suspect' });
       s.mode = 'SUSPECT'; s.suspectAt = n; s.searchLeft = null;
-      const r = roomAt(v.fl, n.pos);
+      const r = n.floor === s.floor ? roomAt(v.fl, n.pos) : undefined;
       s.tasks = [go(n, false), { k: 'look', left: CHASER.SUSPECT_LOOK_S }, ...(r ? [{ k: 'tidy', roomId: r.id } as const] : [])];
     }
     noticeTraces(s, v);
+    // 들린 엘리베이터 '딩'(그 층 반경 안)은 이 층에 머무는 시간을 새로 센다(GDD 5절 P-24)
+    if ((inp.noises ?? []).some((q) => q.kind === 'elevator' && q.floor === s.floor && !deaf(s, inp, q.by) && dist(s.pos, q.pos) <= NOISE_RADIUS.elevator)) s.floorSince = s.t;
   }
 
-  // 3) 계획·실행
+  // 3) 층 옮기기 → 계획·실행
+  floorTurn(s, inp);
   if (!s.door && s.tasks.length === 0) plan(s, inp.layout, inp.players);
   runTasks(s, inp, objs, ev);
 
@@ -552,6 +695,30 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   // 5) 끼임 방지
   unstick(s, startPos, dt);
   return { state: s, events: ev };
+}
+
+/** 보조 순찰자: 보이는 학생이 있으면 HELPER_CALL_GAP_S 에 한 번 그쪽을 보고 HELPER_CALL_S 멈춰 교무부장님을 부른다(call).
+ *  쫓지도 잡지도 듣지도 흔적을 보지도 않는다. 순찰은 avoid(교무부장님 층)를 비워 둔 채 학생이 있는 층으로 */
+function stepHelper(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, ObjState>, ev: ChaserEvent[]): void {
+  if (s.t - s.sayAt >= CHASER.HELPER_CALL_GAP_S - EPS) {
+    const v = makeView(getFloor(inp.layout, s.floor), objs);
+    let seen: ChaserPlayer | null = null, bestD = Infinity;
+    for (const p of inp.players) {
+      if (!targetable(s, p) || !sees(s, p, v, false)) continue;
+      const d = dist(s.pos, p.pos);
+      if (d < bestD) { seen = p; bestD = d; }
+    }
+    if (seen) {
+      ev.push({ t: 'call', at: { floor: seen.floor, pos: { ...seen.pos } }, id: seen.id });
+      s.sayAt = s.t; s.pauseS = CHASER.HELPER_CALL_S; s.stuckS = 0;
+      s.yaw = Math.atan2(seen.pos.z - s.pos.z, seen.pos.x - s.pos.x);
+      return;
+    }
+  }
+  const startPos = { ...s.pos };
+  if (!s.door && s.tasks.length === 0) plan(s, inp.layout, inp.players, inp.avoid);
+  runTasks(s, inp, objs, ev);
+  unstick(s, startPos, inp.dt);
 }
 
 /** 걷기 작업 중인데 STUCK_S 동안 제자리면 계획을 버린다 */
@@ -581,6 +748,11 @@ function stepDay(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Obj
       if (!segmentsBlock(walls, s.pos, p.pos)) { best = p; bestD = d; }
     }
     if (best) { ev.push({ t: 'daySay', key: 'dayRun', to: best.id }); s.sayAt = s.t; }
+  }
+  // 순찰 혼잣말(dayHum): 같은 층 SIGHT 안에 학생이 있을 때 HUM_GAP_S + 0~HUM_JITTER_S 에 한 번(밤 patrolHum 과 같은 간격)
+  if (s.t >= s.humAt - EPS && inp.players.some((p) => p.floor === s.floor && p.state === 'free' && dist(p.pos, s.pos) <= CHASER.SIGHT)) {
+    ev.push({ t: 'daySay', key: 'dayHum', to: NO_TARGET });
+    s.humAt = s.t + CHASER.HUM_GAP_S + rand(s) * CHASER.HUM_JITTER_S;
   }
   const startPos = { ...s.pos };
   if (!s.door && s.tasks.length === 0) plan(s, inp.layout, inp.players);

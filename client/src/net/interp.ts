@@ -26,8 +26,16 @@ function lerpXZ(ax: number, az: number, bx: number, bz: number, k: number): [num
   return [ax + (bx - ax) * k, az + (bz - az) * k];
 }
 
-/** Insert a snap keeping ts order; drop duplicates and the oldest beyond BUFFER_MAX. Returns the same array. */
+/** Insert a snap keeping ts order; drop duplicates and the oldest beyond BUFFER_MAX. Returns the same array.
+ *  Only the floor of the newest snap is kept: when the local player changes floor (stairs, caught, release) the old floor's
+ *  snaps are dropped at once, so the next frame shows the new floor instead of the old floor's people for NET.INTERP_MS,
+ *  and a late snap of another floor older than the newest is ignored (T3-2, H-13). */
 export function pushSnap(buf: Snap[], s: Snap): Snap[] {
+  const last = buf[buf.length - 1];
+  if (last && last.f !== s.f) {
+    if (s.ts <= last.ts) return buf;
+    buf.length = 0;
+  }
   let i = buf.length;
   while (i > 0 && buf[i - 1]!.ts > s.ts) i--;
   if (i > 0 && buf[i - 1]!.ts === s.ts && buf[i - 1]!.f === s.f) buf[i - 1] = s;
