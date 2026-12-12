@@ -339,6 +339,9 @@
   보고 첫 줄에 지금 쓰는 모델 이름.
   자료: H-19와 같은 지표·캡처 3장(`tools/out/office-final/2b-rescue.png`, `tools/out/ui-stage3/teacher-section.png`, `tools/out/ui-stage3b/night-subtitle.png`), 리뷰 요약(docs/reviews/2026-12-13-stage3.md, 2026-12-13-stage3-code.md), Astra 다른 눈 `docs/reviews/2026-12-13-stage3-plan-astra.md`. PLANNING_INBOX Q-9.
   할 일: ① Q-9 답 ② Astra 지시의 채택 여부 ③ 4단계로 넘어가기 전 지시 최대 3개(Astra 채택분 포함) ④ 결정은 PLANNING_INBOX(새 P-번호)와 기획 문서에. 코드는 고치지 않는다.
+- [ ] **T3-14 서버 접속 방식 의견 (Q-10, 선생님 요청)** · planner(fable)
+  보고 첫 줄에 지금 쓰는 모델 이름. 읽기: PLANNING_INBOX Q-10, docs/DEPLOY.md 2·3·5절, REVIEW_QUEUE R-5.
+  할 일: Q-10에 추천 하나와 이유(수업 50분·30명·학교 와이파이·집 서버·공개 저장소 기준), 수업 당일 사고 대응 한 줄을 답으로 적는다. 돈·집 네트워크 공개는 선생님 결정이므로 '권고'로 쓰고 REVIEW_QUEUE R-5에 한 줄 덧붙인다. 코드·DEPLOY는 고치지 않는다.
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
