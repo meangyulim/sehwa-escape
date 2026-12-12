@@ -144,7 +144,8 @@ export function createNight(c: NightCtx) {
       standPending = false; skew -= 300; cocoa.retry();
       return;
     }
-    sub.show((ui as Record<string, unknown>)[m.code] as string ?? '', { ms: FEEL.SUBTITLE_MS * .75 });
+    // the server's own line first (hide spot full = lines.ui.hideFull), else the generic text for the code
+    sub.show(m.msg || ((ui as Record<string, unknown>)[m.code] as string ?? ''), { ms: FEEL.SUBTITLE_MS * .75 });
   });
 
   // ---------- rescue button (hold) ----------

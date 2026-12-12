@@ -14,6 +14,8 @@ export interface ChaserPose {
   mode: number;
   /** 로컬 두뇌만 아는 동작(잡은 직후 'catch', 놓친 직후 'sigh'). 서버 스냅샷에는 없다 */
   pose?: CharState | null;
+  /** 처음 놓을 때 groundAt 의 기준 높이(월드 절대). 위·아래층 계단실의 교무부장님은 그 층 바닥 높이 */
+  y?: number;
 }
 
 const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?', 4: '♪' };
@@ -49,8 +51,10 @@ export class ChaserView {
   private stepAcc = 0;
   private shownMode = -1; private pop = 0;
   private floor: FloorId | null = null;
-  /** floorY: 층 id → 바닥 높이(m) */
-  constructor(art: Art, scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number) {
+  private y = NaN;
+  /** floorY: 층 id → 바닥 높이(m). groundAt: 월드 절대 높이(계단·반층 방 위에 정확히 서게, 없으면 평평한 층 바닥) */
+  constructor(art: Art, scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number,
+    private readonly groundAt?: (x: number, z: number, nearY?: number) => number) {
     this.character = art.createCharacter('chaser');
     this.root.add(this.character.root);
     for (const m of Object.values(CHASER_STATE)) this.textures.set(m, iconTexture(ICON[m]!, ICON_COLOR[m]!));
@@ -73,7 +77,7 @@ export class ChaserView {
     this.target = p;
     if (!p) { this.root.visible = false; this.placed = false; return; }
     if (!this.placed || snap || p.floor !== this.floor || Math.hypot(p.x - this.x, p.z - this.z) > 6) {
-      this.x = p.x; this.z = p.z; this.ry = Math.PI / 2 - p.yaw; this.placed = true; this.speed = 0;
+      this.x = p.x; this.z = p.z; this.ry = Math.PI / 2 - p.yaw; this.placed = true; this.speed = 0; this.y = NaN;
     }
     this.floor = p.floor;
   }
@@ -92,7 +96,13 @@ export class ChaserView {
     const moved = Math.hypot(this.x - px, this.z - pz);
     const inst = dt > 1e-4 ? moved / dt : 0;
     this.speed += (inst - this.speed) * Math.min(1, dt * 10);
-    this.root.position.set(this.x, this.floorY(p.floor), this.z);
+    const base = this.floorY(p.floor);
+    if (this.groundAt) {
+      // nearY: 처음엔 서버가 알려 준 교무부장님 층 높이(p.y), 이후엔 직전 높이 — 계단 위·아래 어느 면인지 고르는 기준
+      const g = this.groundAt(this.x, this.z, Number.isNaN(this.y) ? (p.y ?? base) : this.y);
+      this.y = Number.isNaN(this.y) ? g : this.y + (g - this.y) * Math.min(1, dt * 20);
+    } else this.y = base;
+    this.root.position.set(this.x, this.y, this.z);
     this.character.root.rotation.y = this.ry;
 
     // 동작: 추격 = 몸을 앞으로, 서서 의심·수색 = 랜턴 들어 올려 살피기, 걷는 중 = 걷기

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHASER, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
 import { getFloor } from '@sehwa/shared/layout';
-import type { ObjState, InteractableDef } from '@sehwa/shared/types';
+import type { ObjState, InteractableDef, FloorId } from '@sehwa/shared/types';
 import type { fakeNet } from './fakeNet';
 import type { GameNet } from '../net';
 import { createArt } from '../art';
@@ -181,7 +181,9 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
   }
 
   const audio = new GameAudio();
-  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y);
+  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y,(x,z,nearY) => world.groundAt(x,z,nearY));
+  let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
+  net.on('chaserHint', m => { chaserFloor = m.floor; });
   const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
   const sub = new Subtitle();
   let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
@@ -228,7 +230,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     night.update(dt,now,smooth?.ts ?? null);
     const room = world.roomAt(player.pos.x,player.pos.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
-    remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY },players);
+    remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, chaserFloor },players);
     minimap.update(now, player, seated?.pos);
     world.update(dt,time,camera.position);
     art.frame(dt,time);

@@ -7,17 +7,24 @@ import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { ChaserView } from '../chaser/view';
+import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from '../world/hold';
+import { layout } from './session';
 
 /** Same shape as the snap message and as net.getInterpolated(). */
 export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null }
-export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number }
+/** chaserFloor = server chaserHint.floor: where the chaser really is (differs from `floor` when seen on the stairs from the next floor) */
+export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean }
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
-const JUMP_M = 2;           // a bigger step between frames is a teleport, not walking
+const JUMP_M = 2;
+const SEAT_SNAP = 1.2;      // a caught student this close to a waiting-room seat is drawn sitting on it, facing the table
+const holdRoom = layout.floors.flatMap(f => f.rooms).find(r => isHoldRoom(r.id));
+const seats = holdRoom ? holdSeatsIn(holdRoom) : [];
+const table = holdCenter(seats);           // a bigger step between frames is a teleport, not walking
 
 export class RemoteView {
   readonly chaser: ChaserView;
@@ -27,8 +34,9 @@ export class RemoteView {
   private info: ChaserInfo | null = null;
   private last: Snapshot | null = null;
 
-  constructor(private readonly art: Art, private readonly scene: THREE.Scene, audio: GameAudio, floorY: (f: FloorId) => number) {
-    this.chaser = new ChaserView(art, scene, audio, floorY);
+  constructor(private readonly art: Art, private readonly scene: THREE.Scene, audio: GameAudio, private readonly floorY: (f: FloorId) => number,
+    groundAt?: (x: number, z: number, nearY?: number) => number) {
+    this.chaser = new ChaserView(art, scene, audio, floorY, groundAt);
   }
 
   /** The chaser on the viewer's floor, from the latest snapshot (null = not here). */
@@ -61,7 +69,7 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true, sat: false };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
@@ -75,10 +83,18 @@ export class RemoteView {
         const { ch } = r;
         ch.root.position.set(x, v.floorY, z);
         ch.root.rotation.y = yaw;
+        const seat = state === STATE_CODE.caught && holdRoom && v.floor === holdRoom.floor
+          ? seats.find(s => Math.hypot(s.x - x, s.z - z) < SEAT_SNAP) : undefined;
+        if (seat) {
+          const f = seatFacing(seat, table);
+          ch.root.position.set(seat.x, v.floorY, seat.z);
+          ch.root.rotation.y = Math.atan2(f.x, f.z);
+          if (!r.sat) { r.sat = true; ch.setCarry('mug'); }
+        } else if (r.sat) { r.sat = false; ch.setCarry('none'); }
         ch.root.visible = state !== STATE_CODE.hidden && state !== STATE_CODE.escaped && state !== STATE_CODE.asleep
           && Math.hypot(v.x - x, v.z - z) < SHOW_DIST;
-        ch.setState(posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
-        ch.update(dt, speed);
+        ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
+        ch.update(dt, seat ? 0 : speed);
       }
     }
     for (const r of this.others.values()) if (!r.seen) r.ch.root.visible = false;
@@ -88,7 +104,8 @@ export class RemoteView {
     if (!cur || !c) { this.chaser.set(null); this.chaser.update(dt, v.floor); return; }
     const carry = c[3] === CHASER_STATE.DAY ? 'folder' : 'lantern';
     if (carry !== this.carry) { this.carry = carry; this.chaser.character.setCarry(carry); }
-    this.chaser.set({ floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null });
+    this.chaser.set({ floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null,
+      y: this.floorY(v.chaserFloor ?? cur.f) });
     this.chaser.update(dt, v.floor);
   }
 }
