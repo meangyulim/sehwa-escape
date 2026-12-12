@@ -35,3 +35,12 @@
 결과: 명령 실행 없이 10장(`view1~5` high·low)을 검수해 `docs/reviews/2026-12-12-lookdev-r1.md`에 표 형식 문제 목록을 작성함(10장 전체 및 공통 UI 항목 포함, 총 33건).
 주요 지적: 고품질 암부 필름 그레인·블룸 과다(단서 책상·유도등·랜턴 바닥 날림), 저품질 유도등 초록 소실·달빛 데칼 과포화·접지 그림자 부재, 비다이제틱 `♪` 배지 및 캐릭터 외곽선/포즈 결함.
 총괄 확인(12/12): 리뷰 파일 표 35줄, view1~5 모두 언급, 명령 실행 없이 완료(코드·문서 변경 없음). → art-director T1-0b로 반영.
+
+## H-4 [Antigravity] T1-0 기준 장면 화면 검수 2회차 (최대 3회) — 상태: 완료
+읽기: docs/ART.md 2절(세 기둥)·3절·8절, docs/ART_SIGNATURE.md 전체, docs/PLANNING_INBOX.md의 P-6·P-7(이번 회차에 고친 지시), docs/reviews/2026-12-12-lookdev-r1.md(1회차 지적)
+볼 이미지: `tools/out/lookdev/view1-high.png` ~ `view6-high.png`, `view1-low.png` ~ `view6-low.png`(총괄이 T1-0e 후 새로 캡처, 시점 6 = 화장실) + 보조 4장 `chaser-close-high.png`(교무부장님 근접), `wc-walkin-high.png`(화장실 안), `portrait-overlay.png`(세로 화면 안내), `phone-landscape-hud.png`(가로 폰 HUD)
+할 일: **명령을 실행하지 않는다**(서버·캡처·빌드·git 모두 금지). 16장을 파일로 읽고 (1) P-6 1~6·P-7 1~3이 화면에서 고쳐졌는지 항목별로 '해결/남음' (2) ART.md 2절 세 기둥·ART_SIGNATURE 기준의 새 문제를 **문제 목록만** `docs/reviews/2026-12-12-lookdev-r2.md`에 표로 작성(시점 번호·품질 단계 | 증상 | 근거 절 | 제안 한 줄). 코드·다른 문서는 고치지 않는다.
+완료 기준: 리뷰 파일 1개, P-6·P-7 항목별 판정, 16장 모두 언급(문제 없으면 "없음").
+결과: 명령 실행 없이 16장 전체를 검수해 `docs/reviews/2026-12-12-lookdev-r2.md`에 P-6(1~6)·P-7(1~3) 항목별 판정(8건 해결, P-6 3 달 부재·운동장 배경 1건 남음)과 16장별 문제 목록(24행, `portrait-overlay` 없음 포함)을 작성함.
+주요 신규 지적: 화장실 벽걸이 수납장 z-fighting 및 안내문 창틀 겹침, 교무부장님 근접 라펠 조각 뭉침·턱 백화, `view5` 숨은 학생 복도 한가운데 착석·앞머리 돌출, `view1·chaser-close` 복도 끝 안개 미적용 밝은 사각형.
+총괄 확인(12/12): 리뷰 표 37줄, P-6·P-7 판정 9건(해결 8·남음 1), view1~6 모두 언급, 명령 실행 없이 완료. → art-director T1-0f로 반영. 검수 2/3회 사용.

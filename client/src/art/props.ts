@@ -108,16 +108,20 @@ export function clock(hh: number, mm: number): Part[] {
   return p;
 }
 
-/** 교실 뒤 사물함: 2단 × n칸, 칸 폭 cw. 벽면(x=0)에 등을 대고 +x를 향함 */
+/** 교실 뒤 사물함 (SPACES classroom v0.2): 2단 × n칸, 칸 폭 cw. 나무무늬 문 + 은색 세로 손잡이 + 문 위쪽 파란 원형 번호표. 벽면(x=0)에 등을 대고 +x를 향함 */
 export function classLockers(n: number, cw: number): Part[] {
   const p: Part[] = [];
   const W = n * cw, D = 0.45, H = 0.9;
+  const WOOD = 0xc39a6b, WOOD_D = 0xa47c52;
   p.push(P('props', at(paint(rbox(D, 0.1, W, 0.01), 0x6d5a44), D / 2, 0.05, 0)));
-  p.push(P('props', at(paint(rbox(D, H, W, 0.015), PAL.locker, 0xa89070), D / 2, 0.1 + H / 2, 0)));
+  p.push(P('props', at(paint(rbox(D, H, W, 0.015), 0xb08a60, 0x8c6c4a), D / 2, 0.1 + H / 2, 0)));
   for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) {
     const z = -W / 2 + cw * (i + 0.5), y = 0.1 + 0.03 + r * (H / 2) + (H / 2 - 0.05) / 2;
-    p.push(P('props', at(paint(rbox(0.02, H / 2 - 0.06, cw - 0.03, 0.006), i % 7 === 3 && r === 1 ? 0xbfa47c : PAL.locker), D + 0.006, y, z)));
-    p.push(P('props', at(paint(rbox(0.012, 0.02, 0.07, 0.004), 0x5a4a38), D + 0.02, y + 0.12, z)));
+    const tone = (i * 7 + r * 3) % 5 === 0 ? 0xb88f62 : WOOD;
+    p.push(P('props', at(paint(rbox(0.02, H / 2 - 0.06, cw - 0.03, 0.006), tone, WOOD_D), D + 0.006, y, z)));
+    p.push(P('props', at(paint(rbox(0.014, 0.12, 0.016, 0.005), 0xc9ced4, 0x9aa0a6), D + 0.024, y - 0.02, z + cw / 2 - 0.06)));   // 은색 세로 손잡이
+    p.push(P('props', at(paint(cyl(0.024, 0.024, 0.006, 14), 0x2f6fd0).rotateZ(Math.PI / 2), D + 0.02, y + (H / 2 - 0.06) / 2 - 0.05, z)));   // 파란 원형 번호표
+    p.push(P('props', at(paint(box(0.002, 0.014, 0.02), 0xf4f6fa), D + 0.0235, y + (H / 2 - 0.06) / 2 - 0.05, z)));                         // 번호 자리(흰 글씨 느낌)
   }
   return p;
 }

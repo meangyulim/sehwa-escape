@@ -12,7 +12,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uVignette: { value: 0.4 }, uGrain: { value: 0.03 }, uTime: { value: 0 },
-    uShadowTint: { value: new THREE.Color(0x1b2a4a) }, uLift: { value: 0.012 },
+    uShadowTint: { value: new THREE.Color(0x2a3a66) }, uLift: { value: 0.12 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: /* glsl */ `
@@ -22,7 +22,7 @@ const GradeShader = {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
       // 어둠을 순수 검정이 아닌 남색으로 들어 올림 (ART 3절: #000 금지)
-      c.rgb += uShadowTint * uLift * (1.0 - smoothstep(0.0, 0.25, l)) * 4.0;
+      c.rgb += uShadowTint * uLift * (1.0 - smoothstep(0.0, 0.08, l));
       vec2 q = vUv - 0.5; q.x *= 1.25;
       float v = 1.0 - uVignette * smoothstep(0.25, 0.85, length(q));
       c.rgb *= v;

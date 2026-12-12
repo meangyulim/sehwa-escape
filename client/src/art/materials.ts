@@ -17,22 +17,30 @@ function glow(color: number, k: number, fog = true): THREE.MeshBasicMaterial {
 export function createMaterials() {
   const m = {
     wall: std(PAL.wall, 0.92, { pattern: 'paint', noise: 0.06, noiseScale: 0.9, contact: 0.4 }),
-    wainscot: std(PAL.wainscot, 0.55, { pattern: 'panel', noise: 0.06, contact: 0.45 }),
+    wainscot: std(PAL.wainscot, 0.55, { pattern: 'panel', noise: 0.06, contact: 0.3 }),
     floorWood: std(PAL.floorClass, 0.5, { pattern: 'planks', noise: 0.1, noiseScale: 0.7, rough: 0.3 }),
     floorCorr: std(PAL.floorCorr, 0.6, { pattern: 'terrazzo', noise: 0.1, noiseScale: 0.5, rough: 0.5 }),
     ceiling: std(PAL.ceiling, 0.95, { pattern: 'paint', noise: 0.05, contact: 0 }),
+    /** 붉은 벽돌 바깥벽(계단실·화장실 돌출부, 별관). 복도 창 너머 가까운 층 */
+    brick: std(PAL.brick, 0.9, { pattern: 'brick', noise: 0.08, noiseScale: 1.5, contact: 0 }),
     board: std(PAL.board, 0.95, { noise: 0.14, noiseScale: 2.2, contact: 0 }),
     /** 버텍스 컬러 가구·소품 (색은 geo.paint로 칠함) */
     props: std(0xffffff, 0.6, { pattern: 'none', noise: 0.08, noiseScale: 2.5, rough: 0.35, contact: 0.35 }, { vertexColors: true }),
     /** 금속 다리·손잡이 */
     metal: std(PAL.metal, 0.4, { noise: 0.06, noiseScale: 4, contact: 0.2 }, { metalness: 0.6 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
+    /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
+    frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
+    /** 화장실 거울: 환경맵 없이 어두운 광택면(밤에는 간접조명 테두리만 빛난다) */
+    mirror: new THREE.MeshStandardMaterial({ color: 0x5e6874, roughness: 0.22, metalness: 0.35, emissive: 0x141a22 }),   // 반사 대신 어스름한 회청색: 검은 판으로 보이지 않게
     screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2 }),
     // 유도등은 안개를 뚫고 보인다 (길 안내). 초록이 하얗게 타지 않도록 1.3배까지만(저품질에도 초록 유지), 그림은 흰 발광
     exitGlow: glow(PAL.exitGlow, 1.3, false),
     exitWhite: glow(0xeefff4, 1.15, false),
     warmGlow: glow(PAL.warm, 2.4),
     moonGlow: glow(PAL.moon, 1.6),
+    /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
+    wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),
     /** 게시판 인쇄물 (paper.ts 아틀라스 + 버텍스 컬러로 바랜 정도) */
     paper: std(0xffffff, 0.85, { pattern: 'none', noise: 0.05, noiseScale: 3, contact: 0.1 }, { vertexColors: true, map: paperAtlas() }),
@@ -60,8 +68,8 @@ export function createMaterials() {
 export type Materials = ReturnType<typeof createMaterials>;
 
 /** 캐릭터용: 버텍스 컬러 + 림라이트 */
-export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6): THREE.MeshStandardMaterial {
-  return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow }, { vertexColors: true });
+export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.6): THREE.MeshStandardMaterial {
+  return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow, lightCap }, { vertexColors: true });
 }
 
 /** 접지 그림자 (가구 아래·벽 밑동). uv.y=0 진한 쪽, 1 투명. 박스형/원형 두 가지. */

@@ -23,12 +23,17 @@ export interface Art {
   frame(dt: number, time: number): void;
 }
 
-/** 품질별 캐릭터 조정. 랜턴 점광은 위험 신호라 저품질에서도 켠다(그림자만 없음). 저품질은 림을 조금 키운다 */
+/** 품질별 캐릭터 조정. 랜턴 점광은 위험 신호라 저품질에서도 켠다. 림은 얼굴만 또렷하게(몸은 약하게), 저품질은 조금 키운다 */
 function tierChar(c: Character, t: Tier): void {
-  const u = c.material.userData.surface as { uRimStr: { value: number } } | undefined;
-  if (c.warmLight && u) u.uRimStr.value = t === 'high' ? 0.22 : 0.3;
+  type U = { uRimStr: { value: number } } | undefined;
+  const body = c.material.userData.surface as U, face = c.faceMaterial.userData.surface as U;
+  const high = t === 'high';
+  if (c.warmLight) {
+    if (body) body.uRimStr.value = high ? 0.06 : 0.09;
+    if (face) face.uRimStr.value = high ? 0.18 : 0.24;
+  }
   const g = c.glowDecal?.uniforms.uInt;
-  if (g) g.value = t === 'high' ? 0.04 : 0.08;
+  if (g) g.value = high ? 0.05 : 0.09;
 }
 
 export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): Art {
@@ -61,12 +66,6 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     },
     frame(dt, time) {
       rig.update(dt);
-      // 랜턴 그림자는 가까울 때만 갱신 (멀면 마지막 맵 유지, 6면 렌더 생략)
-      for (const c of chars) {
-        if (!c.warmLight?.castShadow) continue;
-        const near = c.root.position.distanceTo(camera.position) < 16;
-        c.warmLight.shadow.autoUpdate = near;
-      }
       post.render(rig.current, time);
     },
   };

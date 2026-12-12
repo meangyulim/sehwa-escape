@@ -1,5 +1,5 @@
 // 기준 장면 캡처 (Playwright). 명령 한 번으로 고품질·저품질 각 5개 고정 시점을 1280x800으로 찍는다.
-//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5]
+//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5,6]
 // - dev 서버(5173)가 없으면 스스로 띄우고 끝나면 끈다. 이미 떠 있으면 건드리지 않는다.
 // - 설치된 Chrome(channel: 'chrome')을 쓴다. 브라우저를 따로 내려받지 않는다.
 // - 시점은 페이지의 ?view=N 고정 시점(client/src/art/lookdev/lookdev.ts VIEWS)을 쓴다.
@@ -18,7 +18,7 @@ function arg(name: string, def: string): string {
 const out = resolve(process.cwd(), arg('out', join(root, 'tools', 'out', 'lookdev')));
 const base = arg('url', 'http://localhost:5173/');
 const tiers = arg('tiers', 'high,low').split(',');
-const views = arg('views', '1,2,3,4,5').split(',').map(Number);
+const views = arg('views', '1,2,3,4,5,6').split(',').map(Number);
 const W = 1280, H = 800;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

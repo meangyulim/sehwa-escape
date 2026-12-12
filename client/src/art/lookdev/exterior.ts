@@ -6,7 +6,7 @@
 // 드로콜: 하늘 1 + 정적 묶음 1 + 타워 몸통 1 + 발코니 띠 1 + 불 켜진 창 1 + 가로등 머리 1
 import * as THREE from 'three';
 import { PAL } from '../palette';
-import { Batch, box, cyl, sphere, paint, at } from '../geo';
+import { Batch, box, rbox, cyl, sphere, paint, at } from '../geo';
 
 export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
   const g = new THREE.Group(); g.name = 'exterior';
@@ -71,7 +71,23 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
   // 건너편 붉은 벽돌 별동
   add(at(box(12, 16, 40), -14, 8, 28), new THREE.Color(PAL.brick).multiplyScalar(0.12).getHex());
 
-  // ==================== 북쪽: 도로 + 반포중학교 + 아파트 ====================
+  // ==================== 북쪽: 주차장 + 도로 + 반포중학교 + 아파트 ====================
+  // 건물 바로 앞 주차장(PLANNING P-10): 아스팔트 + 흰 주차선 + 세워 둔 차 몇 대(어두운 실루엣) + 가장자리 둥근 소나무(가까운 층)
+  add(at(new THREE.PlaneGeometry(160, 6).rotateX(-Math.PI / 2), 30, 0.005, -11), 0x10141b);
+  for (let x = -40; x <= 100; x += 2.5) add(at(box(0.1, 0.02, 4.6), x, 0.02, -11.2), 0x4a5260);
+  const carCols = [0x1c2028, 0x2a2f38, 0x3a3e46, 0x23262c, 0x41464f];
+  for (let i = 0; i < 16; i++) {
+    if (rnd() < 0.35) continue;
+    const x = -38.75 + i * 2.5 * 3.2 + rnd() * 0.3, c = carCols[Math.floor(rnd() * carCols.length)]!;
+    add(at(rbox(1.85, 0.75, 4.4, 0.25, 2), x, 0.5, -11.2), c, 0x0e1014);
+    add(at(rbox(1.6, 0.5, 2.3, 0.2, 2), x, 1.08, -11.0), new THREE.Color(c).multiplyScalar(0.7).getHex());
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = -44 + i * 11 + rnd() * 3, z = -14.2;
+    add(at(cyl(0.14, 0.18, 2.4, 6), x, 1.2, z), 0x120e0c);
+    for (let k = 0; k < 3; k++) { const bl = sphere(1.5 - k * 0.32, 8, 6); bl.scale(1.35, 0.55, 1.35); add(at(bl, x + (k - 1) * 0.25, 2.3 + k * 0.95, z), 0x0b1713); }
+  }
+
   const RZ = { s: -14, n: -30 };
   add(at(new THREE.PlaneGeometry(500, RZ.s - RZ.n).rotateX(-Math.PI / 2), 35, 0.0, (RZ.s + RZ.n) / 2), 0x0c1016);
   add(at(new THREE.PlaneGeometry(500, 4).rotateX(-Math.PI / 2), 35, 0.08, RZ.s + 2), 0x161b23);          // 보도
@@ -86,7 +102,7 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
     add(at(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), x, 0.015, RZ.s - 3), 0x1b222c, 0x1b222c);
   }
   // 반포중학교: 4~5층 낮은 크림색 건물, 층마다 큰 유리창 띠, 앞 펜스. 밤이라 크림색이 회청색으로 가라앉는다
-  const MS = { x0: 72, x1: 150, z: -64, d: 16, floors: 5, fh: 3.4 };
+  const MS = { x0: -46, x1: 22, z: -60, d: 16, floors: 5, fh: 3.4 };
   const msH = MS.floors * MS.fh;
   const msCx = (MS.x0 + MS.x1) / 2, msW = MS.x1 - MS.x0;
   add(at(box(msW, msH, MS.d), msCx, msH / 2, MS.z - MS.d / 2), 0x4d4a43, 0x34322e);
@@ -119,8 +135,8 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
       towers.push({ x: r.x0 + (i + 0.5 + (rnd() - 0.5) * 0.5) * ((r.x1 - r.x0) / r.n), z: r.z - rnd() * 22, w, d, h: floors * 2.9, k: 0.1 + Math.max(0, (-r.z - 88) / 127) * 0.5 + rnd() * 0.06 });
     }
   });
-  // 중학교 서쪽(도로 건너 바로 앞)에 가까운 동 몇 개
-  for (let i = 0; i < 3; i++) towers.push({ x: -34 + i * 30, z: -58 - rnd() * 10, w: 16 + rnd() * 4, d: 16, h: (32 + Math.floor(rnd() * 6)) * 2.9, k: 0.05 });
+  // 중학교 동쪽(도로 건너 바로 앞)에 가까운 동 몇 개
+  for (let i = 0; i < 3; i++) towers.push({ x: 92 + i * 30, z: -60 - rnd() * 10, w: 16 + rnd() * 4, d: 16, h: (32 + Math.floor(rnd() * 6)) * 2.9, k: 0.05 });
   const hor = new THREE.Color(0x1c2748);
   const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ fog: false }), towers.length);
   const M = new THREE.Matrix4(), C = new THREE.Color();

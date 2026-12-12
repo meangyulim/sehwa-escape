@@ -4,7 +4,7 @@
     "exposure": 1.1,
     "hemiSky": "#3a5280",
     "hemiGround": "#1b2a4a",
-    "hemiInt": 0.85,
+    "hemiInt": 2.0,
     "moonColor": "#9DB8FF",
     "moonInt": 3.4,
     "fogColor": "#0E1626",
@@ -16,44 +16,44 @@
     "bloomThreshold": 0.95,
     "vignette": 0.35,
     "grain": 0.012,
-    "low_hemiInt": 1.25,
+    "low_hemiInt": 2.7,
     "low_moonInt": 0.55,
     "low_patch": 0.3
   },
   "act1": {
     "hemiSky": "#3a5280",
-    "hemiGround": "#1b2a4a",
+    "hemiGround": "#26385c",
     "fogColor": "#0E1626",
     "moonInt": 3.7
   },
   "act2": {
     "hemiSky": "#45497f",
-    "hemiGround": "#221f40",
+    "hemiGround": "#2c2a52",
     "fogColor": "#1A1B3A",
     "moonInt": 3.3
   },
   "act3": {
     "hemiSky": "#48618c",
-    "hemiGround": "#20304e",
+    "hemiGround": "#283c5e",
     "fogColor": "#1B2A4A",
     "moonInt": 2.9,
-    "hemiInt": 0.95
+    "hemiInt": 2.1
   },
   "classroom": {
-    "exposure": 1.15,
-    "hemiInt": 0.7,
+    "exposure": 1.2,
+    "hemiInt": 1.8,
     "fogNear": 7,
     "fogFar": 28,
     "moonInt": 4.2
   },
   "corridor": {
-    "exposure": 1.25,
-    "hemiInt": 0.95,
+    "exposure": 1.3,
+    "hemiInt": 2.3,
     "fogNear": 6,
     "fogFar": 30
   },
   "wc": {
-    "exposure": 1.0,
-    "hemiInt": 0.45
+    "exposure": 1.1,
+    "hemiInt": 1.7
   }
 }

@@ -34,6 +34,8 @@ function patchShadowChunk(): void {
 
 export class LightRig {
   readonly hemi: THREE.HemisphereLight;
+  /** 남색 바닥광(방향 없음): 어떤 면도 순수 검정이 되지 않게(P-6 3). 천장·나무 패널처럼 반구광이 약한 면을 받친다 */
+  readonly fill: THREE.AmbientLight;
   readonly moon: THREE.DirectionalLight;
   readonly flash: THREE.SpotLight;
   readonly fog: THREE.Fog;
@@ -56,6 +58,8 @@ export class LightRig {
     this.col.sky.set(p.hemiSky); this.col.ground.set(p.hemiGround); this.col.fog.set(p.fogColor);
     this.hemi = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, p.hemiInt);
     scene.add(this.hemi);
+    this.fill = new THREE.AmbientLight(0x4c5278, 0.3);
+    scene.add(this.fill);
 
     this.moon = new THREE.DirectionalLight(p.moonColor, p.moonInt);
     this.moon.shadow.mapSize.set(1024, 1024);
@@ -65,7 +69,8 @@ export class LightRig {
     this.moon.shadow.camera.layers.enable(1);   // 그림자 전용 가림막(레이어 1)
     scene.add(this.moon, this.moon.target);
 
-    this.flash = new THREE.SpotLight(0xffd9a0, p.flashInt, 17, 0.46, 0.95, 1.6);   // 가장자리를 넓게 풀어 벽에서 원이 딱 잘리지 않게
+    // 플레이어 손전등은 차가운 흰색(따뜻한 빛은 교무부장님과 안전한 곳만, ART 3-1절·P-6 2). 가장자리를 끝까지 풀어 원이 잘리지 않게
+    this.flash = new THREE.SpotLight(0xdce6ff, p.flashInt, 17, 0.5, 1.0, 1.6);
     this.flash.position.set(0.18, -0.25, 0.1);
     this.flash.target.position.set(0, -0.6, -4);
     camera.add(this.flash, this.flash.target);
@@ -148,6 +153,7 @@ export class LightRig {
     this.renderer.toneMappingExposure = p.exposure;
     this.hemi.color.copy(this.col.sky); this.hemi.groundColor.copy(this.col.ground);
     this.hemi.intensity = high ? p.hemiInt : p.low_hemiInt;
+    this.fill.intensity = high ? 0.35 : 0.85;         // 저품질은 후처리(어둠 들어올림)가 없어서 조금 더
     this.moon.color.set(p.moonColor);
     this.moon.intensity = high ? p.moonInt : p.low_moonInt;
     this.fog.color.copy(this.col.fog); this.fog.near = p.fogNear; this.fog.far = p.fogFar;

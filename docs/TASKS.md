@@ -57,7 +57,7 @@
   읽기: docs/ART.md 전체, SPACES 공통 팔레트·복도·classroom·교무부장님·학생 캐릭터, CONTRACTS 1·6절
   할 일: ART.md 8절의 범위를 고품질·저품질 두 단계로 구현. 필요한 텍스처는 ASSETS.md에 추가하고 총괄이 Codex(HANDOFF)로 생성. 검수는 총괄이 Antigravity에 캡처·문제 목록을 맡기고(최대 3회) art-director가 반영.
   완료 기준: `npm run dev`에서 기준 장면을 걸어 다닐 수 있음 / 스크린샷 5장(tools/out/lookdev/) / 태블릿 고품질 30fps / docs/LICENSES.md 기록.
-  ⛳ 선생님 승인: 화면을 직접 보고 "이 느낌으로 간다" → art-director가 docs/STYLE.md 작성. **승인 전에는 T1-1 이하를 시작하지 않는다.**
+  ⛳ 선생님 승인: 화면을 직접 보고 "이 느낌으로 간다" → art-director가 docs/STYLE.md 작성(신식 리모델링 공간의 그레이지 톤 재질 프리셋 — 자습실·화장실 — 한 벌 포함, PLANNING_INBOX P-8). **승인 전에는 T1-1 이하를 시작하지 않는다.**
   결과 1차(12/12, art-director): `client/src/art/*` + `lookdev/` 구현, 고·저품질 각 5시점 `tools/out/lookdev/view1~5-{high,low}.png`(캡처 `npx tsx tools/lookdev-shots.ts`). PC 헤드리스 1280×800: 고품질 드로콜 68~166·렌더 삼각형 27~41만(달빛·랜턴 그림자 패스 포함, 장면 자체 약 17만), 저품질 31~91콜, gzip 222KB, 외부 에셋 0. ART_SIGNATURE 1절(교무부장님 호박색 랜턴, 반경 7m, 학생·벽 그림자) 반영 → 기본 자세는 합장 대신 랜턴(합장은 'pray' 상태로 남김). 남은 것: 태블릿 실기 30fps, 텍스처 5장 Codex 생성(ASSETS 텍스처 표, 넣으면 자동 적용), Antigravity 검수, 선생님 승인. 가구는 CC0 모델 대신 코드 저폴리(내려받기 승인 전).
 - [x] **T1-0a 기준 장면 캡처 스크립트 (Playwright)** · qa-runner(sonnet) — 선생님 지시로 이 스크립트는 Codex 대신 qa-runner가 작성
   읽기: 이 항목, COLLAB 4-1절, tools/lookdev-shots.ts(시점 정의·접속 방법만)
@@ -87,6 +87,16 @@
   완료 기준: `npx tsx tools/lookdev-capture.ts` 10장에서 교실 창밖 운동장, 복도 창밖 아파트·학교 확인 / 콘솔 에러 0 / 드로콜 한계 이내 / typecheck·테스트 통과.
   결과(12/12, art-director): 창밖을 `client/src/art/lookdev/exterior.ts`로 분리. 교실 창(남) = 인조잔디 운동장(흰 라인·골대·철망 펜스·스탠드), 복도 창(북: 계단실 옆 큰 창 + 사물함 위 띠창) = 도로 건너 반포중(크림색 5층·큰 유리창·펜스) + 고층 아파트(짙은 외벽·청동 발코니 띠·불 켜진 창). 시점 4를 계단실 서쪽으로 옮겨 빛 + 복도 창밖이 한 화면에. 창밖 6드로콜·2.3만 삼각형, 장면 21.5만. 고품질 89~163콜, 저품질 39~73콜, 콘솔 에러 0, typecheck·test 19개 통과, 커밋 안 함. SPACES 복도·classroom·외부 절, ART 8절 고침. 참고: SPACES v0.2의 '복도에 사물함 없음·흰 벽·돌출 팻말·복도 쪽 미닫이 창'은 아직 기준 장면에 반영 전.
   총괄 확인(12/12): `npx tsx tools/lookdev-capture.ts` 재캡처 10장, 콘솔 에러 0, 드로콜 고품질 89~162·저품질 39~73. view3-high 교실 창밖 인조잔디 운동장·펜스, view4-high 복도 창밖 불 켜진 아파트 실루엣 확인. T1-0c와 함께 커밋.
+- [ ] **T1-0e 기준 장면 2회차 (PLANNING_INBOX P-6·P-7)** · art-director(opus, high)
+  읽기: docs/PLANNING_INBOX.md의 P-6·P-7 전문, SPACES v0.2의 복도·wc·classroom(사물함) 절, ART.md의 따뜻한 빛 규칙(ART_SIGNATURE 1절 통합분)
+  할 일: P-6 1~6을 적힌 우선순위대로 고치고 P-7 1~4를 함께 반영한다. 팻말·문·창·화장실은 각각 독립 부품(프리팹)으로 만든다. 복도 사물함이 빠지면서 바뀌는 복도 창은 P-7 3의 복도 쪽 미닫이 창으로 다시 잡는다(창밖은 T1-0d 그대로, 여유 있으면 P-10의 주차장·도로를 아파트 앞에). 시점이 바뀌면 `tools/lookdev-capture.ts` 시점 정의도 맞춘다. 커밋하지 않는다. P-6 '잘된 점'은 유지한다.
+  완료 기준: 어떤 시점에서도 톱니 그림자 없음(랜턴 근접 포함) / 손전등 차가운 흰색 / 어두운 곳도 순수 검정 없이 형태가 읽히고 바닥에 창틀 달빛 / 교무부장님 외형 P-6 4 / 1.2m 안으로 카메라 접근 불가 / 세로 화면 안내·HUD 겹침 해결 / 화장실 안으로 들어갈 수 있음 / 콘솔 에러 0 / ART 10절 성능 한계 / typecheck·테스트 통과.
+  이후 순서: 총괄 캡처 → Antigravity H-4(검수 2회차) → art-director 반영 → 캡처 → 커밋 → 선생님께 보이고 멈춤.
+  결과(12/12, art-director): P-6 1 랜턴 점광 그림자 제거(바닥 번짐·접지 그림자로 대체), 2 손전등 #DCE6FF·penumbra 1.0, 3 남색 반구광·바닥광·암부 들어올림으로 고품질 6시점 검정(<8) 0%·저품질 ≤2.2%, 교실 바닥 창틀 달빛, 창밖에 주차장·가까운 소나무·벽돌 돌출부 층 추가, 4 상투 제거·옆 가르마 머리·진회색 재킷·흰 이너·합장, 캐릭터 직접광 상한, 5 얼굴을 머리 표면에 감음 + 1.2m 접근 불가, 6 세로 화면 안내·타이머 오른쪽. P-7: 돌출 팻말·복도 쪽 미닫이 창·엘리베이터 주황 벽·교실 뒷벽 나무 사물함·신식 화장실(들어갈 수 있음)을 `client/src/art/prefabs.ts` 부품으로. 시점 6(화장실) 추가, 캡처 기본 6시점 12장. 장면 24.1만 삼각형(창밖 3.1만), 고품질 69~135콜·저품질 31~81콜, 콘솔 에러 0, typecheck·eslint·test 19개 통과, 커밋 안 함. ART 3-1·4·6·8절 고침.
+- [ ] **T1-0f 검수 2회차 반영** · art-director(opus, high)
+  읽기: docs/reviews/2026-12-12-lookdev-r2.md
+  할 일: r2의 '남음'(P-6 3: 창밖 달, view3 운동장 뒤 납작한 띠)과 새 문제 24행을 반영한다(화장실 수납장 z-fighting·안내문 창틀 겹침, 교무부장님 근접 라펠·턱 하얗게 타는 문제, view5 숨은 학생 자세·앞머리, 복도 끝 안개가 안 먹은 밝은 사각형 등). 리뷰 파일 아래에 행마다 반영/보류(이유)를 적는다. 시점이 바뀌면 lookdev-capture.ts도 맞춘다. 커밋하지 않는다.
+  완료 기준: r2 모든 행 반영/보류 표시 / 콘솔 에러 0 / ART 10절 성능 한계 / typecheck·테스트 통과.
 - [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150.
@@ -118,7 +128,12 @@
   ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
 
 ## 3단계 — 건물 전체
-- [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체, ARCHITECTURE 3절 4항
+- [ ] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
+  읽기: docs/PLANNING_INBOX.md P-10 전문, SPACES 맨 위 '대지와 건물 배치', shared/types.ts, data/building.json, shared/layout.ts, CONTRACTS(관심 영역 부분)
+  할 일: ① 반층 방 표현을 types.ts에 추가(예: `FloorDef.mezzanines`) ② building.json에 2.5층 급식실·3.5층 급식실·4.5층 강당(각 31×20m, 본관 북쪽 별도 건물, 층계참 쪽 남벽에 문 2개) — P-9의 '건물 데이터에 넣지 않음'은 P-10이 대체 ③ layout.ts가 층계참 높이(아래층 + 1.8m)에 방을 만들고 nav 그래프를 계단 중간 노드에 연결 ④ 편복도: 복도 북쪽 벽 = 창이 있는 외벽, 북쪽 방은 지정된 위치에만 돌출 ⑤ 본관 서쪽 끝(세화고 쪽)은 잠긴 연결문 ⑥ 서버 '같은 층' 관심 영역에서 반층 처리 결정(제안: 아래층 소속) → CONTRACTS에 기록 ⑦ 평면도 SVG에 반층 표시, 계약 변경 기록.
+  해석(총괄): P-10의 '서쪽 계단'은 T0-5에서 별동 계단을 없앤 뒤 남은 가장 서쪽 계단(1층 도서관 옆 현관 맞은편, x≈15.7)으로 본다. 다르면 선생님 확인.
+  완료 기준: 반층 세 방이 SVG에 보임 / 모든 방(반층 포함) 중심에서 중앙현관까지 경로 / 북쪽 벽 창 처리 / 기존 테스트 + 반층 테스트 통과 / 계약 변경 기록.
+- [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
 - [ ] **T3-3 미니맵·층 표시·조원 위치** · client-dev(sonnet)
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
@@ -137,7 +152,7 @@
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (Codex CLI, docs/ASSETS.md 목록) · client-dev — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
 - [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · client-dev
-- [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
+- [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + qa-runner
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity

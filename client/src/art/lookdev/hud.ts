@@ -33,8 +33,8 @@ export function createHud(): Hud {
   el.innerHTML = `
     <div class="hud-top">
       <div class="panel keys"><span class="team-dot"></span><span class="label">3조</span>${KEYRING}</div>
-      <div class="panel timer"><span class="t">24:13</span></div>
       <div class="spacer"></div>
+      <div class="panel timer"><span class="t">24:13</span></div>
     </div>
     <div class="joy"><div class="joy-knob"></div></div>
     <div class="btns">
@@ -43,6 +43,7 @@ export function createHud(): Hud {
       <button class="btn hand" aria-label="조사하기">${ICON.hand}<span>조사</span></button>
     </div>
     <div class="toast"></div>
+    <div class="rotate" role="alert"><div class="rotate-card"><svg viewBox="0 0 64 64" aria-hidden="true"><rect class="ph" x="22" y="8" width="20" height="36" rx="4"/><path class="arc" d="M12 46a22 22 0 0 0 30 10"/><path class="arr" d="M38 51l4 5-6 2"/></svg><p>가로로 돌려 주세요</p><span>화면을 눕히면 시야가 넓어지고 버튼이 캐릭터를 가리지 않아요</span></div></div>
     <pre class="stats"></pre>`;
   document.body.appendChild(el);
 

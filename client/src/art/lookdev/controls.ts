@@ -64,6 +64,9 @@ export class WalkControls {
   }
   runLatch = false;
   crouchLatch = false;
+  /** 다가갈 수 없는 점(교무부장님 위치)과 거리. 잡힘 판정 거리와 같다(P-6 5: 1.2m 안에서는 캐릭터 옆·뒤 모습이 무너진다) */
+  keepAway: THREE.Vector3 | null = null;
+  keepAwayR = 1.2;
 
   private collide(): void {
     const r = PLAYER.RADIUS;
@@ -77,6 +80,13 @@ export class WalkControls {
         const ox = this.pos.x - cx, oz = this.pos.z - cz;
         const d = Math.hypot(ox, oz);
         if (d < r && d > 1e-6) { this.pos.x = cx + (ox / d) * r; this.pos.z = cz + (oz / d) * r; }
+      }
+      if (this.keepAway) {
+        const ox = this.pos.x - this.keepAway.x, oz = this.pos.z - this.keepAway.z, d = Math.hypot(ox, oz);
+        if (d < this.keepAwayR) {
+          const nx = d > 1e-4 ? ox / d : 1, nz = d > 1e-4 ? oz / d : 0;
+          this.pos.x = this.keepAway.x + nx * this.keepAwayR; this.pos.z = this.keepAway.z + nz * this.keepAwayR;
+        }
       }
       for (const b of this.boxes) {
         const cx = THREE.MathUtils.clamp(this.pos.x, b.min.x, b.max.x), cz = THREE.MathUtils.clamp(this.pos.z, b.min.z, b.max.z);

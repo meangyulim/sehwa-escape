@@ -3,7 +3,7 @@
 // 텍스처(tex-*.webp)가 생기면 map으로 곱해지고, 이 주입은 그대로 위에 얹힌다.
 import * as THREE from 'three';
 
-export type Pattern = 'none' | 'planks' | 'terrazzo' | 'panel' | 'paint' | 'grain';
+export type Pattern = 'none' | 'planks' | 'terrazzo' | 'panel' | 'paint' | 'grain' | 'brick';
 
 export interface SurfaceOpts {
   pattern?: Pattern;
@@ -15,6 +15,8 @@ export interface SurfaceOpts {
   rim?: THREE.ColorRepresentation;
   rimStr?: number;
   rimPow?: number;
+  /** 직접광 상한(조도 기준, 0=끔). 캐릭터가 바로 앞 랜턴에 하얗게 타지 않게: 받는 빛만 자르고 색 차이(흰 이너 vs 진회색 재킷)는 그대로 둔다 */
+  lightCap?: number;
 }
 
 /** 전 재질 공용 uniform. uFloorY = 현재 층 바닥 높이(접지 어둠 기준). */
@@ -63,6 +65,13 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     float grainP = sh_noise(vec3(u*55.0, sp.y*1.2, 0.0));
     float pat = mix(0.7, 1.0, seamP) * (0.9 + 0.14*grainP) * (0.95 + 0.1*sh_hash2(vec2(floor(u/0.3), 1.0)));`,
   grain: 'float pat = 0.92 + 0.12*sh_noise(vec3((sp.x+sp.z)*40.0, sp.y*2.0, 0.0));',
+  // 붉은 벽돌 바깥벽: 0.075m 줄, 0.21m 장, 반장씩 엇갈림 + 장마다 색 차이 + 밝은 줄눈 (벽 방향과 무관하게 x+z)
+  brick: `
+    float ub = sp.x + sp.z; float rb = floor(sp.y/0.075);
+    float cb = floor((ub + 0.105*mod(rb, 2.0))/0.21);
+    float fy = fract(sp.y/0.075); float fb = fract((ub + 0.105*mod(rb, 2.0))/0.21);
+    float mort = smoothstep(0.0, 0.1, min(fy, 1.0-fy)) * smoothstep(0.0, 0.035, min(fb, 1.0-fb));
+    float pat = mix(1.55, (0.82 + 0.3*sh_hash2(vec2(rb, cb))), mort);`,
 };
 
 export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {}): THREE.MeshStandardMaterial {
@@ -76,6 +85,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
     uRimColor: { value: new THREE.Color(o.rim ?? 0x000000) },
     uRimStr: { value: o.rimStr ?? 0 },
     uRimPow: { value: o.rimPow ?? 3 },
+    uLightCap: { value: o.lightCap ?? 0 },
     uPatMix: { value: 1 },          // 텍스처가 들어오면 낮춘다(무늬 중복 방지)
   };
   mat.userData.surface = u;
@@ -93,7 +103,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSW; varying vec3 vSN;
-        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix;
+        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap;
         uniform vec3 uRimColor;
         ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -109,6 +119,13 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), uDesat);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * (1.0 + (sh_noise(sp*uNoiseScale*3.1+11.0)-0.5)*2.0*uRough), 0.04, 1.0);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (uLightCap > 0.0) {
+          vec3 irr = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));
+          float mI = max(irr.r, max(irr.g, irr.b));
+          float k = mI > uLightCap ? uLightCap / mI : 1.0;
+          reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k;
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), uRimPow);
         totalEmissiveRadiance += uRimColor * rimF * uRimStr;`);

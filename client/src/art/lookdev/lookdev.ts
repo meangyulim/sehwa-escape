@@ -6,7 +6,6 @@ import { createArt, quality } from '../index';
 import { buildLookdev } from './scene';
 import { WalkControls } from './controls';
 import { createHud } from './hud';
-import { PAL } from '../palette';
 import type { CharState } from '../characters';
 import notesJson from '../../../../data/notes.json';
 
@@ -35,6 +34,7 @@ addEventListener('resize', () => art.resize(innerWidth, innerHeight));
 // ---- 캐릭터 ----
 const chaser = art.createCharacter('chaser');
 scene.add(chaser.root);
+(window as unknown as { __dbg: Record<string, unknown> }).__dbg.chaser = chaser;
 const hider = art.createCharacter('student', { team: 1, hair: 1 });
 hider.setState('hide');
 hider.root.position.copy(env.hideStudentAt);
@@ -54,7 +54,7 @@ const dust = (() => {
     pos[i * 3] = 0.18 + Math.cos(a) * rr; pos[i * 3 + 1] = -0.25 - zz * 0.15 + Math.sin(a) * rr; pos[i * 3 + 2] = -zz;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color: new THREE.Color(PAL.warm).multiplyScalar(0.9), size: 0.003, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  const m = new THREE.PointsMaterial({ color: new THREE.Color(0xdce6ff).multiplyScalar(0.9), size: 0.003, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
   const p = new THREE.Points(g, m); p.frustumCulled = false;
   camera.add(p);
   return p;
@@ -78,7 +78,7 @@ addEventListener('keydown', (e) => {
 
 // ---- 시점 ----
 // 캡처(tools/lookdev-capture.ts)는 ?view=N&q=tier&shot=1 로 이 표를 그대로 쓴다. 시점을 바꾸면 여기만 고친다.
-interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; selfShadow?: boolean; y?: number }
+interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; y?: number }
 interface View { x: number; z: number; yaw: number; pitch: number; flash?: boolean; chaser: ChaserPose; friend?: { x: number; z: number; ry: number; state: CharState } }
 const st = env.stair, d23 = env.door23;
 const VIEWS: Record<number, View> = {
@@ -88,15 +88,17 @@ const VIEWS: Record<number, View> = {
   2: { x: 36.3, z: 2.15, yaw: 2.2, pitch: -0.13, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
   // 3 교실 앞에서 뒤쪽 (입 막고 숨은 학생·게시판·창밖 인조잔디 운동장)
   3: { x: 29.4, z: 7.6, yaw: -1.3, pitch: -0.1, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
-  // 4 모퉁이에서 빛이 먼저 온다 (ART 3-1절 대표 장면): 계단실 서쪽 복도에서 계단실 입구와 그 옆 복도 창 쪽.
+  // 4 모퉁이에서 빛이 먼저 온다 (ART 3-1절 대표 장면): 복도 바깥 창가에서 계단실 입구 쪽.
   //   교무부장님은 계단 위 벽에 가려 아직 안 보이고, 호박색 빛이 계단실 입구로 먼저 번진다.
-  //   입구 오른쪽 복도 창 너머로 도로 건너 반포중학교와 고층 아파트 단지(T1-0d)
-  4: { x: 13.3, z: 1.3, yaw: -0.9, pitch: 0.05, flash: false,   // 구두 소리를 듣고 손전등을 끈 순간
-       chaser: { x: st.cx - 0.87, z: -3.0, y: 0.32, ry: 0.1, state: 'peek', selfShadow: true } },   // 4층에서 내려오다 계단 둘째 단에서 랜턴을 들어 복도를 살핀다
+  //   오른쪽 복도 창 너머로 주차장·도로 건너 반포중학교와 고층 아파트 단지(T1-0d·P-10). 화장실·계단실 돌출부는 붉은 벽돌
+  4: { x: 19.6, z: -0.1, yaw: 0.72, pitch: 0.04, flash: false,   // 구두 소리를 듣고 손전등을 끈 순간
+       chaser: { x: st.cx - 0.87, z: -3.0, y: 0.32, ry: 0.1, state: 'peek' } },   // 4층에서 내려오다 계단 둘째 단에서 랜턴을 들어 복도를 살핀다
   // 5 캐릭터 2종: 2-3 앞문에서 랜턴을 들어 교실을 들여다보는 교무부장님 + 사물함 앞에 숨어 입을 막은 학생
   5: { x: d23 + 4.3, z: -0.55, yaw: 1.92, pitch: -0.1,
        chaser: { x: d23 + 0.05, z: 0.9, ry: 0.15, state: 'peek' },
        friend: { x: d23 + 2.0, z: -0.6, ry: 1.25, state: 'hide' } },
+  // 6 화장실 안 (P-7 2): 꺾인 입구를 돌아 들어선 자리. 왼쪽 거울 간접조명·세면대, 정면 높은 가로창, 오른쪽 짙은 회색 칸. 층마다 있는 작은 '쉼표'
+  6: { x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06, flash: false, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
 };
 const v = VIEWS[view];
 if (v) controls.place(v.x, v.z, v.yaw, v.pitch);
@@ -124,13 +126,14 @@ if (v) {
   cpos.set(v.chaser.x, env.floorY + (v.chaser.y ?? 0), v.chaser.z);
   chaser.root.rotation.y = v.chaser.ry;
   chaser.setState(v.chaser.state);
-  chaser.setSelfShadow(!!v.chaser.selfShadow);
 } else {
   cpos.set(ROUTE[0]!.x, env.floorY, ROUTE[0]!.z);
   chaser.setState('walk');
-  chaser.setSelfShadow(true);
 }
 chaser.root.position.copy(cpos);
+controls.keepAway = cpos; controls.keepAwayR = CHASER.CATCH_DIST;
+(window as unknown as { __dbg: Record<string, unknown> }).__dbg.cpos = cpos;
+(window as unknown as { __dbg: Record<string, unknown> }).__dbg.controls = controls;
 
 // ---- 루프 ----
 const clock = new THREE.Timer();

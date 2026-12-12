@@ -19,23 +19,22 @@ export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?
 export interface Character {
   kind: CharKind;
   root: THREE.Group;
+  /** 몸 재질(림 약하게) */
   material: THREE.MeshStandardMaterial;
-  /** 교무부장님 랜턴의 호박색 점광 (ART 3-1절). 두 품질 모두 켜고, 그림자는 고품질만 */
+  /** 얼굴(머리 피부) 재질: 림라이트는 여기만 (P-6 4) */
+  faceMaterial: THREE.MeshStandardMaterial;
+  /** 교무부장님 랜턴의 호박색 점광 (ART 3-1절). 두 품질 모두 켜고 그림자는 없다(폰에서 점광 그림자가 천장에 톱니로 깨졌다, P-6 1) */
   warmLight: THREE.PointLight | null;
   /** 랜턴 아래 바닥 번짐(가산) */
   glowDecal: THREE.ShaderMaterial | null;
   setState(s: CharState): void;
   /** 0~1: 그 조가 모은 쪽지 비율. 랜턴 호박색의 채도·번짐을 아주 조금 키운다(ART 3-1절 뒤집힘) */
   setWarmth(w: number): void;
-  /** 교무부장님 몸이 자기 랜턴 그림자를 드리울지 (모퉁이 연출에서 켠다) */
-  setSelfShadow(on: boolean): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
   update(dt: number, speed: number): void;
 }
 
 const SKIN = 0xf3d3b8;
-/** 랜턴(점광) 그림자를 드리우는 물체의 레이어. 벽·천장·학생에 켠다 */
-export const LANTERN_SHADOW_LAYER = 2;
 const OUTLINE_W = 0.011;
 
 let outlineMat: THREE.MeshBasicMaterial | null = null;
@@ -92,7 +91,7 @@ function buildArm(sleeve: number, skin: number, len: number, sleeveLen: number, 
   return g;
 }
 
-function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material): Rig & { root: THREE.Group; faceParts: THREE.Object3D[] } {
+function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; faceParts: THREE.Object3D[] } {
   const chaser = kind === 'chaser';
   const s = chaser ? 1 : 0.93;
   const root = new THREE.Group();
@@ -118,7 +117,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material): Rig & { roo
   const tp: Part[] = [];
   let bag: THREE.Group | null = null;
   if (chaser) {
-    const JK = 0x3b3f47, JK_D = 0x2c3037;
+    const JK = 0x4a5266, JK_D = 0x363c4c;        // 진회색에 남색 기운 (P-6 4)
     const body = cyl(0.17, 0.23, 0.5, 16); body.scale(1, 1, 0.82);
     tp.push(C(at(body, 0, 0.25, 0), JK, JK_D));
     const hem = cyl(0.235, 0.245, 0.08, 16); hem.scale(1, 1, 0.84);
@@ -128,8 +127,8 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material): Rig & { roo
     tp.push(C(at(yoke, 0, 0.47, 0), JK));
     // 흰 이너(블라우스): V 자로 보이게 두 장 + 셔츠 깃
     for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.07, 0.2, 0.04, 0.015), sx * 0.032, 0.38, 0.13, 0, -0.2, sx * -0.25), 0xf2f0ea));
-      tp.push(C(at(rbox(0.07, 0.04, 0.05, 0.015), sx * 0.06, 0.5, 0.11, sx * 0.4, -0.3, sx * 0.5), 0xf7f5ef));    // 깃
+      tp.push(C(at(rbox(0.07, 0.2, 0.04, 0.015), sx * 0.032, 0.38, 0.13, 0, -0.2, sx * -0.25), 0xb8b4ab));   // 흰 이너: 랜턴이 바로 앞이라 회백으로 둬야 하얗게 타지 않는다
+      tp.push(C(at(rbox(0.07, 0.04, 0.05, 0.015), sx * 0.06, 0.5, 0.11, sx * 0.4, -0.3, sx * 0.5), 0xc9c5bc));    // 깃
     }
     // 재킷 라펠: 두께와 꺾임이 있는 입체 (몸통에서 살짝 들뜸)
     for (const sx of [-1, 1]) {
@@ -179,24 +178,66 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material): Rig & { roo
   head.position.y = neckY;
   torso.add(head);
   const hr = chaser ? 0.31 : 0.3 * s;
-  const hp: Part[] = [C(at(sphere(hr, 20, 14), 0, hr * 0.92, 0), SKIN)];
-  const hairCol = chaser ? 0x5a3a26 : [0x2a211c, 0x3a2a20, 0x1e1a18][o.hair ?? 0]!;
+  const cy = hr * 0.92;                                   // 머리 구 중심 높이(머리 그룹 기준)
+  // 얼굴 부품은 머리 구 표면에 감아 붙인다(P-6 5): 표면 위 점·법선을 구해 접하게 놓는다. 구에 박아 넣으면 경계가 톱니로 깨진다
+  const onHead = (x: number, y: number, lift: number): { p: THREE.Vector3; n: THREE.Vector3 } => {
+    const dy = y - cy, z = Math.sqrt(Math.max(1e-4, hr * hr - x * x - dy * dy));
+    const n = new THREE.Vector3(x, dy, z).normalize();
+    return { p: new THREE.Vector3(0, cy, 0).addScaledVector(n, hr + lift), n };
+  };
+  const tangentDisc = (x: number, y: number, r: number, sy: number, lift: number, color: number): Part => {
+    const g = new THREE.CircleGeometry(r, 16); g.scale(1, sy, 1);
+    const { p, n } = onHead(x, y, lift);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n));
+    g.translate(p.x, p.y, p.z);
+    return C(g, color);
+  };
+  const surfaceTube = (pts: [number, number][], r: number, lift: number, color: number): Part => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => onHead(x, y, lift).p));
+    return C(new THREE.TubeGeometry(curve, 14, r, 5, false), color);
+  };
+  // 피부 구: 볼터치는 정점색으로 스며들게(경계 없음)
+  const skin = sphere(hr, 32, 22); skin.translate(0, cy, 0);
+  paint(skin, SKIN);
+  {
+    const pos = skin.getAttribute('position') as THREE.BufferAttribute, col = skin.getAttribute('color') as THREE.BufferAttribute;
+    const blushC = new THREE.Color(0xf2a08a), base = new THREE.Color(SKIN), c = new THREE.Color();
+    const bx = chaser ? 0.17 : 0.16, by = hr * (chaser ? 0.76 : 0.74);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (z < 0) continue;
+      const d = Math.min(Math.hypot(x - bx, (y - by) * 1.5), Math.hypot(x + bx, (y - by) * 1.5));
+      const k = 1 - THREE.MathUtils.smoothstep(d, 0.015, 0.065);
+      c.copy(base).lerp(blushC, k * 0.75);
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+  }
+  head.add(partMesh([{ key: 'c', g: skin }], faceMat));
+  const hp: Part[] = [];
+  const hairCol = chaser ? 0x684430 : [0x2a211c, 0x3a2a20, 0x1e1a18][o.hair ?? 0]!;
   const hairDark = dark(hairCol);
-  const cap = sphere(hr * 1.07, 20, 14);
-  hp.push(C(at(cap, 0, hr * 1.0, -0.06), hairCol, hairDark));
   const faceParts: THREE.Object3D[] = [];
   if (chaser) {
-    // 옆 가르마 + 볼륨: 앞머리 한쪽으로 쓸어 넘김
-    const swoop = sphere(0.2, 14, 10); swoop.scale(1.35, 0.55, 0.85); swoop.rotateZ(-0.35);
-    hp.push(C(at(swoop, 0.07, hr * 1.55, 0.13), hairCol));
-    const vol = sphere(0.17, 12, 10); vol.scale(1, 0.8, 1.1);
-    hp.push(C(at(vol, -0.2, hr * 1.42, 0.02), hairCol));
-    const side = sphere(0.13, 10, 8); side.scale(0.7, 1.2, 1);
-    hp.push(C(at(side, -0.28, hr * 0.95, 0.07), hairCol, hairDark));
-    hp.push(C(at(side.clone(), 0.28, hr * 0.95, 0.04), hairCol, hairDark));
-    // 진주 귀걸이
-    for (const sx of [-1, 1]) hp.push(C(at(sphere(0.024, 8, 6), sx * 0.3, hr * 0.62, 0.02), 0xf7f3ea));
+    // 옆 가르마의 볼륨 있는 짧은 머리 (P-6 4: 정수리 위 덩어리=상투 없음). 윤곽은 둥근 헬멧 한 덩어리 + 이마로 쓸어 넘긴 앞머리 + 귀 덮는 옆 볼륨
+    const cap = sphere(hr * 1.1, 28, 18); cap.scale(1.06, 0.94, 1.02);
+    hp.push(C(at(cap, 0, hr * 1.02, -0.055), hairCol, hairDark));
+    const back = sphere(hr * 1.02, 20, 14); back.scale(1.06, 0.9, 0.9);
+    hp.push(C(at(back, 0, hr * 0.78, -0.1), hairCol, hairDark));
+    // 앞머리: 가르마(왼쪽 위)에서 오른쪽 관자놀이로 비스듬히 흘러내린다. 수평 띠로 두면 모자 챙처럼 읽혀서 기울기를 크게 준다
+    const sweep = sphere(0.2, 18, 12); sweep.scale(1.25, 0.46, 0.6); sweep.rotateZ(-0.55);
+    hp.push(C(at(sweep, 0.07, hr * 1.36, 0.15), hairCol));
+    const tip = sphere(0.09, 12, 8); tip.scale(0.9, 1.3, 0.8);
+    hp.push(C(at(tip, 0.2, hr * 1.1, 0.16), hairCol));            // 오른쪽 관자놀이로 내려온 끝
+    // 가르마 쪽 볼륨: 정수리 왼쪽이 살짝 솟아 윤곽이 비대칭이 된다(상투처럼 위로 뾰족하지 않게 넓고 낮게)
+    const part = sphere(0.15, 14, 10); part.scale(1.15, 0.55, 1.25);
+    hp.push(C(at(part, -0.13, hr * 1.62, 0.0), hairCol, hairDark));
+    for (const sx of [-1, 1]) {
+      const side = sphere(0.135, 14, 10); side.scale(0.72, 0.95, 1.05);
+      hp.push(C(at(side, sx * 0.272, hr * 1.0, 0.02), hairCol, hairDark));      // 귀를 덮고 귓불 위에서 끝나는 옆 볼륨
+      hp.push(C(at(sphere(0.022, 10, 8), sx * 0.302, hr * 0.56, 0.03), 0xf7f3ea));   // 진주 귀걸이 (옆머리 바로 아래)
+    }
   } else {
+    hp.push(C(at(sphere(hr * 1.07, 20, 14), 0, hr * 1.0, -0.06), hairCol, hairDark));
     const bang = sphere(hr * 0.9, 14, 10); bang.scale(1.05, 0.5, 0.75);
     hp.push(C(at(bang, 0.0, hr * 1.5, 0.1), hairCol));
     if ((o.hair ?? 0) === 0) {
@@ -216,49 +257,43 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material): Rig & { roo
   }
   head.add(partMesh(hp, mat));
 
-  if (!chaser) {
-    // 학생 얼굴: 점 눈 + 작은 입 + 볼터치 (교무부장님과 같은 문법, 안경 없음). 외곽선 없이 별도 메시
-    const fp: Part[] = [];
-    const ey = hr * 0.95, ez = hr * 0.965;
-    for (const sx of [-1, 1]) fp.push(C(at(sphere(0.024, 8, 6), sx * 0.095, ey, ez), 0x1a1410));
-    fp.push(C(at(rbox(0.04, 0.009, 0.01, 0.003), 0, hr * 0.68, hr * 0.985), 0x7a3a2a));
-    for (const sx of [-1, 1]) {
-      const blush = sphere(0.04, 8, 6); blush.scale(1.2, 0.6, 0.4);
-      fp.push(C(at(blush, sx * 0.16, hr * 0.76, hr * 0.84, sx * 0.5), 0xf2a08a));
-    }
-    head.add(new THREE.Mesh(mergeColored(fp), mat));
-  }
+  // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
+  const fp: Part[] = [];
+  const ey = hr * (chaser ? 0.98 : 0.95);
+  const ex = chaser ? 0.1 : 0.095;
+  for (const sx of [-1, 1]) fp.push(tangentDisc(sx * ex, ey, chaser ? 0.025 : 0.023, 1.25, 0.002, 0x1a1410));
+  if (chaser) fp.push(surfaceTube([[-0.05, hr * 0.72], [-0.025, hr * 0.68], [0, hr * 0.665], [0.025, hr * 0.68], [0.05, hr * 0.72]], 0.008, 0.004, 0x7a3a2a));
+  else fp.push(surfaceTube([[-0.018, hr * 0.685], [0, hr * 0.672], [0.018, hr * 0.685]], 0.006, 0.003, 0x7a3a2a));
+  const face = new THREE.Mesh(mergeColored(fp), faceMat);
+  head.add(face); faceParts.push(face);
 
   if (chaser) {
-    // 기본 얼굴(점 눈 + 미소) + 둥근 검은테 안경. 외곽선 없이 별도 메시
-    const fp: Part[] = [];
-    const ey = hr * 0.98, ez = hr * 0.975;
-    for (const sx of [-1, 1]) fp.push(C(at(sphere(0.026, 8, 6), sx * 0.1, ey, ez), 0x1a1410));
-    const smile = new THREE.TorusGeometry(0.055, 0.011, 5, 12, Math.PI); smile.rotateZ(Math.PI);
-    fp.push(C(at(smile, 0, hr * 0.7, hr * 0.99), 0x7a3a2a));
-    for (const sx of [-1, 1]) {
-      const blush = sphere(0.045, 8, 6); blush.scale(1.2, 0.6, 0.4);
-      fp.push(C(at(blush, sx * 0.17, hr * 0.78, hr * 0.84, sx * 0.5), 0xf2a08a));
-    }
-    const face = new THREE.Mesh(mergeColored(fp), mat);
-    head.add(face); faceParts.push(face);
-    // 안경: 얼굴에서 충분히 띄우고(겹침 깨짐 방지) 테를 조금 굵게(멀리서도 끊기지 않게)
+    // 둥근 검은테 안경: 테는 얼굴 표면을 따라 기울고(뜬 것처럼 보이지 않게) 다리는 머리 옆면을 따라 귀까지
     const gp: Part[] = [];
+    const GL = 0x16171c, ringR = 0.068;
+    const centers: THREE.Vector3[] = [];
     for (const sx of [-1, 1]) {
-      const ring = new THREE.TorusGeometry(0.07, 0.013, 6, 20);
-      gp.push(C(at(ring, sx * 0.1, ey, ez + 0.045), 0x16171c));
-      // 다리: 머리 옆면을 따라 귀 쪽으로 (머리 표면 밖)
-      gp.push(C(at(rbox(0.014, 0.014, 0.2, 0.005), sx * 0.205, ey + 0.012, ez - 0.07, sx * -0.42), 0x16171c));
+      const { p, n } = onHead(sx * 0.1, ey, 0.024);
+      centers.push(p);
+      const ring = new THREE.TorusGeometry(ringR, 0.011, 6, 24);
+      ring.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n));
+      ring.translate(p.x, p.y, p.z);
+      gp.push(C(ring, GL));
+      // 다리: 테 바깥 끝 → 귀 위 (머리 표면 바로 바깥)
+      const a = onHead(sx * (0.1 + ringR * 0.95), ey + 0.005, 0.02).p;
+      const b = onHead(sx * hr * 0.97, ey + 0.01, 0.016).p; b.z = Math.min(b.z, -0.02);
+      gp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, onHead(sx * hr * 0.86, ey + 0.008, 0.02).p, b]), 8, 0.007, 4, false), GL));
     }
-    gp.push(C(at(rbox(0.06, 0.014, 0.014, 0.005), 0, ey + 0.02, ez + 0.05), 0x16171c));
-    head.add(new THREE.Mesh(mergeColored(gp), mat));
+    gp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      onHead(-0.1 + ringR, ey + 0.012, 0.026).p, onHead(0, ey + 0.02, 0.03).p, onHead(0.1 - ringR, ey + 0.012, 0.026).p]), 6, 0.007, 4, false), GL));
+    head.add(new THREE.Mesh(mergeColored(gp), faceMat));
   }
 
   // ---- 팔 ----
   const shoulderX = chaser ? 0.21 : 0.18 * s, shoulderY = chaser ? 0.43 : 0.4 * s;
-  const sleeve = chaser ? 0x3b3f47 : (o.gym ? 0x8d9298 : 0xf4f4f0);
+  const sleeve = chaser ? 0x4a5266 : (o.gym ? 0x8d9298 : 0xf4f4f0);
   const armLen = chaser ? 0.36 : 0.32 * s;
-  const cuff = chaser ? 0xf2f0ea : undefined;
+  const cuff = chaser ? 0xc2beb5 : undefined;
   const armL = buildArm(sleeve, SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
   const armR = buildArm(sleeve, SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
   armL.position.set(-shoulderX, shoulderY, 0); armR.position.set(shoulderX, shoulderY, 0);
@@ -278,16 +313,12 @@ const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const chaser = kind === 'chaser';
-  const mat = chaser ? characterMaterial(PAL.warm, 0.22, 3.0) : characterMaterial(PAL.moon, 0.08, 3.5);
-  const r = buildRig(kind, o, mat);
+  // 림라이트: 몸은 아주 약하게(금색 스티커 외곽 금지), 얼굴(머리 피부)만 또렷하게 (P-6 4)
+  const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0) : characterMaterial(PAL.moon, 0.06, 3.5);
+  const faceMat = chaser ? characterMaterial(PAL.warm, 0.18, 2.6) : characterMaterial(PAL.moon, 0.1, 3.0);
+  const r = buildRig(kind, o, mat, faceMat);
   const root = r.root;
   root.name = kind;
-  // 학생은 랜턴 그림자를 드리운다(벽에 길게). 교무부장님 자신은 기본 제외(setSelfShadow로 켠다)
-  const shadowMeshes: THREE.Mesh[] = [];
-  root.traverse((ob) => {
-    const m = ob as THREE.Mesh;
-    if (m.isMesh && m.material === mat) { shadowMeshes.push(m); if (!chaser) m.layers.enable(LANTERN_SHADOW_LAYER); }
-  });
 
   // 발밑 접지 그림자 (두 품질 공통: 저품질에서 뜬 느낌 방지)
   const foot = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.6).rotateX(-Math.PI / 2), contactShadowMaterial(true, chaser ? 0.45 : 0.55));
@@ -317,11 +348,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     // 감쇠 1.0(완만): 발밑이 하얗게 타지 않으면서 7m 밖 모퉁이까지 빛이 먼저 닿는다
     warmLight = new THREE.PointLight(PAL.warm, BASE_INT, 7.5, 1.0);
     warmLight.position.y = 0.2;           // 빛 중심을 랜턴 위쪽에: 발밑 바닥이 하얗게 타지 않게
-    warmLight.castShadow = true;
-    warmLight.shadow.mapSize.set(512, 512);
-    warmLight.shadow.camera.layers.set(LANTERN_SHADOW_LAYER);   // 벽·천장·학생만 그림자를 드리운다(가구 제외: 6면 렌더 비용)
-    warmLight.shadow.camera.near = 0.15; warmLight.shadow.camera.far = 8;
-    warmLight.shadow.bias = -0.004; warmLight.shadow.radius = 3.5;
+    warmLight.castShadow = false;         // 점광 그림자 없음: 폰 GPU에서 큐브 그림자가 천장에 톱니로 깨졌다(P-6 1). 바닥 번짐 + 접지 그림자로 대신
     lantern.add(warmLight);
     root.add(lantern);
     glowDecal = new THREE.ShaderMaterial({
@@ -349,7 +376,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const target = { ...w };
 
   const ch: Character = {
-    kind, root, warmLight, glowDecal, material: mat,
+    kind, root, warmLight, glowDecal, material: mat, faceMaterial: faceMat,
     setState(s) {
       target.crouch = s === 'crouch' || s === 'hide' ? 1 : 0;
       target.hide = s === 'hide' ? 1 : 0;
@@ -368,10 +395,6 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         warmLight.distance = 7.5 + 0.6 * warmth;
       }
       if (glowDecal) glowDecal.uniforms.uColor!.value.copy(warmLight ? warmLight.color : new THREE.Color(PAL.warm));
-    },
-    setSelfShadow(on) {
-      if (!chaser) return;
-      for (const m of shadowMeshes) { if (on) m.layers.enable(LANTERN_SHADOW_LAYER); else m.layers.disable(LANTERN_SHADOW_LAYER); }
     },
     update(dt, speed) {
       t += dt;
@@ -401,6 +424,8 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       r.head.rotation.y = w.peek * 0.25 + (w.hide ? Math.sin(t * 0.7) * 0.25 * w.hide : 0);
       // 손 목표 위치 (몸통 로컬)
       const handR = new THREE.Vector3();
+      // 교무부장님 대기 자세: 두 손을 앞에 모은다(합장, P-6 4). 랜턴은 오른손에 건 채 앞에 매달린다
+      const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) : 0;
       const sy = r.shoulderY - w.sigh * 0.04, sx = r.shoulderX, L = r.armLen + 0.05;
       for (const [arm, side] of [[r.armL, -1], [r.armR, 1]] as const) {
         const from = new THREE.Vector3(side * sx, sy, 0);
@@ -408,16 +433,17 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         const hang = new THREE.Vector3(side * (sx + 0.05), sy - L * Math.cos(swing), L * Math.sin(swing) * 0.9);
         if (lantern && side === 1) hang.set(sx + 0.06, sy - L * 0.86, 0.17 + sw * 0.03 * w.move);   // 랜턴 든 손은 살짝 앞으로
         if (lantern && side === -1) hang.set(-sx - 0.01, sy - L * 0.8, 0.12);                        // 빈손은 몸 앞쪽으로 가볍게
+        const fold = new THREE.Vector3(side * 0.035, sy - 0.2 + Math.sin(t * 1.1) * 0.004, 0.21);
         const pump = new THREE.Vector3(side * (sx * 0.8), sy - L * 0.55, 0.15 + side * sw * 0.2 * w.run);
         const pray = new THREE.Vector3(side * 0.03, sy - 0.16, 0.25 + Math.sin(t * 1.7) * 0.01);
         const crouchHug = new THREE.Vector3(side * 0.12, sy - 0.3, 0.22);
         // 숨기: 왼손으로 입을 막는다(STORY 3절의 긴장), 오른손은 무릎
         const mouth = side === -1 ? new THREE.Vector3(0.0, sy + 0.34, 0.3) : crouchHug.clone();
         // 들여다보기: 랜턴을 얼굴 높이 앞으로 들어 올린다
-        const lift = side === 1 && lantern ? new THREE.Vector3(sx + 0.02, sy + 0.08, 0.36) : hang.clone();
+        const lift = side === 1 && lantern ? new THREE.Vector3(sx + 0.04, sy + 0.02, 0.42) : hang.clone();
         // 잡기: 빈손(왼손)을 앞사람 어깨 높이로 얹는다
         const reach = side === -1 ? new THREE.Vector3(-0.1, sy - 0.08, 0.42) : hang.clone();
-        const p = hang.clone()
+        const p = hang.clone().lerp(fold, ease(clasp))
           .lerp(pump, ease(w.run)).lerp(pray, ease(w.pray * (1 - w.run))).lerp(crouchHug, ease(w.crouch))
           .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch));
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
@@ -434,10 +460,12 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         root.updateMatrixWorld(true);
         const hand = root.worldToLocal(r.torso.localToWorld(handR.clone()));
         const onFloor = new THREE.Vector3(0.3, 0.1, 0.25);
-        lantern.position.copy(hand.add(new THREE.Vector3(0, -0.19 + 0.1 * w.peek, 0.02))).lerp(onFloor, ease(w.pray));
+        lantern.position.copy(hand.add(new THREE.Vector3(0.03 * clasp, -0.19 + 0.1 * w.peek, 0.02 + 0.04 * clasp))).lerp(onFloor, ease(w.pray));
         lanSwing += ((-sw * 0.25 * w.move - w.lean * 0.35) - lanSwing) * Math.min(1, dt * 5);
         lantern.rotation.x = lanSwing * (1 - w.pray);
         floorGlow.position.x = lantern.position.x; floorGlow.position.z = lantern.position.z;
+        // 들어 올리면 빛 중심을 랜턴 몸통으로 내려 얼굴이 하얗게 타지 않게
+        if (warmLight) warmLight.position.y = 0.2 - 0.16 * w.peek;
         if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth));
       }
     },

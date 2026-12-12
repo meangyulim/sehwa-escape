@@ -8,8 +8,8 @@ import type { Art } from '../index';
 import { PAL } from '../palette';
 import { Batch, holedWall, rbox, box, paint, at, textTexture } from '../geo';
 import * as P from '../props';
+import { slidingWindow, protrudingSign, signFace, elevatorFront, wcRoom, SIGN } from '../prefabs';
 import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../materials';
-import { LANTERN_SHADOW_LAYER } from '../characters';
 import { exterior } from './exterior';
 
 export const T = 0.18;          // 벽 두께
@@ -17,7 +17,7 @@ export const CEIL_CLASS = 2.8;
 export const CEIL_CORR = 2.65;
 const DOOR_H = 2.1;
 const WIN_S = [0.85, 2.45] as const;      // 교실 바깥 창 높이 (창턱, 위)
-const IWIN = [1.1, 2.2] as const;         // 복도 쪽 안창
+const IWIN = [1.0, 2.25] as const;        // 교실 쪽 복도 미닫이 창 (허리 높이부터, SPACES 복도 v0.2)
 const X_MIN = 8, X_MAX = 62;              // 만드는 복도 구간
 
 export interface Lookdev {
@@ -30,6 +30,8 @@ export interface Lookdev {
   room23: RoomLayout;
   update(dt: number, t: number): void;
   clueLight: THREE.PointLight;
+  /** 화장실 거울 간접조명(그림자 없음). 저품질에서는 끈다 */
+  wcLight: THREE.PointLight;
   /** 단서 소품의 은은한 호박색 카드(가산). 저품질에서는 점광 대신 이것을 키운다 */
   clueGlow: THREE.MeshBasicMaterial;
   hideStudentAt: THREE.Vector3;
@@ -85,11 +87,11 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   }
   for (const g of holedWall('x', X_MIN, xEnd, 1.5, 0, CEIL_CLASS, T, southHoles)) arch.add('wall', g.translate(0, FY, 0));
   wainscot(arch, 'x', X_MIN, xEnd, 1.5, [-1, 1], southHoles.filter((h) => h[2] < 1.0).map((h) => [h[0] + X_MIN, h[1] + X_MIN]), FY);
-  for (const w of iwins) {
+  // 교실 쪽 미닫이 창: 아래 2/3은 시트지(반투명), 위는 투명. 반마다 종이 장식 몇 개 (prefabs.slidingWindow)
+  iwins.forEach((w, i) => {
     const ww = w.x1 - w.x0, cx = (w.x0 + w.x1) / 2;
-    P.place(fur, P.windowFrame(ww, IWIN[1] - IWIN[0], 3, [], 0.07), cx, Y(IWIN[0]), 1.5);
-    fur.add('props', at(paint(rbox(ww + 0.06, 0.03, T + 0.06, 0.008), PAL.frame), cx, Y(IWIN[0]) - 0.015, 1.5));
-  }
+    P.place(fur, slidingWindow(ww, IWIN[1] - IWIN[0], 0.62, w.room.id === '2-3' ? 7 : 3 + (i % 3), 11 + i * 7), cx, Y(IWIN[0]), 1.5, Math.PI);
+  });
 
   // 문 (2-3 앞문 열림, 뒷문 반쯤, 나머지 닫힘)
   for (const d of doorXs) {
@@ -101,49 +103,61 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     else if (d.idx === 1) extraWalls.push({ a: { x: d.x - 0.5, z: 1.5 }, b: { x: d.x + 0.05, z: 1.5 } });
   }
 
-  // ---------- 복도 북쪽 벽 (계단 개구부·화장실 문) ----------
+  // ---------- 복도 북쪽 벽 (바깥 벽: 미닫이 창 줄, 계단 개구부, 화장실 입구, 엘리베이터) ----------
+  // SPACES 복도 v0.2: 복도에는 사물함 줄이 없다(사물함은 교실 뒷벽). 본관이 편복도라 북쪽 벽은 대부분 창(PLANNING P-10)
   const stCx = (stair.x0 + stair.x1) / 2;
   const stOpen: [number, number] = [stCx - 1.0, stCx + 1.0];
   const wcDoorX = wc.doors[0]!.pos.x;
-  // 복도 바깥 창(북쪽, 선생님 확인 12/12): 계단실과 화장실 사이 구간. 창밖 = 도로 건너 반포중학교와 고층 아파트
-  const NWIN = { x0: stOpen[1] + 0.75, x1: Math.min(wc.rect.x0 - 0.3, stOpen[1] + 6.0), y0: 1.0, y1: 2.35 };
-  // 사물함 줄 위로는 높은 띠창(바깥 벽 구간만, 화장실 앞은 제외): 사물함 너머로 아파트 윗부분과 불 켜진 창이 보인다
-  const lockerRuns: [number, number][] = [[wcDoorX + 1.45, 34.5], [38.6, 50.2], [53.0, X_MAX - 1]];   // 계단~화장실 사이는 바깥 창
-  const HIWIN = { y0: 1.98, y1: 2.5 };
-  const hiRuns = lockerRuns.map(([a, b]) => [Math.max(a, wc.rect.x1 + 0.3) + 0.1, b - 0.1] as [number, number]).filter(([a, b]) => b - a > 1.5);
+  const ELEV = { cx: 11.9, w: 2.6 };
+  const NW = { y0: 1.0, y1: 2.3 };
+  // 창 줄 구간(벽 기둥 0.25m를 사이에 두고 3.6m 이하로 나눈다). 게시판·잡지 선반 자리(35~38.5, 50.4~52.8)는 벽으로 남긴다
+  const runs: [number, number][] = [[X_MIN + 0.4, ELEV.cx - ELEV.w / 2 - 0.35], [stOpen[1] + 0.6, wc.rect.x0 - 0.35], [wc.rect.x1 + 0.35, 34.9], [38.4, 50.3], [52.9, X_MAX - 0.6]];
+  const nwins: [number, number][] = [];
+  for (const [a0, a1] of runs) {
+    const n = Math.max(1, Math.ceil((a1 - a0) / 3.6)), seg = (a1 - a0 - 0.25 * (n - 1)) / n;
+    for (let i = 0; i < n; i++) { const w0 = a0 + i * (seg + 0.25); if (seg > 0.8) nwins.push([w0, w0 + seg]); }
+  }
   const northHoles: [number, number, number, number][] = [
     [stOpen[0] - X_MIN, stOpen[1] - X_MIN, 0, 2.3],
     [wcDoorX - 0.5 - X_MIN, wcDoorX + 0.5 - X_MIN, 0, DOOR_H],
-    [NWIN.x0 - X_MIN, NWIN.x1 - X_MIN, NWIN.y0, NWIN.y1],
-    ...hiRuns.map(([a, b]) => [a - X_MIN, b - X_MIN, HIWIN.y0, HIWIN.y1] as [number, number, number, number]),
+    ...nwins.map(([a0, a1]) => [a0 - X_MIN, a1 - X_MIN, NW.y0, NW.y1] as [number, number, number, number]),
   ];
   for (const g of holedWall('x', X_MIN, xEnd, -1.5, 0, CEIL_CORR, T, northHoles)) arch.add('wall', g.translate(0, FY, 0));
-  wainscot(arch, 'x', X_MIN, xEnd, -1.5, [1], [stOpen, [wcDoorX - 0.5, wcDoorX + 0.5]], FY);
-  {
-    const ww = NWIN.x1 - NWIN.x0, cx = (NWIN.x0 + NWIN.x1) / 2, n = Math.max(2, Math.round(ww / 1.3));
-    P.place(fur, P.windowFrame(ww, NWIN.y1 - NWIN.y0, n, [], 0.08), cx, Y(NWIN.y0), -1.5);
-    fur.add('props', at(paint(rbox(ww + 0.06, 0.04, T + 0.16, 0.01), 0xd6d0c2), cx, Y(NWIN.y0) - 0.02, -1.5 + 0.05));   // 창턱
+  wainscot(arch, 'x', X_MIN, xEnd, -1.5, [1], [stOpen, [wcDoorX - 0.5, wcDoorX + 0.5], [ELEV.cx - ELEV.w / 2, ELEV.cx + ELEV.w / 2]], FY);
+  // 바깥 창: 투명 유리 미닫이(창밖 = 도로 건너 반포중·고층 아파트, T1-0d) + 창턱
+  for (const [a0, a1] of nwins) {
+    const ww = a1 - a0, cx = (a0 + a1) / 2;
+    P.place(fur, slidingWindow(ww, NW.y1 - NW.y0, 0), cx, Y(NW.y0), -1.5);
+    fur.add('props', at(paint(rbox(ww + 0.08, 0.035, T + 0.14, 0.01), 0xd6d0c2), cx, Y(NW.y0) - 0.07, -1.5 + 0.04));
   }
-  for (const [a, b] of hiRuns) P.place(fur, P.windowFrame(b - a, HIWIN.y1 - HIWIN.y0, Math.max(2, Math.round((b - a) / 1.2)), [], 0.08), (a + b) / 2, Y(HIWIN.y0), -1.5);
-  P.place(fur, P.wcDoor(), wcDoorX, FY, -1.5 - 0.02);
-  fur.add('props', at(paint(rbox(1.04, 0.08, T + 0.04, 0.01), 0xb8bcc2), wcDoorX, Y(DOOR_H) + 0.04, -1.5));
-  extraWalls.push({ a: { x: wcDoorX - 0.5, z: -1.5 }, b: { x: wcDoorX + 0.5, z: -1.5 } });
-  // 이야기 소품: 화장실 앞에 벗어 둔 실내화 한 켤레(조금 흐트러짐) + 문 옆 대걸레·물통(청소 당번 흔적)
+  // 엘리베이터: 스테인리스 문 + 주황색 벽·틀 (prefabs.elevatorFront)
+  P.place(fur, elevatorFront(CEIL_CORR), ELEV.cx, FY, -1.5 + T / 2);
+  // 화장실 (신식 리모델링, 문짝 없이 꺾여 들어가는 입구, prefabs.wcRoom)
+  const wcR = wcRoom(wc.rect, wcDoorX, CEIL_CORR, T);
+  P.place(fur, wcR.parts, 0, FY, 0);
+  for (const w of wcR.walls) extraWalls.push(w);
+  for (const bx of wcR.boxes) boxes.push(new THREE.Box3(bx.min.clone().setY(FY), bx.max.clone().add(new THREE.Vector3(0, FY, 0))));
+  {
+    const { x0, x1, z0 } = wc.rect, hw = wcR.highWindow;
+    for (const x of [x0, x1]) arch.add('wall', at(box(T, CEIL_CORR, -1.5 - z0), x, Y(CEIL_CORR / 2), (z0 - 1.5) / 2));
+    for (const g of holedWall('x', x0, x1, z0, 0, CEIL_CORR, T, [[hw[0] - x0, hw[1] - x0, hw[2], hw[3]]])) arch.add('wall', g.translate(0, FY, 0));
+    arch.add('floorCorr', at(box(x1 - x0, 0.1, -1.5 - z0), (x0 + x1) / 2, FY - 0.06, (z0 - 1.5) / 2));
+    arch.add('ceiling', at(box(x1 - x0, 0.12, -1.5 - z0), (x0 + x1) / 2, Y(CEIL_CORR) + 0.06, (z0 - 1.5) / 2));
+    P.place(fur, slidingWindow(hw[1] - hw[0], hw[3] - hw[2], 0), (hw[0] + hw[1]) / 2, Y(hw[2]), z0);
+  }
+  const wcLight = new THREE.PointLight(0xffe2c0, 1.5, 6.5, 1.2);
+  wcLight.position.set(wcR.light.x, Y(wcR.light.y), wcR.light.z);
+  group.add(wcLight);
+  // 이야기 소품: 화장실 앞에 벗어 둔 실내화 한 켤레(조금 흐트러짐) + 입구 옆 대걸레·물통(청소 당번 흔적)
   P.place(fur, P.slipper(), wcDoorX + 0.62, FY, -1.08, 1.75);
   P.place(fur, P.slipper(), wcDoorX + 0.86, FY, -1.02, 1.35);
   P.place(fur, P.mopBucket(), wcDoorX - 0.95, FY, -1.18, -0.4);
   blobs.push({ p: new THREE.Vector3(wcDoorX - 0.95, FY, -1.18), sx: 0.5, sz: 0.5 });
 
-  // 복도 사물함 줄 (북쪽 벽) + 게시판 + 잡지 선반
-  for (const [a, b] of lockerRuns) {
-    const n = Math.floor((b - a) / 0.9);
-    for (let i = 0; i < n; i++) P.place(fur, P.corridorLocker(), a + 0.45 + i * 0.9, FY, -1.5 + T / 2, -Math.PI / 2);
-    boxes.push(new THREE.Box3(new THREE.Vector3(a, FY, -1.5), new THREE.Vector3(a + n * 0.9, Y(1.8), -1.5 + T / 2 + 0.47)));
-  }
-  P.place(fur, P.bulletin(3.2, 1.0, 7), 36.55, Y(1.55), -1.5 + T / 2, -Math.PI / 2);
-  P.place(fur, P.bulletin(1.6, 0.9, 5), (NWIN.x1 + wcDoorX - 0.5) / 2 - 0.35, Y(1.55), -1.5 + T / 2, -Math.PI / 2);
+  // 게시판 + 잡지 선반 (창 줄 사이 벽)
+  P.place(fur, P.bulletin(3.2, 1.0, 7), 36.65, Y(1.55), -1.5 + T / 2, -Math.PI / 2);
   P.place(fur, P.bulletin(2.0, 0.9, 3), 51.6, Y(1.5), -1.5 + T / 2, -Math.PI / 2);
-  magazineShelf(fur, 36.55, Y(0.45), -1.5 + T / 2);
+  magazineShelf(fur, 36.65, Y(0.45), -1.5 + T / 2);
 
   // ---------- 교실 칸막이·바깥 벽 ----------
   const xs = [...new Set(classes.flatMap((r) => [r.rect.x0, r.rect.x1]))].sort((a, b) => a - b);
@@ -176,6 +190,22 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   // ---------- 계단실 ----------
   stairwell();
 
+  // ---------- 북쪽 돌출부(계단실·화장실)의 바깥면: 붉은 벽돌 (SPACES 외부). 복도 창 너머로 보이는 가까운 층 ----------
+  {
+    const H0 = -0.2, H1 = FY + 12;
+    for (const b of [{ x0: stair.x0, x1: stair.x1 }, { x0: wc.rect.x0, x1: wc.rect.x1 }]) {
+      const zN = -7.5 - T / 2 - 0.02, zS = -1.5 - T / 2;
+      for (const x of [b.x0 - T / 2 - 0.02, b.x1 + T / 2 + 0.02]) fur.add('brick', at(box(0.03, H1 - H0, zS - zN), x, (H0 + H1) / 2, (zN + zS) / 2));
+      const hw = b.x0 === wc.rect.x0 ? [b.x0 + 0.8, b.x1 - 1.8] : null;
+      if (hw) {
+        fur.add('brick', at(box(b.x1 - b.x0 + 0.4, Y(2.0) - H0, 0.03), (b.x0 + b.x1) / 2, (H0 + Y(2.0)) / 2, zN));
+        fur.add('brick', at(box(b.x1 - b.x0 + 0.4, H1 - Y(2.45), 0.03), (b.x0 + b.x1) / 2, (Y(2.45) + H1) / 2, zN));
+        fur.add('brick', at(box(hw[0]! - b.x0 + 0.2, 0.45, 0.03), (b.x0 - 0.2 + hw[0]!) / 2, Y(2.225), zN));
+        fur.add('brick', at(box(b.x1 + 0.2 - hw[1]!, 0.45, 0.03), (hw[1]! + b.x1 + 0.2) / 2, Y(2.225), zN));
+      } else fur.add('brick', at(box(b.x1 - b.x0 + 0.4, H1 - H0, 0.03), (b.x0 + b.x1) / 2, (H0 + H1) / 2, zN));
+    }
+  }
+
   // ---------- 복도 천장 소품: 꺼진 형광등, 유도등 ----------
   for (let x = X_MIN + 2; x < xEnd - 1; x += 3.2) P.place(fur, P.fluorescent(1.25), x, Y(CEIL_CORR), 0);
   const exits: THREE.Vector3[] = [];
@@ -207,7 +237,6 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   // ---------- 병합 ----------
   const mats = M as unknown as Record<string, THREE.Material>;
   const archGroup = arch.build(mats, { cast: ['wall', 'ceiling', 'wainscot'] });
-  for (const m of archGroup.children) if (['wall', 'ceiling'].includes(m.name)) m.layers.enable(LANTERN_SHADOW_LAYER);
   group.add(archGroup);
   group.add(fur.build(mats, { cast: ['props', 'board', 'screen', 'metal'] }));
 
@@ -235,11 +264,12 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   const hideStudentAt = new THREE.Vector3(room23.rect.x1 - 0.95, FY, 7.55);
 
   return {
-    group, floorY: FY, walls, boxes, shadowBox, room23, clueLight, clueGlow, hideStudentAt,
+    group, floorY: FY, walls, boxes, shadowBox, room23, clueLight, clueGlow, hideStudentAt, wcLight,
     stair: { ...stair, cx: stCx, rise: 0.16, tread: 0.28 }, door23: room23.doors[0]!.pos.x,
     roomAt(x, z) {
       if (z > 1.5) { const r = classes.find((c) => x >= c.rect.x0 && x <= c.rect.x1); if (r) return { id: r.id, type: r.type }; }
       if (z < -1.5 && x > stair.x0 && x < stair.x1) return { id: 'stair', type: 'corridor' };
+      if (z < -1.5 && x > wc.rect.x0 && x < wc.rect.x1) return { id: wc.id, type: 'wc' };
       return { id: 'corridor', type: 'corridor' };
     },
     update(_dt, t) { for (const s of shafts) s.uniforms.uTime!.value = t; },
@@ -382,6 +412,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     group.add(plate);
   }
 
+  // 반 팻말·화장실 표지: 문 위에서 복도로 직각으로 튀어나온 양면 판 (P-7 1, prefabs.protrudingSign). 글자는 한 장의 아틀라스
   function plates(): void {
     const labels = classes.map((c) => c.name);
     const rows = labels.length + 1;
@@ -391,19 +422,14 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     // 손전등에 하얗게 떠 보이지 않게: 알베도를 낮추고 무광
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: 0xbdb9b0 });
     const geos: THREE.BufferGeometry[] = [];
-    const quad = (i: number, x: number, y: number, z: number, ry: number) => {
-      const g = new THREE.PlaneGeometry(0.3, 0.15);
-      const uv = g.getAttribute('uv') as THREE.BufferAttribute;
-      for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + (1 - uv.getY(k))) / rows);
-      g.rotateY(ry); g.translate(x, y, z); geos.push(g);
+    const sign = (i: number, x: number, y: number, z: number, ry: number) => {
+      P.place(fur, protrudingSign(), x, y, z, ry);
+      const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+      for (const side of [1, -1] as const) geos.push(signFace(i, rows, side).applyMatrix4(m));
     };
-    classes.forEach((c, i) => {
-      const dx = c.doors[0]!.pos.x - 0.75;
-      quad(i, dx, Y(1.95), 1.5 - T / 2 - 0.022, Math.PI);
-      P.place(fur, P.classPlate(), dx, Y(1.95), 1.5 - T / 2 - 0.01);
-    });
-    quad(labels.length, wcDoorX + 0.75, Y(1.75), -1.5 + T / 2 + 0.022, 0);
-    P.place(fur, P.classPlate(), wcDoorX + 0.75, Y(1.75), -1.5 + T / 2 + 0.01);
+    const y = Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05;
+    classes.forEach((c, i) => sign(i, c.doors[0]!.pos.x, y, 1.5 - T / 2, Math.PI));
+    sign(labels.length, wcDoorX, y, -1.5 + T / 2, 0);
     group.add(new THREE.Mesh(mergeAll(geos), mat));
   }
 
