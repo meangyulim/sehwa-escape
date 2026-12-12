@@ -28,11 +28,17 @@ export interface BuildingDef {
   elevator?: { anchor: { floor: FloorId; after: string }; widthM: number };
   /** 서쪽 끝 잠긴 연결문(세화고 쪽, T3-0). 그 층 서쪽 벽(x=0)에 'locked' 문 사물(id `<층 소문자>-westlink`)만 둔다. 지나갈 수 없다 */
   westLink?: { floors: FloorId[] };
-  holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 최종 2층 중앙교무실
+  holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 3단계부터 2f-main-office(P-24)
+  /** 대기석(SPACES office: 소파 3개 + 보조 의자 = 8자리). u·v = holdRoomId 방 rect 안의 비율(u: x0→x1, v: z0→z1).
+   *  월드 좌표는 holdSeats(layout, def). 잡힌 사람이 앉는 자리이고 순서대로 채운다(T3-4) */
+  holdSeats?: { u: number; v: number }[];
+  /** 은신처 정원(GDD 4절 Q-8): 방 종류(= 은신처 종류) → 한 은신처에 같이 숨는 최대 인원. 없는 종류는 HIDE_CAPACITY_DEFAULT(1) */
+  hideCapacity?: Partial<Record<RoomType, number>>;
 }
 
 export interface Door { roomId: string; pos: Vec2; isExit: boolean }
-export interface HideSpot { id: string; roomId: string; pos: Vec2 }
+/** capacity = 이 은신처에 같이 숨을 수 있는 인원(BuildingDef.hideCapacity, 기본 1). 조가 달라도 같이 숨는다 */
+export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number }
 
 // ---- 사물 상호작용 (GDD 4-1, P-13). 종류별 효과는 shared/interactables.ts 의 OBJ 표 ----
 export type InteractableKind = 'door' | 'lightSwitch' | 'hideSpot' | 'blind' | 'faucet' | 'smartBoard'

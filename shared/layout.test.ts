@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
 import { LAYOUT, WORLD } from './constants';
-import { FLOOR_INDEX, buildLayout, findPath, floorExtent, getRoom, roomCenter, segmentsBlock, stairGeom } from './layout';
+import { FLOOR_INDEX, HIDE_CAPACITY_DEFAULT, buildLayout, findPath, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, segmentsBlock, stairGeom } from './layout';
 import type { BuildingDef, Rect } from './types';
 
 const layout = buildLayout(building as unknown as BuildingDef);
@@ -91,6 +91,46 @@ describe('buildLayout', () => {
       expect(h.pos.z).toBeGreaterThan(r.rect.z0); expect(h.pos.z).toBeLessThan(r.rect.z1);
     }
     expect(layout.floors.find((f) => f.id === '3F')!.hideSpots.length).toBeGreaterThan(0);
+  });
+
+  it('hide spot capacity comes from building data: wc stall 2, others 1 (GDD 4절 Q-8)', () => {
+    const def = building as unknown as BuildingDef;
+    expect(def.hideCapacity).toMatchObject({ wc: 2, hall: 4 });
+    expect(HIDE_CAPACITY_DEFAULT).toBe(1);
+    for (const f of layout.floors) for (const h of f.hideSpots) {
+      const type = f.rooms.find((r) => r.id === h.roomId)!.type;
+      expect(h.capacity, h.id).toBe(def.hideCapacity?.[type] ?? 1);
+      expect(hideCapacity(f, h.id)).toBe(h.capacity);
+    }
+    const f3 = layout.floors.find((f) => f.id === '3F')!;
+    expect(f3.hideSpots.some((h) => h.capacity === 2)).toBe(true);   // 화장실 칸
+    expect(f3.hideSpots.some((h) => h.capacity === 1)).toBe(true);   // 교탁 밑·청소도구함
+    expect(hideCapacity(f3, 'nope')).toBe(0);
+    // 데이터만 바꾸면 정원이 바뀐다
+    const alt = buildLayout({ ...def, hideCapacity: { classroom: 3 } });
+    const typeOf = (id: string) => alt.floors.flatMap((f) => f.rooms).find((r) => r.id === id)!.type;
+    const altSpots = alt.floors.flatMap((f) => f.hideSpots);
+    expect(altSpots.filter((h) => typeOf(h.roomId) === 'classroom').length).toBeGreaterThan(0);
+    for (const h of altSpots) expect(h.capacity).toBe(typeOf(h.roomId) === 'classroom' ? 3 : 1);
+  });
+
+  it('hold room is the 2F main office with 8 seats inside, apart, clear of doors (P-24)', () => {
+    const def = building as unknown as BuildingDef;
+    expect(def.holdRoomId).toBe('2f-main-office');
+    const r = getRoom(layout, def.holdRoomId)!;
+    expect(r.floor).toBe('2F');
+    const seats = holdSeats(layout, def);
+    expect(seats).toHaveLength(8);
+    const m = 0.4;
+    for (const s of seats) {
+      expect(s.x).toBeGreaterThan(r.rect.x0 + m); expect(s.x).toBeLessThan(r.rect.x1 - m);
+      expect(s.z).toBeGreaterThan(r.rect.z0 + m); expect(s.z).toBeLessThan(r.rect.z1 - m);
+      for (const d of r.doors) expect(Math.hypot(s.x - d.pos.x, s.z - d.pos.z)).toBeGreaterThan(1.5);
+    }
+    for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++) {
+      expect(Math.hypot(seats[i]!.x - seats[j]!.x, seats[i]!.z - seats[j]!.z), `${i}-${j}`).toBeGreaterThan(0.8);
+    }
+    expect(holdSeats(layout, { ...def, holdRoomId: 'nope' })).toEqual([]);
   });
 
   it('is deterministic', () => {

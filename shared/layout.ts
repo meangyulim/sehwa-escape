@@ -115,7 +115,10 @@ function placeNorth(widths: number[], desired: number[], obstacles: Interval[], 
   return res;
 }
 
-function hideSpotsFor(room: RoomLayout, south: boolean): HideSpot[] {
+/** 은신처 정원 기본값(GDD 4절 Q-8). BuildingDef.hideCapacity 에 없는 종류는 이 값 */
+export const HIDE_CAPACITY_DEFAULT = 1;
+
+function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideCapacity']): HideSpot[] {
   const { x0, x1, z0, z1 } = room.rect;
   const w = x1 - x0;
   const deep = (off: number) => (south ? z1 - off : z0 + off);
@@ -128,7 +131,8 @@ function hideSpotsFor(room: RoomLayout, south: boolean): HideSpot[] {
     case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: mid }); break;         // 서가 사이 3
     default: break;
   }
-  return pts.map((pos, i) => ({ id: `${room.id}-h${i + 1}`, roomId: room.id, pos }));
+  const capacity = caps?.[room.type] ?? HIDE_CAPACITY_DEFAULT;
+  return pts.map((pos, i) => ({ id: `${room.id}-h${i + 1}`, roomId: room.id, pos, capacity }));
 }
 
 interface StairPlan { idx: number; x: number; south: boolean; host?: string; floors?: FloorId[] }   // idx = stairs.xRatio 의 index
@@ -375,8 +379,8 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
   //  난간은 중앙 벽·옆벽에 붙어 있어 따로 선분이 없다.
   for (const s of stairs) { const g = stairGeom(s); walls.push(vSeg(g.cx, Math.min(g.zEntry, g.zLand), Math.max(g.zEntry, g.zLand))); }
 
-  for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true));
-  for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false));
+  for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true, def.hideCapacity));
+  for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false, def.hideCapacity));
 
   const objects = placeObjects(rooms, hideSpots);
   // 서쪽 끝 잠긴 연결문(세화고 쪽): 복도 서쪽 끝 벽, 서쪽 끝이 방이면 그 방의 서쪽 벽. 벽은 막힌 채로 둔다
@@ -548,6 +552,19 @@ export function getRoom(layout: Layout, roomId: string): RoomLayout | undefined 
 
 export function roomCenter(r: RoomLayout): Vec2 {
   return { x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 };
+}
+
+/** 대기석 월드 좌표(T3-4): BuildingDef.holdSeats 의 u·v 비율을 holdRoomId 방 rect 에 얹는다. 대기 방이 없으면 [] */
+export function holdSeats(layout: Layout, def: BuildingDef): Vec2[] {
+  const r = getRoom(layout, def.holdRoomId);
+  if (!r) return [];
+  const { x0, x1, z0, z1 } = r.rect;
+  return (def.holdSeats ?? []).map(({ u, v }) => ({ x: x0 + u * (x1 - x0), z: z0 + v * (z1 - z0) }));
+}
+
+/** 이 층 은신처 spotId 의 정원. 모르는 id 는 0(숨을 수 없음) */
+export function hideCapacity(floor: FloorLayout, spotId: string): number {
+  return floor.hideSpots.find((h) => h.id === spotId)?.capacity ?? 0;
 }
 
 // ───────────── 길찾기 그래프 ─────────────

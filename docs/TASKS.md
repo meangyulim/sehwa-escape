@@ -313,10 +313,11 @@
   추가(P-24 ②): GDD 5절 '층 이동' 하위 4줄 — 한 층 60초 → 학생 있는 층 중 가중 무작위(학생 수 + 안 간 시간÷30, 방금 층 제외), 방송·'딩' 우선, 시작 후 60초는 5층 금지, 밤 시작 자리는 조마다 5층 3-1~3-6반, 보조 순찰자는 만들지 않음. 완료 기준에 여러 층 시뮬 1인당 잡힘 1~3회·긴장 공백 중앙값 240초 이하. 또 서버: 은신처 정원(T3-4 데이터) 적용과 `ui.hideFull`, 낮 순찰 혼잣말 `chaser.dayHum`.
   추가(12/13): T2-3 결과(지금 층에 쫓을 학생이 없으면 학생이 가장 많은 층으로 계단 이동)에 이어서 — 계단으로 쫓아 올라가고 내려가기(T3-1c 계단 노드), 반층 방 포함. H-13 리뷰의 '층 바뀐 직후 옛 층 snap 보간'(client/src/net)도 함께. GDD 5절 방송 유인·보조 순찰자가 데이터·수치가 비어 있으면 Q 항목으로 적고 기본값으로 진행.
   완료 기준: 테스트, 시뮬을 여러 층으로 돌릴 수 있으면 지표 목표 안, `TEACHER_PIN=임시 npx tsx tools/bots.ts` 30개 10분 틱 최대 ≤5ms, typecheck·test·build·lint 통과.
-- [ ] **T3-4 대기 방·은신처 정원 데이터 (P-24 ①, Q-8)** · integrator(opus)
+- [x] **T3-4 대기 방·은신처 정원 데이터 (P-24 ①, Q-8)** · integrator(opus)
   읽기: PLANNING_INBOX P-24·Q-8 답, GDD 4·4-1절, SPACES office, shared/interactables.ts·types.ts, data/building.json, CONTRACTS 3절 4번
   `holdRoomId`를 `2f-main-office`로(대기석 8자리 위치를 데이터로), 은신처 사물에 정원(기본 1, 화장실 칸 2, 강당 무대 커튼 4)을 데이터 필드로, CONTRACTS 3절 4번 '은신처 하나에 한 사람' → '정원(데이터)'. server/src는 고치지 않는다(T3-2가 적용).
   완료 기준: 계약 테스트, typecheck·test·build 통과, 계약 변경 기록.
+  결과(12/13): building.json `holdRoomId: 2f-main-office`·`holdSeats` 8자리(동쪽 끝 소파 둘레, u·v 비율)·`hideCapacity {wc:2, hall:4}`, types `HideSpot.capacity`·`BuildingDef.holdSeats/hideCapacity`, layout `holdSeats()`·`hideCapacity()`·`HIDE_CAPACITY_DEFAULT`. shared 테스트 2개 추가(59 통과), chaser 제외 전체 176 통과, shared·client(teacher 제외)·server(chaser.test 제외) typecheck 통과. 남은 실패는 모두 진행 중인 남의 작업: chaser.test 4개·`LURE_STAY_S`(T3-2), build의 `./teacherMap` 없음(H-15). 강당 무대 커튼 은신처는 아직 없음(만들면 hall=4 자동). T3-2가 할 일: 숨기 거부를 정원으로, 잡힌 자리를 `holdSeats` 순서로.
 - [x] **T3-6 B1 창 정리 (Q-7)** · world-builder(sonnet)
   읽기: PLANNING_INBOX Q-7 답, SPACES 'B1 공통'·lab, TASKS T3-1d 결과 줄
   B1 창을 모두 없애고(달빛 바닥 패치도), 지구과학실 남벽에 높은 띠창 하나(아래턱 1.8m, 높이 0.6m, 달빛은 급식실의 절반). 캡처 `tools/out/world-all/`에 B1 2장, 삼각형 한도 안, typecheck·build 통과.
@@ -381,3 +382,4 @@
 - 12/13 · T2-3 protocol: `CHASER_STATE.DAY`(4, 낮의 교무부장님), 타입 `ChaserSayKey`('dayRun'|'dayBow'), C `greet`, S `chaserSay {f,key,line,to}` / constants `CHASER.LINE_GAP_S·DAY_SCOLD_DIST·GREET_DIST·DAY_BOW_S·SPEEDUP_MAX` / data/lines.json `chaser.dayRun·dayBow`(임시 3줄씩, content-writer 확인) / CONTRACTS 3절 3·4·6·14번 · P-14 낮 교무부장님(뛰지 말고·합장 인사), 서버 추격자 연결 · server-dev
 - 12/13 · T3-1c constants `LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD` 추가, `STAIR_NODE_S` 1.0→0.5 / layout `stairGeom()`·`StairGeom` export, 계단실 중앙 벽을 `FloorLayout.walls`에, nav 계단 노드 S·N → S·U·L·D(층 전환 간선 = 층참 L, 주인 규칙은 CONTRACTS 2절 '계단실') · 월드 stairLink와 같은 자리에서 층 전환, 서버 이동 검증·시야가 중앙 벽을 막음 · integrator
 - 12/13 · T2-5a protocol 주석만(타입 변경 없음): C `setTeam` 판이 끝나기 전까지(밤에도), `CLOSE.TIMEOUT` = hello 없음 + 끝난 방 정리 / CONTRACTS 1절 net(재접속 지터, 죽은 token 지움)·3절 1(다음 틱 roster, 재접속 loot·board, 밤 늦은 입장 자동 배정, 하트비트, PIN 시도 제한·방 20개)·3(강제 이동 뒤 옛 pose 버림, 서버가 보는 자세)·4(은신 벽·1인·이동 3m)·4절(벽 너머 조작·투척 금지, 간식 무방비, 층 전환, greet) · server-dev
+- 12/13 · T3-4 types `HideSpot.capacity`(필수)·`BuildingDef.holdSeats?: {u,v}[]`·`BuildingDef.hideCapacity?: Partial<Record<RoomType, number>>` / layout `HIDE_CAPACITY_DEFAULT`(1)·`holdSeats(layout, def)`·`hideCapacity(floor, spot)` / building.json `holdRoomId` 3f-rights → `2f-main-office`, `holdSeats` 8자리, `hideCapacity {wc:2, hall:4}` / CONTRACTS 3절 4번(은신처 하나에 한 사람 → 정원, 조 무관, `ui.hideFull`)·6번(대기 방·대기석) · P-24 ①, Q-8 · integrator
