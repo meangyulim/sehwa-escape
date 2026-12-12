@@ -1,7 +1,7 @@
 // 접속 관리: hello(입장·교사 PIN·token 재접속), 방 만들기·라우팅, 메시지 속도 제한, 빈 방 정리.
 // ws 를 직접 모른다 — index.ts 가 Conn 으로 감싸 넘긴다(테스트는 가짜 Conn).
 import { RULES } from '@sehwa/shared/constants';
-import type { C2S, RoomMode, S2C } from '@sehwa/shared/protocol';
+import { CLOSE, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
 import { Room, type Conn, type Session } from './room';
 import { SRV } from './tuning';
 import { cleanName, parseC2S } from './validate';
@@ -39,7 +39,7 @@ export class Hub {
     s.tokens = Math.min(SRV.MSG_BURST, s.tokens + ((now - s.refillAt) / 1000) * SRV.MSG_RATE);
     s.refillAt = now;
     if (s.tokens < 1) {
-      if (++s.dropped > SRV.MSG_ABUSE) s.conn.close();
+      if (++s.dropped > SRV.MSG_ABUSE) s.conn.close(CLOSE.ABUSE);
       return;
     }
     s.tokens -= 1;
@@ -54,7 +54,7 @@ export class Hub {
   tick(now: number): void {
     for (const s of this.pending) {
       if (s.room) this.pending.delete(s);
-      else if (now - s.openedAt > SRV.HELLO_TIMEOUT_MS) { this.pending.delete(s); s.conn.close(); }
+      else if (now - s.openedAt > SRV.HELLO_TIMEOUT_MS) { this.pending.delete(s); s.conn.close(CLOSE.TIMEOUT); }
     }
     for (const room of this.rooms.values()) {
       room.tick(now);
@@ -79,11 +79,11 @@ export class Hub {
       const eq = this.opts.pinEquals ?? ((a, b) => a === b);
       if (!pin || m.pin === undefined || !eq(m.pin, pin)) {
         this.reply(s, { t: 'error', code: 'badPin', msg: '교사 PIN이 맞지 않아요' });
-        s.conn.close();
+        s.conn.close(CLOSE.BAD_PIN);
         return;
       }
       let room: Room | undefined;
-      if (m.room === '') room = this.createRoom(m.mode ?? 'shared', SRV.TEAMS_DEFAULT, now);
+      if (m.room === '') room = this.createRoom(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
       else room = this.rooms.get(m.room);
       if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
       const token = this.opts.newToken();

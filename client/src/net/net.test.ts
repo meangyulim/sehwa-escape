@@ -1,0 +1,150 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { NET, RULES } from '@sehwa/shared/constants';
+import { CLOSE, type C2S, type S2C } from '@sehwa/shared/protocol';
+import { RETRY_MS, createNet, type GameNet, type SocketLike } from './index';
+
+class FakeSocket implements SocketLike {
+  readyState = 0;
+  sent: C2S[] = [];
+  onopen: (() => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(readonly url: string) {}
+  send(d: string) { this.sent.push(JSON.parse(d) as C2S); }
+  close() { this.drop(1000); }
+  open() { this.readyState = 1; this.onopen?.(); }
+  push(m: S2C) { this.onmessage?.({ data: JSON.stringify(m) }); }
+  drop(code: number) { this.readyState = 3; this.onclose?.({ code }); }
+}
+
+let sockets: FakeSocket[];
+let clock: number;
+let timers: { at: number; fn: () => void }[];
+let store: Map<string, string>;
+let net: GameNet;
+const last = () => sockets.at(-1)!;
+function advance(ms: number) {
+  clock += ms;
+  const due = timers.filter((t) => t.at <= clock);
+  timers = timers.filter((t) => t.at > clock);
+  for (const t of due) t.fn();
+}
+const welcome = (over: Partial<Extract<S2C, { t: 'welcome' }>> = {}): S2C => ({
+  t: 'welcome', you: 3, role: 'student', token: 'tok-a', room: '1234', phase: 'lobby', players: [], endsAt: null,
+  pos: { f: '3F', x: 1, z: 0, yaw: 0 }, teams: 5, ...over,
+});
+
+beforeEach(() => {
+  sockets = []; clock = 0; timers = []; store = new Map();
+  net = createNet({
+    socket: (u) => { const s = new FakeSocket(u); sockets.push(s); return s; },
+    storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) },
+    now: () => clock,
+    later: (fn, ms) => { const t = { at: clock + ms, fn }; timers.push(t); return t; },
+    cancel: (id) => { timers = timers.filter((t) => t !== id); },
+  });
+});
+
+async function join(hello: C2S = { t: 'hello', room: '1234', name: '가', role: 'student' }) {
+  const p = net.connect('ws://test');
+  last().open();
+  await p;
+  net.send(hello);
+  last().push(welcome());
+}
+
+describe('net (CONTRACTS 1)', () => {
+  it('connect rejects when the socket never opens', async () => {
+    const p = net.connect('ws://x');
+    last().drop(1006);
+    await expect(p).rejects.toThrow();
+  });
+  it('on/unsubscribe, count from welcome, move sends setTeam', async () => {
+    const seen: string[] = [];
+    const off = net.on('roster', (m) => seen.push(String(m.players.length)));
+    expect(net.count).toBe(RULES.MAX_TEAMS);
+    await join();
+    expect(net.count).toBe(5);
+    expect(net.connected).toBe(true);
+    last().push({ t: 'roster', players: [] });
+    off();
+    last().push({ t: 'roster', players: [] });
+    expect(seen).toEqual(['0']);
+    net.move(4, 2);
+    expect(last().sent.at(-1)).toEqual({ t: 'setTeam', id: 4, team: 2 });
+  });
+  it('a throwing handler does not stop the others', async () => {
+    let ok = false;
+    const err = console.error; console.error = () => {};
+    net.on('roster', () => { throw new Error('x'); });
+    net.on('roster', () => { ok = true; });
+    await join();
+    last().push({ t: 'roster', players: [] });
+    console.error = err;
+    expect(ok).toBe(true);
+  });
+  it('drops the connection → reconnects with the token, backing off', async () => {
+    await join();
+    const first = last();
+    first.drop(1006);
+    expect(net.connected).toBe(false);
+    expect(sockets).toHaveLength(1);
+    advance(RETRY_MS);
+    expect(sockets).toHaveLength(2);
+    last().drop(1006);                  // still down
+    advance(RETRY_MS);
+    expect(sockets).toHaveLength(2);    // second wait is 2 × RETRY_MS
+    advance(RETRY_MS);
+    expect(sockets).toHaveLength(3);
+    last().open();
+    expect(last().sent[0]).toEqual({ t: 'hello', room: '1234', name: '가', role: 'student', token: 'tok-a' });
+    last().push(welcome());
+    expect(net.connected).toBe(true);
+  });
+  it('never stores or resends the teacher pin; reload reuses the tab token for the same room', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999', teams: 4 });
+    expect(last().sent[0]).toMatchObject({ pin: '9999', teams: 4 });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    expect([...store.values()].join()).not.toContain('9999');
+    last().drop(1006); advance(RETRY_MS); last().open();
+    expect(last().sent[0]).toEqual({ t: 'hello', room: '5555', name: '교사', role: 'teacher', token: 'tok-t' });
+    // a fresh page in the same tab typing the same room code
+    net.close();
+    const q = net.connect('ws://t'); last().open(); await q;
+    net.send({ t: 'hello', room: '5555', name: '교사', role: 'teacher', pin: '1' });
+    expect(last().sent[0]).toMatchObject({ token: 'tok-t' });
+  });
+  it('no reconnect after a CLOSE code; kicked forgets the token', async () => {
+    await join();
+    last().drop(CLOSE.REPLACED);
+    advance(RETRY_MAX());
+    expect(sockets).toHaveLength(1);
+    await join();
+    last().drop(CLOSE.KICKED);
+    advance(RETRY_MAX());
+    expect(sockets).toHaveLength(2);
+    expect(store.size).toBe(0);
+  });
+  it('close() stops reconnecting', async () => {
+    await join();
+    net.close();
+    advance(RETRY_MAX());
+    expect(sockets).toHaveLength(1);
+  });
+  it('getInterpolated renders INTERP_MS behind the estimated server clock', async () => {
+    expect(net.getInterpolated()).toBeNull();
+    await join();
+    const server0 = 50_000;          // server clock = local + 50 000, no network delay
+    clock = 0;
+    last().push({ t: 'snap', f: '3F', ts: server0, p: [[7, 0, 0, 0, 0, 0]], c: null });
+    clock = 100;
+    last().push({ t: 'snap', f: '3F', ts: server0 + 100, p: [[7, 1, 0, 0, 0, 0]], c: null });
+    const r = net.getInterpolated(100 + NET.INTERP_MS / 2)!;
+    expect(r.p[0]![1]).toBeCloseTo(0.5);
+    expect(net.getInterpolated(100 + NET.INTERP_MS)!.p[0]![1]).toBeCloseTo(1);
+  });
+});
+
+function RETRY_MAX() { return 60_000; }

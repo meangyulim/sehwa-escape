@@ -100,7 +100,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
           teacher = m.role === 'teacher';
           players.forEach(p => { if (p.team > net.count) p.team = 0; });
           emit({ t: 'welcome', players, role: m.role, room, token: '', phase, endsAt,
-            pos: teacher ? null : spawn, you: teacher ? 0 : 1 });
+            pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count });
           emit({ t: 'board', teams: board() });
           if (teacher) sync(); else post({ t: 'sync' });
           setInterval(snapshot, 1000 / NET.TICK_HZ);

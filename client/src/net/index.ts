@@ -1,0 +1,182 @@
+// Client network layer (CONTRACTS 1·3). One WebSocket per tab: JSON messages from shared/protocol.ts,
+// snapshot buffer + interpolation for remote players, and automatic token reconnect.
+// The server is the source of truth: this module never changes positions on its own, it only reports them.
+import { NET, RULES } from '@sehwa/shared/constants';
+import { CLOSE, type C2S, type S2C } from '@sehwa/shared/protocol';
+import { interpolate, nextOffset, pushSnap, type Interpolated, type Snap } from './interp';
+
+export type { Interpolated } from './interp';
+type Message<K extends S2C['t']> = Extract<S2C, { t: K }>;
+type Hello = Extract<C2S, { t: 'hello' }>;
+type Handler = (m: S2C) => void;
+
+/** The part of WebSocket this module uses (tests pass a fake). */
+export interface SocketLike {
+  readonly readyState: number;
+  onopen: (() => void) | null;
+  onclose: ((e: { code: number }) => void) | null;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onerror: (() => void) | null;
+  send(data: string): void;
+  close(code?: number): void;
+}
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export interface NetDeps {
+  socket(url: string): SocketLike;
+  /** Per-tab storage for the reconnect token (sessionStorage). null = do not keep it. */
+  storage: Store | null;
+  /** Local monotonic clock in ms (performance.now). */
+  now(): number;
+  later(fn: () => void, ms: number): unknown;
+  cancel(id: unknown): void;
+}
+
+export interface GameNet {
+  /** Opens the socket. Resolves when open, rejects if it cannot open. Send hello after this. */
+  connect(url: string): Promise<void>;
+  /** Sends if open, otherwise drops (pose and the like are resent anyway). A hello is remembered (never its pin) for reconnecting. */
+  send(m: C2S): void;
+  /** Subscribe to one server message type. Returns an unsubscribe function. */
+  on<K extends S2C['t']>(type: K, handler: (m: Message<K>) => void): () => void;
+  /** Remote players and the chaser on the floor of the latest snaps, NET.INTERP_MS behind the server.
+   *  now = local performance.now() time (requestAnimationFrame's timestamp works). null before the first snap. */
+  getInterpolated(now?: number): Interpolated | null;
+  /** Team count of the room (welcome.teams). RULES.MAX_TEAMS until welcome. */
+  readonly count: number;
+  /** Teacher: move a student to a team in the lobby (C setTeam). */
+  move(id: number, team: number): void;
+  /** True while a welcomed session is open. */
+  readonly connected: boolean;
+  /** Close for good (no reconnect). */
+  close(): void;
+}
+
+const TOKEN_KEY = 'sehwa.session';
+const OPEN = 1;
+/** Reconnect wait: RETRY_MS × 2^n up to RETRY_MAX_MS, forever until welcome or a CLOSE code. */
+export const RETRY_MS = 500;
+export const RETRY_MAX_MS = 5000;
+
+interface Saved { room: string; role: Hello['role']; token: string }
+
+export function createNet(deps: NetDeps): GameNet {
+  const handlers = new Map<string, Set<Handler>>();
+  let ws: SocketLike | null = null;
+  let url = '';
+  let hello: Hello | null = null;      // last hello without pin; after welcome it carries the token
+  let welcomed = false;
+  let stopped = false;
+  let tries = 0;
+  let timer: unknown = null;
+  let teams: number = RULES.MAX_TEAMS;
+  let offset: number | null = null;
+  const snaps: Snap[] = [];
+
+  function load(): Saved | null {
+    try {
+      const v = JSON.parse(deps.storage?.getItem(TOKEN_KEY) ?? 'null') as Saved | null;
+      return v && typeof v.token === 'string' && typeof v.room === 'string' ? v : null;
+    } catch { return null; }
+  }
+  function save(v: Saved | null) {
+    try { if (v) deps.storage?.setItem(TOKEN_KEY, JSON.stringify(v)); else deps.storage?.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  }
+
+  function dispatch(m: S2C) {
+    switch (m.t) {
+      case 'welcome':
+        welcomed = true; tries = 0; teams = m.teams;
+        snaps.length = 0; offset = null;
+        if (hello) hello = { t: 'hello', room: m.room, name: hello.name, role: m.role, token: m.token };
+        save({ room: m.room, role: m.role, token: m.token });
+        break;
+      case 'snap':
+        offset = nextOffset(offset, m.ts - deps.now());
+        pushSnap(snaps, { f: m.f, ts: m.ts, p: m.p, c: m.c });
+        break;
+    }
+    for (const h of handlers.get(m.t) ?? []) {
+      try { h(m); } catch (e) { console.error(e); }
+    }
+  }
+
+  function open(resolve?: () => void, reject?: (e: Error) => void) {
+    const s = deps.socket(url);
+    ws = s;
+    let opened = false;
+    s.onopen = () => {
+      opened = true;
+      if (resolve) resolve();
+      else if (hello) s.send(JSON.stringify(hello));   // reconnect: same seat by token
+    };
+    s.onmessage = (e) => {
+      if (typeof e.data !== 'string') return;
+      let m: S2C;
+      try { m = JSON.parse(e.data) as S2C; } catch { return; }
+      if (m && typeof m.t === 'string') dispatch(m);
+    };
+    s.onerror = () => { /* onclose follows */ };
+    s.onclose = (e) => {
+      if (ws !== s) return;
+      ws = null;
+      const was = welcomed;
+      welcomed = false;
+      if (!opened && reject) return reject(new Error('connect failed'));
+      if (e.code === CLOSE.KICKED) save(null);
+      if (stopped || e.code >= 4000 || !hello?.token || (!was && tries === 0)) return;
+      const wait = Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** tries++);
+      timer = deps.later(() => { timer = null; if (!stopped) open(); }, wait);
+    };
+  }
+
+  const api: GameNet = {
+    connect(u: string) {
+      url = u; stopped = false;
+      if (timer !== null) { deps.cancel(timer); timer = null; }
+      if (ws) { const old = ws; ws = null; old.close(); }
+      return new Promise<void>((resolve, reject) => open(resolve, reject));
+    },
+    send(m: C2S) {
+      if (m.t === 'hello') {
+        const saved = load();
+        const token = m.token ?? (saved && m.room !== '' && saved.room === m.room && saved.role === m.role ? saved.token : undefined);
+        hello = { t: 'hello', room: m.room, name: m.name, role: m.role, token, mode: m.mode, teams: m.teams };
+        m = { ...m, token };
+      }
+      if (ws && ws.readyState === OPEN) ws.send(JSON.stringify(m));
+    },
+    on(type, handler) {
+      let set = handlers.get(type);
+      if (!set) handlers.set(type, (set = new Set()));
+      set.add(handler as Handler);
+      return () => { set.delete(handler as Handler); };
+    },
+    getInterpolated(now = deps.now()) {
+      return offset === null ? null : interpolate(snaps, now + offset - NET.INTERP_MS);
+    },
+    get count() { return teams; },
+    move(id: number, team: number) { api.send({ t: 'setTeam', id, team }); },
+    get connected() { return welcomed && ws !== null; },
+    close() {
+      stopped = true;
+      if (timer !== null) { deps.cancel(timer); timer = null; }
+      const s = ws; ws = null; welcomed = false;
+      s?.close();
+    },
+  };
+  return api;
+}
+
+function browserDeps(): NetDeps {
+  let storage: Store | null = null;
+  try { storage = window.sessionStorage; } catch { /* blocked */ }
+  return {
+    socket: (u) => new WebSocket(u) as unknown as SocketLike,
+    storage,
+    now: () => performance.now(),
+    later: (fn, ms) => setTimeout(fn, ms),
+    cancel: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+  };
+}
+
+export const net: GameNet = createNet(browserDeps());

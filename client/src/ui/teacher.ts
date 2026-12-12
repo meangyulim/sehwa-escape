@@ -118,13 +118,20 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
   get('time').textContent = clock(duration);
   const timer = setInterval(tick, 500);
   const points = root.querySelector('.points')!;
-  net.on('snap', m => {
-    if (m.f !== floor.id) return;
+  // [id,x,z] on this floor, chasers [x,z,state] on this floor
+  function draw(people: [number,number,number][], chasers: [number,number,number][]) {
     const group = new Map(players.map(p => [p.id,p.team]));
-    points.innerHTML = m.p.map(([id,px,pz]) =>
+    points.innerHTML = people.map(([id,px,pz]) =>
       `<circle cx="${x(px)}" cy="${z(pz)}" r="7" fill="${colors[group.get(id) ?? 0]}" stroke="#10192c" stroke-width="2"/>`
-    ).join('') + (m.c ? `<g transform="translate(${x(m.c[0])} ${z(m.c[1])})">${icon}</g>` : '');
-    get('.status').textContent = m.c ? `◆  ${ui.chaser} · ${ui.alerts[m.c[3]]}` : '';
+    ).join('') + chasers.map(([cx,cz]) => `<g transform="translate(${x(cx)} ${z(cz)})">${icon}</g>`).join('');
+    get('.status').textContent = chasers[0] ? `◆  ${ui.chaser} · ${ui.alerts[chasers[0][2]]}` : '';
+  }
+  net.on('snap', m => {   // fake net preview
+    if (m.f === floor.id) draw(m.p.map(([id,px,pz]) => [id,px,pz]), m.c ? [[m.c[0],m.c[1],m.c[3]]] : []);
+  });
+  net.on('overview', m => {   // real server: every floor at NET.TEAM_HZ
+    draw(m.p.filter(p => p[1] === floor.id).map(([id,,px,pz]) => [id,px,pz]),
+      m.c.filter(c => c[0] === floor.id).map(([,,cx,cz,,state]) => [cx,cz,state]));
   });
   net.on('roster', m => { players = m.players; render(); });
   net.on('phase', m => { phase = m.phase; endsAt = m.endsAt; tick(); render(); });

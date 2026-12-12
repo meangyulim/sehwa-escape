@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RULES } from '@sehwa/shared/constants';
 import { getRoom, segmentsBlock } from '@sehwa/shared/layout';
-import type { S2C } from '@sehwa/shared/protocol';
+import { CLOSE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { FLOORS, LAYOUT, OBJECTS } from './data';
 import { Hub } from './hub';
@@ -11,8 +11,9 @@ import { SRV } from './tuning';
 class FakeConn {
   msgs: S2C[] = [];
   closed = false;
+  code: number | undefined;
   send(d: string) { this.msgs.push(JSON.parse(d) as S2C); }
-  close() { this.closed = true; }
+  close(code?: number) { this.closed = true; this.code = code; }
   of<T extends S2C['t']>(t: T): Extract<S2C, { t: T }>[] { return this.msgs.filter((m) => m.t === t) as Extract<S2C, { t: T }>[]; }
   last<T extends S2C['t']>(t: T): Extract<S2C, { t: T }> | undefined { return this.of(t).at(-1); }
 }
@@ -27,9 +28,9 @@ beforeEach(() => {
 
 function connect() { const c = new FakeConn(); const s = hub.open(c, now); return { c, s }; }
 function send(s: Session, m: object) { hub.message(s, JSON.stringify(m), now); }
-function teacher(mode?: 'shared' | 'separate') {
+function teacher(mode?: 'shared' | 'separate', teams?: number) {
   const t = connect();
-  send(t.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', mode });
+  send(t.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', mode, teams });
   const w = t.c.last('welcome')!;
   return { ...t, code: w.room, room: hub.rooms.get(w.room)! };
 }
@@ -359,5 +360,79 @@ describe('phases', () => {
     const a = student(t.code);
     for (let i = 0; i < SRV.MSG_BURST + SRV.MSG_ABUSE + 5; i++) send(a.s, { t: 'land' });
     expect(a.c.closed).toBe(true);
+  });
+});
+
+describe('teacher contracts (T2-2n)', () => {
+  it('hello.teams sets the team count (clamped), welcome carries it', () => {
+    const t = teacher('shared', 4);
+    expect(t.room.teams).toBe(4);
+    expect(t.c.last('welcome')?.teams).toBe(4);
+    expect(student(t.code).w.teams).toBe(4);
+    expect(teacher('shared', 9).room.teams).toBe(RULES.MAX_TEAMS);
+    expect(teacher('shared', 1).room.teams).toBe(SRV.TEAMS_MIN);
+    expect(teacher().room.teams).toBe(SRV.TEAMS_DEFAULT);
+    const bad = connect();
+    send(bad.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', teams: 4.5 });
+    expect(bad.c.msgs).toHaveLength(0);
+  });
+  it('team count limits seats and auto-assign', () => {
+    const t = teacher('shared', 4);
+    const a = student(t.code);
+    into(t.room, a.s, a.id, '2-5');
+    send(a.s, { t: 'team', team: 5 });
+    expect(a.c.last('error')?.code).toBe('notAllowed');
+    const ss = Array.from({ length: 6 }, (_, i) => student(t.code, `s${i}`));
+    send(t.s, { t: 'admin', cmd: 'start' });
+    for (const s of [a, ...ss]) expect(player(t.room, s.id).team).toBeLessThanOrEqual(4);
+  });
+  it('setTeam: teacher moves a student anywhere in the lobby, keeps capacity, students cannot', () => {
+    const t = teacher();
+    const ss = Array.from({ length: 5 }, (_, i) => student(t.code, `s${i}`));
+    send(t.s, { t: 'setTeam', id: ss[0]!.id, team: 3 });
+    expect(player(t.room, ss[0]!.id).team).toBe(3);
+    expect(ss[1]!.c.last('roster')?.players.find((p) => p.id === ss[0]!.id)?.team).toBe(3);
+    for (const s of ss.slice(1, 4)) send(t.s, { t: 'setTeam', id: s.id, team: 3 });
+    send(t.s, { t: 'setTeam', id: ss[4]!.id, team: 3 });
+    expect(t.c.last('error')?.code).toBe('full');
+    expect(player(t.room, ss[4]!.id).team).toBe(0);
+    send(t.s, { t: 'setTeam', id: ss[4]!.id, team: 7 });
+    expect(t.c.last('error')?.code).toBe('notAllowed');
+    send(t.s, { t: 'setTeam', id: 999, team: 1 });
+    expect(t.c.last('error')?.code).toBe('notAllowed');
+    send(ss[4]!.s, { t: 'setTeam', id: ss[4]!.id, team: 1 });
+    expect(ss[4]!.c.last('error')?.code).toBe('notAllowed');
+    expect(player(t.room, ss[4]!.id).team).toBe(0);
+    send(t.s, { t: 'admin', cmd: 'start' });
+    const before = player(t.room, ss[0]!.id).team;
+    send(t.s, { t: 'setTeam', id: ss[0]!.id, team: before === 1 ? 2 : 1 });
+    expect(player(t.room, ss[0]!.id).team).toBe(before);
+  });
+  it('overview goes to teachers only, every floor, at TEAM_HZ', () => {
+    const t = teacher();
+    const a = student(t.code), b = student(t.code, '나');
+    send(t.s, { t: 'admin', cmd: 'start' });
+    for (let i = 0; i < 10; i++) { now += 100; hub.tick(now); }
+    const ov = t.c.of('overview');
+    expect(ov.length).toBeGreaterThanOrEqual(1);
+    expect(ov.length).toBeLessThanOrEqual(Math.ceil(10 / Math.round(10 / 2)));
+    const last = ov.at(-1)!;
+    expect(last.p.map((q) => q[0]).sort()).toEqual([a.id, b.id].sort());
+    expect(last.p[0]![1]).toBe(SRV.NIGHT_FLOOR);
+    expect(last.c).toEqual([]);
+    expect(t.c.of('snap')).toHaveLength(0);
+    expect(a.c.of('overview')).toHaveLength(0);
+  });
+  it('intentional closes carry CLOSE codes', () => {
+    const t = teacher();
+    const a = student(t.code);
+    const a2 = connect();
+    send(a2.s, { t: 'hello', room: t.code, name: '학생', role: 'student', token: a.w.token });
+    expect(a.c.code).toBe(CLOSE.REPLACED);
+    send(t.s, { t: 'admin', cmd: 'kick', arg: a.id });
+    expect(a2.c.code).toBe(CLOSE.KICKED);
+    const x = connect();
+    send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: 'nope' });
+    expect(x.c.code).toBe(CLOSE.BAD_PIN);
   });
 });

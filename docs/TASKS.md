@@ -240,10 +240,11 @@
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
   완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
   ui 부분 결과(12/12, Codex Astra H-9): 낮 대기실·교사 화면·전환 연출, 가짜 net으로 2탭 검증, 콘솔 에러 0, 캡처 tools/out/ui-stage2/.
-- [ ] **T2-2n 클라 net 계층 + 교사 화면 계약 3건** · server-dev(opus) — T2-1 다음
+- [x] **T2-2n 클라 net 계층 + 교사 화면 계약 3건** · server-dev(opus) — T2-1 다음
   읽기: CONTRACTS 1·3절, HANDOFF H-9 결과 줄, client/src/ui/fakeNet.ts(가짜 net이 기대하는 모양), shared/protocol.ts
   ① `client/src/net/index.ts`에 CONTRACTS 1절 `net`(connect·send·on·getInterpolated) 구현, 스냅샷 보간(100ms 지연), 재접속 token ② 계약 보강: 교사에게 학생 위치·추격자 상태 보내기(교사 평면도), 조 수 설정, 교사가 학생 조 옮기기 — protocol·CONTRACTS·계약 변경 기록 ③ ui/의 fakeNet 대신 실제 net으로 바꿔 끼우는 한 줄 연결(`?fake=1`이면 가짜 유지).
   완료 기준: 로컬 서버 + 탭 2개(학생)·1개(교사)로 서로 보이고 부드럽게 움직임, 교사 시작/일시정지/종료·순위표, 콘솔 에러 0, typecheck·test·build 통과.
+  결과(12/12): client/src/net(index·interp, 100ms 보간·시계 추정·token 재접속) + protocol hello.teams·welcome.teams·setTeam·overview·CLOSE, ui는 연결 몇 줄(entry 조 수·real net, teacher overview, lobby 보간)만. 실서버 3탭 Playwright: B가 본 A 보간 프레임당 ≤0.06m 고른 이동, setTeam·4조·시작/일시정지/재개/종료·순위표 4행, 콘솔 에러 0, 캡처 tools/out/net-stage2/. typecheck·test 155·build 통과(lint는 art/lookdev/exterior.ts `_moonDir` 1건, 남의 구역).
 - [ ] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
   읽기: GDD 4·5절, ARCHITECTURE 8절
   할 일: T1-3 코드를 서버 루프에 연결, 잡힘/구출/졸음 판정. 낮(lobby) 동안 chaser `mode: 'day'`(순찰만, 잡지 않음, 달리는 학생 근처에서 "뛰지 말고~!", 조사하면 합장 인사 — P-14). 미니PC 자동 시작 스크립트와 터널 설정 문서(docs/DEPLOY.md), GitHub Pages 배포 워크플로.
@@ -319,5 +320,6 @@
 - 12/12 · T1-1b protocol `PlayerInfo.style: number`(필수) + `STYLE_BIT`·`STYLE_MASK`, constants `LAYOUT.WC_SINK_DX·WC_SINK_DZ`, 북쪽 화장실 수도꼭지를 세면기 앞으로 · GDD 4-2 멋 부리기 자리(동작은 T4-7), 사물 위치가 화장실 부품과 어긋나서 · integrator
 - 12/12 · T1-6b protocol: C `hello`에 `pin?`·`mode?`(교사 room ''=새 방), `admin`에서 `create`·`mode` 삭제, S `welcome`에 `role`·`pos: Spot|null`, `correct`에 `f`·`yaw|null`·`why: MoveWhy`, `rescued.by: number|null`, error `badPin`, 상수 `POSTURE_CODE`·`TEACHER_ID`, 타입 `Spot`·`MoveWhy`·`RoomMode` / layout `segmentsBlock` 끝점 접촉·공선 겹침도 막힘 · H-8 리뷰 3·4·5(교사 무인증, 층 없는 강제 이동, 문설주 꼭짓점 시야 누수). 서버 환경변수 `TEACHER_PIN` (CONTRACTS 3·4절) · integrator
 - 12/12 · T1-6c constants `RULES.TEAM_WIPE_RESPAWN_S` → `SELF_RELEASE_S: 60` / protocol C `standUp`, S `caught.releaseAt`, `rescued.by null` = 스스로 일어남, `MoveWhy` 'revive' → 'release'(대기 방 문 앞), `snap.c` = `ChaserTuple` 5칸(추격 대상 id) + `NO_TARGET` / types `BuildingDef.holdRoomId`(필수), building.json `holdRoomId: "3f-rights"` / CONTRACTS 3절 3·4·6번(숨기 무효는 어느 상태든, `{room}` 출처) · P-23 ③ 잡힌 뒤 60초 스스로 일어남·전멸 복귀 삭제, T1-8b 본인만 조임, T1-6a 발견 · integrator
+- 12/12 · T2-2n protocol: C `hello.teams?`(새 방 조 수), C `setTeam {id,team}`(교사만·로비만), S `welcome.teams`(필수), S `overview`(교사 평면도, 타입 `OverviewPlayer`·`OverviewChaser`), 상수 `CLOSE`(일부러 끊을 때 close 코드, 클라 재접속 안 함). 서버 `Conn.close(code?)`. CONTRACTS 1절 net 인터페이스 구체화(`getInterpolated` 반환형·`count`·`move`·`close`) · H-9 계약 부족 3건(교사 위치·조 수·교사 조 이동), 강퇴·중복 탭 재접속 핑퐁 방지 · server-dev
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder
 - 12/12 · T3-0 types `MezzanineDef`·`FloorDef.mezzanines`·`RoomLayout.dy`·`BuildingDef.elevator`·`BuildingDef.westLink`, RoomType `cafeteria`·`hall`, constants `LAYOUT.MEZZ_DY`, InteractableDef.roomId `'corridor'`(서쪽 연결문) / layout: 반층 방(아래층 소속, 계단참 nav), 층마다 같은 x 엘리베이터 칸(벽 막힘·nav 없음), `<층>-westlink` 잠긴 문 · P-10 반층 공간·편복도·세화고 연결문, Q-2 엘리베이터. 관심 영역 결정: 반층 = 아래층 (CONTRACTS 2절 '건물 레이아웃 규칙') · integrator

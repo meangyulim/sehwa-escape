@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
 import type { ObjState, InteractableDef } from '@sehwa/shared/types';
 import type { fakeNet } from './fakeNet';
+import type { GameNet } from '../net';
 import { createArt, type Character } from '../art';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
@@ -223,6 +224,15 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     }
     const room = world.roomAt(player.pos.x,player.pos.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
+    // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
+    const smooth = (net as Partial<Pick<GameNet,'getInterpolated'>>).getInterpolated?.(now);
+    if (smooth && smooth.f === player.floorId) {
+      for (const [id,x,z,yaw] of smooth.p) {
+        const r = others.get(id);
+        if (r) { r.ch.root.position.set(x,world.floorY,z); r.ch.root.rotation.y = yaw; }
+      }
+      if (smooth.c) { chaser.root.position.set(smooth.c[0],world.floorY,smooth.c[1]); chaser.root.rotation.y = smooth.c[2]; }
+    }
     for (const {ch} of others.values()) if (ch.root.visible) ch.update(dt,0);
     if (chaser.root.visible) chaser.update(dt,PLAYER.WALK);
     world.update(dt,time,camera.position);

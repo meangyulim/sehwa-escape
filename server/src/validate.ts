@@ -29,7 +29,8 @@ export function parseC2S(raw: unknown): C2S | null {
       if (m.token !== undefined && !isStr(m.token, 64)) return null;
       if (m.pin !== undefined && !isStr(m.pin, 64)) return null;
       if (m.mode !== undefined && m.mode !== 'shared' && m.mode !== 'separate') return null;
-      return { t: 'hello', room: m.room, name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined };
+      if (m.teams !== undefined && !isInt(m.teams)) return null;
+      return { t: 'hello', room: m.room, name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined };
     }
     case 'team':
       return isInt(m.team) ? { t: 'team', team: m.team } : null;
@@ -59,6 +60,8 @@ export function parseC2S(raw: unknown): C2S | null {
     case 'throw':
       return isNum(m.x) && isNum(m.z) ? { t: 'throw', x: m.x, z: m.z } : null;
     case 'land': return { t: 'land' };
+    case 'setTeam':
+      return isInt(m.id) && isInt(m.team) ? { t: 'setTeam', id: m.id, team: m.team } : null;
     case 'admin': {
       if (!(ADMIN_CMDS as readonly unknown[]).includes(m.cmd)) return null;
       if (m.arg !== undefined && !isStr(m.arg, 64) && !isNum(m.arg)) return null;
@@ -133,6 +136,13 @@ export type TeamVerdict = { ok: true } | { ok: false; code: 'notAllowed' | 'full
  * 낮 대기실에서 team 을 받을 수 있는가. 1~teams 조, 낮 대기실 층의 그 조 교실(SRV.TEAM_ROOMS[team-1]) 안,
  * 그 조 인원(본인 제외)이 정원 미만.
  */
+/** 교사가 조를 옮길 때(setTeam): 1~teams 조, 정원 미만. 교실 위치는 보지 않는다. */
+export function checkTeacherMove(team: number, teams: number, members: number, players: number): TeamVerdict {
+  if (!Number.isInteger(team) || team < 1 || team > teams) return { ok: false, code: 'notAllowed' };
+  if (members >= teamCapacity(players, teams)) return { ok: false, code: 'full' };
+  return { ok: true };
+}
+
 export function checkTeam(layout: Layout, team: number, teams: number, pos: { f: FloorId; x: number; z: number },
   members: number, players: number): TeamVerdict {
   if (!Number.isInteger(team) || team < 1 || team > teams) return { ok: false, code: 'notAllowed' };

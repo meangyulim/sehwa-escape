@@ -6,8 +6,8 @@ import './stage.css';
 
 type Preview = ReturnType<typeof fakeNet>;
 
-// The production module is supplied separately by server-dev.
-const modules = import.meta.glob<{ net: Net }>('../net/index.ts');
+// The production module is supplied separately by server-dev (count = welcome.teams, move = setTeam).
+const modules = import.meta.glob<{ net: Preview }>('../net/index.ts');
 
 export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const teacher = mode === 'teacher';
@@ -29,7 +29,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       <h2>${teacher ? ui.teacher : ui.student}</h2>
       ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>${room}
       <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['shared','separate'],[ui.shared,ui.separate],'shared')}</fieldset>
-      ${fake ? `<fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset>` : ''}</div>`
+      <fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset></div>`
       : `${room}<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
       <p role="alert"></p><button class="primary">${teacher ? ui.create : ui.enter} <span>→</span></button>
     </form></div>`;
@@ -51,7 +51,8 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     const data = new FormData(form);
     const hello: Hello = teacher
       ? { t: 'hello', role: 'teacher', room: code.value.trim(), name: ui.teacher,
-          mode: data.get('mode') === 'separate' ? 'separate' : 'shared', pin: String(data.get('pin')) }
+          mode: data.get('mode') === 'separate' ? 'separate' : 'shared', pin: String(data.get('pin')),
+          teams: Number(data.get('count') || RULES.MAX_TEAMS) }
       : { t: 'hello', role: 'student', room: code.value.trim(), name: String(data.get('nickname') || label(ui.demoStudent,1)).trim() };
     if (teacher) (form.elements.namedItem('pin') as HTMLInputElement).value = '';
     try {
@@ -66,7 +67,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       } else {
         const mod = await modules['../net/index.ts']?.();
         if (!mod?.net) return fail(ui.connectionError);
-        net = mod.net;
+        net = demo = mod.net;
         url = (await (await fetch('./config.json', { cache: 'no-store' })).json()).serverUrl;
       }
       net.on('error', m => { if (form.isConnected) fail(ui[m.code]); });

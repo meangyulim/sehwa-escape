@@ -21,7 +21,7 @@ export function startServer(opts: { port: number; teacherPin?: string; log?: (s:
   const wss = new WebSocketServer({ port: opts.port, maxPayload: SRV.MAX_PAYLOAD });
 
   wss.on('connection', (ws: WebSocket) => {
-    const sess = hub.open({ send: (d) => ws.send(d), close: () => ws.close(), buffered: () => ws.bufferedAmount }, Date.now());
+    const sess = hub.open({ send: (d) => ws.send(d), close: (code) => ws.close(code), buffered: () => ws.bufferedAmount }, Date.now());
     ws.on('message', (data, isBinary) => { if (!isBinary) hub.message(sess, data.toString(), Date.now()); });
     ws.on('close', () => hub.close(sess, Date.now()));
     ws.on('error', () => ws.terminate());

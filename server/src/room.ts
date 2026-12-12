@@ -5,19 +5,19 @@ import { NET, PLAYER, RULES } from '@sehwa/shared/constants';
 import type { NoiseKind } from '@sehwa/shared/interactables';
 import { annexEdge, floorExtent, getRoom } from '@sehwa/shared/layout';
 import {
-  POSTURE_CODE, STATE_CODE, TEACHER_ID,
-  type C2S, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus,
+  CLOSE, POSTURE_CODE, STATE_CODE, TEACHER_ID,
+  type C2S, type OverviewChaser, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus,
 } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { FLOORS, LAYOUT, LINES, OBJECTS } from './data';
 import { SRV } from './tuning';
-import { autoAssign, canReach, canThrow, checkMove, checkTeam, freshMove, type MoveState } from './validate';
+import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, type MoveState } from './validate';
 import { createWorld, diffs, interact, resetWorld, stepWorld, type ObjWorld } from './world';
 
 export type Phase = 'lobby' | 'playing' | 'paused' | 'ended';
 
-/** 연결 하나. ws 를 감싼 것(테스트는 가짜). */
-export interface Conn { send(data: string): void; close(): void; buffered?(): number }
+/** 연결 하나. ws 를 감싼 것(테스트는 가짜). close 의 code 는 protocol CLOSE(일부러 끊음 → 클라가 재접속하지 않음) */
+export interface Conn { send(data: string): void; close(code?: number): void; buffered?(): number }
 /** 연결의 서버 쪽 기록. pid: null = hello 전, 0 = 교사, 1~ = 플레이어 */
 export interface Session { conn: Conn; room: Room | null; pid: number | null }
 
@@ -66,7 +66,7 @@ export class Room {
   addTeacher(sess: Session, token: string): void {
     sess.room = this; sess.pid = TEACHER_ID;
     this.teachers.add(sess);
-    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: null });
+    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams });
     if (this.phase !== 'lobby') this.send(sess, { t: 'board', teams: this.teamStatus() });
   }
 
@@ -88,11 +88,11 @@ export class Room {
   /** 새 연결을 플레이어에 붙인다(처음 입장·token 재접속). 같은 token 의 옛 연결은 끊는다. */
   attach(p: Player, sess: Session, now: number): void {
     const old = p.sess;
-    if (old && old !== sess) { old.room = null; old.pid = null; old.conn.close(); }
+    if (old && old !== sess) { old.room = null; old.pid = null; old.conn.close(CLOSE.REPLACED); }
     p.sess = sess; sess.room = this; sess.pid = p.id;
     if (p.state === 'asleep') p.state = p.wasState;
     p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity;   // 클라는 welcome.pos 에서 다시 시작한다
-    this.send(sess, { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw } });
+    this.send(sess, { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams });
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
     if (p.state === 'caught' && p.caught) this.send(sess, { t: 'caught', id: p.id, line: p.caught.line, releaseAt: p.caught.releaseAt });
     this.broadcastRoster();
@@ -119,12 +119,13 @@ export class Room {
   handle(sess: Session, m: C2S, now: number): void {
     if (sess.pid === TEACHER_ID) {
       if (m.t === 'admin') this.admin(sess, m.cmd, m.arg, now);
+      else if (m.t === 'setTeam') this.setTeam(sess, m.id, m.team);
       return;
     }
     const p = sess.pid !== null ? this.players.get(sess.pid) : undefined;
     if (!p) return;
     switch (m.t) {
-      case 'admin': return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
+      case 'admin': case 'setTeam': return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
       case 'pose': return this.onPose(p, m, now);
       case 'team': return this.onTeam(p, m.team);
       case 'interact': return this.onInteract(p, m.id, m.action, now);
@@ -154,9 +155,7 @@ export class Room {
     if (!p.sess) return;
     if (this.phase !== 'lobby') return this.error(p.sess, 'notAllowed', '시작한 뒤에는 조를 바꿀 수 없어요');
     if (team === p.team) return;
-    let members = 0;
-    for (const q of this.players.values()) if (q.team === team && q !== p) members++;
-    const v = checkTeam(LAYOUT, team, this.teams, p, members, this.players.size);
+    const v = checkTeam(LAYOUT, team, this.teams, p, this.members(team, p), this.players.size);
     if (!v.ok) return this.error(p.sess, v.code, v.code === 'full' ? '이 조는 자리가 다 찼어요' : '조 교실 자리에 앉아야 해요');
     p.team = team;
     this.broadcastRoster();
@@ -213,6 +212,23 @@ export class Room {
     }
   }
 
+  /** 교사가 학생 조를 옮긴다(낮 대기실에서만). 교실 위치는 보지 않고 정원만 지킨다. */
+  private setTeam(sess: Session, id: number, team: number): void {
+    const p = this.players.get(id);
+    if (this.phase !== 'lobby' || !p) return this.error(sess, 'notAllowed', '지금은 조를 옮길 수 없어요');
+    if (team === p.team) return;
+    const v = checkTeacherMove(team, this.teams, this.members(team, p), this.players.size);
+    if (!v.ok) return this.error(sess, v.code, v.code === 'full' ? '이 조는 자리가 다 찼어요' : '그런 조가 없어요');
+    p.team = team;
+    this.broadcastRoster();
+  }
+
+  private members(team: number, except: Player): number {
+    let n = 0;
+    for (const q of this.players.values()) if (q.team === team && q !== except) n++;
+    return n;
+  }
+
   private start(now: number): void {
     // 1) 조 미정 → 인원 적은 조부터 (GDD 3-1)
     const counts = Array.from({ length: this.teams }, () => 0);
@@ -247,7 +263,7 @@ export class Room {
     const s = p.sess;
     this.players.delete(p.id);
     this.forget(p.token);
-    if (s) { s.room = null; s.pid = null; s.conn.close(); }
+    if (s) { s.room = null; s.pid = null; s.conn.close(CLOSE.KICKED); }
     if (this.connections() === 0) this.emptySince = now;
     this.broadcastRoster();
   }
@@ -280,7 +296,7 @@ export class Room {
     }
     if (this.phase === 'ended') { this.noises = []; return; }
     this.broadcastSnaps(now);
-    if (this.ticks % TEAM_EVERY === 0) this.broadcastTeams();
+    if (this.ticks % TEAM_EVERY === 0) { this.broadcastTeams(); this.broadcastOverview(now); }
     if (this.phase === 'playing' && now - this.lastBoard >= SRV.BOARD_S * 1000) {
       this.lastBoard = now;
       this.toAll({ t: 'board', teams: this.teamStatus() });
@@ -319,6 +335,15 @@ export class Room {
       const msg: S2C = { t: 'team', mates: list.map((p) => [p.id, p.f, r2(p.x), r2(p.z), STATE_CODE[p.state]]) };
       this.sendRaw(to, JSON.stringify(msg), true);
     }
+  }
+
+  /** 교사 평면도: 모든 층의 플레이어 전원 + 추격자 전부. 교사가 없으면 만들지 않는다. */
+  private broadcastOverview(now: number): void {
+    if (this.teachers.size === 0) return;
+    const p: [number, FloorId, number, number, number][] = [];
+    for (const q of this.players.values()) p.push([q.id, q.f, r2(q.x), r2(q.z), STATE_CODE[q.state]]);
+    const c: OverviewChaser[] = [];   // 추격자 — T2-3 이 [층, 세계, x, z, yaw, 상태, 대상] 으로 채운다
+    this.sendRaw([...this.teachers], JSON.stringify({ t: 'overview', ts: now, p, c } satisfies S2C), true);
   }
 
   // ---------------- 도움 ----------------

@@ -10,7 +10,7 @@
 | `shared/interactables.ts` | integrator | `OBJ`(kind별 효과표), `NOISE_RADIUS`, `nextState`, `actionNoise`, `isTrace`, `panelSegment`, `sightWalls(floor, stateOf)` |
 | `server/*` | server-dev | 없음 (protocol로만 대화) |
 | `client/src/world/*` | world-builder | `createWorld(layout, art, startFloor?): World` — `root`, `setFloor(id)`, `update(dt,time,camera)`, `getInteractables()`, `setObjectState(id,state)`, `walls()`, `colliders()`, `roomAt(x,z)`, `groundAt(x,z)`, `debug()` (client/src/world/types.ts) |
-| `client/src/net/*` | server-dev | `net.connect(url)`, `net.send(msg: C2S)`, `net.on(type, handler)`, `net.getInterpolated(ts): 원격 pose 목록` |
+| `client/src/net/*` | server-dev | `net`(client/src/net/index.ts `GameNet`): `connect(url): Promise`(열리면 resolve, 그다음 hello), `send(msg: C2S)`(hello는 pin 빼고 기억, 같은 탭 sessionStorage token 자동 첨부), `on(type, handler): 구독해제 함수`, `getInterpolated(now?=performance.now()): {f, ts, p: PoseTuple[], c: ChaserTuple\|null} \| null`(최신 snap 층, 서버 시각 − `NET.INTERP_MS`로 보간, 3m 넘게 뛴 사람은 순간이동), `count`(welcome.teams), `move(id, team)`(교사 setTeam), `connected`, `close()`. 끊기면 token으로 자동 재접속(0.5s×2ⁿ, 최대 5s), close 코드 ≥4000(`CLOSE`)이면 재접속 안 함 |
 | `client/src/player/*`, `ui/*`, `puzzle/*`, `chaser/*`, `audio/*` | client-dev | `ui.toast(text)`, `ui.showNote(id)`, `puzzleUI.open(msg)`, `audio.play(name, pos?)` |
 | `docs/ART.md`, `docs/STYLE.md`, `client/src/art/*`(조명 프리셋·후처리·재질·캐릭터 모델), `client/public/models/*` | art-director | world·client는 `art.applyRoomPreset(roomType)`, `art.materials`, `art.createCharacter(kind, {style})`(교무부장님 상태 자세 `ch.setAlert('patrol'|'suspect'|'chase'|'lost')` = 서버 PATROL/SUSPECT/CHASE/SEARCH, `setState`와 별개 층·매 프레임 호출 가능, T1-8a, 학생 멋 부리기 `ch.setStyle(STYLE_BIT 비트)`·`ch.setTintAmount(0~1)`, T1-0m), 시간대 `art.setTimeOfDay('day'|'morning'|'night')`·`art.playDusk(10, onDone)`(T1-0j, STYLE 1-1절)만 호출 |
 | `data/*.json` (building 제외) | content-writer | — |
@@ -31,7 +31,11 @@
 ## 3. 메시지 흐름 요약
 1. 접속: C `hello` → S `welcome`(+`roster`). 조 선택 C `team` → S `roster`. `welcome.pos`(Spot: f·x·z·yaw)가 서버가 정한 현재 위치이고, token 재접속이면 끊기기 전 위치·상태를 돌려준다.
    - 교사(T1-6b): 먼저 C `hello {role:'teacher', room:'', pin, mode?}` → 서버가 pin을 환경변수 `TEACHER_PIN`과 비교(틀리거나 없으면 S `error badPin` 후 연결 종료, 서버에 `TEACHER_PIN`이 없으면 교사 접속 전부 거부) → 새 방을 만들고 S `welcome {you: TEACHER_ID(0), role:'teacher', room: 새 코드, pos: null}`. 이미 있는 방 코드를 주면 그 방에 교사로 붙는다. 교사 token 재접속은 pin을 다시 묻지 않는다. 학생은 그 뒤 방 코드로 `hello`(없으면 `error roomNotFound`).
-   - 교사는 플레이어가 아니다: `players`·`roster`·`snap`·추격 대상·현관 과반 모수에 들지 않고, `snap`·`team`·`chaserHint`·`noise`를 받지 않는다(받는 것: `roster`·`phase`·`board`·`announce`·`caught`·`rescued`·`end`). 플레이어 id는 1부터.
+   - 교사는 플레이어가 아니다: `players`·`roster`·`snap`·추격 대상·현관 과반 모수에 들지 않고, `snap`·`team`·`chaserHint`·`noise`를 받지 않는다(받는 것: `roster`·`phase`·`board`·`announce`·`caught`·`rescued`·`end`·`overview`). 플레이어 id는 1부터.
+   - 조 수(T2-2n): 교사 `hello.teams`(4~`RULES.MAX_TEAMS`, 범위 밖은 가까운 값, 기본 6)로 새 방을 만들 때 정하고 판 동안 바뀌지 않는다. 모두 `welcome.teams`로 받는다. 조 선택·정원·시작 자동 배정은 1~teams 조만.
+   - 교사 평면도(T2-2n): S `overview {ts, p: [id,층,x,z,state코드][], c: [층,세계,x,z,yaw,CHASER_STATE,대상][]}`를 교사에게만 `NET.TEAM_HZ`로(모든 층·모든 세계, 끊긴 사람 포함). `c`는 T2-3이 채운다(세계 0 = 공용, separate 밤은 조 번호).
+   - 교사 조 옮기기(T2-2n): C `setTeam {id, team}` — 교사 연결·로비에서만, 1~teams, 교실 위치 무관, 정원은 지킴(넘으면 `error full`, 그 밖 `error notAllowed`) → S `roster`.
+   - 일부러 끊기(T2-2n): 서버는 `CLOSE` 코드로 닫는다 — KICKED 4001(token도 잊음)·REPLACED 4002(같은 token의 새 연결)·BAD_PIN 4003·TIMEOUT 4004(hello 없음)·ABUSE 4005. 클라 net은 이 코드면 재접속하지 않는다.
 2. 시작: 교사 C `admin start` → S `phase playing` + `announce story`(프롤로그) + 각 플레이어에게 S `correct {why:'spawn'}`(5층 밤 시작 위치). `admin`은 교사로 확인된 연결에서만 받고 그 밖은 `error notAllowed`.
 3. 이동: C `pose` 10Hz → S `snap` 10Hz(같은 층) + `team` 2Hz + `chaserHint` 1Hz. `PoseTuple`의 자세코드는 `POSTURE_CODE`(서버가 최근 pose의 run/crouch로 정함). 서버가 위치를 덮어쓸 때는 S `correct {f,x,z,yaw,why}`: speed(속도·벽 관통 되돌림, yaw null=방향 유지)·spawn·caught(대기 방)·release(풀려남, 대기 방 문 앞). `snap.c`는 `ChaserTuple` [x,z,yaw,`CHASER_STATE`,추격 대상 id] — 대상 id는 CHASE일 때만 채우고 그 밖은 `NO_TARGET`(0). 클라는 이 값이 자기 id일 때만 화면 가장자리 조임을 켠다(T1-8b).
 4. 숨기: C `hide spot` → 서버가 상태 hidden으로. 어느 상태(순찰·의심·추격·수색)든 그 순간 교무부장님이 보고 있으면 무효(곧 잡힘). 서버 판정은 `canHide`(server/src/chaser.ts `chaserSees`, T1-6a).

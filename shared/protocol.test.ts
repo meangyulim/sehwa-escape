@@ -42,7 +42,7 @@ describe('protocol contract (T1-6b)', () => {
     const c: S2C = { t: 'correct', f: '2F', x: 10, z: -4, yaw: 0, why: 'caught' };
     const w: S2C = {
       t: 'welcome', you: 3, role: 'student', token: 't', room: 'ABCD', phase: 'playing', players: [], endsAt: null,
-      pos: { f: '5F', x: 20, z: 0, yaw: Math.PI },
+      pos: { f: '5F', x: 20, z: 0, yaw: Math.PI }, teams: 6,
     };
     const auto: S2C = { t: 'rescued', id: 3, by: null };
     // @ts-expect-error 조 전멸 복귀(revive)는 없앴다(P-23). 풀려남은 release

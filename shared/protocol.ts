@@ -8,6 +8,10 @@ export type PState = 'free' | 'hidden' | 'caught' | 'escaped' | 'asleep';
 export type PoseTuple = [number, number, number, number, number, number];
 /** 스냅샷의 추격자: [x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 플레이어 id(CHASE 아닐 때 NO_TARGET)] */
 export type ChaserTuple = [number, number, number, number, number];
+/** 교사 평면도(overview)의 한 사람: [id, 층, x, z, state코드] — team.mates 와 같은 모양 */
+export type OverviewPlayer = [number, FloorId, number, number, number];
+/** 교사 평면도의 추격자: [층, 세계(0 = 공용, separate 모드 밤은 조 번호), x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 id(NO_TARGET)] */
+export type OverviewChaser = [FloorId, number, number, number, number, number, number];
 export type RoomMode = 'shared' | 'separate';
 /** 서버가 정한 위치(층·좌표·바라보는 방향). 강제 이동과 재접속 복구에 쓴다 */
 export interface Spot { f: FloorId; x: number; z: number; yaw: number }
@@ -18,9 +22,10 @@ export type MoveWhy = 'speed' | 'spawn' | 'caught' | 'release';
 // ---------- 클라 -> 서버 ----------
 // 교사(T1-6b): hello role 'teacher' 는 pin 이 서버 환경변수 TEACHER_PIN 과 같아야 한다(없거나 다르면 error badPin 후 연결 종료,
 //   서버에 TEACHER_PIN 이 없으면 교사 접속 전부 거부). room '' 이면 새 방을 만들고(mode, 기본 shared) welcome 으로 방 코드를 돌려준다.
-//   교사 token 으로 재접속하면 pin 은 다시 묻지 않는다. admin 은 교사로 확인된 연결에서만 받고, 그 밖에서는 error notAllowed.
+//   교사 token 으로 재접속하면 pin 은 다시 묻지 않는다. admin·setTeam 은 교사로 확인된 연결에서만 받고, 그 밖에서는 error notAllowed.
+//   teams: 새 방의 조 수(4~RULES.MAX_TEAMS, 기본 RULES.MAX_TEAMS, 범위 밖은 가까운 값으로). 교사가 새 방을 만들 때만 쓰고 나머지는 무시.
 export type C2S =
-  | { t: 'hello'; room: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode }  // token 있으면 재접속
+  | { t: 'hello'; room: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode; teams?: number }  // token 있으면 재접속
   | { t: 'team'; team: number }                                                    // 로비에서 조 선택 (1~6)
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
@@ -34,7 +39,8 @@ export type C2S =
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
-  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number };                  // kick 의 arg = 플레이어 id
+  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number }                    // kick 의 arg = 플레이어 id
+  | { t: 'setTeam'; id: number; team: number };                                    // 교사가 학생 조 옮기기: 로비에서만, 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
 
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
@@ -42,12 +48,14 @@ export interface PlayerInfo { id: number; name: string; team: number; state: PSt
 export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null }
+  // teams: 이 방의 조 수(교사가 방을 만들 때 정함, 판 동안 바뀌지 않는다)
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: 'lobby' | 'playing' | 'paused' | 'ended'; endsAt: number | null }
   | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: ChaserTuple | null }  // c: 추격자 (이 층에 없으면 null)
   | { t: 'team'; mates: [number, FloorId, number, number, number][] }              // [id, 층, x, z, state코드]
   | { t: 'chaserHint'; floor: FloorId; near: boolean }                             // 추격자가 있는 층, 가까움 여부(소리용)
+  | { t: 'overview'; ts: number; p: OverviewPlayer[]; c: OverviewChaser[] }        // 교사에게만, NET.TEAM_HZ: 모든 층의 플레이어 전원 + 추격자 전부(교사 평면도)
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
   // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
   | { t: 'caught'; id: number; line: string; releaseAt: number }
@@ -67,6 +75,8 @@ export type S2C =
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 /** PoseTuple 6번째 값. 서버가 그 사람의 최근 pose 의 run/crouch 로 정한다(crouch 가 run 보다 우선). 걷기·멈춤은 클라가 보간 속도로 구분 */
 export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
+/** 서버가 일부러 끊을 때의 WebSocket close 코드. 클라 net 은 4000 이상이면 다시 접속하지 않는다(그 밖의 끊김은 token 으로 재접속) */
+export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 4004, ABUSE: 4005 } as const;
 /** 교사 연결의 welcome.you. 플레이어 id 는 1부터 */
 export const TEACHER_ID = 0;
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3 } as const;
