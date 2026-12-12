@@ -138,11 +138,14 @@
   할 일: ① 학생 캐릭터 얼굴의 검은 얼룩(앞머리가 얼굴을 파고듦) — 머리카락과 얼굴 면 분리. ② 화장실 부품(prefabs.ts): 세면기 3개의 볼·수전, 물비누, 칸 문 3~4개 구분선·손잡이, 거울에 방이 어렴풋이 비치는 가짜 반사. T1-1은 이 부품을 그대로 쓴다.
   완료 기준: lookdev 캡처에서 학생 얼굴 깨끗 / 화장실 시점 6 디테일 / 콘솔 에러 0 / typecheck·테스트 통과.
   결과(12/12): 학생 얼굴 얼룩 제거(characters.ts, 앞머리를 구면 모자로 교체) / prefabs.ts 화장실 — 세면기 볼 테두리·오목면·배수구, 주둥이 휘어진 수전+레버, 물비누 펌프 2개, 칸 문 구분선 3줄·킥플레이트·손잡이, 거울 가짜 반사(칸 문·틈·등 번짐). 근접 시점 `?view=9` 추가. 캡처 tools/out/lookdev-k/(view9 학생 얼굴, view6 화장실). typecheck·테스트 36개 통과, 콘솔 에러 0(HMR 재요청 중단 제외).
-- [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
+- [x] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   추가 읽기: GDD 0절(재현 원칙, 교실 24석 4×6·통로 1.0m 이상·특징점 3개)
   후속(P-11): ② 화장실은 T1-0k가 고친 prefabs 부품을 그대로 쓴다 ③ 삼각형 수: 기준 장면 캡처에서 프레임당 약 42만(그림자 패스 포함)으로 ART 10절 한계 30만을 넘음 → 가구 InstancedMesh·LOD로 줄이고 측정 방식(그림자 패스 포함 여부)을 ART.md에 적는다. 엘리베이터 문 안내문 '야간 운행 정지 -교무부-'(Q-2). 교실 24석(4×6, 통로 1.0m 이상 — T1-1a 배치 사용). 창밖은 T1-0g ④의 지도 기준 북·남 풍경(기준 장면 exterior.ts 재사용).
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150. 프레임당 삼각형 ≤30만.
+  결과(12/12, world-builder): client/src/world(index·floor·floorWorld·rooms·objects·decals·exteriorWorld·dims·ctx·types·util·dev) — 방 단위 청크 15개(벽·소품 shell / 방 안 inner / 책상 hi·lo 인스턴스), 문짝·스위치·블라인드·전자칠판·수도꼭지·의자·분필 setter, 계단실, 창밖(exterior 재사용+동쪽 연장), 엘리베이터 안내문 코드(3층엔 엘리베이터 없음, T3-0). 시험장 `?mode=world&view=1..9`, 캡처 `npx tsx tools/world-capture.ts`. 실측(그림자 패스 포함, 1280x800): 고품질 80~140콜·15~27만 삼각형(최악 시점 8: 140콜·26.8만), 저품질 39~98콜·10~20만, 콘솔 에러 0. typecheck·build 통과, 커밋 안 함. 남은 것: layout 수도꼭지 pos(x0+1.8,-2.0)가 시각 세면기(z≈-4.8)와 어긋남, 화장실 문 사물은 문짝 없음(기준 장면대로 꺾인 입구), 태블릿 실측 전.
+  총괄 확인(12/12): typecheck·test 57·build 통과, world-view1(복도)·view2(교실 24석) 캡처 확인. 실측 고품질 삼각형 최대 26.8만(한계 30만 안).
+- [ ] **T1-1b 화장실 수도꼭지 위치 (T1-1 발견)** · integrator(opus) — layout의 수도꼭지 사물 위치(x0+1.8, z -2.0)를 화장실 부품 세면기(z≈-4.8)에 맞춘다. T1-5b 재조정 때 함께.
 - [x] **T1-1a 사물 상호작용·점프 소리 계약 (PLANNING_INBOX P-13, Q-1, Q-2, 설계 변경)** · integrator(opus) — T1-2 전에
   읽기: GDD 4절(점프)·4-1절(사물 상호작용)·5절(엘리베이터 호출), PLANNING_INBOX P-13 전문, shared/types.ts·protocol.ts·constants.ts·layout.ts, CONTRACTS 3절
   할 일: ① `shared/types.ts`에 `InteractableDef {id, kind, roomId, pos, state}` ② `shared/interactables.ts`에 kind별 효과표(noiseRadius, blocksSight, hide, loot, cooldown) — 문·전등 스위치·은신처·블라인드·수도꼭지·전자칠판·의자·분필·간식·엘리베이터 호출(반경 20m, 층별 쿨다운 30초)·착지 소리(반경 6m) ③ layout이 방 type별로 사물 자동 배치(문은 Door에서, 스위치는 문 옆, 의자는 좌석에서, 교실 24석) ④ protocol: C2S `interact {id, action}`·`throw {x,z}`·착지 이벤트, S2C `obj {id, state}`·`noise {x,z,kind}` ⑤ 닫힌 문을 segmentsBlock 시야 판정에 선분으로 ⑥ constants에 추격자 '문 열기 지연 1.5초'·'흔적 조사' 값 ⑦ CONTRACTS 3절 흐름과 계약 변경 기록. 서버는 점프를 위치 검증에 넣지 않는다(2D 유지).
@@ -173,6 +176,7 @@
   현재(200판, 시드 1): 따돌림 16.6%(목표 40~60%), 봇 1명당 판별 잡힘 5.05회(목표 1~3), 끼임 0초.
   할 일: CHASER·PLAYER 상수만 바꿔 `npx tsx tools/sim-chase.ts --games 200 --seed 1`을 다시 돌린다(최대 5회). 매 회 값과 지표를 표로 남기고, 목표에 들면 다른 시드(2·3)로도 확인. 시뮬 코드(tools/)는 고치지 않는다(버그가 보이면 적기만). 바꾼 값은 계약 변경 기록에, 지표 표는 REVIEW_QUEUE R-항목으로.
   완료 기준: 두 지표가 목표 범위(시드 3개 평균) / typecheck·test·build 통과. 5회 안에 못 맞추면 가장 가까운 값으로 두고 원인을 적는다.
+  결과(12/12, 1회 시도 후 중단): 목표 미달, 상수 원래 값 유지(변경 기록 없음). 원인은 시뮬 봇 — 잡힘의 88%가 봇이 추격자 쪽으로 도망친 경우(`escapeRoute`가 추격자 위치 무시). CHASE 3.8·FOV 60도 16.9%·4.82회로 거의 그대로. 표·다음 할 일은 REVIEW_QUEUE R-1. 봇 수정(tools/, Codex 구역) 후 재조정 필요. typecheck·test·build 통과.
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
@@ -243,3 +247,5 @@
 - 12/12 · 화면 캡처 담당을 Antigravity → 총괄/qa-runner(Playwright `tools/lookdev-capture.ts`)로 옮기고, Antigravity는 명령 없이 이미지만 읽고 검수(COLLAB 4-1·5절) · agy 비대화형 실행이 명령 권한을 받을 수 없어서(선생님 결정)
 - 12/12 · T1-1a 사물 상호작용 계약: types `InteractableDef{id,kind,roomId,pos,dir,state}`·`InteractableKind`·`ObjState`·`ObjAction`·`Seat`, `FloorLayout.objects`(필수), RoomType `elevator` 추가 / 새 파일 shared/interactables.ts / layout `classroomSeats()` / protocol C2S `interact`·`throw`·`land`, S2C `obj`·`objs`·`loot`·`noise`(f 포함) / constants `SEAT`, `LAYOUT.OBJ_INSET·SWITCH_OFF·SMARTBOARD_DZ·CHALK_DZ·SNACK_COUNT`, `PLAYER.JUMP_H·JUMP_MIN_S·REACH·THROW_RANGE·EAT_S`, `CHASER.DOOR_OPEN_S·REVERT_S·TRACE_NOTICE·TRACE_INSPECT_S·TRACE_MEMORY_S` · P-13·Q-1·Q-2 (CONTRACTS 1·3·4절). 과제 원문 대비 추가: 사물 방향 `dir`, 늦게 들어온 사람용 `objs`, 획득 알림 `loot`, noise 층 `f`. CONTRACTS 1절 segmentsBlock 인자 순서 오기를 실제(walls,a,b)로 정정
 - 12/12 · constants `CHASER.GIVE_UP_IGNORE_S·CATCH_PAUSE_S·SUSPECT_LOOK_S·SEARCH_RADIUS·SEARCH_LOOK_S·LOOK_SPIN·SAME_SPOT·STAND_OFF·STUCK_S` 추가(모두 임시) · T1-3 추격자 두뇌 세부값. protocol 변경 없음
+
+- 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder

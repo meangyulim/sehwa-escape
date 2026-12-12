@@ -1,0 +1,394 @@
+// 한 층의 3D 월드. 건물 형상은 전부 shared/layout 의 FloorLayout 에서 만든다(벽·문·계단·방·사물).
+// 구조: 남쪽 줄 방 하나(+ 그 앞 복도 + 그 x의 북쪽 방) = 청크. 청크마다 재질별로 병합한 메시 묶음을 갖고,
+// 카메라에서 먼 청크는 숨기고 책상·의자는 가까우면 상세 / 중간이면 저폴리 인스턴스로 바꾼다(ART 10절 성능 한계).
+import * as THREE from 'three';
+import { WORLD } from '@sehwa/shared/constants';
+import { floorExtent } from '@sehwa/shared/layout';
+import type { FloorId, FloorLayout, Segment } from '@sehwa/shared/types';
+import type { Art } from '../art';
+import { PAL } from '../art/palette';
+import { Batch, holedWall, rbox, box, paint, at, textTexture } from '../art/geo';
+import * as P from '../art/props';
+import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN } from '../art/prefabs';
+import type { Chunk, FloorCtx, StateSetter } from './ctx';
+import { T, CEIL_CLASS, CEIL_CORR, CEIL_STAIR, DOOR_H, WIN_S, IWIN, NW } from './dims';
+import { buildClassroom, buildGenericRoom, buildStairwell, buildWc } from './rooms';
+import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
+
+const EPS = 1e-6;
+const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
+type Iv = [number, number];
+const zKey = (z: number) => Math.round(z * 100);
+
+function subtractIv(a: Iv[], b: Iv[]): Iv[] {
+  let cur: Iv[] = a.map((i) => [i[0], i[1]] as Iv);
+  for (const [b0, b1] of b) {
+    const next: Iv[] = [];
+    for (const [a0, a1] of cur) {
+      if (b1 <= a0 || b0 >= a1) { next.push([a0, a1]); continue; }
+      if (b0 > a0) next.push([a0, b0]);
+      if (b1 < a1) next.push([b1, a1]);
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+export interface FloorBuild {
+  ctx: FloorCtx;
+  group: THREE.Group;
+  walls: Segment[];
+  boxes: THREE.Box3[];
+}
+
+/** 층 하나를 조립한다(느림: 모든 청크를 한 번에 만든다). 갱신·가시성은 FloorWorld(floorWorld.ts)가 맡는다 */
+export function buildFloor(art: Art, floor: FloorLayout): FloorBuild {
+  const FY = floor.y;
+  const M = art.materials as unknown as FloorCtx['M'];
+  const group = new THREE.Group(); group.name = `floor-${floor.id}`;
+  const ext = floorExtent(floor);
+  const southRooms = floor.rooms.filter((r) => Math.abs(r.rect.z0 - WORLD.CORRIDOR_HALF) < EPS && !r.annex && !r.deadEnd).sort((a, b) => a.rect.x0 - b.rect.x0);
+  const northRooms = floor.rooms.filter((r) => Math.abs(r.rect.z1 + WORLD.CORRIDOR_HALF) < EPS);
+
+  // ---- 청크 경계 ----
+  const edgeSet = new Set<number>([0, ext]);
+  for (const r of southRooms) { edgeSet.add(r.rect.x0); edgeSet.add(r.rect.x1); }
+  const edges = [...edgeSet].filter((e) => e >= -EPS && e <= ext + EPS).sort((a, b) => a - b);
+  const chunks: Chunk[] = [];
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const x0 = edges[i]!, x1 = edges[i + 1]!;
+    if (x1 - x0 < 0.5) continue;
+    const c: Chunk = {
+      i: chunks.length, x0, x1, batch: new Batch(), group: new THREE.Group(), inner: new Batch(), innerGroup: new THREE.Group(), hi: new THREE.Group(), lo: new THREE.Group(),
+      ext: [x0, x1], room: southRooms.find((r) => Math.abs(r.rect.x0 - x0) < EPS) ?? null,
+    };
+    c.group.name = `chunk-${c.i}`; c.innerGroup.name = 'inner';
+    chunks.push(c);
+  }
+  const chunkAt = (x: number): Chunk => {
+    for (const c of chunks) if (x < c.x1 - EPS) return c;
+    return chunks[chunks.length - 1]!;
+  };
+
+  const ctx: FloorCtx = {
+    art, M, floor, FY, Y: (h) => FY + h, chunks, chunkAt, group,
+    extraWalls: [], boxes: [], blobs: [], setters: new Map<string, StateSetter>(),
+    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], signs: [],
+    stairGlow: [], faucetSpots: new Map(), doorLeaves: [], blindWins: new Map(), holes: new Map(),
+    addHole(z, x0, x1, y0, y1) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1 }); this.holes.set(k, l); },
+    stairs: [],
+  };
+  const Y = ctx.Y;
+  const rnd = rng(hashStr(floor.id));
+
+  // ---- 벽 선 정리 ----
+  const hLines = new Map<number, Iv[]>();
+  const vSegs: Segment[] = [];
+  for (const w of floor.walls) {
+    if (Math.abs(w.a.z - w.b.z) < EPS) {
+      const k = zKey(w.a.z); const l = hLines.get(k) ?? [];
+      l.push([Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)]); hLines.set(k, l);
+    } else if (Math.abs(w.a.x - w.b.x) < EPS) vSegs.push(w);
+  }
+  for (const [k, l] of hLines) hLines.set(k, mergeIntervals(l));
+  const inRect = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) => x >= r.x0 - EPS && x <= r.x1 + EPS && z >= r.z0 - EPS && z <= r.z1 + EPS;
+  const ceilAt = (x: number, z: number): number | null => {
+    for (const s of floor.stairs) if (inRect(s, x, z)) return CEIL_STAIR;
+    for (const r of floor.rooms) if (inRect(r.rect, x, z)) return r.type === 'wc' ? CEIL_CORR : CEIL_CLASS;
+    if (Math.abs(z) <= WORLD.CORRIDOR_HALF + EPS && x >= -EPS && x <= ext + EPS) return CEIL_CORR;
+    return null;
+  };
+  const hOf = (a: number | null, b: number | null): number => Math.max(a ?? 0, b ?? 0) || CEIL_CORR;
+
+  // ---- 방 안쪽 + 바닥·천장 ----
+  const label = floor.id;
+  const fi = FLOOR_ORDER.indexOf(floor.id);
+  for (const r of floor.rooms) {
+    const { x0, x1, z0, z1 } = r.rect;
+    const ch = chunkAt((x0 + x1) / 2);
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (r.type !== 'wc') {
+      ch.batch.add('floorWood', at(box(w, 0.1, d), cx, FY - 0.05, cz));
+      ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
+    }
+    if (r.type === 'classroom') buildClassroom(ctx, ch, r);
+    else if (r.type === 'wc') buildWc(ctx, ch, r);
+    else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
+  }
+  for (const s of floor.stairs) {
+    const ch = chunkAt((s.x0 + s.x1) / 2);
+    buildStairwell(ctx, ch, s, label, FLOOR_ORDER[fi + 1] ?? '옥상', FLOOR_ORDER[fi - 1] ?? '');
+  }
+
+  // ---- 복도 바닥·천장·형광등·유도등 ----
+  for (const c of chunks) {
+    const w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2;
+    c.batch.add('floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));
+    c.batch.add('ceiling', at(box(w, 0.12, 3), cx, Y(CEIL_CORR) + 0.06, 0));
+    for (let x = 2 + Math.ceil((c.x0 - 2) / 3.2) * 3.2; x < c.x1; x += 3.2) if (x > 1 && x < ext - 1) P.place(c.batch, P.fluorescent(1.25), x, Y(CEIL_CORR), 0);
+  }
+  // 유도등: 계단 입구 위(벽걸이) + 계단 사이를 이어 주는 천장 매달림
+  const stairXs = floor.stairs.map((s) => (s.x0 + s.x1) / 2).sort((a, b) => a - b);
+  for (const x of stairXs) {
+    P.place(chunkAt(x).batch, P.exitSign(-1), x, Y(2.42), -1.5 + T / 2 + 0.03, -Math.PI / 2);
+    ctx.exitGlows.push(new THREE.Vector3(x, Y(2.42), -1.3));
+  }
+  const hangXs: number[] = [];
+  for (let k = 0; k + 1 <= stairXs.length; k++) {
+    const a = stairXs[k]!, bnd = stairXs[k + 1] ?? ext;
+    for (let x = a + 15; x < bnd - 8; x += 15) hangXs.push(x);
+  }
+  for (const x of hangXs) {
+    const ch = chunkAt(x);
+    ch.batch.add('props', at(paint(box(0.01, 0.12, 0.01), 0x8a8f96), x, Y(CEIL_CORR) - 0.06, 0.12));
+    ch.batch.add('props', at(paint(box(0.01, 0.12, 0.01), 0x8a8f96), x, Y(CEIL_CORR) - 0.06, -0.12));
+    P.place(ch.batch, P.exitSign(1), x, Y(CEIL_CORR) - 0.2, 0);
+    ctx.exitGlows.push(new THREE.Vector3(x, Y(CEIL_CORR) - 0.2, 0));
+  }
+
+  // ---- 창 ----
+  // (1) 교실 쪽 복도 미닫이 창(문과 문 사이, 시트지 2/3) + 문 위 보 + 반 팻말
+  const blindRig = ctx.blindWins;
+  for (const r of floor.rooms) {
+    const onSouth = Math.abs(r.rect.z0 - 1.5) < EPS, onNorth = Math.abs(r.rect.z1 + 1.5) < EPS;
+    if (!onSouth && !onNorth) continue;
+    const wallZ = onSouth ? 1.5 : -1.5, side: 1 | -1 = onSouth ? 1 : -1;
+    const doors = r.doors.filter((d) => Math.abs(d.pos.z - wallZ) < EPS && !d.isExit).sort((a, b) => a.pos.x - b.pos.x);
+    const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2);
+    for (const d of doors) {
+      ch.batch.add('props', at(paint(rbox(1.08, 0.08, T + 0.04, 0.01), PAL.frame), d.pos.x, Y(DOOR_H) + 0.04, wallZ));
+    }
+    if (r.type === 'wc') {
+      ctx.signs.push({ label: '화장실', x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI });
+      continue;
+    }
+    if (doors.length) {
+      ctx.signs.push({
+        label: r.name.startsWith('(') ? '' : r.name,
+        x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI,
+      });
+    }
+    // 문짝(미닫이): 첫 문은 +x, 둘째 문은 -x 쪽으로 밀린다
+    doors.forEach((d, idx) => {
+      const id = `${r.id}-door${r.doors.indexOf(d) + 1}`;
+      ctx.doorLeaves.push({ id, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: (idx % 2 === 0 ? 1 : -1) * 0.92 });
+    });
+    if (doors.length >= 2) {
+      const w0 = doors[0]!.pos.x + 0.75, w1 = doors[1]!.pos.x - 0.75;
+      if (w1 - w0 > 1.0) {
+        ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1]);
+        P.place(ch.batch, slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60)), (w0 + w1) / 2, Y(IWIN[0]), wallZ, onSouth ? Math.PI : 0);
+        blindRig.set(r.id, { x0: w0, x1: w1, z: wallZ, side });
+        if (onSouth) ctx.spill.push([w0 + 0.1, w1 - 0.1, 0.15, 1.42]);
+      }
+    }
+    if (onSouth && doors[0]) ctx.spill.push([doors[0].pos.x - 0.6, doors[0].pos.x + 0.6, -0.4, 1.45]);
+  }
+  for (const s of floor.stairs) ctx.spill.push([(s.x0 + s.x1) / 2 - 1.1, (s.x0 + s.x1) / 2 + 1.1, -1.45, 0.3]);
+  // 팻말 한 장짜리 글자 아틀라스
+  buildSigns(ctx);
+
+  // (2) 교실 바깥(남쪽) 창: 교실은 3개, 작은 방은 폭에 맞게. 창밖은 운동장
+  const SOUTH_Z = WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH;
+  for (const r of southRooms) {
+    const w = r.rect.x1 - r.rect.x0;
+    const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2);
+    let centers: number[], ww: number;
+    if (w >= 8) { centers = [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f); ww = 2.5; }
+    else { const n = Math.max(1, Math.floor(w / 3.2)); centers = Array.from({ length: n }, (_, i) => r.rect.x0 + (w * (i + 0.5)) / n); ww = Math.min(2.5, w / n - 0.9); }
+    if (ww < 0.8) continue;
+    const blindRnd = rng(hashStr(r.id) + 3);
+    centers.forEach((cx) => {
+      ctx.addHole(SOUTH_Z, cx - ww / 2, cx + ww / 2, WIN_S[0], WIN_S[1]);
+      P.place(ch.inner, P.windowFrame(ww, WIN_S[1] - WIN_S[0], 2, [0.62], 0.08), cx, Y(WIN_S[0]), SOUTH_Z);
+      ch.inner.add('props', at(paint(rbox(ww + 0.1, 0.04, 0.34, 0.012), 0xd6d0c2), cx, Y(WIN_S[0]) - 0.02, SOUTH_Z - 0.08));
+      if (r.type === 'classroom') {
+        // 블라인드: 다 올림 / 반 / 살을 기울여 내림 (줄무늬 그림자)
+        const drop = [0.3, 0.75, 1.3][Math.floor(blindRnd() * 3)]!;
+        P.place(ch.inner, P.blinds(ww - 0.05, drop, drop > 1.2 ? 0.5 : 0.12), cx, Y(WIN_S[1]) - 0.04, SOUTH_Z - T / 2 - 0.12);
+      }
+      ctx.moonWindows.push({ room: r, wx0: cx - ww / 2, wx1: cx + ww / 2, wy0: Y(WIN_S[0] + 0.04), wy1: Y(WIN_S[1] - 0.04), wz: SOUTH_Z - T / 2 - 0.05 });
+    });
+  }
+
+  // (3) 복도 북쪽 바깥 벽: 북쪽 방·계단 뒤가 아닌 구간은 창 줄(창밖 = 도로 건너 아파트·반포중). 긴 구간 한 곳에 게시판
+  const northLine = hLines.get(zKey(-WORLD.CORRIDOR_HALF)) ?? [];
+  const northBacked: Iv[] = mergeIntervals([...northRooms.map((r) => [r.rect.x0, r.rect.x1] as Iv), ...floor.stairs.map((s) => [s.x0, s.x1] as Iv)]);
+  const exteriorN = subtractIv(northLine, northBacked);
+  let boardNo = 0;
+  for (const [a, bnd] of exteriorN) {
+    if (bnd - a < 1.4) continue;
+    const runs: Iv[] = [];
+    if (bnd - a >= 14) {
+      const spot = a + (bnd - a) * (0.35 + 0.1 * (boardNo % 3)), halfW = 1.9;
+      runs.push([a + 0.4, spot - halfW], [spot + halfW, bnd - 0.4]);
+      const ch = chunkAt(spot);
+      P.place(ch.batch, P.bulletin(3.2, 1.0, 7 + boardNo), spot, Y(1.55), -1.5 + T / 2, -Math.PI / 2);
+      if (boardNo % 2 === 0) magazineShelf(ch.batch, spot + 0.0, Y(0.45), -1.5 + T / 2);
+      boardNo++;
+    } else runs.push([a + 0.4, bnd - 0.4]);
+    for (const [r0, r1] of runs) {
+      const len = r1 - r0;
+      if (len < 0.9) continue;
+      const n = Math.max(1, Math.ceil(len / 3.6)), seg = (len - 0.25 * (n - 1)) / n;
+      for (let i = 0; i < n; i++) {
+        const w0 = r0 + i * (seg + 0.25), w1 = w0 + seg;
+        if (seg <= 0.8) continue;
+        const cx = (w0 + w1) / 2, ch = chunkAt(cx);
+        ctx.addHole(-WORLD.CORRIDOR_HALF, w0, w1, NW.y0, NW.y1);
+        P.place(ch.batch, slidingWindow(seg, NW.y1 - NW.y0, 0), cx, Y(NW.y0), -1.5);
+        ch.batch.add('props', at(paint(rbox(seg + 0.08, 0.035, T + 0.14, 0.01), 0xd6d0c2), cx, Y(NW.y0) - 0.07, -1.5 + 0.04));
+        ctx.northWin.push([w0, w1]);
+      }
+    }
+  }
+
+  // 엘리베이터(방 type 'elevator', 남쪽 줄·문이 복도로): 스테인리스 문 + 주황 벽. 안내문 '야간 운행 정지 -교무부-'(Q-2)
+  for (const r of floor.rooms) {
+    if (r.type !== 'elevator') continue;
+    const door = r.doors[0];
+    if (!door) continue;
+    const south = door.pos.z > 0;
+    const ch = chunkAt(door.pos.x);
+    P.place(ch.batch, elevatorFront(CEIL_CORR), door.pos.x, FY, door.pos.z + (south ? -T / 2 : T / 2), south ? Math.PI : 0);
+    const tex = textTexture([
+      { text: '야간 운행', x: 128, y: 70, size: 44, color: '#2a2a2a' }, { text: '정지', x: 128, y: 130, size: 56, color: '#b02020' },
+      { text: '-교무부-', x: 128, y: 200, size: 36, color: '#2a2a2a' }], 256, 280, '#f3ecdc');
+    const note = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.23), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: 0xbab6aa }));
+    const zz = door.pos.z + (south ? -T / 2 : T / 2) + (south ? -1 : 1) * 0.058;
+    note.position.set(door.pos.x + (south ? 1 : -1) * 0.29, Y(1.45), zz);
+    note.rotation.y = south ? Math.PI : 0;
+    ch.group.add(note);
+  }
+
+  // ---- 벽 ----
+  const breaks = new Set<number>(edges);
+  for (const r of floor.rooms) { breaks.add(r.rect.x0); breaks.add(r.rect.x1); }
+  for (const s of floor.stairs) { breaks.add(s.x0); breaks.add(s.x1); }
+  const breakList = [...breaks].sort((a, b) => a - b);
+  const holesFor = (z: number, a: number, bnd: number) => {
+    const out: [number, number, number, number][] = [];
+    for (const h of ctx.holes.get(zKey(z)) ?? []) {
+      const o = [Math.max(a, h.x0), Math.min(bnd, h.x1)] as const;
+      if (o[1] - o[0] > EPS) out.push([o[0] - a, o[1] - a, h.y0, h.y1]);
+    }
+    return out;
+  };
+  for (const [k, solids] of hLines) {
+    const z = k / 100;
+    const thick = zKey(z) === zKey(SOUTH_Z) ? T + 0.1 : T;
+    for (const [a, bnd] of solids) {
+      // 방·계단 경계에서 쪼갠다(높이가 달라지는 곳)
+      const cuts = [a, ...breakList.filter((x) => x > a + EPS && x < bnd - EPS), bnd];
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const s0 = cuts[i]!, s1 = cuts[i + 1]!, mid = (s0 + s1) / 2;
+        const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
+        const ch = chunkAt(mid);
+        for (const g of holedWall('x', s0, s1, z, 0, H, thick, holesFor(z, s0, s1))) ch.batch.add('wall', g.translate(0, FY, 0));
+        if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, [-1, 1], [], FY);
+        else if (zKey(z) === zKey(-1.5)) wainscot(ch.batch, 'x', s0, s1, z, [1], [], FY);
+        else if (zKey(z) === zKey(SOUTH_Z)) wainscot(ch.batch, 'x', s0, s1, z, [-1], [], FY, 0.85);
+      }
+    }
+    // 열린 곳(문·계단 입구·화장실 입구) 위 보
+    for (let i = 0; i + 1 < solids.length; i++) {
+      const g0 = solids[i]![1], g1 = solids[i + 1]![0], mid = (g0 + g1) / 2;
+      const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4)), top = g1 - g0 > 1.5 ? 2.3 : DOOR_H;
+      if (H - top > 0.02) chunkAt(mid).batch.add('wall', at(box(g1 - g0, H - top, T), mid, FY + (top + H) / 2, z));
+    }
+  }
+  for (const w of vSegs) {
+    const z0 = Math.min(w.a.z, w.b.z), z1 = Math.max(w.a.z, w.b.z), x = w.a.x, mz = (z0 + z1) / 2;
+    const H = hOf(ceilAt(x - 0.4, mz), ceilAt(x + 0.4, mz));
+    const ch = chunkAt(x);
+    for (const g of holedWall('z', z0, z1, x, 0, H, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
+    if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, [-1, 1], [], FY);
+  }
+
+  // ---- 건물 바깥면: 바닥 아래·창 아래 벽돌(창으로 내려다볼 때 보이는 외벽) + 돌출부 ----
+  for (const [a, bnd] of exteriorN) {
+    for (let x0 = a; x0 < bnd - EPS; x0 += 20) {
+      const x1 = Math.min(bnd, x0 + 20), ch = chunkAt((x0 + x1) / 2);
+      ch.batch.add('brick', at(box(x1 - x0, FY + NW.y0 + 0.2, 0.03), (x0 + x1) / 2, (FY + NW.y0 - 0.2) / 2, -1.5 - T / 2 - 0.02));
+    }
+  }
+  for (const r of southRooms) {
+    const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2), w = r.rect.x1 - r.rect.x0;
+    ch.batch.add('brick', at(box(w, FY + WIN_S[0] + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY + WIN_S[0] - 0.2) / 2, SOUTH_Z + (T + 0.1) / 2 + 0.02));
+  }
+  for (const b of [...northRooms.map((r) => r.rect), ...floor.stairs]) {
+    const ch = chunkAt((b.x0 + b.x1) / 2);
+    const H0 = -0.2, H1 = FY + 12, zN = b.z0 - T / 2 - 0.02, zS = -1.5 - T / 2;
+    for (const x of [b.x0 - T / 2 - 0.02, b.x1 + T / 2 + 0.02]) ch.batch.add('brick', at(box(0.03, H1 - H0, zS - zN), x, (H0 + H1) / 2, (zN + zS) / 2));
+    const hole = ctx.holes.get(zKey(b.z0))?.find((h) => h.x0 >= b.x0 - EPS && h.x1 <= b.x1 + EPS);
+    if (hole) {
+      ch.batch.add('brick', at(box(b.x1 - b.x0 + 0.4, Y(hole.y0) - H0, 0.03), (b.x0 + b.x1) / 2, (H0 + Y(hole.y0)) / 2, zN));
+      ch.batch.add('brick', at(box(b.x1 - b.x0 + 0.4, H1 - Y(hole.y1), 0.03), (b.x0 + b.x1) / 2, (Y(hole.y1) + H1) / 2, zN));
+      ch.batch.add('brick', at(box(hole.x0 - b.x0 + 0.2, hole.y1 - hole.y0, 0.03), (b.x0 - 0.2 + hole.x0) / 2, Y((hole.y0 + hole.y1) / 2), zN));
+      ch.batch.add('brick', at(box(b.x1 + 0.2 - hole.x1, hole.y1 - hole.y0, 0.03), (hole.x1 + b.x1 + 0.2) / 2, Y((hole.y0 + hole.y1) / 2), zN));
+    } else ch.batch.add('brick', at(box(b.x1 - b.x0 + 0.4, H1 - H0, 0.03), (b.x0 + b.x1) / 2, (H0 + H1) / 2, zN));
+  }
+  // 양 끝(복도 끝)이 열려 있으면 하늘이 밝은 사각형으로 보이므로 막는다
+  for (const x of [0, ext]) {
+    const has = vSegs.some((w) => Math.abs(w.a.x - x) < EPS && Math.min(w.a.z, w.b.z) <= -1.4 && Math.max(w.a.z, w.b.z) >= 1.4);
+    if (!has) chunkAt(x).batch.add('wall', at(box(T, CEIL_CORR, 3.2), x, Y(CEIL_CORR / 2), 0));
+  }
+
+  // ---- 병합: 청크 묶음 ----
+  const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal'];
+  for (const c of chunks) {
+    const mats = M as unknown as Record<string, THREE.Material>;
+    const g = c.batch.build(mats, { cast });
+    c.innerGroup.add(c.inner.build(mats, { cast }), c.hi, c.lo);
+    c.group.add(g, c.innerGroup);
+    group.add(c.group);
+    const bb = new THREE.Box3().setFromObject(g);
+    c.ext = [Math.min(c.x0, bb.min.x), Math.max(c.x1, bb.max.x)];
+  }
+
+  // ---- 달빛을 막는 지붕(그림자 전용 레이어 1, 카메라에는 안 보인다) ----
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(ext + 4, 0.3, 17), new THREE.MeshBasicMaterial());
+  roof.position.set(ext / 2, Y(CEIL_CLASS) + 0.27, 0.5); roof.castShadow = true; roof.layers.set(1); roof.frustumCulled = false;
+  const northBlock = new THREE.Mesh(new THREE.BoxGeometry(ext + 4, 3.2, 0.3), new THREE.MeshBasicMaterial());
+  northBlock.position.set(ext / 2, Y(1.6), -1.75); northBlock.castShadow = true; northBlock.layers.set(1); northBlock.frustumCulled = false;
+  group.add(roof, northBlock);
+
+  return { ctx, group, walls: [...floor.walls, ...ctx.extraWalls], boxes: ctx.boxes };
+}
+
+/** 반 팻말·화장실 팻말: 문 위에서 복도로 직각으로 튀어나온 양면 판(prefabs.protrudingSign). 글자는 한 장의 아틀라스, 층 전체를 한 메시로 */
+function buildSigns(ctx: FloorCtx): void {
+  const labels = [...new Set(ctx.signs.map((s) => s.label).filter(Boolean))];
+  if (!labels.length) return;
+  const rows = labels.length;
+  const lines = labels.map((l, i) => ({ text: l, x: 128, y: 64 * i + 32, size: l.length > 4 ? 26 : l.length > 3 ? 36 : 42, color: '#1a1c20' }));
+  const tex = textTexture(lines, 256, 64 * rows, '#f4f2ee');
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: 0xbdb9b0 });
+  const geos: THREE.BufferGeometry[] = [];
+  for (const s of ctx.signs) {
+    const i = labels.indexOf(s.label);
+    if (i < 0) continue;
+    const ch = ctx.chunkAt(s.x);
+    P.place(ch.batch, protrudingSign(), s.x, s.y, s.z, s.ry);
+    const m = new THREE.Matrix4().makeRotationY(s.ry).setPosition(s.x, s.y, s.z);
+    for (const side of [1, -1] as const) geos.push(signFace(i, rows, side).applyMatrix4(m));
+  }
+  const g = mergeAll(geos);
+  if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; ctx.group.add(mesh); }
+}
+
+/** 잡지 전시 선반 (벽 부착, 표지가 보이게 비스듬히). 표지는 바랜 단색 */
+function magazineShelf(b: Batch, x: number, y: number, z: number): void {
+  const parts: P.Part[] = [{ key: 'props', g: at(paint(rbox(0.04, 0.9, 2.2, 0.01), 0x9a7a58), 0.02, 0.2, 0) }];
+  const cols = [0xd8c8a8, 0x8aa4c8, 0xc87a6a, 0xa8c08a, 0xe8dcc8, 0x6a7a9a];
+  for (let r = 0; r < 2; r++) {
+    parts.push({ key: 'props', g: at(paint(rbox(0.16, 0.03, 2.1, 0.008), 0x8a6a4a), 0.1, r * 0.42 - 0.04, 0) });
+    for (let i = 0; i < 5; i++) {
+      const g = paint(box(0.012, 0.4, 0.32), cols[(i + r * 3) % cols.length]!);
+      g.rotateZ(0.22); g.translate(0.12, r * 0.42 + 0.17, -0.84 + i * 0.42);
+      parts.push({ key: 'props', g });
+    }
+  }
+  P.place(b, parts, x, y, z, -Math.PI / 2);
+}
+

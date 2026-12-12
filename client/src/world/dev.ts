@@ -1,0 +1,108 @@
+// 월드 시험장: ?mode=world  (&floor=3F  &q=high|low  &view=1..9 고정 시점  &shot=1 통계 숨김  &stats=1)
+// 키: WASD 이동 · Shift 달리기 · C 웅크리기 · F 손전등 · Q 품질 · ` 통계 · E 가까운 사물 조작(문·전등·블라인드·전자칠판·물·의자)
+// 실제 조작·충돌은 T1-2(player)가 맡는다. 이 파일은 월드가 제대로 보이는지 걸어 다니며 확인하는 용도다.
+import * as THREE from 'three';
+import { buildLayout } from '@sehwa/shared/layout';
+import { nextState } from '@sehwa/shared/interactables';
+import type { BuildingDef, FloorId, ObjAction } from '@sehwa/shared/types';
+import buildingJson from '../../../data/building.json';
+import { createArt, quality } from '../art';
+import { WalkControls } from '../art/lookdev/controls';
+import { createHud } from '../art/lookdev/hud';
+import { createWorld } from './index';
+
+const params = new URLSearchParams(location.search);
+const view = Number(params.get('view') ?? 0);
+const shot = params.has('shot');
+const floorId = (params.get('floor') ?? '3F') as FloorId;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.info.autoReset = false;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 420);
+scene.add(camera);
+
+const art = createArt(renderer, scene, camera);
+const t0 = performance.now();
+const layout = buildLayout(buildingJson as unknown as BuildingDef);
+const world = createWorld(layout, art, floorId);
+scene.add(world.root);
+const buildMs = performance.now() - t0;
+art.resize(innerWidth, innerHeight);
+addEventListener('resize', () => art.resize(innerWidth, innerHeight));
+
+// ---- 시점(캡처용 고정). 복도 z=0, 남쪽 줄 교실 z 1.5~9. yaw: 0=북(-z) · -π/2=동(+x) · π/2=서(-x) · π=남(+z) ----
+interface View { x: number; z: number; yaw: number; pitch: number; open?: string[]; on?: string[] }
+const VIEWS: Record<number, View> = {
+  1: { x: 21, z: 0.3, yaw: -Math.PI / 2 + 0.05, pitch: -0.02 },                         // 복도: 반 팻말·문·창·북쪽 창 불빛
+  2: { x: 36.2, z: 5.3, yaw: Math.PI / 2, pitch: -0.12, open: ['2-3-door1'] },          // 교실 뒤 → 칠판·책상 24석
+  3: { x: 30.6, z: 2.5, yaw: Math.PI - 0.5, pitch: -0.08 },                             // 교실 앞 → 달빛 창·블라인드·창밖 운동장
+  4: { x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06 },                                      // 화장실
+  5: { x: 15.7, z: 0.2, yaw: 0, pitch: 0.02 },                                           // 계단실 입구
+  6: { x: 2.5, z: 0.2, yaw: -Math.PI / 2, pitch: 0.0 },                                  // 긴 복도(가시거리·안개)
+  7: { x: 52, z: 1.0, yaw: 0.9, pitch: -0.05 },                                          // 북쪽 창 + 창밖 도로·아파트
+  8: { x: 28.6, z: 5.4, yaw: -Math.PI / 2, pitch: -0.2, on: ['2-3-light', '2-3-board'] }, // 교실 앞 → 켜진 전등·전자칠판·뒷벽 사물함
+  9: { x: 45.5, z: 0.2, yaw: Math.PI / 2 + 0.1, pitch: 0.0, open: ['2-4-door1', '2-4-door2'] }, // 복도에서 열린 문
+};
+
+const controls = new WalkControls(camera, renderer.domElement, world.walls(), world.colliders(), world.floorY);
+const hud = createHud();
+hud.onJoystick((x, y) => controls.setJoystick(x, y));
+hud.onButton('run', (d) => { controls.runLatch = d; });
+hud.onButton('crouch', (d) => { if (d) controls.crouchLatch = !controls.crouchLatch; });
+hud.onButton('hand', (d) => { if (d) interactNearest(); });
+let showStats = params.has('stats') && !shot;
+
+const v = VIEWS[view];
+if (v) {
+  controls.place(v.x, v.z, v.yaw, v.pitch);
+  for (const id of v.open ?? []) world.setObjectState(id, 'open');
+  for (const id of v.on ?? []) world.setObjectState(id, 'on');
+} else controls.place(2.5, 0.2, -Math.PI / 2, 0);
+
+/** 가까운 사물 하나를 가능한 첫 동작으로 바꾼다(시험용) */
+function interactNearest(): void {
+  let best: ReturnType<typeof world.getInteractables>[number] | null = null, bd = 2.2;
+  for (const o of world.getInteractables()) {
+    if (o.def.kind === 'hideSpot') continue;
+    const d = Math.hypot(o.def.pos.x - controls.pos.x, o.def.pos.z - controls.pos.z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (!best) { hud.toast('가까운 사물 없음'); return; }
+  const acts: ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup'];
+  for (const a of acts) {
+    const ns = nextState(best.def.kind, best.state, a);
+    if (ns) { world.setObjectState(best.def.id, ns); hud.toast(`${best.def.id}: ${best.state} → ${ns}`); return; }
+  }
+  hud.toast(`${best.def.id}: 할 수 있는 동작 없음`);
+}
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyQ') { quality.set(quality.tier === 'high' ? 'low' : 'high'); hud.toast(`품질: ${quality.tier === 'high' ? '고품질' : '저품질'}`); }
+  if (e.code === 'KeyF') art.rig.flash.visible = !art.rig.flash.visible;
+  if (e.code === 'KeyE') interactNearest();
+  if (e.code === 'Backquote') showStats = !showStats;
+});
+
+(window as unknown as { __dbg: object }).__dbg = { scene, art, renderer, camera, world, controls, THREE };
+const clock = new THREE.Timer();
+clock.connect(document);
+let elapsed = 0, frames = 0, fpsAcc = 0, fpsN = 0, fps = 0;
+renderer.setAnimationLoop(() => {
+  clock.update();
+  const dt = Math.min(clock.getDelta(), 0.1);
+  elapsed += dt; frames++;
+  quality.sample(dt * 1000, elapsed * 1000);
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  if (!v) { controls.pos.y = world.groundAt(controls.pos.x, controls.pos.z); controls.update(dt); }
+  world.update(dt, elapsed, controls.pos);
+  hud.setTimer(Math.max(0, 24 * 60 + 13 - elapsed));
+  renderer.info.reset();
+  art.frame(dt, elapsed);
+  const i = renderer.info, dbg = world.debug(), here = world.roomAt(controls.pos.x, controls.pos.z);
+  if (showStats) hud.setStats(`${quality.tier}  ${fps.toFixed(0)} fps\ncalls ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k\nchunks ${dbg.visibleChunks}/${dbg.chunks}  build ${buildMs.toFixed(0)}ms\n${here.id} ${here.name}  x ${controls.pos.x.toFixed(1)}`);
+  else hud.setStats(null);
+  if (frames === 90) (window as unknown as { __ready: boolean }).__ready = true;
+  (window as unknown as { __stats: object }).__stats = { fps, calls: i.render.calls, tris: i.render.triangles, tier: quality.tier, buildMs, chunks: dbg };
+});

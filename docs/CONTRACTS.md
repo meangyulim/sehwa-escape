@@ -9,7 +9,7 @@
 | `shared/layout.ts` | world-builder가 구현, 이후 integrator 소유 | `buildLayout(def): Layout`(층마다 `objects: InteractableDef[]` 포함), `segmentsBlock(walls, a, b): boolean`, `findPath(layout, from, to): PathPoint[] \| null`, `classroomSeats(rect): Seat[]`(교실 책상·의자 위치 — 월드는 이 결과대로 책상을 놓는다) |
 | `shared/interactables.ts` | integrator | `OBJ`(kind별 효과표), `NOISE_RADIUS`, `nextState`, `actionNoise`, `isTrace`, `panelSegment`, `sightWalls(floor, stateOf)` |
 | `server/*` | server-dev | 없음 (protocol로만 대화) |
-| `client/src/world/*` | world-builder | `createWorld(layout): World` , `world.setFloor(id)`, `world.root`(THREE.Group), `world.getInteractables(): Interactable[]` |
+| `client/src/world/*` | world-builder | `createWorld(layout, art, startFloor?): World` — `root`, `setFloor(id)`, `update(dt,time,camera)`, `getInteractables()`, `setObjectState(id,state)`, `walls()`, `colliders()`, `roomAt(x,z)`, `groundAt(x,z)`, `debug()` (client/src/world/types.ts) |
 | `client/src/net/*` | server-dev | `net.connect(url)`, `net.send(msg: C2S)`, `net.on(type, handler)`, `net.getInterpolated(ts): 원격 pose 목록` |
 | `client/src/player/*`, `ui/*`, `puzzle/*`, `chaser/*`, `audio/*` | client-dev | `ui.toast(text)`, `ui.showNote(id)`, `puzzleUI.open(msg)`, `audio.play(name, pos?)` |
 | `docs/ART.md`, `docs/STYLE.md`, `client/src/art/*`(조명 프리셋·후처리·재질·캐릭터 모델), `client/public/models/*` | art-director | world·client는 `art.applyRoomPreset(roomType)`, `art.materials`, `art.createCharacter(kind)`만 호출 |

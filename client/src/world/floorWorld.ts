@@ -1,0 +1,128 @@
+// 한 층의 실행 중 상태: 청크 가시성·세부 단계·달빛 그림자 범위·방 조명 프리셋·실내등 점광을 카메라 위치로 갱신한다.
+import * as THREE from 'three';
+import { WORLD } from '@sehwa/shared/constants';
+import type { FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
+import type { Art } from '../art';
+import { buildDecals } from './decals';
+import { VIS } from './dims';
+import { buildFloor } from './floor';
+import { buildObjects } from './objects';
+import type { Interactable, RoomInfo } from './types';
+
+/** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
+const LAMP = { color: 0xffe2c0, intensity: 1.5, range: 6.5, decay: 1.2, near: 14 } as const;
+
+export class FloorWorld {
+  readonly group: THREE.Group;
+  readonly walls: Segment[];
+  readonly boxes: THREE.Box3[];
+  private readonly build: ReturnType<typeof buildFloor>;
+  private readonly objects: ReturnType<typeof buildObjects>;
+  private readonly decals: ReturnType<typeof buildDecals>;
+  private curChunk = -1;
+  private packX = -1e9;
+  private roomType = '';
+  private lampLevel = 0;
+  visibleChunks = 0;
+
+  constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight) {
+    this.build = buildFloor(art, floor);
+    this.objects = buildObjects(this.build.ctx);
+    this.decals = buildDecals(this.build.ctx);
+    this.group = this.build.group;
+    this.group.add(this.decals.group);
+    this.walls = this.build.walls;
+    this.boxes = this.build.boxes;
+    this.group.visible = false;
+  }
+
+  get floorY(): number { return this.floor.y; }
+  get chunkCount(): number { return this.build.ctx.chunks.length; }
+  interactables(): Interactable[] { return this.objects.list; }
+  setObjectState(id: string, s: ObjState): void { this.objects.setState(id, s); }
+
+  roomAt(x: number, z: number): RoomInfo {
+    for (const s of this.floor.stairs) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return { id: 'stair', name: '계단', type: 'stair' };
+    for (const r of this.floor.rooms) if (x >= r.rect.x0 && x <= r.rect.x1 && z >= r.rect.z0 && z <= r.rect.z1) return { id: r.id, name: r.name, type: r.type };
+    return { id: 'corridor', name: '복도', type: 'corridor' };
+  }
+
+  groundAt(x: number, z: number): number {
+    for (const s of this.build.ctx.stairs) {
+      if (x < s.x0 || x > s.x1 || z > s.z1 || z < s.z0) continue;
+      const along = Math.min(s.steps, Math.max(0, (s.zS - z) / s.tread));
+      if (along <= 0) return this.floor.y;
+      const half = (s.x0 + s.x1) / 2;
+      return this.floor.y + (x < half ? 1 : -1) * Math.min(s.steps, Math.ceil(along)) * s.rise;
+    }
+    return this.floor.y;
+  }
+
+  /** 층이 보일 때/숨길 때 */
+  setActive(on: boolean): void {
+    this.group.visible = on;
+    if (on) { this.curChunk = -1; this.roomType = ''; this.packX = -1e9; }
+  }
+
+  update(dt: number, time: number, cam: THREE.Vector3): void {
+    const { art } = this;
+    const chunks = this.build.ctx.chunks;
+    const high = art.tier === 'high';
+    const R = high ? VIS.shellHigh : VIS.shellLow, RI = high ? VIS.innerHigh : VIS.innerLow;
+
+    // 카메라가 있는 청크(경계에서 1.5m 이상 벗어나야 바뀐다)
+    let ci = this.curChunk;
+    const c0 = chunks[ci];
+    if (!c0 || cam.x < c0.x0 - 1.5 || cam.x > c0.x1 + 1.5) {
+      ci = chunks.findIndex((c) => cam.x < c.x1);
+      if (ci < 0) ci = chunks.length - 1;
+    }
+    if (ci !== this.curChunk) {
+      this.curChunk = ci;
+      const a = chunks[ci]!, b = a;
+      // 달빛 그림자는 지금 청크(약 9m)만. 바닥 빛 데칼은 나머지 교실이 대신한다
+      art.rig.setShadowArea(new THREE.Box3(
+        new THREE.Vector3(a.x0 - 0.4, this.floor.y - 0.3, -2.2),
+        new THREE.Vector3(b.x1 + 0.4, this.floor.y + 3.0, WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH + 0.6)));
+      this.decals.setShadowRange(a.x0, b.x1);
+    }
+    if (Math.abs(cam.x - this.packX) > 2) { this.packX = cam.x; this.objects.pack(cam.x, R + 2); }
+
+    // 청크 가시성: 먼 청크는 숨기고, 책상·의자는 가까우면 상세, 그다음은 저폴리
+    let vis = 0;
+    for (const c of chunks) {
+      const d = Math.max(0, c.ext[0] - cam.x, cam.x - c.ext[1]);
+      const on = d < R;
+      c.group.visible = on;
+      if (!on) continue;
+      vis++;
+      const inner = d < RI;
+      c.innerGroup.visible = inner;
+      if (inner) { const near = d < VIS.hiDetail; c.hi.visible = near; c.lo.visible = !near; }
+    }
+    this.visibleChunks = vis;
+
+    // 방 조명 프리셋(방이 바뀔 때만)
+    const here = this.roomAt(cam.x, cam.z);
+    const type = here.type === 'stair' ? 'corridor' : here.type;
+    if (type !== this.roomType) { this.roomType = type; art.applyRoomPreset(type); }
+
+    // 실내등 점광: 가까운 곳 중 켜진 방(스위치 on)이나 화장실 거울등 하나. 개수를 고정해 셰이더가 다시 컴파일되지 않게 세기만 바꾼다
+    let best: { pos: THREE.Vector3; always: boolean; lit: boolean } | null = null, bestD: number = LAMP.near;
+    for (const s of this.build.ctx.lampSpots) {
+      const lit = this.objects.lit.has(s.roomId);
+      if (!s.always && !lit) continue;
+      const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z);
+      if (d < bestD) { bestD = d; best = { pos: s.pos, always: s.always, lit }; }
+    }
+    const target = best ? (best.always ? LAMP.intensity : LAMP.intensity * 1.15) * (best.always && best.lit ? 1.2 : 1) : 0;
+    if (best) { if (this.lampLevel < 0.05) this.lamp.position.copy(best.pos); else this.lamp.position.lerp(best.pos, 1 - Math.exp(-dt * 8)); }
+    this.lampLevel += (target - this.lampLevel) * (1 - Math.exp(-dt * 6));
+    this.lamp.intensity = this.lampLevel;
+
+    this.objects.update(dt);
+    this.decals.update(time, high);
+  }
+}
+
+export { LAMP };

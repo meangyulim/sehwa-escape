@@ -108,3 +108,5 @@
 
 ## 10. 성능 한계 (고품질 기준, CONTRACTS 6절과 같음)
 태블릿 30fps / 드로콜 ≤ 250 / 한 층 삼각형 ≤ 300k / 초기 다운로드 ≤ 8MB + 층별 지연 로딩 각 ≤ 4MB. 저품질은 드로콜 ≤ 150.
+
+측정 방법(T1-1): `renderer.info.autoReset=false`로 두고 매 프레임 `art.frame()` 직전에 `info.reset()`, 직후 `info.render.calls/triangles`를 읽는다. 달빛 그림자 패스를 포함한 값이다(그림자 패스는 메인 패스와 거의 같은 양을 한 번 더 그린다). 시험장 `?mode=world&view=N`, 캡처는 `npx tsx tools/world-capture.ts`. 줄이는 순서: 청크 가시거리(VIS) → 먼 방 내용물 숨김 → 책상·의자 저폴리/그림자 끔 → 달빛 그림자 범위를 지금 청크로 제한.
