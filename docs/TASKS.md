@@ -336,6 +336,10 @@
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
+- [ ] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
+  읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
+  ① 5층 → 지하 1층 걸어 내려가기(반층 포함, 끼임 0) ② 로컬 서버에서 교무부장님이 계단으로 층을 넘어 쫓아옴(학생 탭이 계단을 내려가면 따라옴, 층 기록) ③ 봇 30 + 브라우저 학생 2탭 15분: 오류·끊김 0, 틱 최대·평균(다른 무거운 작업이 없는 조용한 상태, 목표 최대 ≤5ms·평균 ≤2ms) ④ 콘솔 에러 0. 임시 TEACHER_PIN은 환경변수만, 띄운 프로세스만 끈다.
+  완료 기준: `tools/out/stage3-check/report.md`에 ①~④ PASS/FAIL과 숫자, 실패는 재현 절차만.
 
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
