@@ -172,10 +172,11 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
   모의 통신 캡처 `tools/out/ui-stage3b/` 3개 크기 직접 확인, 콘솔 오류 0. typecheck·test(239/239)·build·UI lint 통과. 전체 lint는 범위 밖 `tools/stage3-check.ts:34`(미사용 hold), `tools/tmp/rects.ts:3`(any) 2건 실패, 해당 파일 미수정.
 총괄 확인(12/13): 구역 안 변경(ui/·lines.json 1줄). 캡처 night-subtitle·team-caught 확인(판 없는 명조 자막, 테이프 쪽지 알림; ?는 ?debug=1 촬영). 전체 lint 2건은 tools/(T3-10·T3-11 쪽)에서 정리.
 
-## H-19 [Codex Astra 6.3] 3단계 끝 '다른 눈' 기획 검토 (AUTOPILOT 1절) — 상태: 진행 (12/13)
+## H-19 [Codex Astra 6.3] 3단계 끝 '다른 눈' 기획 검토 (AUTOPILOT 1절) — 상태: 완료
 역할: 기획 검토자. "무엇을 만들지"만 본다(구현 방법·버그는 보지 않는다). 기획 문서·코드는 고치지 않는다.
 읽기: docs/GDD.md 0·4·4-1·5·8절, docs/STORY.md 4-1·6절, docs/ART_SIGNATURE.md 1·2·4절, docs/PLANNING_INBOX.md P-23·P-24와 Q-9
 자료: 지표 = 5F→B1 걷기 끼임 0, 교무부장님 층 넘어 추격 3/3(1.6~6.5초), 여러 층 시뮬 20판 1인당 잡힘 2.46·긴장 공백 중앙값 82.5초, 3층 시뮬 따돌림 56.4%·봇당 잡힘 1.94, 봇 30+2탭 15분 끊김 0(틱은 T3-10에서 손보는 중). 캡처 3장 = `tools/out/office-final/2b-rescue.png`(교무실 대기 방), `tools/out/ui-stage3/teacher-section.png`(교사 단면도), `tools/out/ui-stage3b/night-subtitle.png`(밤 복도·자막). 리뷰 = docs/reviews/2026-12-13-stage3.md·2026-12-13-stage3-code.md의 맨 위 요약만.
 할 일: `docs/reviews/2026-12-13-stage3-plan-astra.md`에 ① 4단계(퍼즐·스토리)로 넘어가기 전 지시 최대 3개(각각 근거 문서 절, 완료 기준 한 줄) ② Q-9에 대한 의견 한 단락(결정은 planner). 수업 50분·30명·태블릿이라는 조건에서 재미와 읽힘을 본다.
 완료 기준: 파일 1개, 지시 ≤3, 다른 파일 변경 없음.
-결과:
+결과: `docs/reviews/2026-12-13-stage3-plan-astra.md`에 낮 단서 활용·두 급식실 구별·무음 퍼즐 중 위험 신호 3건의 근거와 완료 기준 기록. Q-9는 ‘딩’ 같은 층 20m·방송 현행 유지 권고(최종 결정은 planner).
+총괄 확인(12/13): 파일 1개, 지시안 3개, 다른 파일 변경 없음 → T3-12 planner가 채택 여부 결정.
