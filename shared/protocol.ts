@@ -6,11 +6,14 @@ export type Role = 'student' | 'teacher';
 export type PState = 'free' | 'hidden' | 'caught' | 'escaped' | 'asleep';
 // 스냅샷의 한 사람: [id, x, z, yaw, state코드(STATE_CODE), 자세코드(POSTURE_CODE)]  (층은 snap.f 로 공통)
 export type PoseTuple = [number, number, number, number, number, number];
+/** 스냅샷의 추격자: [x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 플레이어 id(CHASE 아닐 때 NO_TARGET)] */
+export type ChaserTuple = [number, number, number, number, number];
 export type RoomMode = 'shared' | 'separate';
 /** 서버가 정한 위치(층·좌표·바라보는 방향). 강제 이동과 재접속 복구에 쓴다 */
 export interface Spot { f: FloorId; x: number; z: number; yaw: number }
-/** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=로비 입장·밤 시작(5층), caught=잡혀서 2층 생활지도석, revive=조 전멸 60초 뒤 5층 복귀 */
-export type MoveWhy = 'speed' | 'spawn' | 'caught' | 'revive';
+/** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=로비 입장·밤 시작(5층), caught=잡혀서 대기 방(BuildingDef.holdRoomId),
+ *  release=풀려남(구출 또는 코코아 다 마시고 standUp) — 대기 방 문 앞, 이후 CHASER.RESCUE_GRACE_S 무적 */
+export type MoveWhy = 'speed' | 'spawn' | 'caught' | 'release';
 
 // ---------- 클라 -> 서버 ----------
 // 교사(T1-6b): hello role 'teacher' 는 pin 이 서버 환경변수 TEACHER_PIN 과 같아야 한다(없거나 다르면 error badPin 후 연결 종료,
@@ -25,6 +28,7 @@ export type C2S =
   | { t: 'puzzleTry'; id: string; answer: string | string[] | number[] }           // quiz는 선택 번호 배열
   | { t: 'syncPress'; id: string; roomId: string; down: boolean }
   | { t: 'rescue'; target: number; hold: boolean }
+  | { t: 'standUp' }                                                               // 잡힌 본인이 '일어나기'(caught.releaseAt 이후만, 아니면 error notAllowed)
   | { t: 'broadcast'; floor: FloorId }
   | { t: 'useExit' }
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
@@ -41,12 +45,13 @@ export type S2C =
   | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: 'lobby' | 'playing' | 'paused' | 'ended'; endsAt: number | null }
-  | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: [number, number, number, number] | null }  // c: 추격자 [x,z,yaw,상태코드] (이 층에 없으면 null)
+  | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: ChaserTuple | null }  // c: 추격자 (이 층에 없으면 null)
   | { t: 'team'; mates: [number, FloorId, number, number, number][] }              // [id, 층, x, z, state코드]
   | { t: 'chaserHint'; floor: FloorId; near: boolean }                             // 추격자가 있는 층, 가까움 여부(소리용)
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
-  | { t: 'caught'; id: number; line: string }
-  | { t: 'rescued'; id: number; by: number | null }                                // by null = 조 전멸 자동 복귀(본인에게는 correct revive 가 따로 간다)
+  // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
+  | { t: 'caught'; id: number; line: string; releaseAt: number }
+  | { t: 'rescued'; id: number; by: number | null }                                // by null = 코코아 다 마시고 스스로 일어남(standUp). 본인에게는 correct release 가 따로 간다
   | { t: 'puzzle'; id: string; prompt: string; clue?: string; options?: string[]; quiz?: { q: string; choices: string[] }[] }
   | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string } }
   | { t: 'teamStatus'; status: TeamStatus }
@@ -65,6 +70,8 @@ export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
 /** 교사 연결의 welcome.you. 플레이어 id 는 1부터 */
 export const TEACHER_ID = 0;
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3 } as const;
+/** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
+export const NO_TARGET = 0;
 /** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
 export const STYLE_BIT = { TINT: 1, HOOD: 2, EARRING: 4 } as const;
 export const STYLE_MASK = 7;

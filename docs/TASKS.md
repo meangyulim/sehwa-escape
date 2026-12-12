@@ -211,7 +211,8 @@
   읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, CONTRACTS art 줄(T1-8a 자세 API)
   client/src/chaser: ♪?! 아이콘은 `?debug=1`에서만. T1-8a 자세 API를 상태에 연결. 자막은 같은 층 14m 안에서만 2초. 화면 가장자리 남색 조임은 쫓기는 본인에게만.
   완료 기준: 소리를 끈 상태 캡처 3장(순찰·의심·추격)으로 상태 구분 확인, 콘솔 에러 0, typecheck·test·build 통과.
-- [ ] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
+- [x] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
+  결과(12/12): `RULES.SELF_RELEASE_S` 60, C `standUp`, S `caught.releaseAt`, `MoveWhy` release, `snap.c` 5칸(추격 대상 id·`NO_TARGET`), `BuildingDef.holdRoomId`=`3f-rights`, CONTRACTS 3절 3·4·6번. shared 테스트 3개 추가(shared·client·tools 55 통과, typecheck 통과). build·lint 실패와 chaser 테스트 4개 실패는 진행 중인 T1-6d(server/src/chaser.ts)와 lookdev/exterior.ts 쪽이라 이 작업과 무관.
   읽기: PLANNING_INBOX P-23, GDD 4절(잡힘·구출), shared/constants.ts·protocol.ts, data/lines.json `teamCaught`
   `TEAM_WIPE_RESPAWN_S` → 개인용 `SELF_RELEASE_S: 60`(코코아가 다 줄면 스스로 일어남). 추격자 상태 메시지에 추격 대상 id가 있는지 확인하고 없으면 추가(T1-8b 가장자리 조임용). 임시 대기 방 `holdRoomId`(2단계는 `3f-rights`)를 데이터 자리로. `teamCaught`의 `{room}`을 채울 방 이름 출처를 계약에 적는다. CONTRACTS·계약 변경 기록.
   추가(T1-6a 발견): CONTRACTS 3절 4번 '숨기는 추격 중에만 무효' → '어느 상태든 교무부장님이 보고 있으면 무효(server canHide)'로 고친다.
@@ -295,4 +296,5 @@
 
 - 12/12 · T1-1b protocol `PlayerInfo.style: number`(필수) + `STYLE_BIT`·`STYLE_MASK`, constants `LAYOUT.WC_SINK_DX·WC_SINK_DZ`, 북쪽 화장실 수도꼭지를 세면기 앞으로 · GDD 4-2 멋 부리기 자리(동작은 T4-7), 사물 위치가 화장실 부품과 어긋나서 · integrator
 - 12/12 · T1-6b protocol: C `hello`에 `pin?`·`mode?`(교사 room ''=새 방), `admin`에서 `create`·`mode` 삭제, S `welcome`에 `role`·`pos: Spot|null`, `correct`에 `f`·`yaw|null`·`why: MoveWhy`, `rescued.by: number|null`, error `badPin`, 상수 `POSTURE_CODE`·`TEACHER_ID`, 타입 `Spot`·`MoveWhy`·`RoomMode` / layout `segmentsBlock` 끝점 접촉·공선 겹침도 막힘 · H-8 리뷰 3·4·5(교사 무인증, 층 없는 강제 이동, 문설주 꼭짓점 시야 누수). 서버 환경변수 `TEACHER_PIN` (CONTRACTS 3·4절) · integrator
+- 12/12 · T1-6c constants `RULES.TEAM_WIPE_RESPAWN_S` → `SELF_RELEASE_S: 60` / protocol C `standUp`, S `caught.releaseAt`, `rescued.by null` = 스스로 일어남, `MoveWhy` 'revive' → 'release'(대기 방 문 앞), `snap.c` = `ChaserTuple` 5칸(추격 대상 id) + `NO_TARGET` / types `BuildingDef.holdRoomId`(필수), building.json `holdRoomId: "3f-rights"` / CONTRACTS 3절 3·4·6번(숨기 무효는 어느 상태든, `{room}` 출처) · P-23 ③ 잡힌 뒤 60초 스스로 일어남·전멸 복귀 삭제, T1-8b 본인만 조임, T1-6a 발견 · integrator
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder

@@ -19,6 +19,7 @@ export interface BuildingDef {
     floors?: (FloorId[] | null)[];     // [i]=층 목록이면 i번째 계단은 그 층에만 있다 (null=전 층)
   };
   annex?: { widthM: number };                                       // 서쪽 별동(회색 건물, 1층만 복도 없음) 폭. zone='annex' 방이 서쪽부터 이 폭을 채운다
+  holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 최종 2층 중앙교무실
 }
 
 export interface Door { roomId: string; pos: Vec2; isExit: boolean }
