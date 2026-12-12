@@ -340,6 +340,10 @@
   읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
   ① 5층 → 지하 1층 걸어 내려가기(반층 포함, 끼임 0) ② 로컬 서버에서 교무부장님이 계단으로 층을 넘어 쫓아옴(학생 탭이 계단을 내려가면 따라옴, 층 기록) ③ 봇 30 + 브라우저 학생 2탭 15분: 오류·끊김 0, 틱 최대·평균(다른 무거운 작업이 없는 조용한 상태, 목표 최대 ≤5ms·평균 ≤2ms) ④ 콘솔 에러 0. 임시 TEACHER_PIN은 환경변수만, 띄운 프로세스만 끈다.
   완료 기준: `tools/out/stage3-check/report.md`에 ①~④ PASS/FAIL과 숫자, 실패는 재현 절차만.
+- [ ] **T3-10 3단계 리뷰 반영 (Carbon H-16)** · server-dev(opus) — T3-9 측정이 끝난 뒤
+  읽기: docs/reviews/2026-12-13-stage3-code.md '4단계 전에 고칠 것' 5개와 해당 상세 행만
+  ① 계단 예고 snap.c에 추격자 층을 실어 수신 층에서 높이가 맞게(계약 변경이면 CONTRACTS·기록) + 층 바뀐 직후 보간 정지 없애기 ② 1f-admin 문 닫기 무한 왕복, simFloors가 그런 끼임을 잡게 ③ 체류 만료 때 leaving 누락·경유 층 lastOn·반층 계단실 재경로 순간이동 ④ 반층 문턱 층 되돌림, 강당 무대 커튼 은신처(정원 4) 생성, 교무실·방송실 벽 너머 판정, 대기석 중복 ⑤ 30명 틱 소켓 쓰기 줄이기(스파이크 5ms 아래로).
+  완료 기준: 항목마다 테스트, typecheck·test·build·lint, sim-chase(3층)·sim-floors 목표 안, 봇 30개 10분 틱 최대 ≤5ms(조용한 상태). client 쪽(net/interp·chaser/view)을 고치면 결과에 적기.
 
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
