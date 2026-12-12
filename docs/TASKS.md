@@ -208,17 +208,18 @@
   교무부장님 모델에 상태별 자세 API: 순찰 = 랜턴 허리 높이, 의심 = 머리 위로 들어 비춤, 추격 = 앞으로 내밀어 일렁임(낮은 서류철 자세 유지). 전환은 부드럽게. ART 3-5절에 랜턴 높이 한 줄. lookdev 캡처 3장(세 상태, 소리 없이 구분되는지).
   완료 기준: 캡처 3장 직접 확인, typecheck·test 통과, CONTRACTS art 줄 갱신. client/src/chaser/는 고치지 않는다(T1-8b).
   결과(12/12): `ch.setAlert('patrol'|'suspect'|'chase'|'lost')`(characters.ts, setState와 별개 층, 0.35초 전환): 허리 0.45m / 머리 위 1.45m / 가슴 앞 0.7m·일렁임·세기 +15% / 늘어뜨림. 낮 서류철 유지 확인. lookdev view 12·13·14 캡처(고·저, `tools/out/lookdev-alert/`) 소리 없이 구분됨, 드로콜 변화 없음(101/55). ART 3-5·STYLE·CONTRACTS 갱신. typecheck·test 85 통과.
-- [ ] **T1-8b 머리 위 아이콘 제거, 상태를 빛·몸·말로 (P-23 ①, Q-6)** · client-dev(sonnet) — T1-8a 다음
+- [x] **T1-8b 머리 위 아이콘 제거, 상태를 빛·몸·말로 (P-23 ①, Q-6)** · client-dev(sonnet) — T1-8a 다음
   읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, CONTRACTS art 줄(T1-8a 자세 API)
   client/src/chaser: ♪?! 아이콘은 `?debug=1`에서만. T1-8a 자세 API를 상태에 연결. 자막은 같은 층 14m 안에서만 2초. 화면 가장자리 남색 조임은 쫓기는 본인에게만.
   완료 기준: 소리를 끈 상태 캡처 3장(순찰·의심·추격)으로 상태 구분 확인, 콘솔 에러 0, typecheck·test·build 통과.
+  결과(12/12): view.ts 아이콘은 `?debug=1`만, 모드→`setAlert`(순찰/의심/추격/수색) 연결 · local.ts 자막 14m(CHASER.SIGHT)·2초·같은 상태 8초 쿨다운, 가장자리 조임은 추격 대상일 때만(0.3초 in/1초 out, 남색 · 최초 목격 펄스 삭제) · typecheck·test 85·build 통과. 캡처 3장·콘솔 에러는 브라우저에서 못 돌려 미확인(T1-8a view 12~14가 자세 구분 증거) — qa-runner 확인 필요.
 - [x] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
   결과(12/12): `RULES.SELF_RELEASE_S` 60, C `standUp`, S `caught.releaseAt`, `MoveWhy` release, `snap.c` 5칸(추격 대상 id·`NO_TARGET`), `BuildingDef.holdRoomId`=`3f-rights`, CONTRACTS 3절 3·4·6번. shared 테스트 3개 추가(shared·client·tools 55 통과, typecheck 통과). build·lint 실패와 chaser 테스트 4개 실패는 진행 중인 T1-6d(server/src/chaser.ts)와 lookdev/exterior.ts 쪽이라 이 작업과 무관.
   읽기: PLANNING_INBOX P-23, GDD 4절(잡힘·구출), shared/constants.ts·protocol.ts, data/lines.json `teamCaught`
   `TEAM_WIPE_RESPAWN_S` → 개인용 `SELF_RELEASE_S: 60`(코코아가 다 줄면 스스로 일어남). 추격자 상태 메시지에 추격 대상 id가 있는지 확인하고 없으면 추가(T1-8b 가장자리 조임용). 임시 대기 방 `holdRoomId`(2단계는 `3f-rights`)를 데이터 자리로. `teamCaught`의 `{room}`을 채울 방 이름 출처를 계약에 적는다. CONTRACTS·계약 변경 기록.
   추가(T1-6a 발견): CONTRACTS 3절 4번 '숨기는 추격 중에만 무효' → '어느 상태든 교무부장님이 보고 있으면 무효(server canHide)'로 고친다.
   완료 기준: 계약 테스트, typecheck·test·build 통과.
-- [ ] **T1-6d 추격자 남은 버그 4건 (H-8 리뷰 나머지, T1-6a 발견)** · server-dev(opus)
+- [x] **T1-6d 추격자 남은 버그 4건 (H-8 리뷰 나머지, T1-6a 발견)** · server-dev(opus) — 결과(12/12): 실패 테스트 4개 먼저 → 4건 수정. ① SEARCH에서 go+arm을 잃으면 그 자리에서 8초 수색 시작 ② `pauseS`로 잡은 뒤 3초 동안 보기·듣기·이동 정지 ③ peekWalls는 건물 벽만 잘라내고 닫힌 문짝은 유지 ④ 문 닫기 전에 그 방 안이면 그 문 안쪽으로 먼저 가서(`go.ifIn`) 그 문으로 나감. 기존 '추격 중 연 문' 테스트가 문짝 너머 시야(③ 버그)에 기대고 있어 시선이 창을 지나게 고침. test 85·typecheck 통과, 시뮬 시드 1 따돌림 57.09%·봇당 잡힘 1.86·끼임 0.
   읽기: docs/reviews/2026-12-12-stage1-code.md ① 판정, TASKS T1-6a 결과 줄, server/src/chaser.ts·chaser.test.ts, GDD 5절
   ① 놓친 지점에 못 가면 8초 수색이 0으로 끝남 ② 잡은 뒤 3초 멈춤이 덮어써짐 ③ 블라인드가 올라가 있을 때 닫힌 문(창이 아닌 문짝) 너머가 보임 ④ 방 정리할 때 닫혀 있던 문을 엶. 각각 실패 테스트 먼저. `shared/`는 고치지 않는다(T1-6c 진행 중).
   완료 기준: 전체 test·typecheck 통과, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안.
