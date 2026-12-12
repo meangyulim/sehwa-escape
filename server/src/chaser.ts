@@ -6,6 +6,8 @@
 // 호출자(서버 방 루프 / 1단계 클라) 약속:
 //  - 틱마다 같은 Layout, 플레이어 목록, 그 틱에 난 소리(noises), 지금 사물 상태(objs: 배치 때와 다른 것만)를 넘긴다.
 //  - 달리기 발소리는 players[].run 으로 두뇌가 직접 듣는다(noises 에 'run' 을 넣어도 결과는 같다).
+//  - 플레이어가 낸 소리는 noises[].by 에 그 id 를 넣는다: 무적(immune)·포기(ignore) 대상의 소리는 듣지 않는다.
+//  - hide 를 받으면 canHide 로 먼저 판정한다: 지금 교무부장님 눈에 보이면 hidden 으로 바꾸지 않는다(GDD 4절).
 //  - events 의 obj 는 교무부장님이 사물을 바꾼 것(문 열기·닫기, 불 끄기, 물 잠그기 …). 다음 틱 objs 에 반영하고 S2C obj 로 알린다.
 //  - events 의 caught 는 잡힘. 대사는 say.key 로 data/lines.json 의 chaser[key] 에서 pickChaserLine 으로 고른다.
 //
@@ -25,7 +27,7 @@ export interface ChaserPlayer {
   run?: boolean; crouch?: boolean;
   immune?: boolean;          // 구출 직후 무적(RESCUE_GRACE_S) — 쫓지도 잡지도 않는다
 }
-export interface ChaserNoise { floor: FloorId; pos: Vec2; kind: NoiseKind }
+export interface ChaserNoise { floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }   // by = 소리 낸 플레이어 id(사물·엘리베이터 등은 생략)
 export interface ChaserInput {
   layout: Layout;
   players: readonly ChaserPlayer[];
@@ -44,7 +46,8 @@ export type ChaserTask =
   | { k: 'look'; left: number }
   | { k: 'revert'; id: string; left: number }
   | { k: 'tidy'; roomId: string }      // 그 방의 흔적을 되돌리는 작업들로 바뀐다
-  | { k: 'arm' };                      // 놓친 지점 도착 → 수색 타이머 시작
+  | { k: 'arm' }                       // 놓친 지점 도착 → 수색 타이머 시작
+  | { k: 'shut'; id: string };         // 직접 연 문 닫기 표지(앞의 go 가 실패하면 그 문은 포기)
 
 export interface ChaserState {
   t: number; rng: number;
@@ -56,7 +59,8 @@ export interface ChaserState {
   searchLeft: number | null;                             // null = 아직 놓친 지점에 도착 전
   traces: Record<string, { roomId: string; floor: FloorId; until: number }>;
   ignore: Record<number, number>;                        // 포기한 플레이어 id → 이 시각까지 무시
-  own: string[];                                         // 교무부장님이 직접 연 문(흔적으로 치지 않음)
+  own: string[];                                         // 교무부장님이 직접 연 문(흔적으로 치지 않음, 지나간 뒤 닫는다)
+  ownStuck: string[];                                    // own 중 닫으러 가는 길이 막혀 포기한 문(되풀이 방지)
   stuckS: number;
 }
 export interface ChaserStep { state: ChaserState; events: ChaserEvent[] }
@@ -68,7 +72,7 @@ const EMPTY: ReadonlyMap<string, ObjState> = new Map();
 export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0): ChaserState {
   return {
     t: 0, rng: seed | 0, mode: 'PATROL', floor, pos: { ...pos }, yaw, tasks: [], door: null,
-    target: null, chaseS: 0, lastSeen: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], stuckS: 0,
+    target: null, chaseS: 0, lastSeen: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0,
   };
 }
 
@@ -175,13 +179,24 @@ function sees(s: ChaserState, p: ChaserPlayer, v: View, chasing: boolean): boole
   if (p.state !== 'free' && !(p.state === 'hidden' && chasing)) return false;
   if (dist(s.pos, p.pos) > CHASER.SIGHT || !inFov(s, p.pos)) return false;
   if (!segmentsBlock(v.walls, s.pos, p.pos)) return true;
-  if (p.crouch || p.state === 'hidden') return false;
+  // 창 엿보기: 웅크리면 창턱에 가려진다. 단 창으로 쫓기던 중 숨은 사람은 계속 보인다(시야 안에서 숨음)
+  if (p.crouch && p.state !== 'hidden') return false;
   return !segmentsBlock(peekWalls(v), s.pos, p.pos);
 }
 
-/** 서버 판정용: 지금 교무부장님 눈에 이 플레이어가 보이는가 (예: CHASE 중 시야 안 hide 무효 — CONTRACTS 3절 4) */
+/** 서버 판정용: 지금 교무부장님 눈에 이 플레이어가 보이는가 (쫓던 대상은 숨어 있어도 시야 안이면 보인다) */
 export function chaserSees(layout: Layout, s: ChaserState, p: ChaserPlayer, objs: ReadonlyMap<string, ObjState> = EMPTY): boolean {
   return sees(s, p, makeView(getFloor(layout, s.floor), objs), s.mode === 'CHASE' && s.target === p.id);
+}
+
+/**
+ * 서버 hide 판정(GDD 4절 '시야 안에서 숨으면 들킴', CONTRACTS 3절 4): 숨기 직전 모습(free)으로
+ * 교무부장님 눈에 보이면 false — 서버는 hidden 으로 바꾸지 않는다. 상태(PATROL·SUSPECT·SEARCH·CHASE)와 무관.
+ * 무적(구출 직후)·포기 대상은 쫓기지 않으므로 숨을 수 있다.
+ */
+export function canHide(layout: Layout, s: ChaserState, p: ChaserPlayer, objs: ReadonlyMap<string, ObjState> = EMPTY): boolean {
+  if (p.immune || s.ignore[p.id] !== undefined) return true;
+  return !sees(s, { ...p, state: 'free' }, makeView(getFloor(layout, s.floor), objs), false);
 }
 
 const targetable = (s: ChaserState, p: ChaserPlayer) =>
@@ -222,6 +237,13 @@ function enterPatrol(s: ChaserState): void {
 
 const go = (to: PathPoint, fast: boolean): ChaserTask => ({ k: 'go', to: { floor: to.floor, pos: { ...to.pos } }, fast, path: null });
 
+/** 이 플레이어의 소리를 무시하는가: 무적(구출 직후)·포기 대상 */
+function deaf(s: ChaserState, inp: ChaserInput, id: number | undefined): boolean {
+  if (id === undefined) return false;
+  if (s.ignore[id] !== undefined) return true;
+  return !!inp.players.find((p) => p.id === id)?.immune;
+}
+
 function heard(s: ChaserState, inp: ChaserInput): PathPoint | null {
   let best: PathPoint | null = null, bestD = Infinity;
   const consider = (floor: FloorId, pos: Vec2, radius: number) => {
@@ -229,8 +251,8 @@ function heard(s: ChaserState, inp: ChaserInput): PathPoint | null {
     const d = dist(s.pos, pos);
     if (d <= radius && d < bestD) { best = { floor, pos }; bestD = d; }
   };
-  for (const n of inp.noises ?? []) consider(n.floor, n.pos, NOISE_RADIUS[n.kind]);
-  for (const p of inp.players) if (p.run && p.state === 'free' && s.ignore[p.id] === undefined) consider(p.floor, p.pos, CHASER.HEAR_RUN);
+  for (const n of inp.noises ?? []) if (!deaf(s, inp, n.by)) consider(n.floor, n.pos, NOISE_RADIUS[n.kind]);
+  for (const p of inp.players) if (p.run && p.state === 'free' && !p.immune && s.ignore[p.id] === undefined) consider(p.floor, p.pos, CHASER.HEAR_RUN);
   return best;
 }
 
@@ -248,7 +270,14 @@ function plan(s: ChaserState, layout: Layout): void {
       return;
     }
   }
-  // PATROL: 기억하는 흔적이 있는 방(같은 층, 가까운 순)을 먼저 살핀다
+  // PATROL: 직접 열어 두고 지나온 문(같은 층, 가까운 순)부터 바깥에서 닫는다 — 영구 개방 방지(GDD 4-1절)
+  let door: InteractableDef | undefined, doorD = Infinity;
+  for (const o of fl.objects) {
+    if (!s.own.includes(o.id) || s.ownStuck.includes(o.id)) continue;
+    if (dist(o.pos, s.pos) < doorD) { door = o; doorD = dist(o.pos, s.pos); }
+  }
+  if (door) { s.tasks = [...closeTasks(fl.id, door), { k: 'shut', id: door.id }]; return; }
+  // 기억하는 흔적이 있는 방(같은 층, 가까운 순)을 먼저 살핀다
   let room: RoomLayout | undefined, roomD = Infinity;
   for (const tr of Object.values(s.traces)) {
     if (tr.floor !== s.floor) continue;
@@ -276,12 +305,14 @@ function tidyTasks(s: ChaserState, layout: Layout, objs: ReadonlyMap<string, Obj
   const inner = list.filter((o) => o.kind !== 'door').sort(byDist);
   const doors = list.filter((o) => o.kind === 'door').sort(byDist);
   const out: ChaserTask[] = [];
-  for (const o of [...inner, ...doors]) {
-    const k = o.kind === 'door' ? -CHASER.STAND_OFF : CHASER.STAND_OFF;
-    out.push(go({ floor: fl.id, pos: { x: o.pos.x + o.dir.x * k, z: o.pos.z + o.dir.z * k } }, false));
-    out.push({ k: 'revert', id: o.id, left: CHASER.REVERT_S });
-  }
+  for (const o of [...inner, ...doors]) out.push(...closeTasks(fl.id, o));
   return out;
+}
+
+/** 사물 앞(문은 방 바깥쪽)에 서서 처음 상태로 되돌리는 작업 */
+function closeTasks(floor: FloorId, o: InteractableDef): ChaserTask[] {
+  const k = o.kind === 'door' ? -CHASER.STAND_OFF : CHASER.STAND_OFF;
+  return [go({ floor, pos: { x: o.pos.x + o.dir.x * k, z: o.pos.z + o.dir.z * k } }, false), { k: 'revert', id: o.id, left: CHASER.REVERT_S }];
 }
 
 // ───────────── 이동 ─────────────
@@ -344,6 +375,7 @@ function runTasks(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Ob
     const task = s.tasks[0]!;
     switch (task.k) {
       case 'arm': s.searchLeft = CHASER.SEARCH_S; s.tasks.shift(); continue;
+      case 'shut': s.tasks.shift(); continue;
       case 'tidy': s.tasks.splice(0, 1, ...tidyTasks(s, inp.layout, objs, task.roomId)); continue;
       case 'look':
         s.yaw = wrap(s.yaw + CHASER.LOOK_SPIN * dt);
@@ -362,7 +394,11 @@ function runTasks(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Ob
       case 'go': {
         const speed = task.fast ? CHASER.CHASE : CHASER.WALK * (inp.speedMul ?? 1);
         const r = doGo(s, task, inp.layout, objs, speed * dt);
-        if (r === 'fail') s.tasks = [];
+        if (r === 'fail') {
+          const shut = s.tasks.find((q): q is Extract<ChaserTask, { k: 'shut' }> => q.k === 'shut');
+          if (shut) s.ownStuck.push(shut.id);
+          s.tasks = [];
+        }
         else if (r === 'done') s.tasks.shift();
         return;
       }
@@ -371,6 +407,14 @@ function runTasks(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Ob
 }
 
 // ───────────── 한 틱 ─────────────
+
+/** 이번 틱 obj 이벤트를 덮어쓴 사물 상태 */
+function withEvents(objs: ReadonlyMap<string, ObjState>, ev: readonly ChaserEvent[]): ReadonlyMap<string, ObjState> {
+  if (!ev.some((e) => e.t === 'obj')) return objs;
+  const m = new Map(objs);
+  for (const e of ev) if (e.t === 'obj') m.set(e.id, e.state);
+  return m;
+}
 
 export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const s = structuredClone(prev);
@@ -381,7 +425,9 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   s.t += dt;
   for (const [k, until] of Object.entries(s.ignore)) if (until <= s.t) delete s.ignore[Number(k)];
   for (const [k, tr] of Object.entries(s.traces)) if (tr.until <= s.t) delete s.traces[k];
-  s.own = s.own.filter((id) => { const d = idx.objs.get(id); return !!d && stateOf(objs, d) !== d.state; });
+  const stillOpen = (id: string) => { const d = idx.objs.get(id); return !!d && stateOf(objs, d) !== d.state; };
+  s.own = s.own.filter(stillOpen);
+  s.ownStuck = s.ownStuck.filter((id) => s.own.includes(id));
 
   if (s.mode === 'SEARCH' && s.searchLeft !== null) {
     s.searchLeft -= dt;
@@ -441,10 +487,11 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   if (!s.door && s.tasks.length === 0) plan(s, inp.layout);
   runTasks(s, inp, objs, ev);
 
-  // 4) 잡기
+  // 4) 잡기: 1.2m 안 + 벽·창·닫힌 문에 가리지 않음(이번 틱 이동·문 열기 반영, 창 엿보기 없음)
   if (s.mode === 'CHASE' && s.target !== null) {
     const p = inp.players.find((q) => q.id === s.target);
-    if (p && p.floor === s.floor && targetable(s, p) && dist(s.pos, p.pos) <= CHASER.CATCH_DIST) {
+    if (p && p.floor === s.floor && targetable(s, p) && dist(s.pos, p.pos) <= CHASER.CATCH_DIST
+      && !segmentsBlock(makeView(getFloor(inp.layout, s.floor), withEvents(objs, ev)).walls, s.pos, p.pos)) {
       ev.push({ t: 'caught', id: p.id }, { t: 'say', key: 'caught' });
       enterPatrol(s);
       s.tasks = [{ k: 'look', left: CHASER.CATCH_PAUSE_S }];

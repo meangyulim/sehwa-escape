@@ -189,10 +189,11 @@
   결과(12/12, 1회 시도 후 중단): 목표 미달, 상수 원래 값 유지(변경 기록 없음). 원인은 시뮬 봇 — 잡힘의 88%가 봇이 추격자 쪽으로 도망친 경우(`escapeRoute`가 추격자 위치 무시). CHASE 3.8·FOV 60도 16.9%·4.82회로 거의 그대로. 표·다음 할 일은 REVIEW_QUEUE R-1. 봇 수정(tools/, Codex 구역) 후 재조정 필요. typecheck·test·build 통과.
   총괄 확인(12/12): 원인은 상수가 아니라 시뮬 봇(H-6에서 수정). 기본 상수 그대로 시드 1·2·3 = 따돌림 54.2%·54.2%·54.1%, 봇당 판별 잡힘 1.99·1.99·2.00회, 끼임 0초 → 목표 범위. 상수 변경 없음.
 
-- [ ] **T1-6a 추격자 버그 수정 (H-8 Carbon 리뷰 1·2·5)** · server-dev(opus)
+- [x] **T1-6a 추격자 버그 수정 (H-8 Carbon 리뷰 1·2·5)** · server-dev(opus)
   읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 1·2·5와 ① 판정, server/src/chaser.ts·chaser.test.ts, GDD 5절
   ① 잡기 판정에 벽·창·닫힌 문 차폐 검사(벽 너머 1.2m 잡힘 금지) ② 순찰·추격 중 교무부장님이 연 문이 영구 개방되는 문제: 지나간 뒤 닫거나 흔적 규칙(GDD 5절 '문을 열어 둔 흔적')과 맞게 ③ 숨기(hide) 판정 구멍: 시야 안에서 숨으면 들킴(GDD 4절) ④ 구출 직후 무적 학생의 소리를 듣고 따라오는 문제. 각 버그마다 실패하던 테스트를 먼저 만든다. `shared/`는 고치지 않는다(문설주 properCross는 T1-6b).
   완료 기준: 새 테스트 포함 전체 test 통과, typecheck, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 지표가 목표 안(따돌림 40~60%, 봇당 잡힘 1~3, 끼임 0). 벗어나면 수치 표를 남기고 멈춘다.
+  결과(12/12): 4건 수정, 실패 테스트 10개 먼저 작성 → 전체 test·typecheck 통과, 시뮬 시드 1 따돌림 57.1%·봇당 잡힘 1.99·끼임 0. ① 잡기에 `sightWalls` 차폐(이번 틱 문 이벤트 반영) ② PATROL 계획 때 직접 연 문(`own`)을 바깥에서 닫음(길 막히면 `ownStuck`로 포기) ③ `canHide()` 추가(서버 hide 판정: 상태 무관, free로 보이면 거부) + 창으로 쫓던 대상은 숨어도 보임 ④ `ChaserNoise.by` 추가, 무적·포기 대상의 발소리·소리 무시. 잠긴 문 테스트를 2F로 고쳐 실제 검증. 남은 일: CONTRACTS 3절 4번을 'CHASE 중'→'상태 무관, `canHide`'로 고칠 것(T1-6b와 겹쳐 손대지 않음). 리뷰 ①판정 중 SEARCH `fail` 시 arm 삭제, 잡은 뒤 3초 정지가 덮어써짐, peekWalls가 닫힌 문짝까지 투명하게 함, tidy가 닫힌 문을 새로 엶 — 이 4건은 미수정.
 - [x] **T1-6b 통신 계약 보강 (H-8 Carbon 리뷰 3·4·5)** · integrator(opus) — 결과: 교사 PIN(`TEACHER_PIN`)·hello로 방 생성, correct/welcome에 층·좌표·이유, POSTURE_CODE, segmentsBlock 끝점 접촉=막힘. 계약 테스트 shared/protocol.test.ts·문설주 회귀 테스트 추가. shared·client typecheck·build 통과, 기존 chaser 테스트는 properCross 변경 후에도 통과(남은 실패 10건·server typecheck 2건은 T1-6a가 먼저 써 둔 빨간 테스트)
   읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 3·4·5와 ② 판정, shared/protocol.ts·layout.ts, docs/CONTRACTS.md 3절, GDD 4·7절
   ① 교사 권한: hello role 'teacher'와 admin 명령에 서버 환경변수 비밀값(교사 PIN) 확인 자리, 방 생성 선후 정리 ② 위치 보정·강제 이동·재접속에 층(f)과 좌표, 자세 코드 상수 ③ properCross의 문설주 꼭짓점 누수(끝점 접촉을 막힘으로). CONTRACTS와 계약 변경 기록 갱신. `server/src/chaser.ts`는 고치지 않는다(T1-6a 진행 중). properCross 변경으로 chaser 테스트가 깨지면 원인만 적는다.
@@ -213,7 +214,12 @@
 - [ ] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
   읽기: PLANNING_INBOX P-23, GDD 4절(잡힘·구출), shared/constants.ts·protocol.ts, data/lines.json `teamCaught`
   `TEAM_WIPE_RESPAWN_S` → 개인용 `SELF_RELEASE_S: 60`(코코아가 다 줄면 스스로 일어남). 추격자 상태 메시지에 추격 대상 id가 있는지 확인하고 없으면 추가(T1-8b 가장자리 조임용). 임시 대기 방 `holdRoomId`(2단계는 `3f-rights`)를 데이터 자리로. `teamCaught`의 `{room}`을 채울 방 이름 출처를 계약에 적는다. CONTRACTS·계약 변경 기록.
+  추가(T1-6a 발견): CONTRACTS 3절 4번 '숨기는 추격 중에만 무효' → '어느 상태든 교무부장님이 보고 있으면 무효(server canHide)'로 고친다.
   완료 기준: 계약 테스트, typecheck·test·build 통과.
+- [ ] **T1-6d 추격자 남은 버그 4건 (H-8 리뷰 나머지, T1-6a 발견)** · server-dev(opus)
+  읽기: docs/reviews/2026-12-12-stage1-code.md ① 판정, TASKS T1-6a 결과 줄, server/src/chaser.ts·chaser.test.ts, GDD 5절
+  ① 놓친 지점에 못 가면 8초 수색이 0으로 끝남 ② 잡은 뒤 3초 멈춤이 덮어써짐 ③ 블라인드가 올라가 있을 때 닫힌 문(창이 아닌 문짝) 너머가 보임 ④ 방 정리할 때 닫혀 있던 문을 엶. 각각 실패 테스트 먼저. `shared/`는 고치지 않는다(T1-6c 진행 중).
+  완료 기준: 전체 test·typecheck 통과, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안.
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)

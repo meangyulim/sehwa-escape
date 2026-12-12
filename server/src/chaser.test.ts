@@ -5,7 +5,7 @@ import { panelSegment } from '@sehwa/shared/interactables';
 import { buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock } from '@sehwa/shared/layout';
 import type { BuildingDef, ObjState, Vec2 } from '@sehwa/shared/types';
 import {
-  chaserSees, createChaser, stepChaser, type ChaserEvent, type ChaserInput, type ChaserNoise, type ChaserPlayer, type ChaserState,
+  canHide, chaserSees, createChaser, stepChaser, type ChaserEvent, type ChaserInput, type ChaserNoise, type ChaserPlayer, type ChaserState,
 } from './chaser';
 
 const layout = buildLayout(building as unknown as BuildingDef);
@@ -195,15 +195,133 @@ describe('chaser — 문과 흔적', () => {
     expect(events.map((x) => x.e)).toContainEqual({ t: 'obj', id: fau.id, state: 'off' });
   });
 
-  it('잠긴 문으로는 들어가지 않는다', () => {
-    const locked = fl.objects.find((o) => o.kind === 'door' && o.state === 'locked');
-    if (!locked) return;   // 3층에 잠긴 방이 없으면 건너뜀
-    const r = getRoom(layout, locked.roomId)!;
-    const { events, s } = run(createChaser(F, { x: locked.pos.x, z: 0 }, 1, 0), 100, {
-      noises: (t) => (t < DT ? [{ floor: F, pos: roomCenter(r), kind: 'chair' }] : []),
+  it('잠긴 문으로는 들어가지 않는다 (2층 시험지 보관실)', () => {
+    const F2 = '2F' as const;
+    const locked = getFloor(layout, F2).objects.find((o) => o.kind === 'door' && o.state === 'locked');
+    expect(locked).toBeDefined();
+    const r = getRoom(layout, locked!.roomId)!;
+    let s = createChaser(F2, { x: locked!.pos.x, z: 0 }, 1, 0);
+    const objs = new Map<string, ObjState>();
+    for (let i = 0; i < 100; i++) {
+      const noises: ChaserNoise[] = i === 0 ? [{ floor: F2, pos: roomCenter(r), kind: 'chair' }] : [];
+      const res = stepChaser(s, { layout, players: [], objs, noises, dt: DT });
+      s = res.state;
+      for (const e of res.events) if (e.t === 'obj') objs.set(e.id, e.state);
+      expect(inRect(r.id, s.pos)).toBe(false);
+    }
+    expect(objs.has(locked!.id)).toBe(false);
+  });
+
+  it('순찰 중 직접 연 문은 지나간 뒤 닫는다 (영구 개방 금지)', () => {
+    const objs = new Map<string, ObjState>([['2-4-blind', 'down']]);
+    const s0 = createChaser(F, { x: 30, z: 0 }, 1, 0);
+    s0.tasks = [{ k: 'go', to: { floor: F, pos: center('2-4') }, fast: false, path: null }];
+    let openedAt = -1, closedAt = -1, opened = '';
+    run(s0, 600, {
+      objs,
+      onTick: (q, ev) => {
+        for (const e of ev) {
+          if (e.t !== 'obj' || !e.id.startsWith('2-4-door')) continue;
+          if (e.state === 'open' && openedAt < 0) { openedAt = q.t; opened = e.id; }
+          if (e.state === 'closed' && e.id === opened) closedAt = q.t;
+        }
+        return closedAt > 0;
+      },
     });
-    expect(events.some((x) => x.e.t === 'obj' && x.e.id === locked.id)).toBe(false);
-    expect(inRect(r.id, s.pos)).toBe(false);
+    expect(openedAt).toBeGreaterThan(0);
+    expect(closedAt).toBeGreaterThan(openedAt);
+    expect(objs.get(opened)).toBe('closed');
+  });
+
+  it('추격 중 연 문도 추격이 끝나면 닫는다', () => {
+    const door = fl.objects.find((o) => o.id === '2-4-door1')!;
+    // 창(블라인드 올림)으로 방 안 학생을 보고 쫓아 문을 열고 들어가는데, 학생은 다른 층으로 사라진다
+    const pl = [P(1, door.pos.x + 1, 5)];
+    const s0 = createChaser(F, { x: door.pos.x - 1, z: 0 }, 1, Math.PI / 2);
+    expect(step1(s0, { players: pl }).state.mode).toBe('CHASE');
+    const r = run(s0, 900, {
+      players: pl,
+      onTick: (_q, ev) => {
+        if (ev.some((e) => e.t === 'obj' && e.id === door.id && e.state === 'open')) pl[0] = P(1, door.pos.x + 1, 5, { floor: '4F' });
+      },
+    });
+    const doorEvents = r.events.filter((x) => x.e.t === 'obj' && x.e.id === door.id).map((x) => (x.e as { state: ObjState }).state);
+    expect(doorEvents).toContain('open');
+    expect(r.objs.get(door.id)).toBe('closed');
+  });
+});
+
+describe('chaser — 잡기 판정 차폐', () => {
+  it('벽·창 너머 1.2m 안의 학생은 잡지 않는다 (블라인드 올림)', () => {
+    const s0 = createChaser(F, { x: 42.1, z: 1.2 }, 1, Math.PI / 2);
+    const pl = [P(1, 42.1, 1.8)];                                 // 2-4반 창 바로 안쪽. 한 틱(≤0.45m) 움직여도 1.2m 안
+    const r = step1(s0, { players: pl });
+    expect(r.state.mode).toBe('CHASE');                           // 창으로는 보인다
+    expect(r.events.some((e) => e.t === 'caught')).toBe(false);
+  });
+
+  it('코앞에서 닫은 문 너머 학생은 잡지 않는다', () => {
+    const door = fl.objects.find((o) => o.id === '2-4-door1')!;
+    const objs = new Map<string, ObjState>([[door.id, 'open']]);
+    const pl = [P(1, door.pos.x, 2.4)];
+    let s = step1(createChaser(F, { x: door.pos.x, z: 0.2 }, 1, Math.PI / 2), { players: pl, objs }).state;
+    expect(s.mode).toBe('CHASE');
+    objs.set(door.id, 'closed');                                   // 학생이 문을 닫고 문 바로 뒤에 선다
+    pl[0] = P(1, door.pos.x, 1.7);
+    s.pos = { x: door.pos.x, z: 1.0 };                             // 추격자는 문 앞 0.7m
+    const r = step1(s, { players: pl, objs });
+    expect(r.events.some((e) => e.t === 'caught')).toBe(false);
+  });
+
+  it('열린 문으로 보이는 1.2m 안의 학생은 잡는다', () => {
+    const door = fl.objects.find((o) => o.id === '2-4-door1')!;
+    const objs = new Map<string, ObjState>([[door.id, 'open']]);
+    const r = step1(createChaser(F, { x: door.pos.x, z: 0.9 }, 1, Math.PI / 2), { players: [P(1, door.pos.x, 1.9)], objs });
+    expect(r.events).toContainEqual({ t: 'caught', id: 1 });
+  });
+});
+
+describe('chaser — 숨기 판정 (GDD 4절: 시야 안에서 숨으면 들킴)', () => {
+  it('순찰 중 눈앞에서는 숨을 수 없고, 등 뒤에서는 숨을 수 있다', () => {
+    const s = createChaser(F, { x: 40, z: 0 }, 1, 0);
+    expect(canHide(layout, s, P(1, 44, 0))).toBe(false);
+    expect(canHide(layout, s, P(1, 36, 0))).toBe(true);
+  });
+  it('창 너머로 보이는 학생은 숨을 수 없고, 웅크려 창턱에 가려지면 숨을 수 있다', () => {
+    const s = createChaser(F, { x: 42, z: 0 }, 1, Math.PI / 2);
+    const inside = center('2-4');
+    expect(canHide(layout, s, P(1, inside.x, inside.z))).toBe(false);
+    expect(canHide(layout, s, P(1, inside.x, inside.z, { crouch: true }))).toBe(true);
+    expect(canHide(layout, s, P(1, inside.x, inside.z), new Map([['2-4-blind', 'down' as ObjState]]))).toBe(true);
+  });
+  it('무적(구출 직후)인 학생은 눈앞이어도 숨을 수 있다', () => {
+    const s = createChaser(F, { x: 40, z: 0 }, 1, 0);
+    expect(canHide(layout, s, P(1, 44, 0, { immune: true }))).toBe(true);
+  });
+  it('창 너머로 쫓기던 학생이 숨어도 계속 보인다', () => {
+    const inside = center('2-4');
+    const s0 = createChaser(F, { x: 42, z: 0 }, 1, Math.PI / 2);
+    expect(step1(s0, { players: [P(1, inside.x, inside.z)] }).state.mode).toBe('CHASE');
+    const s: ChaserState = { ...s0, mode: 'CHASE', target: 1 };    // 쫓는 중, 같은 자리에서 본다
+    expect(chaserSees(layout, { ...s, target: 2 }, P(1, inside.x, inside.z, { state: 'hidden' }))).toBe(false);
+    expect(chaserSees(layout, s, P(1, inside.x, inside.z, { state: 'hidden' }))).toBe(true);
+    expect(chaserSees(layout, s, P(1, inside.x, inside.z, { state: 'hidden', crouch: true }))).toBe(true);
+  });
+});
+
+describe('chaser — 무적·포기 대상의 소리', () => {
+  const s0 = createChaser(F, { x: 60, z: 0 }, 1, 0);                // +X를 본다. 소리는 뒤쪽
+  it('구출 직후 무적 학생의 달리기 발소리는 듣지 않는다', () => {
+    expect(step1(s0, { players: [P(1, 52, 0, { run: true, immune: true })] }).state.mode).toBe('PATROL');
+  });
+  it('무적·포기 대상이 낸 소리(by)는 듣지 않고, 다른 학생의 소리는 듣는다', () => {
+    const noise = (by: number): ChaserNoise => ({ floor: F, pos: { x: 52, z: 0 }, kind: 'run', by });
+    const pl = [P(1, 52, 0, { immune: true }), P(2, 53, 0), P(3, 54, 0)];
+    expect(step1(s0, { players: pl, noises: [noise(1)] }).state.mode).toBe('PATROL');
+    const ignoring = { ...s0, ignore: { 2: 100 } };
+    expect(step1(ignoring, { players: pl, noises: [noise(2)] }).state.mode).toBe('PATROL');
+    expect(step1(s0, { players: pl, noises: [noise(3)] }).state.mode).toBe('SUSPECT');
+    expect(step1(s0, { players: pl, noises: [{ floor: F, pos: { x: 52, z: 0 }, kind: 'run' }] }).state.mode).toBe('SUSPECT');
   });
 });
 
