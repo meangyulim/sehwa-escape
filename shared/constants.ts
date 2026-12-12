@@ -7,7 +7,7 @@ export const LAYOUT = {
   SMALL_ROOM_W: 6,                     // 이보다 좁은 남쪽 방은 문 1개
   DOOR_FRAC: [0.2, 0.8],               // 남쪽 방 문 위치(방 폭 비율)
   PARTIAL_MARGIN: 3,                   // 부분 층: 마지막 연결 계단 동쪽 여유
-  NAV_STEP: 3,                         // 복도 노드 간격 상한
+  NAV_STEP: 3, ROOM_UNIT_W: 9,                          // 복도 노드 간격 상한
   NAV_OUT: 0.5, NAV_IN: 0.6,           // 문 밖(복도 쪽) / 문 안 노드가 벽에서 떨어진 거리
   STAIR_NODE_S: 1.0, STAIR_NODE_N: 1.0, // 계단 노드: 복도 벽에서 / 안쪽 벽에서 떨어진 거리
 } as const;

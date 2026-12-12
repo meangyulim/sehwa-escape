@@ -13,14 +13,17 @@ describe('buildLayout', () => {
     expect(layout.floors.map((f) => f.y)).toEqual([-1, 0, 1, 2, 3, 4, 5].map((i) => i * WORLD.FLOOR_H));
   });
 
-  it('south rooms tile the full length without gaps or overlaps', () => {
+  it('south row (rooms + south stairwells) tiles the full length without gaps', () => {
     for (const f of layout.floors) {
-      const south = f.rooms.filter((r) => r.rect.z1 > 8.9).sort((a, b) => a.rect.x0 - b.rect.x0);
-      expect(south[0]!.rect.x0).toBeCloseTo(0);
-      for (let i = 1; i < south.length; i++) expect(south[i]!.rect.x0).toBeCloseTo(south[i - 1]!.rect.x1);
-      const end = south[south.length - 1]!.rect.x1;
-      if (f.id === '6F') expect(end).toBeLessThan(WORLD.L); else expect(end).toBeCloseTo(WORLD.L);
-      if (f.id === '6F') expect(floorExtent(f)).toBeGreaterThanOrEqual(end); else expect(floorExtent(f)).toBeCloseTo(end);
+      if (f.id === '6F') continue;   // 부분 층: 방 하나 + 계단뿐, 사이는 빈 공간
+      const row = [
+        ...f.rooms.filter((r) => r.rect.z1 > 8.9).map((r) => r.rect),
+        ...f.stairs.filter((r) => r.z0 > 0),
+      ].sort((a, b) => a.x0 - b.x0);
+      expect(row[0]!.x0).toBeCloseTo(0);
+      for (let i = 1; i < row.length; i++) expect(row[i]!.x0, `${f.id} #${i}`).toBeCloseTo(row[i - 1]!.x1);
+      const end = row[row.length - 1]!.x1;
+      expect(end).toBeCloseTo(WORLD.L); expect(floorExtent(f)).toBeCloseTo(end);
     }
   });
 
@@ -35,11 +38,25 @@ describe('buildLayout', () => {
     }
   });
 
-  it('stairwells are aligned across floors; 6F keeps the two westmost', () => {
-    const xs = (id: string) => layout.floors.find((f) => f.id === id)!.stairs.map((s) => s.x0);
-    expect(xs('3F')).toHaveLength(4);
-    for (const id of ['B1', '1F', '2F', '4F', '5F']) expect(xs(id)).toEqual(xs('3F'));
-    expect(xs('6F')).toEqual(xs('3F').slice(0, 2));
+  it('stairs: west stair only 1F-2F, others on every floor; 6F keeps only the westmost available', () => {
+    const st = (id: string) => layout.floors.find((f) => f.id === id)!.stairs;
+    const xs = (id: string) => st(id).map((s) => (s.x0 + s.x1) / 2);
+    expect(xs('1F')).toHaveLength(4);
+    expect(xs('2F')).toEqual(xs('1F'));
+    for (const id of ['B1', '3F', '4F', '5F']) expect(xs(id)).toEqual(xs('1F').slice(1));
+    expect(xs('6F')).toEqual(xs('1F').slice(1, 2));
+    expect(xs('1F')[0]!).toBeLessThan(building.annex.widthM);
+  });
+
+  it('second stair is a south-row stairwell at the same x on every floor, inside the 1F entrance hall', () => {
+    const x1 = (id: string) => layout.floors.find((f) => f.id === id)!.stairs.find((s) => s.z0 > 0)!;
+    const s1 = x1('1F');
+    for (const id of ['B1', '2F', '3F', '4F', '5F', '6F']) expect(x1(id).x0).toBeCloseTo(s1.x0);
+    expect(s1.z0).toBeCloseTo(1.5); expect(s1.z1).toBeCloseTo(9);
+    const hall = getRoom(layout, '1f-door-w2')!;
+    expect(hall.rect.x1).toBeCloseTo(s1.x0);
+    expect(hall.doors.some((d) => d.isExit)).toBe(true);
+    expect(hall.doors.some((d) => Math.abs(d.pos.x - s1.x0) < 1e-6)).toBe(true);   // 홀↔계단 문
   });
 
   it('every room has a corridor door; exit rooms also have an exterior exit door', () => {
@@ -74,39 +91,47 @@ describe('buildLayout', () => {
   });
 });
 
-describe('west annex (gray building)', () => {
+describe('west end', () => {
   const A = building.annex.widthM;
-  it('every floor has annex rooms filling [0, A]; the eastmost spans the corridor band', () => {
+  it('only 1F has the corridor-less annex, filling [0, A]; its eastmost room spans the corridor band', () => {
     for (const f of layout.floors) {
       const ann = f.rooms.filter((r) => r.annex).sort((a, b) => a.rect.x0 - b.rect.x0);
-      expect(ann.length, f.id).toBeGreaterThan(0);
+      if (f.id !== '1F') { expect(ann, f.id).toHaveLength(0); continue; }
       expect(ann[0]!.rect.x0).toBeCloseTo(0);
       expect(ann[ann.length - 1]!.rect.x1).toBeCloseTo(A);
       const band = ann[ann.length - 1]!;
       expect(band.rect.z0).toBeCloseTo(-1.5);
       expect(band.doors.some((d) => d.pos.x === A && d.pos.z === 0)).toBe(true);
-      // 복도(본관)는 별동 구간에 없다: 별동 안 어디에도 non-annex 방이 없음
       for (const r of f.rooms) if (!r.annex) expect(r.rect.x0).toBeGreaterThanOrEqual(A - 1e-6);
     }
   });
-  it('annex rooms are chained by doors (1F: meeting - west entrance - admin)', () => {
+  it('1F annex rooms are chained by doors (meeting - west entrance - admin)', () => {
     const f1 = layout.floors.find((f) => f.id === '1F')!;
-    const ids = f1.rooms.filter((r) => r.annex).map((r) => r.id);
-    expect(ids).toEqual(['1f-meeting', '1f-door-w', '1f-admin']);
+    expect(f1.rooms.filter((r) => r.annex).map((r) => r.id)).toEqual(['1f-meeting', '1f-door-w', '1f-admin']);
     const meeting = getRoom(layout, '1f-meeting')!, entrance = getRoom(layout, '1f-door-w')!;
     const shared = meeting.doors.find((d) => entrance.doors.some((e) => e.pos.x === d.pos.x && e.pos.z === d.pos.z));
     expect(shared).toBeDefined();
     expect(entrance.doors.some((d) => d.isExit)).toBe(true);
     expect(segmentsBlock(f1.walls, roomCenter(meeting), roomCenter(entrance))).toBe(false);
   });
-  it('westmost stair is inside the annex; stair 2 is aligned with 1f-door-w2', () => {
-    const f1 = layout.floors.find((f) => f.id === '1F')!;
-    const sx = f1.stairs.map((s) => (s.x0 + s.x1) / 2);
-    expect(sx[0]!).toBeLessThan(A);
-    const w2 = getRoom(layout, '1f-door-w2')!;
-    expect(sx[1]!).toBeCloseTo((w2.rect.x0 + w2.rect.x1) / 2);
-    const door = w2.doors[0]!;
-    expect(door.pos.x).toBeCloseTo(sx[1]!);
+  it('B1 store, 5F and 6F study rooms are dead-end rooms at the corridor west end', () => {
+    for (const id of ['b1-store', '5f-study', '6f-study']) {
+      const r = getRoom(layout, id)!;
+      expect(r.deadEnd, id).toBe(true);
+      expect(r.rect.x0).toBeCloseTo(0);
+      expect(r.rect.z0).toBeCloseTo(-1.5);
+      expect(r.doors.some((d) => Math.abs(d.pos.x - r.rect.x1) < 1e-6 && d.pos.z === 0)).toBe(true);
+    }
+  });
+  it('2F-4F west rooms are ordinary south rooms with a corridor in front; 3F nameless room is small', () => {
+    for (const id of ['2f-chair', '3f-blank1', '4f-music']) {
+      const r = getRoom(layout, id)!;
+      expect(r.annex).toBeUndefined(); expect(r.deadEnd).toBeUndefined();
+      expect(r.rect.x0).toBeCloseTo(0);
+      expect(r.rect.z0).toBeCloseTo(1.5);
+    }
+    const w = (id: string) => { const r = getRoom(layout, id)!.rect; return r.x1 - r.x0; };
+    expect(w('3f-blank1')).toBeLessThan(w('2-1'));
   });
 });
 

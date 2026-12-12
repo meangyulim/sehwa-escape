@@ -49,8 +49,8 @@ function floorSvg(f: FloorLayout, title: string): string {
   }
   for (const s of f.stairs) {
     o.push(`<rect x="${X(s.x0)}" y="${Z(s.z0)}" width="${(s.x1 - s.x0) * S}" height="${(s.z1 - s.z0) * S}" fill="#ffd966" fill-opacity="0.8"/>`);
-    for (let k = 1; k < 10; k++) o.push(`<line x1="${X(s.x0)}" x2="${X(s.x1)}" y1="${Z(s.z0) + k * 6 * S / 10}" y2="${Z(s.z0) + k * 6 * S / 10}" stroke="#b8860b" stroke-width="0.6"/>`);
-    o.push(`<text x="${X((s.x0 + s.x1) / 2)}" y="${Z(s.z0) - 3}" text-anchor="middle" font-size="9" fill="#8a6500">계단 x=${((s.x0 + s.x1) / 2).toFixed(1)}</text>`);
+    for (let k = 1; k < 10; k++) o.push(`<line x1="${X(s.x0)}" x2="${X(s.x1)}" y1="${Z(s.z0) + k * (s.z1 - s.z0) * S / 10}" y2="${Z(s.z0) + k * (s.z1 - s.z0) * S / 10}" stroke="#b8860b" stroke-width="0.6"/>`);
+    o.push(`<text x="${X((s.x0 + s.x1) / 2)}" y="${s.z0 > 0 ? Z(s.z1) - 3 : Z(s.z0) - 3}" text-anchor="middle" font-size="9" fill="#8a6500">계단 x=${((s.x0 + s.x1) / 2).toFixed(1)}</text>`);
   }
   for (const w of f.walls) o.push(`<line x1="${X(w.a.x)}" y1="${Z(w.a.z)}" x2="${X(w.b.x)}" y2="${Z(w.b.z)}" stroke="#222" stroke-width="2" stroke-linecap="square"/>`);
   for (const r of f.rooms) for (const d of r.doors) {

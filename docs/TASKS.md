@@ -32,9 +32,24 @@
   결과(12/12): building.json에 `annex`(폭 14m 추정)·방별 `zone:"annex"`·`stairs.alignToRoom` 추가. 별동 방은 서쪽 [0,14]를 w 비율로 채우고 복도 없이 서로 문으로 연결, 가장 동쪽 방(1F 행정실 등)이 복도 폭까지 차지해 본관 복도 서쪽 끝(x=14,z=0)과 문으로 이어짐. 서쪽 계단(10.4)은 그 방 북쪽에 붙음. 2번째 계단은 1f-door-w2 중심(≈15.7)에 정렬. 본관 복도·북쪽 방은 x≥14부터. 6층은 별동 방+짧은 복도(약 24m)로 유지(미확인). 테스트 15→17 통과.
   완료 기준: 1~3이 SVG에 보임 / 방 겹침 없음 / 모든 방 중심에서 중앙현관까지 경로 존재(회색 건물 방 포함, 문 경유) / 테스트 통과.
   아직 미확인(손대지 않음): 3층 이름 없는 방 2개, 6층 길이, 나머지 계단 위치.
+  결과·총괄 확인(12/12): 커밋 `f7edd21`, 테스트 17개 통과. 1F SVG에서 별동(회의실·현관(서)·행정실, 행정실이 복도 폭 차지)·서쪽 계단 x=10.4·현관 북쪽 계단 x=15.7 확인. 별동 폭 14m·2~4층 별동 방(이사장실·3층 무명실 1·음악실)·6층 복도 약 24m는 추정.
+- [x] **T0-4 평면도 2차 수정 (선생님 확인 반영)** · world-builder(sonnet)
+  읽기: 이 항목, T0-3 항목, data/building.json
+  선생님 확인 내용(12/12): 행정실을 지나서 나오는 1층 현관(1f-door-w2) **안에** 계단이 있다. T0-3처럼 복도 건너 북쪽에 두지 않는다. / 추가: B1 매점(별동)에는 계단이 없다 → 서쪽 별동 계단은 B1까지 내려가지 않는다(1층~위층만).
+  추가2: '복도 없는 별동'은 1층만이다. 2층부터는 별동 구역에도 복도가 그대로 이어진다. 2층 이사장실은 교장실 옆 일반 남쪽 방이고 앞에 복도가 있다 → 2~4층 별동 방(이사장실·3층 무명실·음악실)의 zone:"annex"(복도 없음) 처리를 되돌린다. 5·6층 자기주도학습실은 복도 서쪽 끝 막다른 방(복도가 그 방으로 이어짐)으로 둔다. B1 매점도 복도 서쪽 끝 방으로 유지. 서쪽 계단은 별동(회색 건물) 위치에 그대로.
+  추가3: 3층 서쪽 끝 이름 없는 방도 앞에 복도가 있고, 지금처럼 큰 방이 아니다 → 일반 교실보다 작게(소형실 크기) 줄인다.
+  추가4: 서쪽 끝(별동) 계단은 남고 쪽 계단이라 1층↔2층만 구현한다. 3층 이상·B1에는 이 계단이 없다.
+  할 일: 이 계단을 현관 공간(복도 남쪽) 안으로 옮긴다. 현관 폭은 계단이 들어가게 넓혀도 된다. 2층 이상은 같은 x의 남쪽 줄에 계단실을 둔다(verified=false). 북쪽에 있던 계단 자리는 비우고 북쪽 방 밀림 규칙대로 정리. 테스트 갱신 → SVG 재출력 → 로컬 커밋.
+  완료 기준: 1F SVG에서 현관 안에 계단이 보임 / 방 겹침 없음 / 모든 방 중심에서 중앙현관까지 경로 존재 / 테스트 통과.
+  결과(12/12): 별동(복도 없음)은 1층만(zone annex). B1 매점·5·6층 자기주도학습실은 zone end = 복도 서쪽 끝 막다른 방. 2~4층 서쪽 방은 일반 남쪽 방(3층 무명실 w 0.7→0.35로 소형). 2번째 계단은 1층 현관 칸 동쪽 끝(현관 w 0.3→0.6, 홀 3.7m+계단 3m, 홀↔계단 문 있음)이고 다른 층은 같은 x(17.7~20.7)의 남쪽 줄 계단실(z 1.5~9, 입구는 복도 쪽). 서쪽 별동 계단(x≈10.4)은 1F↔2F만. 6층은 부분 층이라 가장 서쪽 계단 1개(남쪽 줄 계단)만 연결하도록 규칙 변경, 길이≈23.7m. 테스트 19개 통과.
 
 ## 1단계 — 혼자 하는 시제품: 3층 한 층 (재미 검증)
-- [ ] **T1-1 3층 월드** · world-builder(sonnet)
+- [ ] **T1-0 기준 장면 (look-dev)** · art-director(opus, high)
+  읽기: docs/ART.md 전체, SPACES 공통 팔레트·복도·classroom·교무부장님·학생 캐릭터, CONTRACTS 1·6절
+  할 일: ART.md 8절의 범위를 고품질·저품질 두 단계로 구현. 필요한 텍스처는 ASSETS.md에 추가하고 총괄이 Codex(HANDOFF)로 생성. 검수는 총괄이 Antigravity에 캡처·문제 목록을 맡기고(최대 3회) art-director가 반영.
+  완료 기준: `npm run dev`에서 기준 장면을 걸어 다닐 수 있음 / 스크린샷 5장(tools/out/lookdev/) / 태블릿 고품질 30fps / docs/LICENSES.md 기록.
+  ⛳ 선생님 승인: 화면을 직접 보고 "이 느낌으로 간다" → art-director가 docs/STYLE.md 작성. **승인 전에는 T1-1 이하를 시작하지 않는다.**
+- [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150.
 - [ ] **T1-2 플레이어 조작** · client-dev(sonnet)
@@ -44,7 +59,7 @@
   읽기: GDD 5절, constants CHASER, ARCHITECTURE 3절(nav)·5절, STORY '왜 이 구조인가'
   할 일: `server/src/chaser.ts`를 순수 함수형(입력: layout, 플레이어들, dt → 출력: 새 상태)으로 작성. 1단계에서는 클라가 같은 코드를 로컬로 돌린다(서버 없이).
   완료 기준: 4개 상태 전이 단위 테스트 / 벽 뒤는 못 봄 / 달리기 소리에 반응 / 같은 대상 20초 추격 후 포기 / 시뮬 1000틱 동안 벽에 끼지 않음.
-- [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet)
+- [ ] **T1-4 추격자 표시·소리·잡힘 연출** · client-dev(sonnet) — 캐릭터 모델·애니메이션은 T1-0 결과를 사용, 읽기에 docs/STYLE.md 추가
   읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
   완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
 - [ ] **T1-5 1단계 점검** · qa-runner(sonnet) → 문제는 integrator(opus)
@@ -82,6 +97,7 @@
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (Codex CLI, docs/ASSETS.md 목록) · client-dev — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
 - [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · client-dev
+- [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + qa-runner
 - [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · content-writer
@@ -98,3 +114,4 @@
 - 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)
 - 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해
 - 12/12 · shared/types.ts: RoomDef.zone, BuildingDef.annex·stairs.alignToRoom, RoomLayout.annex 추가(모두 optional) · 서쪽 별동 표현. layout.ts에 annexEdge() 추가, floorExtent()는 벽 기준으로 변경
+- 12/12 · shared/types.ts: RoomDef.zone에 'end', stairs.south·floors, RoomLayout.deadEnd 추가(optional). FloorLayout.stairs의 Rect는 z0>0이면 남쪽 줄 계단(입구 z0 쪽=복도 쪽 벽), z1<0이면 북쪽 줄(입구 z1 쪽). constants LAYOUT.ROOM_UNIT_W 추가. 6F 부분 층 연결 계단 2개→1개
