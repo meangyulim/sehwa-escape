@@ -8,7 +8,7 @@ import { createArt, quality, type TimeOfDay } from '../index';
 import { buildLookdev } from './scene';
 import { WalkControls } from './controls';
 import { createHud } from './hud';
-import type { CharState } from '../characters';
+import type { CharState, ChaserAlert } from '../characters';
 import notesJson from '../../../../data/notes.json';
 
 const NOTES = notesJson as Record<string, { title: string; text: string }>;
@@ -106,7 +106,7 @@ addEventListener('keydown', (e) => {
 
 // ---- 시점 ----
 // 캡처(tools/lookdev-capture.ts)는 ?view=N&q=tier&shot=1 로 이 표를 그대로 쓴다. 시점을 바꾸면 여기만 고친다.
-interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; y?: number }
+interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; y?: number; alert?: ChaserAlert; speed?: number }
 interface View { x: number; z: number; yaw: number; pitch: number; flash?: boolean; chaser: ChaserPose; friend?: { x: number; z: number; ry: number; state: CharState; style?: number } }
 const st = env.stair, d23 = env.door23;
 const VIEWS: Record<number, View> = {
@@ -139,6 +139,11 @@ const VIEWS: Record<number, View> = {
         friend: { x: 40, z: 0.0, ry: -Math.PI / 2 + 0.55, state: 'idle', style: 7 } },
   11: { x: 41.6, z: 0.4, yaw: Math.PI / 2 + 0.2, pitch: -0.2, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true },
         friend: { x: 40, z: 0.0, ry: -Math.PI / 2 - 0.3, state: 'idle', style: 7 } },
+  // 12·13·14 상태를 랜턴 높이로(T1-8a, P-23): 같은 자리·같은 카메라, 5.6m 복도, 손전등 끔(소리 없이 빛과 몸만으로 구분되는지)
+  //   12 순찰 = 허리 높이, 메트로놈 걸음 / 13 의심 = 멈춰 머리 위로 들어 비춤 / 14 추격 = 앞으로 내밀어 일렁임, 달림
+  12: { x: 34.0, z: 0.35, yaw: -Math.PI / 2 + 0.05, pitch: 0.02, flash: false, chaser: { x: 39.6, z: 0.05, ry: -Math.PI / 2 + 0.55, state: 'walk', walk: true, alert: 'patrol' } },
+  13: { x: 34.0, z: 0.35, yaw: -Math.PI / 2 + 0.05, pitch: 0.02, flash: false, chaser: { x: 39.6, z: 0.05, ry: -Math.PI / 2 + 0.55, state: 'peek', alert: 'suspect' } },
+  14: { x: 34.0, z: 0.35, yaw: -Math.PI / 2 + 0.05, pitch: 0.02, flash: false, chaser: { x: 39.6, z: 0.05, ry: -Math.PI / 2 + 0.55, state: 'chase', walk: true, speed: CHASER.CHASE, alert: 'chase' } },
 };
 const v = VIEWS[view];
 if (v) controls.place(v.x, v.z, v.yaw, v.pitch);
@@ -169,6 +174,7 @@ if (v) {
   cpos.set(v.chaser.x, env.floorY + (v.chaser.y ?? 0), v.chaser.z);
   chaser.root.rotation.y = v.chaser.ry;
   chaser.setState(v.chaser.state);
+  if (v.chaser.alert) chaser.setAlert(v.chaser.alert);
 } else {
   cpos.set(ROUTE[0]!.x, env.floorY, ROUTE[0]!.z);
   chaser.setState('walk');
@@ -206,11 +212,11 @@ renderer.setAnimationLoop(() => {
     const tgt = ROUTE[wp]!;
     if (waitT > 0) {
       waitT -= dt;
-      if (waitT <= 0) { chaser.setState('walk'); wp = (wp + 1) % ROUTE.length; }
+      if (waitT <= 0) { chaser.setState('walk'); chaser.setAlert('patrol'); wp = (wp + 1) % ROUTE.length; }
     } else {
       const dx = tgt.x - cpos.x, dz = tgt.z - cpos.z, dist = Math.hypot(dx, dz);
       if (dist < 0.05) {
-        if (tgt.wait) { waitT = tgt.wait; chaser.setState(tgt.state ?? 'idle'); }
+        if (tgt.wait) { waitT = tgt.wait; chaser.setState(tgt.state ?? 'idle'); chaser.setAlert(tgt.state === 'peek' ? 'suspect' : tgt.state === 'sigh' ? 'lost' : 'patrol'); }
         else wp = (wp + 1) % ROUTE.length;
       } else {
         const step = Math.min(dist, sp * dt);
@@ -221,7 +227,7 @@ renderer.setAnimationLoop(() => {
     if (waitT > 0 && tgt.face !== undefined) turnTo(tgt.face, dt);
     cpos.y = env.floorY + stairY(cpos.z);
   } else if (v?.chaser.walk) {
-    cspeed = CHASER.WALK * 0.7;          // 캡처 때도 걷는 자세
+    cspeed = v.chaser.speed ?? CHASER.WALK * 0.7;          // 캡처 때도 걷는 자세
   }
   chaser.root.position.copy(cpos);
   chaser.update(dt, cspeed);

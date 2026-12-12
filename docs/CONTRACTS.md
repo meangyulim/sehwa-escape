@@ -12,7 +12,7 @@
 | `client/src/world/*` | world-builder | `createWorld(layout, art, startFloor?): World` — `root`, `setFloor(id)`, `update(dt,time,camera)`, `getInteractables()`, `setObjectState(id,state)`, `walls()`, `colliders()`, `roomAt(x,z)`, `groundAt(x,z)`, `debug()` (client/src/world/types.ts) |
 | `client/src/net/*` | server-dev | `net.connect(url)`, `net.send(msg: C2S)`, `net.on(type, handler)`, `net.getInterpolated(ts): 원격 pose 목록` |
 | `client/src/player/*`, `ui/*`, `puzzle/*`, `chaser/*`, `audio/*` | client-dev | `ui.toast(text)`, `ui.showNote(id)`, `puzzleUI.open(msg)`, `audio.play(name, pos?)` |
-| `docs/ART.md`, `docs/STYLE.md`, `client/src/art/*`(조명 프리셋·후처리·재질·캐릭터 모델), `client/public/models/*` | art-director | world·client는 `art.applyRoomPreset(roomType)`, `art.materials`, `art.createCharacter(kind, {style})`(학생 멋 부리기 `ch.setStyle(STYLE_BIT 비트)`·`ch.setTintAmount(0~1)`, T1-0m), 시간대 `art.setTimeOfDay('day'|'morning'|'night')`·`art.playDusk(10, onDone)`(T1-0j, STYLE 1-1절)만 호출 |
+| `docs/ART.md`, `docs/STYLE.md`, `client/src/art/*`(조명 프리셋·후처리·재질·캐릭터 모델), `client/public/models/*` | art-director | world·client는 `art.applyRoomPreset(roomType)`, `art.materials`, `art.createCharacter(kind, {style})`(교무부장님 상태 자세 `ch.setAlert('patrol'|'suspect'|'chase'|'lost')` = 서버 PATROL/SUSPECT/CHASE/SEARCH, `setState`와 별개 층·매 프레임 호출 가능, T1-8a, 학생 멋 부리기 `ch.setStyle(STYLE_BIT 비트)`·`ch.setTintAmount(0~1)`, T1-0m), 시간대 `art.setTimeOfDay('day'|'morning'|'night')`·`art.playDusk(10, onDone)`(T1-0j, STYLE 1-1절)만 호출 |
 | `data/*.json` (building 제외) | content-writer | — |
 | `data/building.json` | 총괄 (선생님 확인 사항 반영) | — |
 | `tests/*`, `tools/*` | qa-runner | — |

@@ -203,10 +203,11 @@
   자료: 지표 docs/REVIEW_QUEUE.md R-1(추격 균형, 시드 1~3 따돌림 약 54%·봇당 잡힘 약 2회), 캡처 3장 `tools/out/world/world-view2-high.png`(3층 교실, 밤), `tools/out/lookdev-day/view3-high.png`(낮 교실), `tools/out/lookdev-m/view10-high.png`(학생 근접 + 멀리 교무부장님), 화면 검수 docs/reviews/2026-12-12-stage1.md 요약, PLANNING_INBOX '기획실에 묻기' Q-6.
   할 일: ① Q-6 답 ② 2단계 시작 전에 반영할 지시 최대 3개(기획 관점: 재현 원칙·주제·세 기둥) ③ 결정은 PLANNING_INBOX(새 P-번호)와 해당 기획 문서에. 코드는 고치지 않는다.
   결과(12/12, planner = Fable 5.2 확인): Q-6 답 (나) 머리 위 아이콘 없음(디버그·교사 평면도만). 지시 3개 = P-23(상태는 빛·몸·말로 / 낮 대기실 조 정하기 GDD 3-1절 / 잡힌 뒤 60초 스스로 일어남, 전멸 복귀 삭제). 추격 상수 유지. 선생님 질문 R-3.
-- [ ] **T1-8a 랜턴 높이로 상태 보이기 (P-23 ①, Q-6)** · art-director(opus)
+- [x] **T1-8a 랜턴 높이로 상태 보이기 (P-23 ①, Q-6)** · art-director(opus)
   읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, SPACES '교무부장님 캐릭터'
   교무부장님 모델에 상태별 자세 API: 순찰 = 랜턴 허리 높이, 의심 = 머리 위로 들어 비춤, 추격 = 앞으로 내밀어 일렁임(낮은 서류철 자세 유지). 전환은 부드럽게. ART 3-5절에 랜턴 높이 한 줄. lookdev 캡처 3장(세 상태, 소리 없이 구분되는지).
   완료 기준: 캡처 3장 직접 확인, typecheck·test 통과, CONTRACTS art 줄 갱신. client/src/chaser/는 고치지 않는다(T1-8b).
+  결과(12/12): `ch.setAlert('patrol'|'suspect'|'chase'|'lost')`(characters.ts, setState와 별개 층, 0.35초 전환): 허리 0.45m / 머리 위 1.45m / 가슴 앞 0.7m·일렁임·세기 +15% / 늘어뜨림. 낮 서류철 유지 확인. lookdev view 12·13·14 캡처(고·저, `tools/out/lookdev-alert/`) 소리 없이 구분됨, 드로콜 변화 없음(101/55). ART 3-5·STYLE·CONTRACTS 갱신. typecheck·test 85 통과.
 - [ ] **T1-8b 머리 위 아이콘 제거, 상태를 빛·몸·말로 (P-23 ①, Q-6)** · client-dev(sonnet) — T1-8a 다음
   읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, CONTRACTS art 줄(T1-8a 자세 API)
   client/src/chaser: ♪?! 아이콘은 `?debug=1`에서만. T1-8a 자세 API를 상태에 연결. 자막은 같은 층 14m 안에서만 2초. 화면 가장자리 남색 조임은 쫓기는 본인에게만.

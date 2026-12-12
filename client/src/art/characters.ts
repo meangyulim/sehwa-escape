@@ -17,6 +17,12 @@ export type CharKind = 'student' | 'chaser';
 export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch';
 
 export type Carry = 'lantern' | 'folder';
+/**
+ * 교무부장님 상태를 랜턴 높이로 보인다(GDD 5절 표, P-23·Q-6: 머리 위 아이콘 대신 빛·몸).
+ * patrol 허리 높이에 들고 걸음에 맞춰 일정하게 흔들림 · suspect 머리 위로 들어 비춤(벽의 빛이 위로 올라감, 고개를 좌우로)
+ * chase 앞으로 내밀어 빛이 빠르게 일렁임(색은 그대로) · lost 아래로 늘어뜨리고 어깨가 내려감
+ */
+export type ChaserAlert = 'patrol' | 'suspect' | 'chase' | 'lost';
 /** style = PlayerInfo.style 비트(STYLE_BIT: 틴트·사복 후드·귀걸이, GDD 4-2). hoodie = 후드 색 0~2(먼지 낀 장미·세이지·라벤더) */
 export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?: boolean; style?: number; hoodie?: number }
 
@@ -32,6 +38,9 @@ export interface Character {
   /** 랜턴 아래 바닥 번짐(가산) */
   glowDecal: THREE.ShaderMaterial | null;
   setState(s: CharState): void;
+  /** 교무부장님 상태 자세(ChaserAlert). setState(몸 동작)와 별개 층이라 둘 다 매 프레임 불러도 된다. 약 0.3초에 걸쳐 넘어간다.
+   *  서버 상태 PATROL→patrol, SUSPECT→suspect, CHASE→chase, SEARCH→lost. 낮(서류철)에는 서류철 자세 그대로 몸만 따른다. 학생은 무시 */
+  setAlert(a: ChaserAlert): void;
   /** 교무부장님 표정(학생은 무시). setState가 상태에 맞춰 자동으로 바꾸고, 이것으로 덮어쓸 수 있다. 바뀔 때 한 번 깜빡인 뒤 넘어간다 */
   setExpression(e: ChaserExpr): void;
   /** 0~1: 그 조가 모은 쪽지 비율. 랜턴 호박색의 채도·번짐을 아주 조금 키운다(ART 3-1절 뒤집힘) */
@@ -605,6 +614,7 @@ function aimArm(arm: THREE.Group, from: THREE.Vector3, to: THREE.Vector3): void 
 }
 const ease = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 
+const RAISE = new THREE.Vector3(), THRUST = new THREE.Vector3(), LOWER = new THREE.Vector3();
 const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c);
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
@@ -651,9 +661,9 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     root.add(lantern);
     glowDecal = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true,
-      uniforms: { uColor: { value: new THREE.Color(PAL.warm) }, uInt: { value: 0.04 }, ...THREE.UniformsLib.fog },
+      uniforms: { uColor: { value: new THREE.Color(PAL.warm) }, uInt: { value: 0.04 }, uK: { value: 1 }, ...THREE.UniformsLib.fog },
       vertexShader: '#include <fog_pars_vertex>\nvarying vec2 vUv; void main(){ vUv = uv; vec4 mvPosition = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
-      fragmentShader: '#include <fog_pars_fragment>\nvarying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*uInt*pow(max(0.0,1.0-d),2.2), 1.0);\n#include <fog_fragment>\n}',
+      fragmentShader: '#include <fog_pars_fragment>\nvarying vec2 vUv; uniform vec3 uColor; uniform float uInt; uniform float uK; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*uInt*uK*pow(max(0.0,1.0-d),2.2), 1.0);\n#include <fog_fragment>\n}',
     });
     floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2), glowDecal);
     floorGlow.position.y = 0.012; floorGlow.renderOrder = 2;
@@ -680,6 +690,10 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   // 부드러운 가중치 (이징)
   const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0 };
   const target = { ...w };
+  // 상태 자세 층(P-23): 랜턴 높이. patrol은 셋 다 0
+  const wa = { raise: 0, thrust: 0, lower: 0 };
+  const ta = { ...wa };
+  let lightBase = BASE_INT;
 
   const ch: Character = {
     kind, root, warmLight, glowDecal, material: mat, faceMaterial: faceMat,
@@ -694,6 +708,11 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       target.catch = s === 'catch' ? 1 : 0;
       setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' ? 'eyesmile' : 'smile');
     },
+    setAlert(a) {
+      ta.raise = a === 'suspect' ? 1 : 0;
+      ta.thrust = a === 'chase' ? 1 : 0;
+      ta.lower = a === 'lost' ? 1 : 0;
+    },
     setExpression(e) { setExpr(e); },
     setStyle(bits) { r.style?.apply(bits); },
     setTintAmount(k) { r.style?.tint(k); },
@@ -701,7 +720,8 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
         warmLight.color.copy(WARM_COOL).lerp(new THREE.Color(PAL.warm), Math.min(1, warmth * 2)).lerp(WARM_HOT, Math.max(0, warmth * 2 - 1) * 0.6);
-        warmLight.intensity = carry === 'lantern' ? BASE_INT * (1 + 0.12 * warmth) : 0;
+        lightBase = carry === 'lantern' ? BASE_INT * (1 + 0.12 * warmth) : 0;
+        warmLight.intensity = lightBase;
         warmLight.distance = 7.5 + 0.6 * warmth;
       }
       if (glowDecal) glowDecal.uniforms.uColor!.value.copy(warmLight ? warmLight.color : new THREE.Color(PAL.warm));
@@ -714,7 +734,8 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       if (lanternCore) lanternCore.visible = lit;
       if (floorGlow) floorGlow.visible = lit;
       if (folder) folder.visible = !lit;
-      if (warmLight) warmLight.intensity = lit ? BASE_INT * (1 + 0.12 * warmth) : 0;
+      lightBase = lit ? BASE_INT * (1 + 0.12 * warmth) : 0;
+      if (warmLight) warmLight.intensity = lightBase;
       // 조도 상한은 바로 앞 랜턴에 타지 않게 하려는 것: 랜턴이 없으면 풀어 준다(낮 햇빛에 얼굴이 칙칙해지지 않게)
       for (const m of [mat, faceMat]) {
         const u = m.userData.surface as { uLightCap: { value: number } } | undefined;
@@ -732,6 +753,12 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       target.move = Math.min(1, speed / 1.2);
       const k = 1 - Math.exp(-dt * 8);
       for (const key of Object.keys(w) as (keyof typeof w)[]) w[key] += (target[key] - w[key]) * k;
+      // 상태 자세는 조금 더 천천히(약 0.3~0.4초): 랜턴이 '휙' 순간이동하지 않고 들려 올라가는 게 보이게
+      const ka = 1 - Math.exp(-dt * 6.5);
+      for (const key of Object.keys(wa) as (keyof typeof wa)[]) wa[key] += ((chaser ? ta[key] : 0) - wa[key]) * ka;
+      const eR = ease(wa.raise), eT = ease(wa.thrust), eL = ease(wa.lower);
+      // 추격 일렁임: 서로 맞지 않는 세 주기를 섞어 규칙적으로 깜박이지 않게(촛불처럼). 색은 그대로, 세기·흔들림만
+      const flick = (Math.sin(t * 23.1) * 0.5 + Math.sin(t * 37.7 + 1.3) * 0.3 + Math.sin(t * 13.3 + 0.7) * 0.2) * eT;
       // 걸음 주기: 보폭 약 0.55m(걷기)~0.9m(달리기). 교무부장님은 메트로놈처럼 일정한 리듬
       const stride = 0.55 + 0.35 * w.run;
       phase += dt * (speed / stride) * Math.PI;
@@ -752,20 +779,26 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1;
       r.torso.rotation.z = Math.sin(phase) * 0.035 * w.move - shift * 0.045;
       r.torso.rotation.y = w.peek * -0.12;
-      r.head.rotation.x = -w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2;
+      // 의심: 살짝 뒤로 젖혀 올려다보며 고개를 좌우로 돌린다 / 놓침: 고개를 떨군다
+      r.torso.rotation.x += -eR * 0.06 + eL * 0.08 + eT * 0.1 * (1 - w.crouch);   // 추격: 몸을 조금 더 앞으로
+      r.head.rotation.x = -w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2 - eR * 0.12 + eL * 0.22;
       r.head.rotation.z = Math.sin(phase + 0.6) * 0.04 * w.move + (chaser ? Math.sin(t * 0.9) * 0.05 * (1 - w.run) : 0) + shift * 0.04;
-      r.head.rotation.y = w.peek * 0.25 + (w.hide ? Math.sin(t * 0.7) * 0.08 * w.hide : 0);   // 손이 입에서 떨어지지 않을 만큼만 살핀다
+      r.head.rotation.y = w.peek * 0.25 * (1 - eR) + (w.hide ? Math.sin(t * 0.7) * 0.08 * w.hide : 0)   // 손이 입에서 떨어지지 않을 만큼만 살핀다
+        + eR * Math.sin(t * 1.6) * 0.45;
       // 손 목표 위치 (몸통 로컬)
       const handR = new THREE.Vector3();
       // 교무부장님 대기 자세: 두 손을 앞에 모은다(합장, P-6 4). 랜턴은 오른손에 건 채 앞에 매달린다
-      const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) : 0;
-      const sy = r.shoulderY - w.sigh * 0.04, sx = r.shoulderX, L = r.armLen + 0.05;
+      const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) * (1 - eR) * (1 - eT) * (1 - eL) : 0;
+      // 상태 자세는 합장·숨기·웅크림이 이긴다(엔딩 합장 때 랜턴은 발치)
+      const ga = (1 - w.pray) * (1 - w.hide) * (1 - w.crouch);
+      const aR = eR * ga, aT = eT * ga, aL = eL * ga;
+      const sy = r.shoulderY - w.sigh * 0.04 - aL * 0.035, sx = r.shoulderX, L = r.armLen + 0.05;
       const hasLantern = !!lantern && carry === 'lantern', hasFolder = !!folder && carry === 'folder';
       for (const [arm, side] of [[r.armL, -1], [r.armR, 1]] as const) {
         const from = new THREE.Vector3(side * sx, sy, 0);
         const swing = -side * sw * amp * 0.8;
         const hang = new THREE.Vector3(side * (sx + 0.05), sy - L * Math.cos(swing), L * Math.sin(swing) * 0.9);
-        if (hasLantern && side === 1) hang.set(sx + 0.06, sy - L * 0.86, 0.17 + sw * 0.03 * w.move);   // 랜턴 든 손은 살짝 앞으로
+        if (hasLantern && side === 1) hang.set(sx + 0.05, sy - 0.2, 0.35 + sw * 0.03 * w.move);   // 순찰: 랜턴을 허리 높이 몸 앞에 들고 걷는다(P-23)
         if (hasLantern && side === -1) hang.set(-sx - 0.01, sy - L * 0.8, 0.12);                        // 빈손은 몸 앞쪽으로 가볍게
         // 서류철: 왼팔로 아래를 받쳐 가슴에 안고(걸어도 흔들리지 않음), 오른손은 대기 때 표지 위에 얹는다
         if (hasFolder && side === -1) hang.set(0.07, sy - 0.33, 0.25);
@@ -785,9 +818,15 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         const p = hang.clone().lerp(fold, ease(clasp))
           .lerp(pump, ease(w.run)).lerp(pray, ease(w.pray * (1 - w.run))).lerp(crouchHug, ease(w.crouch))
           .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch));
+        if (hasLantern && side === 1) {
+          // 의심: 머리 위로 들어 비춘다. 팔이 짧은 2.5등신이라 팔을 늘리고, 랜턴은 손 위에 받쳐 든다(아래 오프셋)
+          p.lerp(RAISE.set(sx + 0.2, sy + 0.56, 0.08), aR);   // 옆으로 비껴 올려야 팔이 머리에 가리지 않는다
+          // 추격: 앞으로 내민다 / 놓침: 아래로 늘어뜨린다
+          p.lerp(THRUST.set(sx * 0.3, sy + 0.14, 0.37), aT).lerp(LOWER.set(sx + 0.04, sy - L, 0.05), aL);
+        }
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
         aimArm(arm, from, p);
-        arm.scale.y = 1 + Math.max(0, Math.min(0.45, p.distanceTo(from) / L - 1)) * ease(w.hide);
+        arm.scale.y = 1 + Math.max(0, Math.min(0.5, p.distanceTo(from) / L - 1)) * Math.max(ease(w.hide), side === 1 && hasLantern ? aR : 0);
         if (hasLantern && side === 1) handR.copy(p);
       }
       if (r.bag) {
@@ -800,13 +839,25 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         root.updateMatrixWorld(true);
         const hand = root.worldToLocal(r.torso.localToWorld(handR.clone()));
         const onFloor = new THREE.Vector3(0.3, 0.1, 0.25);
-        lantern.position.copy(hand.add(new THREE.Vector3(0.03 * clasp, -0.19 + 0.1 * w.peek, 0.02 + 0.04 * clasp))).lerp(onFloor, ease(w.pray));
-        lanSwing += ((-sw * 0.25 * w.move - w.lean * 0.35) - lanSwing) * Math.min(1, dt * 5);
-        lantern.rotation.x = lanSwing * (1 - w.pray);
+        const peekOnly = w.peek * (1 - aR);
+        // 매달림(손잡이 = 손) → 머리 위에서는 손 위에 받쳐 든다
+        lantern.position.copy(hand.add(new THREE.Vector3(0.03 * clasp, -0.19 + 0.1 * peekOnly + 0.23 * aR + 0.08 * aT, 0.02 + 0.04 * clasp))).lerp(onFloor, ease(w.pray));
+        // 흔들림: 순찰은 걸음에 맞춘 일정한 진자, 머리 위에서는 거의 멈춤, 추격은 빠르고 불규칙하게 일렁임
+        lanSwing += ((-sw * 0.25 * w.move * (1 - 0.7 * aR) - w.lean * 0.35 * (1 - aT)) - lanSwing) * Math.min(1, dt * 5);
+        lantern.rotation.x = (lanSwing + flick * 0.22 * ga) * (1 - w.pray);
+        lantern.rotation.z = flick * 0.16 * ga * (1 - w.pray);
         floorGlow.position.x = lantern.position.x; floorGlow.position.z = lantern.position.z;
-        // 들어 올리면 빛 중심을 랜턴 몸통으로 내려 얼굴이 하얗게 타지 않게
-        if (warmLight) warmLight.position.y = 0.2 - 0.16 * w.peek - 0.1 * clasp;   // 합장 때 랜턴이 손 바로 아래라 손이 하얗게 타지 않게
-        if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth));
+        // 바닥 번짐: 높이 들면 넓고 옅게, 내리면 좁고 진하게, 추격은 같이 일렁인다
+        const gs = 1 + 0.35 * aR - 0.2 * aL;
+        floorGlow.scale.set(gs, 1, gs);
+        if (glowDecal) glowDecal.uniforms.uK!.value = (1 - 0.5 * aR + 0.25 * aL) * (1 + 0.35 * flick * ga);
+        if (warmLight) {
+          // 들어 올리면 빛 중심을 랜턴 몸통으로 내려 얼굴이 하얗게 타지 않게. 합장 때 랜턴이 손 바로 아래라 손이 하얗게 타지 않게
+          warmLight.position.y = 0.2 - 0.16 * peekOnly - 0.1 * clasp - 0.15 * aR;
+          warmLight.position.z = 0.12 + 0.1 * aT;
+          warmLight.intensity = lightBase * (1 + 0.15 * aT) * (1 + 0.22 * flick * ga);   // 추격: 다가오는 빛이 조금 더 세다(색은 그대로)
+        }
+        if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth) * (1 + 0.25 * flick * ga));
       }
     },
   };
