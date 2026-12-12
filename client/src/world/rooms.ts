@@ -1,4 +1,4 @@
-// 방 종류별 안쪽 꾸미기: 교실(24석·칠판·사물함), 화장실(prefabs.wcRoom), 일반 방, 계단실.
+// 방 종류별 안쪽 꾸미기: 교실(24석·칠판·사물함), 화장실(prefabs.wcRoom), 일반 방. 계단실은 stairs.ts, 특별실은 special.ts.
 // 모든 모양은 art 모듈의 props·prefabs 부품을 부른다(새 화풍 없음). 책상·의자는 방마다 InstancedMesh.
 import * as THREE from 'three';
 import { LAYOUT, SEAT } from '@sehwa/shared/constants';
@@ -9,7 +9,7 @@ import { box, rbox, paint, at, textTexture } from '../art/geo';
 import * as P from '../art/props';
 import { wcRoom, slidingWindow } from '../art/prefabs';
 import type { Chunk, FloorCtx } from './ctx';
-import { T, CEIL_CLASS, CEIL_CORR, CEIL_STAIR } from './dims';
+import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -272,51 +272,4 @@ export function buildWc(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const ix0 = x0 + T / 2, bz = (-1.5 - 1.35 - 0.4) - 3.1 * 0.5;
   ctx.blobs.push({ x: ix0 + 0.3, z: bz, sx: 1.2, sz: 3.4 });
   ctx.faucetSpots.set(r.id, new THREE.Vector3(ix0 + 0.225, Y(1.03 - 0.09), bz));
-}
-
-/** 계단실: 올라가는 계단(서쪽 반)·내려가는 계단(동쪽 반)·층참·난간·창·하늘빛·층 표시판. 벽·천장은 층 공통 벽 생성기가 만든다 */
-export function buildStairwell(ctx: FloorCtx, ch: Chunk, rect: { x0: number; x1: number; z0: number; z1: number }, floorLabel: string, up: string, down: string): void {
-  const { FY, Y } = ctx;
-  const b = ch.batch;
-  const { x0, x1, z0: zN } = rect;
-  const zS = -1.5;
-  const cx = (x0 + x1) / 2;
-  const half = (x1 - x0) / 2, rise = 0.16, tread = 0.28, steps = 11;
-  // 바닥·천장
-  b.add('ceiling', at(box(x1 - x0, 0.12, zS - zN), cx, Y(CEIL_STAIR) + 0.06, (zN + zS) / 2));
-  b.add('floorCorr', at(box(x1 - x0, 0.1, 1.0), cx, FY - 0.05, zS - 0.5));
-  for (let i = 0; i < steps; i++) {
-    const z = zS - 1.0 - tread * (i + 0.5);
-    b.add('floorCorr', at(box(half - 0.05, rise * (i + 1), tread), x0 + half / 2, FY + rise * (i + 1) / 2, z));
-    b.add('props', at(paint(box(half - 0.05, 0.02, 0.04), 0x4a5058), x0 + half / 2, FY + rise * (i + 1) + 0.005, z + tread / 2 - 0.02));
-    b.add('floorCorr', at(box(half - 0.05, 0.12, tread), x1 - half / 2, FY - rise * (i + 1) - 0.06, z));
-  }
-  b.add('floorCorr', at(box(half - 0.05, rise * steps, 1.6), x0 + half / 2, FY + rise * steps / 2, zS - 1.0 - tread * steps - 0.8));
-  // 내려가는 쪽: 단 앞면(챌판)·옆벽·아래 층참을 채워, 바깥 벽돌이 비쳐 보이거나 경사면처럼 뚫려 보이지 않게 한다
-  const depth = rise * steps + 0.5, zEnd = zS - 1.0 - tread * steps;
-  for (let i = 0; i < steps; i++) {
-    const z = zS - 1.0 - tread * i;
-    b.add('floorCorr', at(box(half - 0.05, rise, 0.03), x1 - half / 2, FY - rise * (i + 0.5), z));
-  }
-  b.add('floorCorr', at(box(half - 0.05, 0.12, zEnd - zN), x1 - half / 2, FY - rise * steps - 0.06, (zEnd + zN) / 2));
-  for (const wx of [x1, cx]) b.add('wall', at(box(0.1, depth, zS - 1.0 - zN), wx - (wx === x1 ? 0.05 : 0), FY - depth / 2 + 0.02, (zS - 1.0 + zN) / 2));
-  b.add('wall', at(box(half, depth, 0.1), x1 - half / 2, FY - depth / 2 + 0.02, zN + 0.05));
-  b.add('wall', at(box(half, depth, 0.1), x1 - half / 2, FY - depth / 2 + 0.02, zS - 1.05));
-  // 가운데 난간벽 + 손잡이
-  b.add('props', at(paint(rbox(0.12, 1.0, 4.6, 0.02), PAL.wall, 0xd8d0c0), cx, Y(0.5), zS - 3.3));
-  b.add('metal', at(rbox(0.06, 0.05, 4.6, 0.02), cx, Y(1.03), zS - 3.3));
-  ctx.extraWalls.push({ a: { x: x0, z: zS - 1.0 }, b: { x: x1, z: zS - 1.0 } });
-  // 층참 창(하늘빛)
-  b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + half / 2 + 0.2, Y(2.9), zN + T / 2 + 0.01));
-  P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + half / 2 + 0.2, Y(2.4), zN + T / 2 + 0.03);
-  // 옅은 하늘빛(위층 창에서 내려오는 빛 흉내): 복도 끝 '빛의 문' 구도
-  for (const dz of [1.4, 2.6, 3.8]) {
-    ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4).translate(cx, Y(1.7), zS - dz));
-  }
-  ctx.stairs.push({ x0, x1, z0: zN, z1: zS, rise, tread, steps, zS: zS - 1.0 });
-  // 층 표시판
-  const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: `↑ ${up}   ↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0x74726c, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));
-  plate.position.set(cx + 1.0 + 0.35, Y(1.6), zS + T / 2 + 0.01);   // 복도 쪽 벽면(+z)
-  ch.group.add(plate);
 }

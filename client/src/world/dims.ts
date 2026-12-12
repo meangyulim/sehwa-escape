@@ -11,3 +11,11 @@ export const NW = { y0: 1.0, y1: 2.3 } as const; // 복도 북쪽 바깥 창
 /** 청크 가시거리(m): 청크 x 구간과 카메라 x의 거리. 복도 안개 6~30m, 교실 7~28m라 이보다 먼 곳은 거의 안개 속이다.
  *  shell = 벽·창·복도 소품, inner = 방 안 내용물, hiDetail 안쪽(카메라가 그 방 안·바로 앞)만 책상·의자 상세 */
 export const VIS = { shellHigh: 24, shellLow: 19, innerHigh: 12, innerLow: 11, hiDetail: 0.3 } as const;
+
+/** 계단 통로(shaft): 천장은 층 바닥 + 5.4m(올라가는 계단 위 머리 공간 + 위층 쪽 계단이 보이는 높이). 층 바꿀 때 천장이 튀지 않도록 모든 층 같은 값 */
+export const CEIL_SHAFT = 5.4;
+/** 계단: 한 층 = 반층 계단 2개(올라가는 서쪽 + 올라가는 동쪽). 단 11개, 단 높이 = 층참 높이(LAYOUT.MEZZ_DY) / 11 */
+export const STEPS = 11;
+export const TREAD = 0.28;
+/** 반층 방(급식실·강당) 천장 높이: 방 바닥 기준 */
+export const CEIL_MEZZ: Record<string, number> = { cafeteria: 3.3, hall: 7.0 };

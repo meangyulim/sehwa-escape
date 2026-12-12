@@ -283,7 +283,19 @@
   해석(총괄): P-10의 '서쪽 계단'은 T0-5에서 별동 계단을 없앤 뒤 남은 가장 서쪽 계단(1층 도서관 옆 현관 맞은편, x≈15.7)으로 본다. → Q-4 기획실 답: 맞음. 계단은 데이터(stairIndex)로만 참조해 바꾸기 쉽게. Q-2: 엘리베이터는 못 타고 호출 버튼만 있는 소리 함정(사물은 T1-1a).
   완료 기준: 반층 세 방이 SVG에 보임 / 모든 방(반층 포함) 중심에서 중앙현관까지 경로 / 북쪽 벽 창 처리 / 기존 테스트 + 반층 테스트 통과 / 계약 변경 기록.
   결과(12/12, integrator): types `FloorDef.mezzanines`(MezzanineDef)·`RoomLayout.dy`·`BuildingDef.elevator`·`westLink`, RoomType `cafeteria`·`hall`, `LAYOUT.MEZZ_DY`. building.json: 2F m25-cafeteria·3F m35-cafeteria·4F m45-hall(31×20m, stairIndex 0, 문 2), 엘리베이터(4F 2-8 동쪽 끝 x=65, 폭 2.4, B1~5F 같은 x), westLink 전 층. layout: 반층 방은 아래층 소속·계단참 노드로 nav 연결, 엘리베이터는 남쪽 줄 칸(벽 막힘·nav 없음), 서쪽 잠긴 연결문 사물. 관심 영역 = 아래층(CONTRACTS 2절). SVG(`npx tsx tools/layout-svg.ts`)에 반층·엘리베이터·연결문 표시. 테스트 155→161, typecheck 통과. 엘리베이터 칸 때문에 각 층 남쪽 방이 칸 양쪽으로 다시 나뉘어 x가 1~2m씩 움직였다(3층 2-6·1-1 사이). T3-1 몫: 반층 방 메시·groundAt(y+dy)·위층에서 내려올 때 계단참에서 층 전환.
-- [ ] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
+- [x] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
+  결과(12/13, world-builder): 계단실 4플라이트(올라가는 서쪽·내려가는 동쪽 + 층참 ±1.8m, 중앙 벽·경사 난간)와 반층 방(급식실 2·강당) 월드, 특별실 전 종류(special.ts)·급식실·강당 가구(InstancedMesh), 북쪽 별도 건물 껍데기(mezz.ts). World에 `groundAt(x,z,nearY?)`·`stairLink(x,z,y)` 추가. tools/world-tour.ts(임의 시점 캡처)·dev.ts `?x=&z=&yaw=&pitch=&y=&walk=1`. typecheck·test 176·lint·build 통과, 콘솔 에러 0, 55fps(캡처 환경). 남은 일: 플레이어(client-dev)가 카메라 높이에 `world.groundAt(x,z,y)`를, 이동 뒤 `world.stairLink`로 setFloor 전환을 연결해야 하고, 중앙 벽·난간 충돌은 shared(layout sightWalls)에 아직 없음(integrator). 급식실·강당 안은 창이 없어 달빛 밝기 조정 여지(art-director).
+  총괄 확인(12/13): typecheck 통과, 계단 걸어 오르기·특별실 가구 화면은 미확인 → T3-1b·T3-1c·T3-1d.
+- [ ] **T3-1b 계단 걷기·층 전환 (플레이어)** · client-dev(sonnet)
+  읽기: CONTRACTS World 줄(`groundAt(x,z,nearY?)`·`stairLink(x,z,y)`), TASKS T3-1 결과 줄, client/src/player/controller.ts
+  카메라 높이를 `world.groundAt`으로(계단·층참·반층 방 1.8m), 이동 뒤 `world.stairLink`로 층이 바뀌면 `setFloor`, net 모드에선 pose의 f도 바뀜. 점프·웅크리기와 함께 동작.
+  완료 기준: Playwright로 3층→2층→2.5층 급식실→3층을 걸어서 이동(스크립트 입력), 층 표시·캡처 `tools/out/stairs/`, 콘솔 에러 0, typecheck·test·build·lint 통과. 서버 쪽 검증(층 전환 허용)이 막으면 재현 절차만.
+- [ ] **T3-1c 계단실 벽·난간 충돌과 시야 (shared)** · integrator(opus)
+  읽기: TASKS T3-1 결과 줄, client/src/world/stairs.ts(치수만), shared/layout.ts(walls·sightWalls), server/src/validate.ts(이동 검증이 쓰는 벽)
+  계단실 중앙 벽·난간·반층 방 벽을 layout의 충돌 벽과 시야 벽에 넣어 서버 이동 검증·추격자 시야·길찾기가 월드와 같게. 층 전환 판정(계단 노드)이 클라 stairLink와 같은 위치인지 테스트.
+  완료 기준: 테스트, typecheck·test·build 통과, 시뮬 `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안. server/src/는 validate의 벽 출처만 바뀌는 정도로(T2-5a가 뒤이어 손댐).
+- [ ] **T3-1d 전 층 화면 점검 (특별실·급식실·강당)** · art-director(opus) — T3-1b 뒤
+  읽기: STYLE.md, SPACES 특별실 절, TASKS T3-1 결과 줄. `npx tsx tools/world-tour.ts`로 층마다 3~4장 캡처해 직접 보고, 급식실·강당 달빛(창 없음) 조정, 특별실 가구가 STYLE과 맞는지, 삼각형·드로콜 한도. 고친 뒤 캡처를 `tools/out/world-all/`에.
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
 - [ ] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
@@ -323,6 +335,7 @@
 
 ## 계약 변경 기록
 (날짜 · 무엇을 · 왜)
+- 12/13 · World 계약: `groundAt(x,z,nearY?)`(월드 절대 y, 반층 방 + dy·계단 경사), `stairLink(x,z,y): FloorId|null` 추가(계단실에서 setFloor 대상). FloorWorld·createWorld 시그니처 변화 없음 · 계단 걷기(T3-1)
 - 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)
 - 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해
 - 12/12 · shared/types.ts: RoomDef.zone, BuildingDef.annex·stairs.alignToRoom, RoomLayout.annex 추가(모두 optional) · 서쪽 별동 표현. layout.ts에 annexEdge() 추가, floorExtent()는 벽 기준으로 변경

@@ -1,0 +1,163 @@
+// 계단 통로(shaft): 한 층의 계단실을 만들고, 그 안에서 걷는 높이(groundAt)와 층 전환 지점을 계산한다.
+//
+// 구조(층 F 기준, 계단실 x0..x1 폭 3m, z -7.5..-1.5, 입구는 복도 쪽 z=-1.5):
+//   입구 구역  z -2.5..-1.5  : 높이 0
+//   계단 구역  z -5.58..-2.5 : 서쪽 W(F) = 올라가는 계단(0 → +dy), 동쪽 E(F-1) = 내려가는 계단(0 → -dy)   (dy = 층참 높이 = LAYOUT.MEZZ_DY 1.8)
+//   층참 구역  z -7.5..-5.58 : 폭 전체. 위 층참(+dy)·아래 층참(-dy)
+//   한 층참은 아래 층 F와 위 층 F+1이 같은 높이로 공유한다. 그래서 층 F의 월드에는 W(F)·E(F-1)(걷는 계단)와 함께
+//   E(F)(위층 동쪽, 층참 +dy → +3.6)·W(F-1)(아래층 서쪽, -3.6 → 층참 -dy)도 그려, 계단 통로 전체가 이어져 보이게 한다.
+// 층참의 주인(어느 층 월드가 그 층참 위를 걷게 하나) — shared nav 와 같다:
+//   반층 방(급식실·강당)이 붙은 층참 = 아래 층(F)이 주인(CONTRACTS 2절: 반층 방 안은 아래 층). 그 밖 = 위 층(F+1)이 주인.
+import * as THREE from 'three';
+import { LAYOUT } from '@sehwa/shared/constants';
+import { PAL } from '../art/palette';
+import { box, rbox, paint, at, textTexture } from '../art/geo';
+import * as P from '../art/props';
+import type { Chunk, FloorCtx } from './ctx';
+import { T, CEIL_SHAFT, STEPS, TREAD } from './dims';
+
+export interface StairInfo {
+  x0: number; x1: number; z0: number; z1: number;
+  cx: number;
+  /** 계단 구역 남쪽 끝(입구 구역 경계)과 북쪽 끝(층참 경계) z */
+  zE0: number; zE1: number;
+  rise: number; tread: number; steps: number;
+  /** 층참 높이(층 바닥 기준 절댓값) */
+  dy: number;
+  hasUp: boolean; hasDown: boolean;
+  /** 위(아래) 층참을 이 층의 월드가 주인으로 걷는가 */
+  upSelf: boolean; downSelf: boolean;
+}
+
+export function makeStairInfo(rect: { x0: number; x1: number; z0: number; z1: number }, hasUp: boolean, hasDown: boolean, upSelf: boolean, downSelf: boolean): StairInfo {
+  const dy = LAYOUT.MEZZ_DY;
+  const zE0 = rect.z1 - 1.0;
+  return {
+    ...rect, cx: (rect.x0 + rect.x1) / 2, zE0, zE1: zE0 - STEPS * TREAD,
+    rise: dy / STEPS, tread: TREAD, steps: STEPS, dy, hasUp, hasDown, upSelf, downSelf,
+  };
+}
+
+/** 계단 구역의 연속 경사 높이(0..dy). 단 윗면의 평균을 따라가게 반 단 보정 */
+function ramp(s: StairInfo, z: number): number {
+  const t = Math.min(s.steps, Math.max(0, (s.zE0 - z) / s.tread));
+  return Math.min(s.dy, s.rise * (t + 0.5 * Math.min(1, t)));
+}
+
+/** 계단실 안 (x,z) 의 바닥 높이(층 바닥 기준). rel = 발 높이(층 바닥 기준), 층참 구역·갈림길에서 가까운 면을 고른다 */
+export function stairGroundRel(s: StairInfo, x: number, z: number, rel = NaN): number {
+  if (z >= s.zE0) return 0;
+  const west = x < s.cx, dy = s.dy;
+  if (z > s.zE1) {
+    const h = ramp(s, z);
+    if (west) return s.downSelf && s.hasDown && rel < -0.5 * dy ? -dy : s.hasUp ? h : 0;
+    return s.upSelf && s.hasUp && rel > 0.5 * dy ? dy : s.hasDown ? -h : 0;
+  }
+  // 층참 구역
+  if (s.hasUp && s.hasDown) return Number.isNaN(rel) || Math.abs(rel - dy) <= Math.abs(rel + dy) ? dy : -dy;
+  return s.hasUp ? dy : s.hasDown ? -dy : 0;
+}
+
+/** 이 자리에서 층을 바꿔야 하나. 'up' = 위 층 월드로, 'down' = 아래 층 월드로(절대 높이는 그대로, 층 바닥 기준 rel 만 ∓3.6) */
+export function stairLinkRel(s: StairInfo, x: number, z: number, rel: number): 'up' | 'down' | null {
+  const west = x < s.cx, lim = 0.9 * s.dy;
+  if (s.hasUp) {
+    if (!s.upSelf && west && z <= s.zE1 && rel >= lim) return 'up';
+    if (s.upSelf && !west && z > s.zE1 && rel >= lim) return 'up';
+  }
+  if (s.hasDown) {
+    if (!s.downSelf && !west && z <= s.zE1 && rel <= -lim) return 'down';
+    if (s.downSelf && west && z > s.zE1 && rel <= -lim) return 'down';
+  }
+  return null;
+}
+
+/** 계단실 하나를 만든다. 벽(옆·뒤·앞)은 층 공통 벽 생성기가 y 0..CEIL_SHAFT 로 세우고, 여기서는 그 아래(구덩이)와 계단·층참·중앙 벽·천장을 그린다 */
+export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel: string, up: string, down: string, hasMezz: boolean): void {
+  const { FY, Y } = ctx;
+  const b = ch.batch;
+  const { x0, x1, cx, zE0, zE1, rise, tread, steps, dy } = info;
+  const zN = info.z0, zS = info.z1;
+  const hw = (x1 - x0) / 2 - 0.06;                  // 한쪽 계단 폭
+  const xW = x0 + hw / 2, xE = x1 - hw / 2;
+  const zMid = (zE0 + zE1) / 2, runL = zE0 - zE1;
+  const pitTop = -2 * dy;                            // 구덩이 바닥(아래 층 바닥) 높이
+
+  // 천장 · 입구 구역 바닥
+  b.add('ceiling', at(box(x1 - x0, 0.12, zS - zN), cx, Y(CEIL_SHAFT) + 0.06, (zN + zS) / 2));
+  b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY - 0.05, (zS + zE0) / 2));
+
+  // 중앙 벽(두 계단 사이): 구덩이 바닥부터 천장까지
+  const wallBot = info.hasDown ? FY + pitTop : FY - 0.3;
+  b.add('wall', at(box(0.12, Y(CEIL_SHAFT) - wallBot, runL), cx, (wallBot + Y(CEIL_SHAFT)) / 2, zMid));
+  ctx.extraWalls.push({ a: { x: cx, z: zE0 }, b: { x: cx, z: zE1 } });
+
+  // 구덩이(아래 층 높이까지): 옆벽·뒷벽·앞벽 연장
+  if (info.hasDown) {
+    const d = -pitTop;
+    for (const wx of [x0, x1]) b.add('wall', at(box(T, d, zS - zN), wx, FY - d / 2, (zN + zS) / 2));
+    b.add('wall', at(box(x1 - x0 + T, d, T), cx, FY - d / 2, zN));
+    b.add('wall', at(box(x1 - x0, d, T), cx, FY - d / 2, zE0));
+  }
+
+  // ---- 계단 ----
+  const wTread = hw;
+  /** 올라가는 쪽(북쪽으로 갈수록 높아짐)과 내려가는 쪽 얇은 계단. y0 = 계단이 시작하는 바닥 높이(층 바닥 기준), dir +1 = 북쪽으로 오르막 */
+  const thinFlight = (xc: number, y0: number, dir: 1 | -1): void => {
+    for (let i = 0; i < steps; i++) {
+      const top = y0 + dir * rise * (i + 1), zc = zE0 - tread * (i + 0.5);
+      b.add('floorCorr', at(box(wTread, 0.1, tread), xc, FY + top - 0.05, zc));
+      const zf = dir > 0 ? zE0 - tread * i : zE0 - tread * (i + 1);   // 올라가는 쪽은 남쪽 끝, 내려가는 쪽은 북쪽 끝에 챌판
+      b.add('floorCorr', at(box(wTread, rise, 0.03), xc, FY + top + (dir > 0 ? -rise / 2 : rise / 2), zf));
+    }
+  };
+  // 올라가는 서쪽 W(F): 속이 찬 계단(걷는 계단)
+  if (info.hasUp) {
+    for (let i = 0; i < steps; i++) {
+      const z = zE0 - tread * (i + 0.5), top = rise * (i + 1);
+      b.add('floorCorr', at(box(wTread, top, tread), xW, FY + top / 2, z));
+      b.add('props', at(paint(box(wTread, 0.02, 0.04), 0x4a5058), xW, FY + top + 0.005, z + tread / 2 - 0.02));
+    }
+    b.add('floorCorr', at(box(x1 - x0, 0.12, zE1 - zN), cx, FY + dy - 0.06, (zE1 + zN) / 2));                          // 위 층참(폭 전체)
+    thinFlight(xE, 2 * dy, -1);                                                                                         // E(F): 위층 입구(+3.6)로 내려가는 쪽
+    b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY + 2 * dy - 0.05, (zS + zE0) / 2));                       // 위층 입구 바닥
+  } else {
+    b.add('floorCorr', at(box(wTread, 0.1, zE0 - zN), xW, FY - 0.05, (zE0 + zN) / 2));                                  // 올라가는 계단 없음: 평평
+  }
+  // 내려가는 동쪽 E(F-1)
+  if (info.hasDown) {
+    thinFlight(xE, 0, -1);
+    b.add('floorCorr', at(box(x1 - x0, 0.12, zE1 - zN), cx, FY - dy - 0.06, (zE1 + zN) / 2));                          // 아래 층참(폭 전체)
+    thinFlight(xW, -2 * dy, 1);                                                                                         // W(F-1)
+    b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY + pitTop - 0.05, (zS + zE0) / 2));                        // 아래층 입구 바닥
+  } else {
+    b.add('floorCorr', at(box(wTread, 0.1, zE0 - zN), xE, FY - 0.05, (zE0 + zN) / 2));                                  // 내려가는 계단 없음: 평평
+  }
+
+  // 난간: 중앙 벽 양쪽과 바깥벽 쪽에 경사를 따라가는 손잡이
+  const ang = Math.atan2(rise, tread), len = Math.hypot(runL, rise * steps);
+  const rail = (x: number, y0: number, dir: 1 | -1): void => {
+    const g = rbox(0.05, 0.045, len, 0.012); g.rotateX(dir > 0 ? ang : -ang);
+    b.add('metal', g.translate(x, FY + y0 + dir * dy / 2 + 0.92, zMid));
+  };
+  if (info.hasUp) { rail(cx - 0.1, 0, 1); rail(x0 + 0.06, 0, 1); rail(cx + 0.1, 2 * dy, -1); rail(x1 - 0.06, 2 * dy, -1); }
+  if (info.hasDown) { rail(cx + 0.1, 0, -1); rail(x1 - 0.06, 0, -1); rail(cx - 0.1, -2 * dy, 1); rail(x0 + 0.06, -2 * dy, 1); }
+
+  // 층참 창(하늘빛): 반층 방이 붙은 계단은 뒷벽에 문이 있어 창이 없다. 층참(+dy)에서 눈높이에 맞춘다
+  if (!hasMezz) {
+    const wy = Math.min(2.9, dy + 1.1);
+    b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));
+    P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + hw / 2 + 0.2, Y(wy - 0.5), zN + T / 2 + 0.03);
+  }
+  // 옅은 하늘빛(복도 끝 '빛의 문' 구도)
+  for (const dz of [1.4, 2.6, 3.8]) ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4).translate(cx, Y(1.7), -1.5 - dz));
+
+  // 층 표시판(복도 쪽 벽면)
+  const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: `↑ ${up}   ↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0x74726c, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));
+  plate.position.set(cx + 1.0 + 0.35, Y(1.6), zS + T / 2 + 0.01);
+  ch.group.add(plate);
+
+  ctx.stairs.push(info);
+  void PAL;
+}

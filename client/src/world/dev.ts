@@ -1,4 +1,5 @@
-// 월드 시험장: ?mode=world  (&floor=3F  &q=high|low  &view=1..9 고정 시점  &shot=1 통계 숨김  &stats=1)
+// 월드 시험장: ?mode=world  (&floor=3F  &q=high|low  &view=1..9 고정 시점  &shot=1 통계 숨김  &stats=1
+//   &x=&z=&yaw=&pitch=&y= 임의 고정 시점(y = 층 바닥 위 발 높이)  &walk=1 이 위치에서 걸어 다니기(계단에서 층 전환까지))
 // 키: WASD 이동 · Shift 달리기 · C 웅크리기 · F 손전등 · Q 품질 · ` 통계 · E 가까운 사물 조작(문·전등·블라인드·전자칠판·물·의자)
 // 실제 조작·충돌은 T1-2(player)가 맡는다. 이 파일은 월드가 제대로 보이는지 걸어 다니며 확인하는 용도다.
 import * as THREE from 'three';
@@ -54,12 +55,21 @@ hud.onButton('crouch', (d) => { if (d) controls.crouchLatch = !controls.crouchLa
 hud.onButton('hand', (d) => { if (d) interactNearest(); });
 let showStats = params.has('stats') && !shot;
 
-const v = VIEWS[view];
+const custom: View | undefined = params.has('x')
+  ? { x: Number(params.get('x')), z: Number(params.get('z') ?? 0), yaw: Number(params.get('yaw') ?? 0), pitch: Number(params.get('pitch') ?? 0) } : undefined;
+const startY = Number(params.get('y') ?? 0);
+const walk = params.has('walk');
+const v = VIEWS[view] ?? (walk ? undefined : custom);
+if (walk && custom) {
+  controls.place(custom.x, custom.z, custom.yaw, custom.pitch);
+  controls.pos.y = world.groundAt(custom.x, custom.z, world.floorY + startY);
+}
 if (v) {
   controls.place(v.x, v.z, v.yaw, v.pitch);
+  controls.pos.y = world.groundAt(v.x, v.z, world.floorY + startY); controls.update(0);
   for (const id of v.open ?? []) world.setObjectState(id, 'open');
   for (const id of v.on ?? []) world.setObjectState(id, 'on');
-} else controls.place(2.5, 0.2, -Math.PI / 2, 0);
+} else if (!(walk && custom)) controls.place(2.5, 0.2, -Math.PI / 2, 0);
 
 /** 가까운 사물 하나를 가능한 첫 동작으로 바꾼다(시험용) */
 function interactNearest(): void {
@@ -95,13 +105,24 @@ renderer.setAnimationLoop(() => {
   quality.sample(dt * 1000, elapsed * 1000);
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  if (!v) { controls.pos.y = world.groundAt(controls.pos.x, controls.pos.z); controls.update(dt); }
+  if (!v) {
+    controls.pos.y = world.groundAt(controls.pos.x, controls.pos.z, controls.pos.y);
+    controls.update(dt);
+    controls.pos.y = world.groundAt(controls.pos.x, controls.pos.z, controls.pos.y);
+    const link = world.stairLink(controls.pos.x, controls.pos.z, controls.pos.y);
+    if (link) {   // 계단: 같은 위치·절대 높이로 이웃 층 월드로 갈아탄다
+      world.setFloor(link);
+      const w = (controls as unknown as { walls: ReturnType<typeof world.walls>; boxes: ReturnType<typeof world.colliders> });
+      w.walls.splice(0, w.walls.length, ...world.walls()); w.boxes.splice(0, w.boxes.length, ...world.colliders());
+      controls.pos.y = world.groundAt(controls.pos.x, controls.pos.z, controls.pos.y);
+    }
+  }
   world.update(dt, elapsed, controls.pos);
   hud.setTimer(Math.max(0, 24 * 60 + 13 - elapsed));
   renderer.info.reset();
   art.frame(dt, elapsed);
   const i = renderer.info, dbg = world.debug(), here = world.roomAt(controls.pos.x, controls.pos.z);
-  if (showStats) hud.setStats(`${quality.tier}  ${fps.toFixed(0)} fps\ncalls ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k\nchunks ${dbg.visibleChunks}/${dbg.chunks}  build ${buildMs.toFixed(0)}ms\n${here.id} ${here.name}  x ${controls.pos.x.toFixed(1)}`);
+  if (showStats) hud.setStats(`${quality.tier}  ${fps.toFixed(0)} fps\ncalls ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k\nchunks ${dbg.visibleChunks}/${dbg.chunks}  build ${buildMs.toFixed(0)}ms\n${world.floorId} ${here.id} ${here.name}  x ${controls.pos.x.toFixed(1)} z ${controls.pos.z.toFixed(1)} y ${controls.pos.y.toFixed(2)}`);
   else hud.setStats(null);
   if (frames === 90) (window as unknown as { __ready: boolean }).__ready = true;
   (window as unknown as { __stats: object }).__stats = { fps, calls: i.render.calls, tris: i.render.triangles, tier: quality.tier, buildMs, chunks: dbg };

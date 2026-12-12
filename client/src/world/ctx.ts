@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { FloorLayout, ObjState, RoomLayout, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import type { Batch } from '../art/geo';
+import type { StairInfo } from './stairs';
 
 /** x 구간 하나(남쪽 줄 방 하나 + 그 앞 복도 + 그 x에 있는 북쪽 방). 가시거리·그림자 범위·세부 단계의 단위 */
 export interface Chunk {
@@ -60,12 +61,16 @@ export interface FloorCtx {
   /** 방 id → 화장실 수전 물줄기 위치(바닥 기준 월드) */
   faucetSpots: Map<string, THREE.Vector3>;
   /** 문짝(미닫이). slide = 열렸을 때 x 방향으로 밀리는 거리(부호 있음) */
-  doorLeaves: { id: string; x: number; z: number; slide: number }[];
+  doorLeaves: { id: string; x: number; z: number; slide: number; y?: number }[];
   /** 복도 쪽 창 블라인드 자리(방 id → 창 x 구간, 벽 z, 방 쪽 부호) */
   blindWins: Map<string, { x0: number; x1: number; z: number; side: 1 | -1 }>;
   /** 벽 구멍(창·문 위 보 아래가 아닌 구멍). 줄 z(×100 반올림) → 구멍들 */
   holes: Map<number, { x0: number; x1: number; y0: number; y1: number }[]>;
   addHole(z: number, x0: number, x1: number, y0: number, y1: number): void;
-  /** 계단 높이 판정용: 계단실 단 정보 */
-  stairs: { x0: number; x1: number; z0: number; z1: number; rise: number; tread: number; steps: number; zS: number }[];
+  /** 계단실 정보(걷는 높이·층 전환 판정용, stairs.ts) */
+  stairs: StairInfo[];
+  /** 이 층 소속 반층 방들(RoomLayout.dy) */
+  mezzRooms: RoomLayout[];
+  /** 방 id → 그 방 바닥 높이(반층 방은 층 바닥 + dy, 그 밖은 층 바닥). 사물 높이용 */
+  baseY(roomId: string): number;
 }

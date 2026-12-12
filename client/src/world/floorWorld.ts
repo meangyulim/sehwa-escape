@@ -5,7 +5,8 @@ import type { FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { buildDecals } from './decals';
 import { CEIL_CORR, VIS } from './dims';
-import { buildFloor } from './floor';
+import { buildFloor, type FloorNeighbors } from './floor';
+import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
 import type { Interactable, RoomInfo } from './types';
 
@@ -28,8 +29,8 @@ export class FloorWorld {
   private readonly caps: THREE.Mesh[];
   private readonly capMat = new THREE.MeshBasicMaterial({ color: 0x1a1b3a, fog: false, side: THREE.DoubleSide });
 
-  constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight) {
-    this.build = buildFloor(art, floor);
+  constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight, nb: FloorNeighbors = { up: null, down: null }) {
+    this.build = buildFloor(art, floor, nb);
     this.objects = buildObjects(this.build.ctx);
     this.decals = buildDecals(this.build.ctx);
     this.group = this.build.group;
@@ -53,15 +54,23 @@ export class FloorWorld {
     return { id: 'corridor', name: '복도', type: 'corridor' };
   }
 
-  groundAt(x: number, z: number): number {
+  /** 그 자리 바닥 높이(월드 절대). 계단·층참에서 두 면이 겹치는 곳은 발 높이 nearY 에 가까운 면 */
+  groundAt(x: number, z: number, nearY?: number): number {
+    for (const r of this.build.ctx.mezzRooms) if (x >= r.rect.x0 && x <= r.rect.x1 && z >= r.rect.z0 && z <= r.rect.z1) return this.floor.y + (r.dy ?? 0);
     for (const s of this.build.ctx.stairs) {
       if (x < s.x0 || x > s.x1 || z > s.z1 || z < s.z0) continue;
-      const along = Math.min(s.steps, Math.max(0, (s.zS - z) / s.tread));
-      if (along <= 0) return this.floor.y;
-      const half = (s.x0 + s.x1) / 2;
-      return this.floor.y + (x < half ? 1 : -1) * Math.min(s.steps, Math.ceil(along)) * s.rise;
+      return this.floor.y + stairGroundRel(s, x, z, nearY === undefined ? NaN : nearY - this.floor.y);
     }
     return this.floor.y;
+  }
+
+  /** 계단실 안에서 층을 바꿔야 하면 'up'(위 층 월드) / 'down'(아래 층 월드). y = 발 높이(월드 절대) */
+  stairLink(x: number, z: number, y: number): 'up' | 'down' | null {
+    for (const s of this.build.ctx.stairs) {
+      if (x < s.x0 || x > s.x1 || z > s.z1 || z < s.z0) continue;
+      return stairLinkRel(s, x, z, y - this.floor.y);
+    }
+    return null;
   }
 
   /** 층이 보일 때/숨길 때 */
@@ -107,6 +116,11 @@ export class FloorWorld {
       if (inner) { const near = d < VIS.hiDetail; c.hi.visible = near; c.lo.visible = !near; }
     }
     this.visibleChunks = vis;
+    // 반층 방 안쪽: 계단실 뒤쪽·방 안에 있을 때만
+    for (const m of this.build.mezz) {
+      const r = m.room.rect;
+      m.group.visible = cam.x > r.x0 - 3 && cam.x < r.x1 + 3 && cam.z < -3.5 && cam.z > r.z0 - 3;
+    }
     let lo = -1, hi = -1;
     chunks.forEach((c, i) => { if (c.group.visible) { if (lo < 0) lo = i; hi = i; } });
     this.capMat.color.copy(art.rig.fog.color);

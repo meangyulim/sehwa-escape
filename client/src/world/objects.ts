@@ -33,7 +33,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
   const byId = new Map<string, Obj>();
   const list: Obj[] = [];
   for (const def of ctx.floor.objects) {
-    const o = new Obj(def, new THREE.Vector3(def.pos.x, FY + 0.9, def.pos.z), def.state);
+    const o = new Obj(def, new THREE.Vector3(def.pos.x, ctx.baseY(def.roomId) + 0.9, def.pos.z), def.state);
     byId.set(def.id, o); list.push(o);
   }
   const lit = new Set<string>();
@@ -55,7 +55,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
     const slot = slotOf[i]!;
     if (slot < 0) return;
     const l = leaves[i]!;
-    mat.makeTranslation(l.x + cur[i]!, FY, l.z);
+    mat.makeTranslation(l.x + cur[i]!, l.y ?? FY, l.z);
     leafBody!.setMatrixAt(slot, mat); leafGlass!.setMatrixAt(slot, mat);
   };
   const pack = (camX: number, R: number): void => {
@@ -88,7 +88,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
     if (d.kind !== 'lightSwitch') continue;
     const px = d.pos.x - d.dir.x * plateOffset, pz = d.pos.z - d.dir.z * plateOffset;
     const g = d.dir.z !== 0 ? box(0.08, 0.12, 0.02) : box(0.02, 0.12, 0.08);
-    plateGeos.push(paint(g, 0xe8e4d8).translate(px, Y(1.25), pz));
+    plateGeos.push(paint(g, 0xe8e4d8).translate(px, ctx.baseY(d.roomId) + 1.25, pz));
     ctx.setters.set(d.id, (s) => {
       const on = s === 'on';
       if (on) lit.add(d.roomId); else lit.delete(d.roomId);

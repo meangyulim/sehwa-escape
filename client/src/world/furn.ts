@@ -1,0 +1,93 @@
+// 방 꾸미기 공통 도구: 방 좌표 묶음(Rm), 칠한 상자, 충돌 상자, 반복 가구 InstancedMesh, 천장 조명 줄, 켜진 화면.
+import * as THREE from 'three';
+import type { RoomLayout } from '@sehwa/shared/types';
+import { box, rbox, paint, at } from '../art/geo';
+import type { Batch } from '../art/geo';
+import * as P from '../art/props';
+import type { Chunk, FloorCtx } from './ctx';
+import { T } from './dims';
+import { rng, hashStr, mergeAll } from './util';
+
+/** 한 방을 꾸미는 동안의 좌표 묶음. 바닥 높이 = base(반층 방은 FY + dy), x0..x1·z0..z1 = 벽 안쪽 면 */
+export interface Rm {
+  ctx: FloorCtx; ch: Chunk; r: RoomLayout; b: Batch;
+  base: number; x0: number; x1: number; z0: number; z1: number; w: number; d: number; cx: number; cz: number;
+  rnd: () => number;
+  /** 문이 있는 벽 z 와, 거기서 방 안쪽으로 가는 방향(+1 = 남쪽 줄 방, -1 = 북쪽 줄 방) */
+  doorZ: number; sgn: 1 | -1;
+}
+
+export function makeRm(ctx: FloorCtx, ch: Chunk, r: RoomLayout, b: Batch = ch.inner): Rm {
+  const x0 = r.rect.x0 + T / 2, x1 = r.rect.x1 - T / 2, z0 = r.rect.z0 + T / 2, z1 = r.rect.z1 - T / 2;
+  const south = r.rect.z0 > 0;
+  return {
+    ctx, ch, r, b, base: ctx.FY + (r.dy ?? 0), x0, x1, z0, z1, w: x1 - x0, d: z1 - z0, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2,
+    rnd: rng(hashStr(r.id) + 5), doorZ: south ? z0 : z1, sgn: south ? 1 : -1,
+  };
+}
+
+/** 칠한 둥근 상자 한 개를 놓는다(가운데 x,z · 바닥 y 는 방 바닥 기준 높이 h0) */
+export function blk(rm: Rm, w: number, h: number, d: number, x: number, h0: number, z: number, color: number, bottom?: number, ry = 0, key = 'props'): void {
+  rm.b.add(key, at(paint(rbox(w, h, d, 0.012), color, bottom), x, rm.base + h0 + h / 2, z, ry));
+}
+/** 각진(베벨 없는) 상자 — 작은 책·상자·패널용 */
+export function sq(rm: Rm, w: number, h: number, d: number, x: number, h0: number, z: number, color: number, bottom?: number, key = 'props'): void {
+  rm.b.add(key, at(paint(box(w, h, d), color, bottom), x, rm.base + h0 + h / 2, z));
+}
+/** 이동 충돌 상자(가운데 x,z · 크기 w×d · 높이 h) */
+export function solid(rm: Rm, x: number, z: number, w: number, d: number, h = 1.0): void {
+  rm.ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x - w / 2, rm.base, z - d / 2), new THREE.Vector3(x + w / 2, rm.base + h, z + d / 2)));
+}
+/** 접지 그림자 */
+export function blob(rm: Rm, x: number, z: number, sx: number, sz: number): void { rm.ctx.blobs.push({ x, z, sx, sz }); }
+
+export interface Xf { x: number; y: number; z: number; ry?: number }
+/** 반복 가구: 한 형상(버텍스 색)을 InstancedMesh 로. 방 안쪽 묶음(inner)과 함께 가까울 때만 보인다 */
+export function inst(rm: Rm, parts: P.Part[], xfs: Xf[], cast = false): void {
+  if (!xfs.length) return;
+  const im = new THREE.InstancedMesh(P.mergeColored(parts), rm.ctx.M.props, xfs.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  xfs.forEach((t, i) => { q.setFromEuler(e.set(0, t.ry ?? 0, 0)); m.compose(v.set(t.x, t.y, t.z), q, s); im.setMatrixAt(i, m); });
+  im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+  im.castShadow = cast; im.receiveShadow = true;
+  rm.ch.innerGroup.add(im);
+}
+
+/** (fx,fz) 쪽을 보게 하는 Y 회전. 우리 가구의 '앞'은 부품 좌표의 -x 쪽 */
+export const face = (fx: number, fz: number): number => Math.atan2(fz, -fx);
+
+/** 천장 조명 줄(꺼짐) + 스위치를 켜면 보이는 발광 막대 + 실내등 점광 후보. ceilH = 방 바닥에서 천장까지 */
+export function lights(rm: Rm, nx: number, nz: number, ceilH: number, spots = 1): void {
+  const { ctx } = rm;
+  const tubes: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const x = rm.x0 + (rm.w * (i + 0.5)) / nx, z = rm.z0 + (rm.d * (j + 0.5)) / nz;
+    P.place(rm.b, P.fluorescent(1.25), x, rm.base + ceilH, z);
+    tubes.push(box(1.19, 0.012, 0.16).translate(x, rm.base + ceilH - 0.066, z));
+  }
+  const g = mergeAll(tubes);
+  if (g) {
+    const m = new THREE.Mesh(g, ctx.M.wcGlow);
+    m.visible = false; m.name = `${rm.r.id}-lightglow`; m.frustumCulled = false;
+    rm.ch.innerGroup.add(m);
+    ctx.lightMeshes.set(rm.r.id, m);
+  }
+  const lampY = rm.base + Math.min(ceilH - 0.35, 2.6);
+  for (let k = 0; k < spots; k++) {
+    const t = (k + 0.5) / spots;
+    ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(rm.x0 + rm.w * (spots > 1 ? t : 0.5), lampY, rm.cz), always: false });
+  }
+}
+
+/** 켜진 화면(밤에도 약하게 보이는 모니터·스크린). 평면 한 장, 방 안쪽 묶음에 붙는다 */
+export function glowPlane(rm: Rm, w: number, h: number, pos: THREE.Vector3, ry: number, color: number, k = 0.7): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) }));
+  m.position.copy(pos); m.rotation.y = ry;
+  rm.ch.innerGroup.add(m);
+  return m;
+}
+
+/** 상시 켜진 점광(냉장고·스탠드 등): 월드 update 가 가까우면 실내등 점광을 이쪽으로 옮겨 붙인다 */
+export function glowSpot(rm: Rm, x: number, h: number, z: number, id = rm.r.id): void {
+  rm.ctx.lampSpots.push({ roomId: id, pos: new THREE.Vector3(x, rm.base + h, z), always: true });
+}

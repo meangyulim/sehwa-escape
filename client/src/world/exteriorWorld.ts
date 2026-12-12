@@ -28,6 +28,32 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     col.needsUpdate = true; if (colD) colD.needsUpdate = true;
   });
 
+  // 본관 북쪽 별도 건물(급식실·강당, x 0~31 · z -27.5~-7.5)이 선 자리: 기준 장면의 주차장 차·가로수·가로등이 건물 안에 비쳐 보이므로 치운다.
+  // 작은 물체(꼭짓점이 모두 이 구역 안)는 땅 밑으로 내리고, 가로로 긴 바닥판(도로·보도)은 건물 바닥 아래라 그대로 둔다.
+  const inBox = (x: number, y: number, z: number) => x > -0.3 && x < 31.5 && z > -28 && z < -7.3 && y > -1;
+  const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+  g.traverse((o) => {
+    const im = o as THREE.InstancedMesh;
+    if (im.isInstancedMesh) {
+      const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+      for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); if (inBox(v.x, 1, v.z)) { im.setMatrixAt(i, hide); } }
+      im.instanceMatrix.needsUpdate = true; return;
+    }
+    const m = o as THREE.Mesh, geo = m.geometry as THREE.BufferGeometry | undefined;
+    if (!m.isMesh || !geo) return;
+    const pos = geo.getAttribute('position'), idx = geo.index;
+    if (!pos) return;
+    const tri = idx ? idx.count / 3 : pos.count / 3, vi = (t: number, k: number) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+    const inside = new Uint8Array(pos.count);
+    for (let t = 0; t < tri; t++) {
+      const a = vi(t, 0), b2 = vi(t, 1), c = vi(t, 2);
+      if ([a, b2, c].every((q) => inBox(pos.getX(q), pos.getY(q), pos.getZ(q)))) inside[a] = inside[b2] = inside[c] = 1;
+    }
+    let any = false;
+    for (let i = 0; i < pos.count; i++) if (inside[i]) { pos.setY(i, -50); any = true; }
+    if (any) pos.needsUpdate = true;
+  });
+
   let s = 29;
   const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
   const b = new Batch();

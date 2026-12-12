@@ -30,8 +30,12 @@ export interface World {
   /** 이동 충돌 상자(책상+의자·교탁·사물함·세면대 등). y 는 월드 높이 */
   colliders(): THREE.Box3[];
   roomAt(x: number, z: number): RoomInfo;
-  /** 그 위치의 바닥 높이(계단 위는 단 높이를 따른다) */
-  groundAt(x: number, z: number): number;
+  /** 그 위치의 바닥 높이(월드 절대 y). 계단 위는 경사를 따르고, 반층 방(급식실·강당) 안은 아래층 + 1.8m.
+   *  nearY = 지금 발 높이(월드 절대): 층참처럼 위아래 두 면이 겹치는 곳에서 가까운 면을 고른다. 안 주면 위 면 */
+  groundAt(x: number, z: number, nearY?: number): number;
+  /** 계단실 안에서 지금 월드(현재 층)를 떠나 옮겨야 하나. 'up' = setFloor(위 층), 'down' = setFloor(아래 층). 절대 높이·x·z 는 그대로 이어진다.
+   *  y = 발 높이(월드 절대, groundAt 이 돌려준 값). 매 프레임 이동 뒤에 부르면 된다 */
+  stairLink(x: number, z: number, y: number): FloorId | null;
   /** 화면 통계(디버그): 지금 보이는 청크 수 */
   debug(): { visibleChunks: number; chunks: number };
 }
