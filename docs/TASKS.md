@@ -279,10 +279,11 @@
   결과(12/13, server-dev): ① ws ping/pong 하트비트(10s, 무응답 → terminate → 졸음)·송신 버퍼 1MB 넘으면 끊음·끝난 방 10분 뒤 정리(CLOSE.TIMEOUT)·attach/detach roster 다음 틱 1회·클라 재접속 지터(×0.5~1) ② PIN 실패 IP 5회/전체 20회 → 1분 잠금(터널은 CF-Connecting-IP), 방 20개 상한·코드 생성 무한 루프 제거 ③ 밤 늦은 입장 → 인원 최소 조, 교사 setTeam 밤에도(separate는 사물 obj 재동기), 재접속 때 분필 loot·board, 클라는 죽은 token 지움 ④ 강제 이동 뒤 새 자리 1m 안 pose가 올 때까지 옛 pose 버림(프로토콜 변경 없이 '앵커'로), 걷기·웅크림 예산 분리(빠르면 서버가 달리기로 봄), 간식 2초 제자리·숨기/조작/던지기 불가, 벽·닫힌 문 너머 조작·은신·투척 금지, 층 전환 여유 1.0→0.3m+두 층 벽 검사, 은신처 1인·이동 3m 넘으면 나옴·roster 반영, 일시정지 때 구출 취소, 낮 greet 벽·2초 간격 ⑤ start-tunnel: GIT_TERMINAL_PROMPT=0, fetch·pull 먼저 → config.json만 커밋·push(경합 3회), 충돌 시 리베이스 취소·원격 우선(reset --keep)·로그, 뮤텍스 1개 실행, 남은 cloudflared 정리, `-SetUrl`; start-server: 뮤텍스·포트 사용 중이면 대기·PIN 매번 다시 읽기·14일 로그 정리, .gitignore `logs/` (임시 bare 저장소로 충돌 복구·중복 실행 확인) ⑥ 프로파일: 틱 시간의 80%가 소켓 쓰기(Windows writev ~40µs/회), 로직 ~0.3ms → 틱 동안 소켓 cork·끝에 uncork(소켓당 쓰기 1회), 같은 방송 버퍼 재사용, 시작 전 warmUp(첫 틱 4.8ms 일회성). bots 30개 10분 `tools/out/multi-t25a/`: 틱 최대 4.09ms(20구간 모두 ≤5ms), 평균 2.41ms. 평균이 시간 따라 오르는 것(1.8→3.2)은 전부 소켓 쓰기 몫(`tickIoAvgMs` 1.19→1.82, 로직은 평평 — 같은 PC 봇 부하 영향으로 봄, 30분 실측은 총괄 몫). 봇 오류 notAllowed 8건 = 새 '은신처 1인' 규칙에 걸린 봇의 hide. 테스트 hardening.test.ts 22건+net 2건(옛 코드에서 전부 실패 확인), typecheck·test 205·build·lint 통과. DEPLOY 2·3절 갱신. 남은 것: interp 층 전환 직후 옛 층 snap(리뷰 ① ④, client net 보간)은 범위 밖.
   총괄 확인(12/13): typecheck·test 205 통과. 봇 30개 10분 틱 최대 4.09ms(20구간 모두 5ms 이하), 평균 2.41ms(후반 소켓 쓰기 증가 → 30분 실측 때 다시 볼 것). '은신처 1인' 규칙은 기획 판단이라 Q-8로. 층 바뀐 직후 옛 층 snap 보간 문제는 남음(T3-2와 함께).
 
-- [ ] **T2-7 2단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
+- [x] **T2-7 2단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
   보고 첫 줄에 지금 쓰는 모델 이름.
   자료: 지표 = 봇 30개 10분 틱 최대 4.09ms·평균 2.41ms(T2-5a), 30분 오류·끊김 0(H-12), 추격 균형 따돌림 56.4%·봇당 잡힘 1.94(T3-1c). 캡처 3장 = `tools/out/ui-art/tablet-teacher-desk.png`(교사 화면), `tools/out/night-stage2/b-rescue-hold.png`(구출), `tools/out/minimap/offline-3F.png`(층 팻말·미니맵). 리뷰 = docs/reviews/2026-12-13-stage2-code.md 요약, docs/reviews/2026-12-13-lines.md. PLANNING_INBOX '기획실에 묻기' Q-7(B1 창)·Q-8(은신처 정원).
   할 일: ① Q-7·Q-8 답 ② 3단계로 넘어가기 전 지시 최대 3개 ③ 결정은 PLANNING_INBOX(새 P-번호)와 기획 문서에. 코드는 고치지 않는다.
+  결과(12/13, planner = Fable 5.2): Q-7 B1 창 없음(지구과학실 높은 띠창 하나 예외), Q-8 은신처 정원 기본 1명(화장실 칸 2, 강당 무대 커튼 4). 지시 3개 = P-24. 상수 유지. 선생님 질문 R-6.
 
 ## 3단계 — 건물 전체
 - [x] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
@@ -309,8 +310,19 @@
   읽기: STYLE.md, SPACES 특별실 절, TASKS T3-1 결과 줄. `npx tsx tools/world-tour.ts`로 층마다 3~4장 캡처해 직접 보고, 급식실·강당 달빛(창 없음) 조정, 특별실 가구가 STYLE과 맞는지, 삼각형·드로콜 한도. 고친 뒤 캡처를 `tools/out/world-all/`에.
   결과(12/13, art-director): 급식실 = 동쪽 높은 띠창 달빛(바닥 창틀 빛 + 빛줄기, 데칼) + 유도등, 강당 = 프로젝터 '신호 없음' 대기 화면이 유일한 빛(무대·객석 앞 번짐) + 유도등, 프리셋 `cafeteria`·`hall`. 자습실·에듀테크실 바닥 회색 카펫(`carpet`), 매점 냉장고를 껍데기 + 빛나는 뒤판으로(병 실루엣). 강당 무대 시점 40만 삼각형(한도 초과) → 19만(반층 방 안에서 본관 방 안쪽 숨김 + 의자 각진 상자). 전 시점 고 56~136콜·25만 이하, 콘솔 에러 0, lint·test 181 통과. 캡처 `tools/out/world-all/{before,high,low}`. STYLE 1·2·3·7절 갱신. 남은 것(world-builder 몫, 작음): B1 창밖이 벽돌만 보이는데 바닥에 달빛 창틀이 듦(지하 채광창으로 볼지 결정 필요), 에듀테크실 곡선 모둠 테이블·시청각실 흰 격자벽은 단순화된 상태.
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
+  추가(P-24 ②): GDD 5절 '층 이동' 하위 4줄 — 한 층 60초 → 학생 있는 층 중 가중 무작위(학생 수 + 안 간 시간÷30, 방금 층 제외), 방송·'딩' 우선, 시작 후 60초는 5층 금지, 밤 시작 자리는 조마다 5층 3-1~3-6반, 보조 순찰자는 만들지 않음. 완료 기준에 여러 층 시뮬 1인당 잡힘 1~3회·긴장 공백 중앙값 240초 이하. 또 서버: 은신처 정원(T3-4 데이터) 적용과 `ui.hideFull`, 낮 순찰 혼잣말 `chaser.dayHum`.
   추가(12/13): T2-3 결과(지금 층에 쫓을 학생이 없으면 학생이 가장 많은 층으로 계단 이동)에 이어서 — 계단으로 쫓아 올라가고 내려가기(T3-1c 계단 노드), 반층 방 포함. H-13 리뷰의 '층 바뀐 직후 옛 층 snap 보간'(client/src/net)도 함께. GDD 5절 방송 유인·보조 순찰자가 데이터·수치가 비어 있으면 Q 항목으로 적고 기본값으로 진행.
   완료 기준: 테스트, 시뮬을 여러 층으로 돌릴 수 있으면 지표 목표 안, `TEACHER_PIN=임시 npx tsx tools/bots.ts` 30개 10분 틱 최대 ≤5ms, typecheck·test·build·lint 통과.
+- [ ] **T3-4 대기 방·은신처 정원 데이터 (P-24 ①, Q-8)** · integrator(opus)
+  읽기: PLANNING_INBOX P-24·Q-8 답, GDD 4·4-1절, SPACES office, shared/interactables.ts·types.ts, data/building.json, CONTRACTS 3절 4번
+  `holdRoomId`를 `2f-main-office`로(대기석 8자리 위치를 데이터로), 은신처 사물에 정원(기본 1, 화장실 칸 2, 강당 무대 커튼 4)을 데이터 필드로, CONTRACTS 3절 4번 '은신처 하나에 한 사람' → '정원(데이터)'. server/src는 고치지 않는다(T3-2가 적용).
+  완료 기준: 계약 테스트, typecheck·test·build 통과, 계약 변경 기록.
+- [ ] **T3-6 B1 창 정리 (Q-7)** · world-builder(sonnet)
+  읽기: PLANNING_INBOX Q-7 답, SPACES 'B1 공통'·lab, TASKS T3-1d 결과 줄
+  B1 창을 모두 없애고(달빛 바닥 패치도), 지구과학실 남벽에 높은 띠창 하나(아래턱 1.8m, 높이 0.6m, 달빛은 급식실의 절반). 캡처 `tools/out/world-all/`에 B1 2장, 삼각형 한도 안, typecheck·build 통과.
+- [ ] **T3-5 교무실 = 가장 따뜻한 방 (P-24 ①)** · art-director(opus) — T3-4·T3-6 뒤
+  읽기: PLANNING_INBOX P-24 ①, ART_SIGNATURE 2절, STYLE 1절, SPACES office
+  교무실(2층 중앙) 조명 프리셋: 호박색, 건물에서 가장 밝은 방, 문틈·복도 쪽 창으로 빛이 샘, 대기석 8자리. 완료 기준 = P-24 ①의 캡처 2장(복도에서 본 교무실, 대기석에 앉은 시점) 직접 확인, 드로콜·삼각형 한도 안.
 - [x] **T3-3 미니맵·층 표시·조원 위치** · Codex Astra 6.3 (ui/, 예비 client-dev)
   결과(12/13, Codex Astra H-14): 층·반층 팻말, 접는 종이 미니맵(내 위치·방향, 조원 점, 다른 층 ↑↓), 교무부장님 미표시, 오프라인·로컬 2탭 콘솔 에러 0, 캡처 tools/out/minimap/.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.

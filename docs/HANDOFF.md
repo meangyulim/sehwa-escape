@@ -131,3 +131,10 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 결과: 층·반층 팻말과 접이식 미니맵(내 방향·조원 점·다른 층 화살표) 구현. 오프라인 3층→2층→2.5층 및 로컬 2탭 4층↔5층 캡처 `tools/out/minimap/`, 콘솔 오류 0, typecheck·test(183개)·build·lint 통과.
 저품질 비교에서 지도 끔 55.4~56.3fps, 켬 55.9~56.4fps. 두 글꼴에 `펼 강 당 ↑ ↓` 누락(ui에 추가함), 총괄이 `npx tsx tools/fonts.ts` 실행 필요.
 총괄 확인(12/13): 구역 밖 변경 없음(ui/ minimap·offlineMap·lobby·touchControls 몇 줄, lines.json ui). offline-3F 캡처 확인. 글꼴 다시 만듦.
+
+## H-15 [Codex Astra 6.3] 교사 화면 지도를 건물 단면도로 (P-24 ③) — 상태: 진행 (12/13)
+읽기: docs/PLANNING_INBOX.md P-24 ③, docs/GDD.md 8절, docs/STYLE.md 6절, docs/CONTRACTS.md 3절(overview), client/src/ui/teacher.ts, data/lines.json `ui.section`
+구역: `client/src/ui/teacher.ts`(+ 새 파일), `client/src/ui/stage.css`·`theme.css`의 교사 화면 부분, `data/lines.json` `ui` 키. server·shared·net은 고치지 않는다(T3-2 진행 중). overview에 층별 정보가 모자라면 결과에 적기.
+할 일: 6F~B1 일곱 줄 단면도(줄마다 층 이름·인원 수·조 색 점·반층 칸), 교무부장님은 호박색 점 + 상태 글자, 줄을 누르면 그 층 평면도가 펼쳐짐(지금 3층 평면도 부품 재사용, 층마다 layout에서 그림). 제목 `ui.section`. T2-6 종이 스타일 유지.
+완료 기준: 1280×800에서 스크롤 없이 단면도 + 순위표, 펼침 캡처(`?teacher=1&fake=1`, fakeNet에 여러 층 학생) `tools/out/ui-stage3/`, 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음. 새 글자는 결과에 적기.
+결과:
