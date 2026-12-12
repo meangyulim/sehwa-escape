@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { getFloor, getRoom } from '@sehwa/shared/layout';
+import { FLOORS, LAYOUT } from './data';
+import { SRV } from './tuning';
+import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
+
+describe('parseC2S', () => {
+  it('accepts well-formed messages and copies only known fields', () => {
+    expect(parseC2S({ t: 'pose', f: '3F', x: 1, z: 0, yaw: 0, run: 0, crouch: 1, evil: 1 })).toEqual({ t: 'pose', f: '3F', x: 1, z: 0, yaw: 0, run: 0, crouch: 1 });
+    expect(parseC2S({ t: 'interact', id: 'd1', action: 'open' })).toEqual({ t: 'interact', id: 'd1', action: 'open' });
+    expect(parseC2S({ t: 'hello', room: '1234', name: 'a', role: 'student' })).toMatchObject({ t: 'hello', room: '1234' });
+  });
+  it('rejects garbage', () => {
+    for (const m of [null, 1, 'x', [], {}, { t: 'nope' },
+      { t: 'pose', f: '9F', x: 1, z: 0, yaw: 0, run: 0, crouch: 0 },
+      { t: 'pose', f: '3F', x: '1', z: 0, yaw: 0, run: 0, crouch: 0 },
+      { t: 'pose', f: '3F', x: 1, z: 0, yaw: 0, run: 2, crouch: 0 },
+      { t: 'pose', f: '3F', x: Infinity, z: 0, yaw: 0, run: 0, crouch: 0 },
+      { t: 'team', team: 1.5 },
+      { t: 'interact', id: 'd1', action: 'explode' },
+      { t: 'hello', room: '1234', name: 'a', role: 'admin' },
+      { t: 'admin', cmd: 'shutdown' },
+    ]) expect(parseC2S(m)).toBeNull();
+  });
+});
+
+describe('cleanName', () => {
+  it('strips spaces and enforces 1..8 chars', () => {
+    expect(cleanName(' 김 세화 ')).toBe('김세화');
+    expect(cleanName('가나다라마바사아')).toBe('가나다라마바사아');
+    expect(cleanName('가나다라마바사아자')).toBeNull();
+    expect(cleanName('   ')).toBeNull();
+    expect(cleanName('a\u0000b')).toBeNull();
+  });
+  it('rejects bad words even when split by spaces, digits or symbols', () => {
+    expect(cleanName('시 발')).toBeNull();
+    expect(cleanName('시1발')).toBeNull();
+    expect(cleanName('ㅅ.ㅂ')).toBeNull();
+    expect(cleanName('FUCK')).toBeNull();
+  });
+});
+
+describe('checkMove', () => {
+  const fl = getFloor(LAYOUT, '3F');
+  const start = freshMove('3F', 60, 0, 0);
+  it('accepts running speed and rejects teleports', () => {
+    const v = checkMove(FLOORS, { ...start, budget: 0 }, '3F', 60 + 4.2 * 0.1, 0, 100);
+    expect(v.ok).toBe(true);
+    const w = checkMove(FLOORS, { ...start, budget: 0 }, '3F', 60 + MAX_SPEED * 0.1 + 0.05, 0, 100);
+    expect(w).toMatchObject({ ok: false, why: 'speed' });
+    expect(checkMove(FLOORS, start, '3F', 60 + MAX_BUDGET + 1, 0, 0)).toMatchObject({ ok: false, why: 'speed' });
+  });
+  it('tolerates bunched-up poses within the budget', () => {
+    let s = { ...start, t: 0 };
+    // 1초 동안 아무것도 안 오다가 몰려서 도착
+    for (let i = 1; i <= 10; i++) {
+      const v = checkMove(FLOORS, s, '3F', 60 + 0.42 * i, 0, 1000 + i);
+      expect(v.ok).toBe(true);
+      if (v.ok) s = v.next;
+    }
+  });
+  it('rejects walking through a wall but allows a doorway', () => {
+    const room = getRoom(LAYOUT, '2-1')!;
+    const door = room.doors[0]!;
+    // 문 중심을 지나면 통과
+    const s = freshMove('3F', door.pos.x, 0.5, 0);
+    expect(checkMove(FLOORS, s, '3F', door.pos.x, 2.5, 1000).ok).toBe(true);
+    // 문에서 2m 옆은 벽
+    const wallX = room.doors.length > 1 ? (room.doors[0]!.pos.x + room.doors[1]!.pos.x) / 2 : door.pos.x + 2;
+    const t = freshMove('3F', wallX, 0.5, 0);
+    expect(checkMove(FLOORS, t, '3F', wallX, 2.5, 1000)).toMatchObject({ ok: false, why: 'wall' });
+    expect(fl.walls.length).toBeGreaterThan(0);
+  });
+  it('allows floor change only inside a stairwell between adjacent floors', () => {
+    const f4 = getFloor(LAYOUT, '4F');
+    const r = fl.stairs.find((a) => f4.stairs.some((b) => Math.abs(a.x0 - b.x0) < 0.01 && Math.abs(a.z0 - b.z0) < 0.01))!;
+    expect(r).toBeDefined();
+    const c = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
+    const s = freshMove('3F', c.x, c.z, 0);
+    expect(checkMove(FLOORS, s, '4F', c.x, c.z, 100).ok).toBe(true);
+    expect(checkMove(FLOORS, s, '5F', c.x, c.z, 100)).toMatchObject({ ok: false, why: 'floor' });
+    const far = freshMove('3F', 60, 0, 0);
+    expect(checkMove(FLOORS, far, '4F', 60, 0, 100)).toMatchObject({ ok: false, why: 'floor' });
+  });
+});
+
+describe('teams (GDD 3-1)', () => {
+  it('capacity = max(4, ceil(players / teams))', () => {
+    expect(teamCapacity(30, 6)).toBe(5);
+    expect(teamCapacity(10, 6)).toBe(4);
+    expect(teamCapacity(31, 6)).toBe(6);
+  });
+  it('auto-assigns to the smallest team first, lower number on ties', () => {
+    expect(autoAssign([2, 0, 1], 4)).toEqual([2, 2, 3, 1]);
+    expect(autoAssign([0, 0, 0, 0], 0)).toEqual([]);
+  });
+  it('team rooms exist on the lobby floor', () => {
+    for (const id of SRV.TEAM_ROOMS) expect(getRoom(LAYOUT, id)?.floor).toBe(SRV.LOBBY_FLOOR);
+  });
+  it('requires sitting inside that team classroom and a free seat', () => {
+    const r = getRoom(LAYOUT, '2-3')!;
+    const inside = { f: '3F' as const, x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 };
+    expect(checkTeam(LAYOUT, 3, 6, inside, 0, 10)).toEqual({ ok: true });
+    expect(checkTeam(LAYOUT, 2, 6, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(LAYOUT, 3, 6, { ...inside, f: '4F' }, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(LAYOUT, 3, 6, inside, 4, 10)).toEqual({ ok: false, code: 'full' });
+    expect(checkTeam(LAYOUT, 7, 6, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(LAYOUT, 3, 2, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });   // 조 수 밖
+  });
+  it('reach is checked on the same floor only', () => {
+    const def = { id: 'x', kind: 'door' as const, roomId: 'r', pos: { x: 10, z: 1.5 }, dir: { x: 0, z: 1 }, state: 'closed' as const };
+    expect(canReach({ f: '3F', x: 10, z: 0.5 }, '3F', def)).toBe(true);
+    expect(canReach({ f: '4F', x: 10, z: 0.5 }, '3F', def)).toBe(false);
+    expect(canReach({ f: '3F', x: 14, z: 0.5 }, '3F', def)).toBe(false);
+  });
+});

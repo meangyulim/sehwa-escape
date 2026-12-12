@@ -230,10 +230,11 @@
   완료 기준: 전체 test·typecheck 통과, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안.
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
-- [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
+- [x] **T2-1 서버 방·접속·로비** · server-dev(opus) — 결과(12/12): server/src에 hub(hello·교사 PIN·token 재접속·속도 제한)·room(10Hz 루프, snap 층별·team 2Hz·board, 낮 대기실 조 정하기, start/pause/resume/end/kick, 끊김=졸음 30초 뒤 5층)·validate(이동 예산·벽·계단 층 바꿈, 닉네임, 조 교실 안·정원, 거리)·world(사물 상태·쿨다운(엘리베이터 층 단위)·저절로 복귀·계속 소리)·badwords·tuning, tools/bots.ts. test 132(새 서버 테스트 47개, 실제 ws로 '한 탭에서 연 문이 다른 탭에서 열림'·token 재접속 포함)·typecheck·lint 통과. 봇 30 10분(낮 2분 → start → 밤 8분): 조 배정 30/30, 되돌림 0, 틱 평균 1.5ms·30초 구간 최대 2.8~3.9ms(시작 직후 1회 7.8ms, 워밍업), heap 12~13MB·rss 81~83MB 평탄. 남은 것: 조 수 지정(hello `teams?`)과 교사의 조 옮기기(admin 새 cmd)는 protocol에 자리가 없어 변경안만 보고(지금은 6조 고정), snap.c·hide·rescue·puzzle은 T2-3 이후, 시작 위치는 5층 복도.
   읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   추가(P-13): 사물 상태(obj)를 서버가 갖고 방 전체에 공유, noise 이벤트 중계, 엘리베이터 호출 층별 쿨다운.
   완료 기준: 방 생성/입장/조 선택/재접속(token) / 봇 30개(tools/bots.ts)가 접속해 10분간 pose 전송 시 틱 ≤5ms, 메모리 안정 / 한 탭에서 연 문이 다른 탭에도 열림.
+  총괄 확인(12/12): typecheck·test 132 통과. 봇 30개 10분: 평균 틱 1.5ms, 구간 최대 2.8~3.9ms(초반 1회 7.8ms), 메모리 평탄. 교사 PIN은 환경변수만. 계약 2건(조 수·setTeam)은 T2-2n.
 - [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + Codex Astra 6.3(ui/, 예비 client-dev)
   읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
