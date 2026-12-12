@@ -26,4 +26,9 @@ export const SRV = {
   BOARD_S: 5,                // 순위표 주기
   STATS_S: 30,               // 서버 틱 통계 로그 주기
   SLOW_BUF: 256 * 1024,      // 보내지 못한 데이터가 이만큼 쌓인 연결에는 snap·team 을 건너뛴다
+  MAX_DT_S: 0.5,             // 추격자 한 틱 dt 상한(서버가 멈칫해도 순간이동하지 않게)
+  HOLD_SPREAD: 0.7,          // 대기 방 안에서 잡힌 사람끼리 떨어뜨리는 간격
+  HOLD_MARGIN: 0.5,          // 대기 방 벽에서 떨어진 거리
+  RELEASE_OUT: 0.8,          // 풀려난 자리: 대기 방 문에서 복도 쪽으로
+  RELEASE_SPREAD: 0.3,       // 풀려난 자리 x 퍼짐
 } as const;

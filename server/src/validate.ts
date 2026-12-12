@@ -60,6 +60,7 @@ export function parseC2S(raw: unknown): C2S | null {
     case 'throw':
       return isNum(m.x) && isNum(m.z) ? { t: 'throw', x: m.x, z: m.z } : null;
     case 'land': return { t: 'land' };
+    case 'greet': return { t: 'greet' };
     case 'setTeam':
       return isInt(m.id) && isInt(m.team) ? { t: 'setTeam', id: m.id, team: m.team } : null;
     case 'admin': {
@@ -95,6 +96,10 @@ export function freshMove(f: FloorId, x: number, z: number, t: number): MoveStat
 
 function inRect(r: Rect, p: Vec2, m: number): boolean {
   return p.x >= r.x0 - m && p.x <= r.x1 + m && p.z >= r.z0 - m && p.z <= r.z1 + m;
+}
+/** 그 방 안(같은 층, 사각형 + slack) */
+export function inRoom(pos: { f: FloorId; x: number; z: number }, room: { floor: FloorId; rect: Rect }, slack = 0): boolean {
+  return pos.f === room.floor && inRect(room.rect, pos, slack);
 }
 const onStairs = (fl: FloorLayout, p: Vec2) => fl.stairs.some((r) => inRect(r, p, SRV.STAIR_MARGIN));
 

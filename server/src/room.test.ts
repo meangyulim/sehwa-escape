@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { RULES } from '@sehwa/shared/constants';
+import { CHASER, RULES, SCORE } from '@sehwa/shared/constants';
 import { getRoom, segmentsBlock } from '@sehwa/shared/layout';
-import { CLOSE, type S2C } from '@sehwa/shared/protocol';
+import { CHASER_STATE, CLOSE, NO_TARGET, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
-import { FLOORS, LAYOUT, OBJECTS } from './data';
+import { createChaser } from './chaser';
+import { FLOORS, LAYOUT, LINES, OBJECTS } from './data';
 import { Hub } from './hub';
-import type { Room, Session } from './room';
+import { HOLD, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
 class FakeConn {
@@ -419,7 +420,8 @@ describe('teacher contracts (T2-2n)', () => {
     const last = ov.at(-1)!;
     expect(last.p.map((q) => q[0]).sort()).toEqual([a.id, b.id].sort());
     expect(last.p[0]![1]).toBe(SRV.NIGHT_FLOOR);
-    expect(last.c).toEqual([]);
+    expect(last.c).toHaveLength(1);
+    expect(last.c[0]!.slice(0, 2)).toEqual([HOLD.floor, 0]);   // 밤 교무부장님은 대기 방(교무실)에서 시작
     expect(t.c.of('snap')).toHaveLength(0);
     expect(a.c.of('overview')).toHaveLength(0);
   });
@@ -434,5 +436,215 @@ describe('teacher contracts (T2-2n)', () => {
     const x = connect();
     send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: 'nope' });
     expect(x.c.code).toBe(CLOSE.BAD_PIN);
+  });
+});
+
+// ---------------- T2-3 추격자·잡힘·구출 ----------------
+const chaserLines = LINES.chaser as Record<string, string[]>;
+function ticks(n: number) { for (let i = 0; i < n; i++) { now += 100; hub.tick(now); } }
+/** 이 플레이어 바로 앞(dx m 서쪽)에서 동쪽을 보는 밤 교무부장님을 둔다 */
+function chaserAt(room: Room, id: number, dx = 1, wk = 0) {
+  const p = player(room, id);
+  room.chasers.set(wk, createChaser(p.f, { x: p.x - dx, z: p.z }, 1, 0));
+}
+/** 교무부장님을 아무도 없는 층으로 치운다 */
+function chaserAway(room: Room, wk = 0) { room.chasers.set(wk, createChaser('B1', { x: 60, z: 0 }, 1, 0)); }
+function started(n = 1, mode?: 'shared' | 'separate') {
+  const t = teacher(mode);
+  const ss = Array.from({ length: n }, (_, i) => student(t.code, `s${i}`));
+  for (const s of ss) send(t.s, { t: 'setTeam', id: s.id, team: 1 });
+  send(t.s, { t: 'admin', cmd: 'start' });
+  return { t, ss };
+}
+
+describe('day chaser in the lobby (P-14)', () => {
+  it('patrols the lobby floor in DAY mode and never catches', () => {
+    const t = teacher();
+    const a = student(t.code);
+    const c0 = t.room.chasers.get(0)!;
+    expect(c0.mode).toBe('DAY');
+    expect(c0.floor).toBe(SRV.LOBBY_FLOOR);
+    const p = player(t.room, a.id);
+    t.room.chasers.set(0, createChaser(p.f, { x: p.x - 0.5, z: p.z }, 1, 0, 'DAY'));
+    ticks(30);
+    expect(a.c.of('caught')).toHaveLength(0);
+    expect(player(t.room, a.id).state).toBe('free');
+    expect(a.c.last('snap')?.c?.[3]).toBe(CHASER_STATE.DAY);
+    expect(a.c.last('snap')?.c?.[4]).toBe(NO_TARGET);
+  });
+  it('a running student nearby hears dayRun (once per LINE_GAP_S); greet → dayBow', () => {
+    const t = teacher();
+    const a = student(t.code), b = student(t.code, '친구');
+    const p = player(t.room, a.id);
+    t.room.chasers.set(0, createChaser(p.f, { x: p.x - 1.5, z: p.z }, 1, 0, 'DAY'));
+    now += 100;
+    send(a.s, { t: 'pose', f: p.f, x: p.x + 0.3, z: p.z, yaw: 0, run: 1, crouch: 0 });
+    hub.tick(now);
+    const say = a.c.last('chaserSay')!;
+    expect(say).toMatchObject({ key: 'dayRun', to: a.id, f: p.f });
+    expect(chaserLines.dayRun).toContain(say.line);
+    expect(b.c.last('chaserSay')).toEqual(say);          // 같은 층 모두 듣는다
+    expect(t.c.of('chaserSay')).toHaveLength(0);         // 교사는 받지 않는다
+    ticks(20);
+    expect(a.c.of('chaserSay')).toHaveLength(1);          // 계속 뛰어도 LINE_GAP_S 안에는 한 번
+    // 인사: 가까이(GREET_DIST)에서만
+    const c = t.room.chasers.get(0)!;
+    t.room.chasers.set(0, createChaser(c.floor, { x: player(t.room, a.id).x - 1, z: player(t.room, a.id).z }, 1, 0, 'DAY'));
+    send(a.s, { t: 'greet' }); now += 100; hub.tick(now);
+    expect(a.c.last('chaserSay')).toMatchObject({ key: 'dayBow', to: a.id });
+    const pos = { ...t.room.chasers.get(0)!.pos };
+    ticks(Math.floor(CHASER.DAY_BOW_S * 10) - 2);
+    expect(t.room.chasers.get(0)!.pos).toEqual(pos);     // 합장 인사 동안 멈춤
+    t.room.chasers.set(0, createChaser(c.floor, { x: player(t.room, a.id).x - CHASER.GREET_DIST - 1, z: player(t.room, a.id).z }, 1, 0, 'DAY'));
+    const bows = () => a.c.of('chaserSay').filter((m) => m.key === 'dayBow').length;
+    const n = bows();
+    send(a.s, { t: 'greet' }); now += 100; hub.tick(now);
+    expect(bows()).toBe(n);
+  });
+});
+
+describe('night chaser, caught, released (T2-3)', () => {
+  it('start: one PATROL chaser per world from the hold room; separate mode = one per team', () => {
+    const { t } = started(2);
+    expect([...t.room.chasers.keys()]).toEqual([0]);
+    expect(t.room.chasers.get(0)).toMatchObject({ mode: 'PATROL', floor: HOLD.floor });
+    const s = started(2, 'separate');
+    expect([...s.t.room.chasers.keys()]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it('snap.c on the same floor with the chase target; chaserHint at 1Hz', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAt(t.room, a!.id, 5);
+    now += 100; hub.tick(now);
+    const c = a!.c.last('snap')!.c!;
+    expect(c[3]).toBe(CHASER_STATE.CHASE);
+    expect(c[4]).toBe(a!.id);
+    const p = player(t.room, a!.id);
+    t.room.chasers.set(0, createChaser(p.f, { x: p.x - 10, z: p.z }, 1, Math.PI));   // 10m 뒤, 등을 돌림
+    ticks(10);
+    expect(a!.c.last('chaserHint')).toEqual({ t: 'chaserHint', floor: SRV.NIGHT_FLOOR, near: true });
+    chaserAway(t.room); ticks(10);
+    expect(a!.c.last('chaserHint')).toEqual({ t: 'chaserHint', floor: 'B1', near: false });
+  });
+  it('caught: hold room, −50, caught to everyone, poses ignored; standUp only after releaseAt', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAt(t.room, a!.id);
+    const at = now + 100;
+    ticks(1);
+    const p = player(t.room, a!.id);
+    expect(p.state).toBe('caught');
+    const caught = t.c.last('caught')!;
+    expect(caught).toMatchObject({ id: a!.id, releaseAt: at + RULES.SELF_RELEASE_S * 1000 });
+    expect(chaserLines.caught).toContain(caught.line);
+    expect(a!.c.last('caught')).toEqual(caught);
+    expect(a!.c.last('correct')).toMatchObject({ f: HOLD.floor, why: 'caught' });
+    expect(p.x).toBeGreaterThan(HOLD.rect.x0); expect(p.x).toBeLessThan(HOLD.rect.x1);
+    expect(p.z).toBeGreaterThan(HOLD.rect.z0); expect(p.z).toBeLessThan(HOLD.rect.z1);
+    ticks(2);   // roster·board 는 다음 틱들에
+    expect(t.c.last('roster')!.players[0]!.state).toBe('caught');
+    expect(t.c.last('board')!.teams[0]!.score).toBe(SCORE.CAUGHT);
+    // 잡힌 사람의 pose 는 무시
+    const x = p.x;
+    now += 100; send(a!.s, { t: 'pose', f: p.f, x: x + 0.2, z: p.z, yaw: 0, run: 0, crouch: 0 });
+    expect(player(t.room, a!.id).x).toBe(x);
+    // 일어나기: releaseAt 전에는 거절
+    chaserAway(t.room);
+    send(a!.s, { t: 'standUp' });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');
+    now = caught.releaseAt; hub.tick(now);
+    send(a!.s, { t: 'standUp' });
+    expect(t.c.last('rescued')).toEqual({ t: 'rescued', id: a!.id, by: null });
+    expect(a!.c.last('correct')).toMatchObject({ f: HOLD.floor, why: 'release' });
+    expect(Math.abs(player(t.room, a!.id).z)).toBeLessThan(1.5);     // 대기 방 문 앞 복도
+    expect(player(t.room, a!.id).state).toBe('free');
+  });
+  it('release grace: not caught for RESCUE_GRACE_S, then catchable again', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAt(t.room, a!.id); ticks(1);
+    now = t.c.last('caught')!.releaseAt;
+    send(a!.s, { t: 'standUp' });
+    chaserAt(t.room, a!.id);
+    ticks(Math.floor(CHASER.RESCUE_GRACE_S * 10) - 5);
+    expect(player(t.room, a!.id).state).toBe('free');
+    now += 600;
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(player(t.room, a!.id).state).toBe('caught');
+  });
+  it('rescue: teammate in the hold room holds RESCUE_HOLD_S → rescued by, +30; others cannot', () => {
+    const t = teacher();
+    const a = student(t.code, '갑'), b = student(t.code, '을'), c = student(t.code, '병');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    chaserAt(t.room, a.id); ticks(1);
+    expect(player(t.room, a.id).state).toBe('caught');
+    chaserAway(t.room);
+    // 대기 방 밖에서는 안 됨
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    expect(b.c.last('error')?.code).toBe('notAllowed');
+    const c0 = { ...roomCenterOf() };
+    t.room.place(player(t.room, b.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
+    t.room.place(player(t.room, c.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
+    send(c.s, { t: 'rescue', target: a.id, hold: true });                // 다른 조
+    expect(c.c.last('error')?.code).toBe('notAllowed');
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    ticks(RULES.RESCUE_HOLD_S * 10 - 2);
+    expect(player(t.room, a.id).state).toBe('caught');
+    send(b.s, { t: 'rescue', target: a.id, hold: false });               // 손을 떼면 처음부터
+    ticks(5);
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    ticks(RULES.RESCUE_HOLD_S * 10 - 2);
+    expect(player(t.room, a.id).state).toBe('caught');
+    ticks(3);
+    expect(t.c.last('rescued')).toEqual({ t: 'rescued', id: a.id, by: b.id });
+    expect(a.c.last('correct')).toMatchObject({ why: 'release' });
+    ticks(2);
+    expect(t.c.last('board')!.teams[0]!.score).toBe(SCORE.CAUGHT + SCORE.RESCUE);
+  });
+  it('pause stops the cocoa: resume re-sends caught with releaseAt shifted', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAt(t.room, a!.id); ticks(1);
+    const r0 = t.c.last('caught')!.releaseAt;
+    send(t.s, { t: 'admin', cmd: 'pause' });
+    now += 30_000;
+    send(t.s, { t: 'admin', cmd: 'resume' });
+    expect(a!.c.last('caught')!.releaseAt).toBe(r0 + 30_000);
+    now = r0 + 1000;
+    send(a!.s, { t: 'standUp' });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');
+  });
+  it('disconnected (asleep) players are never caught', () => {
+    const { t, ss: [a] } = started(1);
+    hub.close(a!.s, now);
+    chaserAt(t.room, a!.id); ticks(5);
+    expect(player(t.room, a!.id).state).toBe('asleep');
+  });
+});
+
+function roomCenterOf() { return { x: (HOLD.rect.x0 + HOLD.rect.x1) / 2, z: (HOLD.rect.z0 + HOLD.rect.z1) / 2 }; }
+
+describe('hide (CONTRACTS 3절 4)', () => {
+  const spot = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'hideSpot')!;
+  it('hide at a reachable spot; refused when far, when the chaser is watching; moving away unhides', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAway(t.room);
+    send(a!.s, { t: 'hide', spot: spot.def.id });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');                 // 멀다
+    const p = player(t.room, a!.id);
+    t.room.place(p, { f: spot.floor, x: spot.def.pos.x + spot.def.dir.x * 0.5, z: spot.def.pos.z + spot.def.dir.z * 0.5, yaw: 0 }, 'spawn', now);
+    send(a!.s, { t: 'hide', spot: spot.def.id });
+    expect(player(t.room, a!.id).state).toBe('hidden');
+    send(a!.s, { t: 'hide', spot: null });
+    expect(player(t.room, a!.id).state).toBe('free');
+    // 눈앞에서는 못 숨는다
+    const d = spot.def.dir;
+    t.room.chasers.set(0, createChaser(spot.floor, { x: p.x + d.x * 2, z: p.z + d.z * 2 }, 1, Math.atan2(-d.z, -d.x)));
+    send(a!.s, { t: 'hide', spot: spot.def.id });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');
+    expect(player(t.room, a!.id).state).toBe('free');
+    // 숨은 뒤 손 닿는 거리 밖으로 움직이면 나온 것
+    chaserAway(t.room);
+    send(a!.s, { t: 'hide', spot: spot.def.id });
+    expect(player(t.room, a!.id).state).toBe('hidden');
+    walk(a!.s, t.room, a!.id, { x: p.x + d.x * 2.5, z: p.z + d.z * 2.5 });
+    expect(player(t.room, a!.id).state).toBe('free');
   });
 });

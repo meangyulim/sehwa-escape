@@ -441,3 +441,51 @@ describe('chaser — 시뮬레이션', () => {
     expect(modes.size).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('chaser — 낮(DAY, P-14)', () => {
+  const day = (x: number, yaw = 0) => createChaser(F, { x, z: 0 }, 1, yaw, 'DAY');
+  it('코앞의 학생도 쫓지도 잡지도 않고, 그 층만 순찰한다', () => {
+    const { s, events } = run(day(40), 300, { players: [P(1, 40.8, 0, { run: true }), P(2, 46, 0)] });
+    expect(s.mode).toBe('DAY');
+    expect(s.floor).toBe(F);
+    expect(events.map((x) => x.e).filter((e) => e.t === 'caught' || e.t === 'say')).toEqual([]);
+  });
+  it('가까이서 달리는 학생에게 dayRun — LINE_GAP_S 에 한 번, 걷기·멀리·벽 너머는 없음', () => {
+    const r = step1(day(40, Math.PI), { players: [P(1, 44, 0, { run: true })] });   // 등 뒤라도 들린다
+    expect(r.events).toContainEqual({ t: 'daySay', key: 'dayRun', to: 1 });
+    const again = run(r.state, Math.floor(CHASER.LINE_GAP_S * 10) - 2, { players: [P(1, 44, 0, { run: true })] });
+    expect(again.events.filter((x) => x.e.t === 'daySay')).toHaveLength(0);
+    expect(step1(day(40), { players: [P(1, 44, 0)] }).events).toEqual([]);
+    expect(step1(day(40), { players: [P(1, 40 + CHASER.DAY_SCOLD_DIST + 1, 0, { run: true })] }).events).toEqual([]);
+    const c = center('2-1');
+    expect(step1(day(c.x), { players: [P(1, c.x, c.z, { run: true })] }).events.filter((e) => e.t === 'daySay')).toEqual([]);
+  });
+  it('greet: GREET_DIST 안이면 그 학생을 보고 DAY_BOW_S 동안 멈춰 합장 인사', () => {
+    const r = step1(day(40), { players: [P(3, 38.5, 0)], greet: [3] });
+    expect(r.events).toContainEqual({ t: 'daySay', key: 'dayBow', to: 3 });
+    expect(Math.abs(Math.abs(r.state.yaw) - Math.PI)).toBeLessThan(1e-6);
+    const pos = { ...r.state.pos };
+    const after = run(r.state, Math.floor(CHASER.DAY_BOW_S * 10) - 1, { players: [P(3, 38.5, 0)] });
+    expect(after.s.pos).toEqual(pos);
+    expect(step1(day(40), { players: [P(3, 40 - CHASER.GREET_DIST - 0.5, 0)], greet: [3] }).events).toEqual([]);
+  });
+});
+
+describe('chaser — 층 이동(T2-3)', () => {
+  it('지금 층에 쫓을 학생이 없으면 학생이 있는 층으로 계단을 따라 간다', () => {
+    const up: ChaserPlayer = { id: 1, floor: '5F', pos: { x: 60, z: 0 }, state: 'free' };
+    const { s } = run(createChaser(F, center('2-3'), 2, 0), 3000, { players: [up], onTick: (q) => q.floor === '5F' });
+    expect(s.floor).toBe('5F');
+  });
+  it('같은 층에 학생이 있거나 다른 층 학생이 쫓을 수 없으면(잡힘·졸음·무적) 그 층에 머문다', () => {
+    const others: ChaserPlayer[] = [
+      { id: 1, floor: '5F', pos: { x: 60, z: 0 }, state: 'caught' },
+      { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'asleep' },
+      { id: 3, floor: '5F', pos: { x: 60, z: 0 }, state: 'free', immune: true },
+    ];
+    expect(run(createChaser(F, center('2-3'), 2, 0), 600, { players: others }).s.floor).toBe(F);
+    const far = getRoom(layout, '2-1')!;
+    const mates = [...others, { id: 4, floor: '5F', pos: { x: 60, z: 0 }, state: 'free' } as ChaserPlayer, P(5, roomCenter(far).x, far.rect.z1 - 0.5, { state: 'hidden' })];
+    expect(run(createChaser(F, center('2-3'), 2, 0), 600, { players: mates }).s.floor).toBe(F);
+  });
+});

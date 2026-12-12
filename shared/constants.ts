@@ -60,6 +60,12 @@ export const CHASER = {
   SAME_SPOT: 2,                        // 확인하러 가는 곳에서 이 거리 안의 새 소리는 같은 소리로 본다(계속 나는 물소리 등)
   STAND_OFF: 0.5,                      // 사물을 되돌릴 때 사물 앞에 서는 거리 (문은 방 바깥쪽)
   STUCK_S: 3,                          // 걷는 중 이 시간 동안 제자리면 계획을 버리고 새로 짠다
+  // T2-3
+  LINE_GAP_S: 8,                       // 같은 대사 묶음은 이 간격에 한 번 ★ (GDD 5절) — 낮의 '뛰지 말고~!'
+  DAY_SCOLD_DIST: 6,                   // 낮: 이 거리 안(벽 가림 없음)에서 달리는 학생에게 '뛰지 말고~!' (임시)
+  GREET_DIST: 2.0,                     // 낮: 이 거리 안에서 C greet → 합장 인사 (임시)
+  DAY_BOW_S: 2,                        // 낮: 합장 인사하며 멈춰 있는 시간 (임시)
+  SPEEDUP_MAX: 0.3,                    // 밤: 판 끝 무렵 순찰·확인·수색 걸음 배율 1 + 이 값 (시간에 비례, GDD 5절 (b)) (임시)
 } as const;
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,

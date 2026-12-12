@@ -37,11 +37,12 @@
    - 교사 조 옮기기(T2-2n): C `setTeam {id, team}` — 교사 연결·로비에서만, 1~teams, 교실 위치 무관, 정원은 지킴(넘으면 `error full`, 그 밖 `error notAllowed`) → S `roster`.
    - 일부러 끊기(T2-2n): 서버는 `CLOSE` 코드로 닫는다 — KICKED 4001(token도 잊음)·REPLACED 4002(같은 token의 새 연결)·BAD_PIN 4003·TIMEOUT 4004(hello 없음)·ABUSE 4005. 클라 net은 이 코드면 재접속하지 않는다.
 2. 시작: 교사 C `admin start` → S `phase playing` + `announce story`(프롤로그) + 각 플레이어에게 S `correct {why:'spawn'}`(5층 밤 시작 위치). `admin`은 교사로 확인된 연결에서만 받고 그 밖은 `error notAllowed`.
-3. 이동: C `pose` 10Hz → S `snap` 10Hz(같은 층) + `team` 2Hz + `chaserHint` 1Hz. `PoseTuple`의 자세코드는 `POSTURE_CODE`(서버가 최근 pose의 run/crouch로 정함). 서버가 위치를 덮어쓸 때는 S `correct {f,x,z,yaw,why}`: speed(속도·벽 관통 되돌림, yaw null=방향 유지)·spawn·caught(대기 방)·release(풀려남, 대기 방 문 앞). `snap.c`는 `ChaserTuple` [x,z,yaw,`CHASER_STATE`,추격 대상 id] — 대상 id는 CHASE일 때만 채우고 그 밖은 `NO_TARGET`(0). 클라는 이 값이 자기 id일 때만 화면 가장자리 조임을 켠다(T1-8b).
-4. 숨기: C `hide spot` → 서버가 상태 hidden으로. 어느 상태(순찰·의심·추격·수색)든 그 순간 교무부장님이 보고 있으면 무효(곧 잡힘). 서버 판정은 `canHide`(server/src/chaser.ts `chaserSees`, T1-6a).
+3. 이동: C `pose` 10Hz → S `snap` 10Hz(같은 층) + `team` 2Hz + `chaserHint` 1Hz. `PoseTuple`의 자세코드는 `POSTURE_CODE`(서버가 최근 pose의 run/crouch로 정함). 서버가 위치를 덮어쓸 때는 S `correct {f,x,z,yaw,why}`: speed(속도·벽 관통 되돌림, yaw null=방향 유지)·spawn·caught(대기 방)·release(풀려남, 대기 방 문 앞). `snap.c`는 `ChaserTuple` [x,z,yaw,`CHASER_STATE`,추격 대상 id] — 대상 id는 CHASE일 때만 채우고 그 밖은 `NO_TARGET`(0). 클라는 이 값이 자기 id일 때만 화면 가장자리 조임을 켠다(T1-8b). 낮(lobby)에는 상태코드 `CHASER_STATE.DAY`(4): 랜턴 없이 순찰만, 잡지 않음(T2-3). `chaserHint {floor, near}`: 내 세계의 교무부장님 층, near = 같은 층 `CHASER.SIGHT` 안. 교무부장님은 세계(0 = 공용, separate 밤은 조 번호)마다 하나이고 밤 시작 때 대기 방(`holdRoomId`)에서 나온다. 지금 층에 쫓을 학생이 없으면 학생이 가장 많은 층으로 계단을 따라 간다.
+4. 숨기: C `hide spot` → 서버가 상태 hidden으로. 어느 상태(순찰·의심·추격·수색)든 그 순간 교무부장님이 보고 있으면 무효(곧 잡힘). 서버 판정은 `canHide`(server/src/chaser.ts `chaserSees`, T1-6a). `spot`은 `hideSpot` 사물 id, 같은 층·`PLAYER.REACH` 안에서만(아니면 `error notAllowed`). 숨은 사람의 pose가 은신처에서 손 닿는 거리 밖이면 서버가 free로 돌린다. `hide null` = 나오기.
 5. 퍼즐: C `puzzleOpen` → S `puzzle`(조별 변형의 prompt/clue/options/quiz) → C `puzzleTry` → S `puzzleResult` (+ 성공 시 조 전체에 `teamStatus`, 열쇠면 방 전체 `board`).
 6. 잡힘·풀려남(GDD 4절, P-23): S `caught {id, line, releaseAt}`(방 전체) + 본인에게 S `correct {why:'caught'}` → 대기 방으로 이동 연출. 대기 방 = `BuildingDef.holdRoomId`(data/building.json, 2단계 `3f-rights`). 상수로 박지 않는다. `releaseAt` = 잡힌 시각 + `RULES.SELF_RELEASE_S`(60, 서버 시각 ms, `endsAt`과 같은 시계) — 클라는 이걸로 코코아 머그가 줄어드는 연출을 하고, 지나면 '일어나기'를 띄운다. 일시정지 동안은 흐르지 않는다(재개 때 서버가 늦춘 `releaseAt`으로 `caught`를 다시 보낸다). 재접속한 사람이 잡혀 있으면 서버가 본인에게 `caught`를 다시 보낸다.
    - 풀려나는 길은 둘: ① 구출 — 같은 조원이 C `rescue hold=true` `RULES.RESCUE_HOLD_S` 유지 → S `rescued {by: 구출자}` ② 스스로 — 잡힌 본인이 `releaseAt` 이후 C `standUp` → S `rescued {by:null}`(이전이면 `error notAllowed`). 둘 다 본인에게 S `correct {why:'release'}`(대기 방 문 앞) + `CHASER.RESCUE_GRACE_S` 무적. 조 전멸 자동 복귀는 없다.
+   - 서버 판정(T2-3): 구출자는 free·같은 조·대기 방 안(밤만), `hold=false`면 취소, 조건이 깨지면 처음부터. 잡힌 사람의 pose는 무시한다(대기 방 자리에 앉아 있음). 잡힘 −50(`SCORE.CAUGHT`)·구출자 조 +30(`SCORE.RESCUE`)은 `board.score`에. 잡힘·풀려남 뒤 `roster`·`board`는 다음 틱에 온다(한 틱 방송 분산). 끊긴(asleep) 사람은 잡히지 않는다.
    - `lines.teamCaught`의 `{name}` = 잡힌 사람 `PlayerInfo.name`, `{room}` = `holdRoomId` 방의 `RoomLayout.name`(buildLayout 결과, 원본은 building.json의 name). 채우는 쪽은 클라.
 7. 방송: C `broadcast floor` → S `announce broadcast`(방 전체) 또는 `error cooldown`.
 8. 탈출: C `useExit` → 조건 충족 시 S `announce escape` + `board`. 종료 시 S `end`.
@@ -49,6 +50,7 @@
 10. 던지기: C `throw {x,z}` → 분필을 들고 있으면 S `noise chalk`(그 지점) + 분필 소모. 
 11. 점프: 점프는 클라 연출만, 서버 위치 검증은 2D 그대로. 착지 때 C `land` → S `noise land`(최근 pose 위치). 웅크림·은신 중이거나 `PLAYER.JUMP_MIN_S`보다 잦으면 버린다.
 12. 소리: `noise {f,x,z,kind}`는 그 층 플레이어 전원에게(소리 재생용) 가고, 같은 값이 추격자 청각 입력이 된다. 반경은 `NOISE_RADIUS[kind]`. 달리기 발소리(run)·퍼즐 실패음(puzzleFail)도 같은 종류 이름을 쓴다.
+14. 낮의 교무부장님(P-14, T2-3): 같은 층에서 `CHASER.DAY_SCOLD_DIST` 안(벽 가림 없음)에 달리는 학생이 있으면 S `chaserSay {f, key:'dayRun', line, to}`(그 층 플레이어 전원, `CHASER.LINE_GAP_S`에 한 번). 학생이 교무부장님 앞에서 '조사'하면 C `greet` → `CHASER.GREET_DIST` 안이면 `CHASER.DAY_BOW_S` 동안 멈춰 그 학생을 보고 S `chaserSay {key:'dayBow'}` — 클라는 합장 인사 동작 + 자막. `line`은 서버가 `lines.chaser[key]`에서 고른다. 밤의 상태 대사(suspect·chaseStart·lost)는 지금처럼 클라가 `snap.c` 상태 변화로 고른다.
 13. 멋 부리기(GDD 4-2, T1-1b 자리만): `PlayerInfo.style`은 `STYLE_BIT`(틴트 1·후드 2·귀걸이 4) 비트 합, 0 = 교복. 원본은 서버, 바뀌면(바르기·잡혀서 지우기) S `roster`. 켜고 끄는 C 메시지·시야 보정·점수는 T4-7에서 정한다.
 
 ## 4. 서버 판정 규칙 (클라는 믿지 않는다)

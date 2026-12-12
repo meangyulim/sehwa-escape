@@ -65,5 +65,5 @@
 
 ## 8. 배포
 - client: `vite build` → GitHub Actions → Pages. `client/public/config.json`의 `serverUrl`만 바꾸면 서버 교체.
-- server: 미니PC에서 `npm run start` (pm2 또는 Windows 작업 스케줄러로 자동 시작) + `cloudflared`. 고정 주소가 없으면 시작 스크립트가 터널 주소를 읽어 config.json을 갱신·푸시하는 방식(T2-3에서 결정).
+- server: 미니PC에서 `npm run start` (pm2 또는 Windows 작업 스케줄러로 자동 시작) + `cloudflared`. 고정 주소가 없으면 시작 스크립트가 터널 주소를 읽어 config.json을 갱신·푸시하는 방식(T2-3에서 결정). → 결정: 도메인이 있으면 이름 있는 터널(고정 주소), 없으면 quick tunnel + config.json 자동 갱신·push. 절차는 docs/DEPLOY.md.
 - 비상: 같은 서버를 교실 노트북에서 실행하고 config의 serverUrl을 교사 화면에서 직접 입력할 수 있게 한다.

@@ -245,11 +245,12 @@
   ① `client/src/net/index.ts`에 CONTRACTS 1절 `net`(connect·send·on·getInterpolated) 구현, 스냅샷 보간(100ms 지연), 재접속 token ② 계약 보강: 교사에게 학생 위치·추격자 상태 보내기(교사 평면도), 조 수 설정, 교사가 학생 조 옮기기 — protocol·CONTRACTS·계약 변경 기록 ③ ui/의 fakeNet 대신 실제 net으로 바꿔 끼우는 한 줄 연결(`?fake=1`이면 가짜 유지).
   완료 기준: 로컬 서버 + 탭 2개(학생)·1개(교사)로 서로 보이고 부드럽게 움직임, 교사 시작/일시정지/종료·순위표, 콘솔 에러 0, typecheck·test·build 통과.
   결과(12/12): client/src/net(index·interp, 100ms 보간·시계 추정·token 재접속) + protocol hello.teams·welcome.teams·setTeam·overview·CLOSE, ui는 연결 몇 줄(entry 조 수·real net, teacher overview, lobby 보간)만. 실서버 3탭 Playwright: B가 본 A 보간 프레임당 ≤0.06m 고른 이동, setTeam·4조·시작/일시정지/재개/종료·순위표 4행, 콘솔 에러 0, 캡처 tools/out/net-stage2/. typecheck·test 155·build 통과(lint는 art/lookdev/exterior.ts `_moonDir` 1건, 남의 구역).
-- [ ] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
+- [x] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
   읽기: GDD 4·5절, ARCHITECTURE 8절
   할 일: T1-3 코드를 서버 루프에 연결, 잡힘/구출/졸음 판정. 낮(lobby) 동안 chaser `mode: 'day'`(순찰만, 잡지 않음, 달리는 학생 근처에서 "뛰지 말고~!", 조사하면 합장 인사 — P-14). 미니PC 자동 시작 스크립트와 터널 설정 문서(docs/DEPLOY.md), GitHub Pages 배포 워크플로.
   완료 기준: 외부망(휴대폰 데이터)에서 Pages 주소로 접속해 2명이 함께 쫓김. 
   ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
+  결과(12/13): room.ts에 세계별 교무부장님(낮 DAY·밤은 대기 방에서 시작, 빈 층이면 학생 많은 층으로 이동, 시간 따라 순찰 ×1.3까지)·잡힘(대기 방, −50, caught/releaseAt)·구출(대기 방 안 5초 hold, +30)·standUp·숨기(canHide)·일시정지 코코아 지연·snap.c·overview.c·chaserHint 1Hz·낮 dayRun/dayBow(C greet, S chaserSay). docs/DEPLOY.md + server/scripts(자동 시작·터널 A 고정/B quick tunnel이 config.json 갱신·push), Pages 워크플로는 기존 것. 테스트 176 통과(신규 15), 봇 30개 약 2분: 틱 평균 1.6~1.9ms·최대 3.8~4.8ms. **외부망 실접속은 미확인**(실제 미니PC·터널 필요 → T2-4·⛳). 클라 몫: CHASER_STATE.DAY(4)·chaserSay·greet 처리, 교사 화면 serverUrl 직접 입력(DEPLOY 5절).
 - [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
 - [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
@@ -324,3 +325,4 @@
 - 12/12 · T2-2n protocol: C `hello.teams?`(새 방 조 수), C `setTeam {id,team}`(교사만·로비만), S `welcome.teams`(필수), S `overview`(교사 평면도, 타입 `OverviewPlayer`·`OverviewChaser`), 상수 `CLOSE`(일부러 끊을 때 close 코드, 클라 재접속 안 함). 서버 `Conn.close(code?)`. CONTRACTS 1절 net 인터페이스 구체화(`getInterpolated` 반환형·`count`·`move`·`close`) · H-9 계약 부족 3건(교사 위치·조 수·교사 조 이동), 강퇴·중복 탭 재접속 핑퐁 방지 · server-dev
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder
 - 12/12 · T3-0 types `MezzanineDef`·`FloorDef.mezzanines`·`RoomLayout.dy`·`BuildingDef.elevator`·`BuildingDef.westLink`, RoomType `cafeteria`·`hall`, constants `LAYOUT.MEZZ_DY`, InteractableDef.roomId `'corridor'`(서쪽 연결문) / layout: 반층 방(아래층 소속, 계단참 nav), 층마다 같은 x 엘리베이터 칸(벽 막힘·nav 없음), `<층>-westlink` 잠긴 문 · P-10 반층 공간·편복도·세화고 연결문, Q-2 엘리베이터. 관심 영역 결정: 반층 = 아래층 (CONTRACTS 2절 '건물 레이아웃 규칙') · integrator
+- 12/13 · T2-3 protocol: `CHASER_STATE.DAY`(4, 낮의 교무부장님), 타입 `ChaserSayKey`('dayRun'|'dayBow'), C `greet`, S `chaserSay {f,key,line,to}` / constants `CHASER.LINE_GAP_S·DAY_SCOLD_DIST·GREET_DIST·DAY_BOW_S·SPEEDUP_MAX` / data/lines.json `chaser.dayRun·dayBow`(임시 3줄씩, content-writer 확인) / CONTRACTS 3절 3·4·6·14번 · P-14 낮 교무부장님(뛰지 말고·합장 인사), 서버 추격자 연결 · server-dev

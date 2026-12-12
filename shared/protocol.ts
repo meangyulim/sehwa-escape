@@ -40,7 +40,8 @@ export type C2S =
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
   | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number }                    // kick 의 arg = 플레이어 id
-  | { t: 'setTeam'; id: number; team: number };                                    // 교사가 학생 조 옮기기: 로비에서만, 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
+  | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 로비에서만, 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
+  | { t: 'greet' };                                                                // 낮(lobby)에 교무부장님 앞에서 '조사' → 같은 층·CHASER.GREET_DIST 안이면 멈춰 합장 인사(S chaserSay dayBow). 그 밖은 무시
 
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
@@ -70,6 +71,9 @@ export type S2C =
   | { t: 'objs'; s: [string, ObjState][] }                                         // 배치 때와 다른 사물 상태 전부 (welcome 직후·재접속 시 1회)
   | { t: 'loot'; id: string; item: LootKind }                                      // 조작한 본인에게만: 분필 획득 / 간식(스태미나 회복)
   | { t: 'noise'; f: FloorId; x: number; z: number; kind: NoiseKind }              // 소리 (그 층 전체). 반경은 NOISE_RADIUS[kind]
+  // 교무부장님 대사 중 상태 변화(snap.c)로 알 수 없는 것. 교무부장님이 있는 층(같은 세계)의 플레이어에게. line 은 서버가 lines.chaser[key] 에서 고른 것,
+  //  to = 대사를 들은 학생 id(dayRun: 달린 학생, dayBow: 인사한 학생 — 클라는 dayBow 에서 합장 인사 동작)
+  | { t: 'chaserSay'; f: FloorId; key: ChaserSayKey; line: string; to: number }
   | { t: 'error'; code: 'roomNotFound' | 'full' | 'badName' | 'badPin' | 'notAllowed' | 'cooldown'; msg: string };
 
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
@@ -79,7 +83,10 @@ export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
 export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 4004, ABUSE: 4005 } as const;
 /** 교사 연결의 welcome.you. 플레이어 id 는 1부터 */
 export const TEACHER_ID = 0;
-export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3 } as const;
+/** DAY = 낮 대기실(phase lobby)의 교무부장님: 랜턴 없이 순찰만, 잡지 않는다(P-14). 밤 시작 때 PATROL 로 바뀐다 */
+export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3, DAY: 4 } as const;
+/** S chaserSay 의 key (lines.chaser 의 묶음 이름) */
+export type ChaserSayKey = 'dayRun' | 'dayBow';
 /** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
 export const NO_TARGET = 0;
 /** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
