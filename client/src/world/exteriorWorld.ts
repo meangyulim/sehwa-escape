@@ -11,6 +11,23 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
   const sky = g.children[0];
   if (sky) sky.position.set(extent / 2, FY, 5);
 
+  // 기준 장면의 붉은 벽돌 별동(x -20~-8, z 8~48)은 교실 남쪽 창에서 비스듬히 보이면 채도 높은 붉은 벽이 운동장을 가린다(H-7).
+  // 월드에서는 같은 덩어리를 어두운 회청색(밤)·바랜 회갈색(낮)으로 눌러 먼 건물 실루엣으로만 읽히게 한다.
+  const nightC = new THREE.Color(0x0e131c), dayC = new THREE.Color(0x8c8680);
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const geo = m.geometry as THREE.BufferGeometry | undefined;
+    if (!m.isMesh || !geo || geo.getAttribute('position')?.count < 24 || !geo.getAttribute('color')) return;
+    const pos = geo.getAttribute('position'), col = geo.getAttribute('color'), colD = geo.getAttribute('colorDay');
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < -20.1 || x > -7.9 || z < 7.9 || z > 48.1 || y < -0.1 || y > 16.1) continue;
+      col.setXYZ(i, nightC.r, nightC.g, nightC.b);
+      colD?.setXYZ(i, dayC.r, dayC.g, dayC.b);
+    }
+    col.needsUpdate = true; if (colD) colD.needsUpdate = true;
+  });
+
   let s = 29;
   const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
   const b = new Batch();

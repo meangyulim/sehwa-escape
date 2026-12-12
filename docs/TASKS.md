@@ -150,10 +150,12 @@
   총괄 확인(12/12): typecheck·test 57·build 통과, world-view1(복도)·view2(교실 24석) 캡처 확인. 실측 고품질 삼각형 최대 26.8만(한계 30만 안).
 - [x] **T1-1b 수도꼭지 위치 + style 비트 (T1-1 발견, P-22 ②)** · integrator(opus) — ① layout의 수도꼭지 사물 위치(x0+1.8, z -2.0)를 화장실 부품 세면기(z≈-4.8)에 맞춘다. ② protocol 플레이어 상태에 style 비트 자리(틴트·후드·귀걸이, GDD 4-2절)를 잡고 CONTRACTS·계약 변경 기록. 동작 구현은 T4-7.
   결과(12/12): ① 북쪽 화장실 수도꼭지 = (x0+0.5, 복도 벽−3.3) 방향 +x(가운데 세면기 앞, 3층 z −4.8), LAYOUT.WC_SINK_DX·DZ. 실험실은 기존 규칙. ② `PlayerInfo.style`(필수 number)·`STYLE_BIT`{TINT 1,HOOD 2,EARRING 4}·`STYLE_MASK`, CONTRACTS 3절 13번. 테스트 57→59. shared·server typecheck 통과, client는 art/lighting.ts·lookdev/scene.ts 기존 오류(이번 변경과 무관)로 실패.
-- [ ] **T1-1c 1단계 화면 검수 반영 (H-7, 지금 고칠 것 3건)** · world-builder(sonnet)
+- [x] **T1-1c 1단계 화면 검수 반영 (H-7, 지금 고칠 것 3건)** · world-builder(sonnet)
   읽기: docs/reviews/2026-12-12-stage1.md '지금 고칠 것'과 해당 이미지 행만, docs/STYLE.md 1절(안개)
   ① 복도 끝 청크 절단 구멍(world-view1·6·7·9): 안개 너머 복도가 잘려 하늘·운동장이 밝게 보임 → 복도 셸은 안개 far 너머까지 유지하거나 끝을 안개색으로 닫는다. ② 계단실(world-view5): 2층으로 내려가는 계단이 없고 벽돌 경사면이 관통 → 아래층이 아직 없어도 계단 몇 단과 계단참을 만들고 안개/어둠으로 끝낸다. 저품질 '3F' 표지판 암전도. ③ 교실 남쪽 창밖(world-view2)을 가리는 채도 높은 붉은 벽 → 원인(외부 건물 배치·스케일 등)을 찾아 운동장이 보이게.
   완료 기준: `npx tsx tools/world-capture.ts` 재캡처로 세 장면 확인(직접 이미지 열어 볼 것), 콘솔 에러 0, 고품질 삼각형 30만 이하, typecheck·build 통과. client/src/art/는 고치지 않는다(T1-0m 진행 중).
+  결과(12/12): ① floorWorld.ts 복도 양끝 안개색 차폐판(보이는 청크 범위 바깥쪽) ② rooms.ts 하행 계단 챌판·옆벽·아래 층참 + 3F 표지판 약한 자체발광 ③ 원인=기준 장면 붉은 벽돌 별동(x-20~-8)이 창에서 비스듬히 보임 → exteriorWorld.ts에서 그 덩어리 색만 어두운 회청색/낮 회갈색으로(art 미수정). 재캡처 view1·2·5·6·7·9 확인, 삼각형 최대 26.3만, 콘솔 에러 0.
+  총괄 확인(12/12): world-view1-high에서 복도 끝 하늘 구멍 사라짐 확인. typecheck·test 59 통과.
 - [x] **T1-1a 사물 상호작용·점프 소리 계약 (PLANNING_INBOX P-13, Q-1, Q-2, 설계 변경)** · integrator(opus) — T1-2 전에
   읽기: GDD 4절(점프)·4-1절(사물 상호작용)·5절(엘리베이터 호출), PLANNING_INBOX P-13 전문, shared/types.ts·protocol.ts·constants.ts·layout.ts, CONTRACTS 3절
   할 일: ① `shared/types.ts`에 `InteractableDef {id, kind, roomId, pos, state}` ② `shared/interactables.ts`에 kind별 효과표(noiseRadius, blocksSight, hide, loot, cooldown) — 문·전등 스위치·은신처·블라인드·수도꼭지·전자칠판·의자·분필·간식·엘리베이터 호출(반경 20m, 층별 쿨다운 30초)·착지 소리(반경 6m) ③ layout이 방 type별로 사물 자동 배치(문은 Door에서, 스위치는 문 옆, 의자는 좌석에서, 교실 24석) ④ protocol: C2S `interact {id, action}`·`throw {x,z}`·착지 이벤트, S2C `obj {id, state}`·`noise {x,z,kind}` ⑤ 닫힌 문을 segmentsBlock 시야 판정에 선분으로 ⑥ constants에 추격자 '문 열기 지연 1.5초'·'흔적 조사' 값 ⑦ CONTRACTS 3절 흐름과 계약 변경 기록. 서버는 점프를 위치 검증에 넣지 않는다(2D 유지).

@@ -4,7 +4,7 @@ import { WORLD } from '@sehwa/shared/constants';
 import type { FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { buildDecals } from './decals';
-import { VIS } from './dims';
+import { CEIL_CORR, VIS } from './dims';
 import { buildFloor } from './floor';
 import { buildObjects } from './objects';
 import type { Interactable, RoomInfo } from './types';
@@ -24,6 +24,9 @@ export class FloorWorld {
   private roomType = '';
   private lampLevel = 0;
   visibleChunks = 0;
+  /** 복도 양끝 안개색 차폐판: 보이는 청크 범위 바로 너머(숨긴 청크 쪽)를 안개색으로 닫는다 */
+  private readonly caps: THREE.Mesh[];
+  private readonly capMat = new THREE.MeshBasicMaterial({ color: 0x1a1b3a, fog: false, side: THREE.DoubleSide });
 
   constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight) {
     this.build = buildFloor(art, floor);
@@ -33,6 +36,9 @@ export class FloorWorld {
     this.group.add(this.decals.group);
     this.walls = this.build.walls;
     this.boxes = this.build.boxes;
+    const capGeo = new THREE.PlaneGeometry(3.4, CEIL_CORR + 0.4);
+    capGeo.rotateY(Math.PI / 2);
+    this.caps = [0, 1].map(() => { const m = new THREE.Mesh(capGeo, this.capMat); m.frustumCulled = false; m.visible = false; m.renderOrder = -1; this.group.add(m); return m; });
     this.group.visible = false;
   }
 
@@ -101,6 +107,12 @@ export class FloorWorld {
       if (inner) { const near = d < VIS.hiDetail; c.hi.visible = near; c.lo.visible = !near; }
     }
     this.visibleChunks = vis;
+    let lo = -1, hi = -1;
+    chunks.forEach((c, i) => { if (c.group.visible) { if (lo < 0) lo = i; hi = i; } });
+    this.capMat.color.copy(art.rig.fog.color);
+    const capAt = (m: THREE.Mesh, show: boolean, x: number) => { m.visible = show; if (show) m.position.set(x, this.floor.y + (CEIL_CORR + 0.4) / 2 - 0.1, 0); };
+    capAt(this.caps[0]!, lo > 0, chunks[Math.max(lo, 0)]!.x0 - 0.02);
+    capAt(this.caps[1]!, hi >= 0 && hi < chunks.length - 1, chunks[Math.max(hi, 0)]!.x1 + 0.02);
 
     // 방 조명 프리셋(방이 바뀔 때만)
     const here = this.roomAt(cam.x, cam.z);
