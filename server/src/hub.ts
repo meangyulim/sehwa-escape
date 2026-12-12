@@ -1,4 +1,4 @@
-// 접속 관리: hello(입장·교사 PIN·token 재접속), 방 만들기·라우팅, 메시지 속도 제한, 빈 방 정리.
+// 접속 관리: hello(입장·교사 PIN·token 재접속), 방 만들기·라우팅, 메시지 속도 제한, 하트비트, 방 정리.
 // ws 를 직접 모른다 — index.ts 가 Conn 으로 감싸 넘긴다(테스트는 가짜 Conn).
 import { RULES } from '@sehwa/shared/constants';
 import { CLOSE, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
@@ -6,7 +6,14 @@ import { Room, type Conn, type Session } from './room';
 import { SRV } from './tuning';
 import { cleanName, parseC2S } from './validate';
 
-interface Link extends Session { openedAt: number; tokens: number; refillAt: number; dropped: number }
+interface Link extends Session {
+  openedAt: number; tokens: number; refillAt: number; dropped: number;
+  /** 지난 ping 뒤로 pong 이나 메시지가 왔는가 */
+  alive: boolean; pingAt: number;
+}
+
+/** PIN 실패 기록(한 IP 또는 서버 전체) */
+interface Fails { n: number; since: number; lockUntil: number }
 
 export interface HubOptions {
   teacherPin?: string;
@@ -20,22 +27,33 @@ export class Hub {
   /** token → 방 코드·플레이어 id(0 = 교사). 판이 끝나도 방이 지워질 때까지 남는다 */
   readonly tokens = new Map<string, { code: string; pid: number }>();
   private readonly pending = new Set<Link>();
+  private readonly links = new Set<Link>();
+  private readonly pinFails = new Map<string, Fails>();
+  private readonly globalFails: Fails = { n: 0, since: 0, lockUntil: 0 };
+  private prunedAt = 0;
 
   constructor(private readonly opts: HubOptions) {}
 
   open(conn: Conn, now: number): Session {
-    const s: Link = { conn, room: null, pid: null, openedAt: now, tokens: SRV.MSG_BURST, refillAt: now, dropped: 0 };
+    const s: Link = { conn, room: null, pid: null, openedAt: now, tokens: SRV.MSG_BURST, refillAt: now, dropped: 0, alive: true, pingAt: now };
     this.pending.add(s);
+    this.links.add(s);
     return s;
   }
 
+  /** 연결이 닫혔다(ws close). 여러 번 불러도 된다 */
   close(sess: Session, now: number): void {
     this.pending.delete(sess as Link);
+    this.links.delete(sess as Link);
     sess.room?.detach(sess, now);
   }
 
+  /** ws pong */
+  pong(sess: Session): void { (sess as Link).alive = true; }
+
   message(sess: Session, data: string, now: number): void {
     const s = sess as Link;
+    s.alive = true;
     s.tokens = Math.min(SRV.MSG_BURST, s.tokens + ((now - s.refillAt) / 1000) * SRV.MSG_RATE);
     s.refillAt = now;
     if (s.tokens < 1) {
@@ -56,10 +74,30 @@ export class Hub {
       if (s.room) this.pending.delete(s);
       else if (now - s.openedAt > SRV.HELLO_TIMEOUT_MS) { this.pending.delete(s); s.conn.close(CLOSE.TIMEOUT); }
     }
+    // 하트비트(반쪽 끊김: 태블릿 잠금·AP 이탈) + 방이 끊으라고 표시한 느린 연결
+    for (const s of this.links) {
+      if (s.dead) { this.kill(s, now); continue; }
+      if (!s.conn.ping || now - s.pingAt < SRV.HEARTBEAT_MS) continue;
+      if (!s.alive) { this.kill(s, now); continue; }
+      s.alive = false; s.pingAt = now;
+      try { s.conn.ping(); } catch { this.kill(s, now); }
+    }
     for (const room of this.rooms.values()) {
       room.tick(now);
-      if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS) this.dropRoom(room);
+      if (room.endedAt !== null && now - room.endedAt > SRV.ENDED_KEEP_MS) { room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
+      else if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS) this.dropRoom(room);
     }
+    if (now - this.prunedAt > SRV.PIN_WINDOW_MS) {
+      this.prunedAt = now;
+      for (const [ip, f] of this.pinFails) if (now - f.since > SRV.PIN_WINDOW_MS && now >= f.lockUntil) this.pinFails.delete(ip);
+    }
+  }
+
+  /** 연결을 바로 끊고(terminate) 방에서 뗀다. ws 의 close 이벤트가 뒤에 와도 아무 일 없다 */
+  private kill(s: Link, now: number): void {
+    s.dead = true;
+    try { if (s.conn.terminate) s.conn.terminate(); else s.conn.close(); } catch { /* 이미 끊김 */ }
+    this.close(s, now);
   }
 
   private hello(s: Link, m: Extract<C2S, { t: 'hello' }>, now: number): void {
@@ -74,23 +112,7 @@ export class Hub {
         if (p) { room.attach(p, s, now); return; }
       }
     }
-    if (m.role === 'teacher') {
-      const pin = this.opts.teacherPin;
-      const eq = this.opts.pinEquals ?? ((a, b) => a === b);
-      if (!pin || m.pin === undefined || !eq(m.pin, pin)) {
-        this.reply(s, { t: 'error', code: 'badPin', msg: '교사 PIN이 맞지 않아요' });
-        s.conn.close(CLOSE.BAD_PIN);
-        return;
-      }
-      let room: Room | undefined;
-      if (m.room === '') room = this.createRoom(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
-      else room = this.rooms.get(m.room);
-      if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
-      const token = this.opts.newToken();
-      this.tokens.set(token, { code: room.code, pid: 0 });
-      room.addTeacher(s, token);
-      return;
-    }
+    if (m.role === 'teacher') return this.teacherHello(s, m, now);
     const room = this.rooms.get(m.room);
     if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
     const name = cleanName(m.name);
@@ -98,15 +120,56 @@ export class Hub {
     if (room.phase === 'ended') return this.reply(s, { t: 'error', code: 'notAllowed', msg: '이미 끝난 판이에요' });
     if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
-    const p = room.addPlayer(name, token, s, now);
+    const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
     this.tokens.set(token, { code: room.code, pid: p.id });
   }
 
-  /** 4자리 숫자 방 코드 (ARCHITECTURE 4절) */
-  createRoom(mode: RoomMode, teams: number, now: number): Room {
+  /** 교사 PIN(T2-5a ②): IP 하나가 PIN_WINDOW_MS 안에 PIN_FAIL_MAX 번, 서버 전체가 PIN_GLOBAL_MAX 번 틀리면 PIN_LOCK_MS 동안 잠근다
+   *  (잠긴 동안은 맞는 PIN 도 받지 않는다). 교사 token 재접속은 PIN 을 묻지 않으므로 잠금과 상관없다. */
+  private teacherHello(s: Link, m: Extract<C2S, { t: 'hello' }>, now: number): void {
+    const ip = s.conn.ip ?? '';
+    const own = this.pinFails.get(ip);
+    if ((own && now < own.lockUntil) || now < this.globalFails.lockUntil) {
+      this.reply(s, { t: 'error', code: 'badPin', msg: 'PIN을 여러 번 틀렸어요. 1분 뒤에 다시 해 보세요' });
+      s.conn.close(CLOSE.BAD_PIN);
+      return;
+    }
+    const pin = this.opts.teacherPin;
+    const eq = this.opts.pinEquals ?? ((a, b) => a === b);
+    if (!pin || m.pin === undefined || !eq(m.pin, pin)) {
+      if (pin && m.pin !== undefined) this.pinFailed(ip, now);
+      this.reply(s, { t: 'error', code: 'badPin', msg: '교사 PIN이 맞지 않아요' });
+      s.conn.close(CLOSE.BAD_PIN);
+      return;
+    }
+    this.pinFails.delete(ip);
+    let room: Room | null | undefined;
+    if (m.room === '') {
+      room = this.createRoom(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
+      if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '서버에 방이 너무 많아요. 잠시 뒤에 다시 해 보세요' });
+    } else room = this.rooms.get(m.room);
+    if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
+    const token = this.opts.newToken();
+    this.tokens.set(token, { code: room.code, pid: 0 });
+    room.addTeacher(s, token);
+  }
+
+  private pinFailed(ip: string, now: number): void {
+    let f = this.pinFails.get(ip);
+    if (!f) this.pinFails.set(ip, (f = { n: 0, since: now, lockUntil: 0 }));
+    for (const [g, max] of [[f, SRV.PIN_FAIL_MAX], [this.globalFails, SRV.PIN_GLOBAL_MAX]] as const) {
+      if (now - g.since > SRV.PIN_WINDOW_MS) { g.n = 0; g.since = now; }
+      if (++g.n >= max) { g.lockUntil = now + SRV.PIN_LOCK_MS; g.n = 0; g.since = now; }
+    }
+  }
+
+  /** 4자리 숫자 방 코드 (ARCHITECTURE 4절). 방이 MAX_ROOMS 개면 null. 무작위로 몇 번 뽑고 안 되면 빈 코드를 차례로 찾는다 */
+  createRoom(mode: RoomMode, teams: number, now: number): Room | null {
+    if (this.rooms.size >= SRV.MAX_ROOMS) return null;
     const rnd = this.opts.random ?? Math.random;
-    let code = String(1000 + Math.floor(rnd() * 9000));
-    while (this.rooms.has(code)) code = String(1000 + Math.floor(rnd() * 9000));
+    let code = '';
+    for (let i = 0; i < 20 && (code === '' || this.rooms.has(code)); i++) code = String(1000 + Math.floor(rnd() * 9000));
+    for (let c = 1000; this.rooms.has(code) && c <= 9999; c++) code = String(c);
     const room = new Room(code, mode, Math.min(RULES.MAX_TEAMS, Math.max(SRV.TEAMS_MIN, teams)), now, (t) => this.tokens.delete(t));
     this.rooms.set(code, room);
     return room;

@@ -98,11 +98,13 @@ describe('student join', () => {
     send(a.s, { t: 'hello', room: t.code, name: '가', role: 'student' });
     expect(a.c.last('welcome')?.you).toBe(1);
   });
-  it('welcome carries pos on the lobby floor, then objs; everyone gets roster', () => {
+  it('welcome carries pos on the lobby floor, then objs; everyone gets roster on the next tick', () => {
     const t = teacher();
     const a = student(t.code, '민지');
     expect(a.w).toMatchObject({ you: 1, role: 'student', phase: 'lobby', pos: { f: SRV.LOBBY_FLOOR } });
     expect(a.c.msgs[1]?.t).toBe('objs');
+    expect(t.c.last('roster')).toBeUndefined();   // 재접속 폭주 때 한 턴에 몰리지 않게 다음 틱에(T2-5a ①)
+    now += 100; hub.tick(now);
     expect(t.c.last('roster')?.players).toEqual([{ id: 1, name: '민지', team: 0, state: 'free', style: 0 }]);
   });
   it('spawn spots are in the corridor, clear of walls', () => {
@@ -135,6 +137,7 @@ describe('reconnect', () => {
     const before = { ...player(t.room, a.id) };
     hub.close(a.s, now);
     expect(player(t.room, a.id).state).toBe('asleep');
+    now += 100; hub.tick(now);
     expect(t.c.last('roster')?.players[0]?.state).toBe('asleep');
     const b = connect();
     send(b.s, { t: 'hello', room: t.code, name: '아무거나', role: 'student', token: a.w.token });
@@ -406,8 +409,11 @@ describe('teacher contracts (T2-2n)', () => {
     expect(player(t.room, ss[4]!.id).team).toBe(0);
     send(t.s, { t: 'admin', cmd: 'start' });
     const before = player(t.room, ss[0]!.id).team;
-    send(t.s, { t: 'setTeam', id: ss[0]!.id, team: before === 1 ? 2 : 1 });
-    expect(player(t.room, ss[0]!.id).team).toBe(before);
+    send(t.s, { t: 'setTeam', id: ss[0]!.id, team: before === 1 ? 2 : 1 });   // 밤에도 옮길 수 있다(T2-5a ③)
+    expect(player(t.room, ss[0]!.id).team).toBe(before === 1 ? 2 : 1);
+    send(t.s, { t: 'admin', cmd: 'end' });
+    send(t.s, { t: 'setTeam', id: ss[0]!.id, team: before });
+    expect(t.c.last('error')?.code).toBe('notAllowed');
   });
   it('overview goes to teachers only, every floor, at TEAM_HZ', () => {
     const t = teacher();

@@ -43,8 +43,10 @@ beforeEach(() => {
     now: () => clock,
     later: (fn, ms) => { const t = { at: clock + ms, fn }; timers.push(t); return t; },
     cancel: (id) => { timers = timers.filter((t) => t !== id); },
+    random: () => rnd,
   });
 });
+let rnd = 0.999;
 
 async function join(hello: C2S = { t: 'hello', room: '1234', name: '가', role: 'student' }) {
   const p = net.connect('ws://test');
@@ -126,6 +128,36 @@ describe('net (CONTRACTS 1)', () => {
     advance(RETRY_MAX());
     expect(sockets).toHaveLength(2);
     expect(store.size).toBe(0);
+  });
+  it('reconnect waits are jittered between half and the full backoff (T2-5a ①)', async () => {
+    rnd = 0;
+    await join();
+    last().drop(1006);
+    advance(RETRY_MS / 2 - 1);
+    expect(sockets).toHaveLength(1);
+    advance(1);
+    expect(sockets).toHaveLength(2);       // 0.5 × RETRY_MS
+    rnd = 0.999;
+  });
+  it('a dead teacher token is forgotten: BAD_PIN close, or roomNotFound before welcome (T2-5a ③)', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999' });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    expect(store.size).toBe(1);
+    last().drop(1006); advance(RETRY_MS); last().open();
+    expect(last().sent[0]).toMatchObject({ token: 'tok-t' });
+    last().drop(CLOSE.BAD_PIN);              // server restarted: token unknown, no pin → badPin
+    expect(store.size).toBe(0);
+    advance(RETRY_MAX());
+    expect(sockets).toHaveLength(2);
+    // student: reconnect lands on a room that no longer exists
+    await join();
+    expect(store.size).toBe(1);
+    last().drop(1006); advance(RETRY_MS); last().open();
+    last().push({ t: 'error', code: 'roomNotFound', msg: '' });
+    expect(store.size).toBe(0);
+    net.send({ t: 'hello', room: '1234', name: '가', role: 'student' });
+    expect(last().sent.at(-1)).toEqual({ t: 'hello', room: '1234', name: '가', role: 'student', token: undefined });
   });
   it('close() stops reconnecting', async () => {
     await join();

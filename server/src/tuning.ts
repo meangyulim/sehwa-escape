@@ -6,8 +6,22 @@ export const SRV = {
   MOVE_BURST_S: 1.0,         // 이동 예산 상한(초 분량). 늦게 몰려 온 pose 를 한꺼번에 받아도 되돌리지 않게
   MOVE_BURST_M: 0.5,         // 예산 여유(m)
   CORRECT_GRACE_MS: 600,     // correct 를 보낸 직후 날아오던 옛 pose 는 조용히 버린다(되돌림 연쇄 방지)
-  STAIR_MARGIN: 1.0,         // 층 바꿈 판정: 계단실 사각형을 이만큼 넓혀 본다
+  STAIR_MARGIN: 0.3,         // 층 바꿈 판정: 계단실 사각형을 이만큼 넓혀 본다(벽 너머 옆방에서 바꾸지 못하게 작게, T2-5a)
   REACH_SLACK: 0.5,          // 사물 거리 판정 여유(pose 지연 최대 100ms × 달리기)
+  REACH_INSET: 0.3,          // 벽에 붙은 사물(문·스위치·블라인드…)은 벽에서 dir 쪽으로 이만큼 나온 점까지 벽 가림을 본다
+  ANCHOR_R: 1.0,             // 서버가 위치를 정한 뒤(spawn·caught·release) 이 거리 안의 pose 가 올 때까지 옛 pose 는 버린다
+  ANCHOR_RESEND_MS: 1500,    // 그동안 맞는 pose 가 안 오면 correct 를 다시 보내는 간격
+  EAT_DRIFT: 0.3,            // 간식 먹는 동안(PLAYER.EAT_S) 움직여도 되는 거리
+  HIDE_TRAVEL: 3.0,          // 숨은 뒤 움직인 거리 합이 이만큼을 넘으면 나온 것으로 본다(은신처로 들어가는 움직임 포함)
+  GREET_GAP_MS: 2000,        // 낮 greet 한 사람당 최소 간격
+  HEARTBEAT_MS: 10_000,      // ws ping 주기. 다음 ping 때까지 pong(또는 메시지)이 없으면 반쪽 끊김으로 보고 끊는다
+  HARD_BUF: 1024 * 1024,     // 보내지 못한 데이터가 이만큼 쌓인 연결은 끊는다(클라는 token 으로 재접속)
+  ENDED_KEEP_MS: 10 * 60_000, // 끝난 방은 연결이 남아 있어도 이 시간 뒤 정리한다(CLOSE.TIMEOUT)
+  MAX_ROOMS: 20,             // 서버 전체 방 개수 상한(교사가 새 방을 만들 때)
+  PIN_FAIL_MAX: 5,           // 한 IP 의 교사 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 PIN_LOCK_MS 동안 잠금
+  PIN_GLOBAL_MAX: 20,        // 서버 전체 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 모두 잠금(IP 를 바꿔 가며 대입하는 것 막기)
+  PIN_WINDOW_MS: 60_000,
+  PIN_LOCK_MS: 60_000,
   TEAM_ROOM_SLACK: 0.3,      // 조 교실 안 판정 여유
   ASLEEP_MOVE_S: 30,         // 끊긴 사람(졸음)을 밤 시작 층으로 옮기는 시간 (ARCHITECTURE 4절)
   HELLO_TIMEOUT_MS: 10_000,  // 접속 후 이 안에 hello 가 없으면 끊는다
@@ -25,7 +39,7 @@ export const SRV = {
   SPAWN_Z: 0.9,              // 시작 위치 z 퍼짐(복도 중심선 ± 이 값 안)
   BOARD_S: 5,                // 순위표 주기
   STATS_S: 30,               // 서버 틱 통계 로그 주기
-  SLOW_BUF: 256 * 1024,      // 보내지 못한 데이터가 이만큼 쌓인 연결에는 snap·team 을 건너뛴다
+  SLOW_BUF: 256 * 1024,      // 보내지 못한 데이터가 이만큼 쌓인 연결에는 snap·team 을 건너뛴다(HARD_BUF 넘으면 끊음)
   MAX_DT_S: 0.5,             // 추격자 한 틱 dt 상한(서버가 멈칫해도 순간이동하지 않게)
   HOLD_SPREAD: 0.7,          // 대기 방 안에서 잡힌 사람끼리 떨어뜨리는 간격
   HOLD_MARGIN: 0.5,          // 대기 방 벽에서 떨어진 거리

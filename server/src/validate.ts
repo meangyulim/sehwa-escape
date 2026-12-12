@@ -1,6 +1,6 @@
 // 입력 검증 — 순수 함수만. 클라가 보낸 값은 여기를 거쳐야 방 상태에 들어간다 (CONTRACTS 4절).
 import { PLAYER } from '@sehwa/shared/constants';
-import type { ObjAction, FloorId, FloorLayout, Layout, Rect, Vec2, InteractableDef } from '@sehwa/shared/types';
+import type { ObjAction, FloorId, FloorLayout, Layout, Rect, Segment, Vec2, InteractableDef } from '@sehwa/shared/types';
 import { FLOOR_INDEX, getRoom, segmentsBlock } from '@sehwa/shared/layout';
 import type { C2S } from '@sehwa/shared/protocol';
 import { hasBadWord } from './badwords';
@@ -84,14 +84,18 @@ export function cleanName(raw: string): string | null {
 }
 
 // ---------------- 이동 ----------------
-/** 서버가 기억하는 한 사람의 마지막 확정 위치와 이동 예산(m). */
-export interface MoveState { f: FloorId; x: number; z: number; t: number; budget: number }
+/** 서버가 기억하는 한 사람의 마지막 확정 위치와 이동 예산(m).
+ *  budget = 달리기 예산(넘으면 되돌림). walk·crouch = 걷기·웅크림 속도 예산: 조용한 자세(run 0·crouch 1)라면서 그보다 빨리 움직이면
+ *  자세를 믿지 않는다(T2-5a ④ — 되돌리지는 않고 서버가 달리기로 본다). */
+export interface MoveState { f: FloorId; x: number; z: number; t: number; budget: number; walk: number; crouch: number }
 
 export const MAX_SPEED = PLAYER.RUN * SRV.SPEED_SLACK;
 export const MAX_BUDGET = MAX_SPEED * SRV.MOVE_BURST_S + SRV.MOVE_BURST_M;
+const WALK_SPEED = PLAYER.WALK * SRV.SPEED_SLACK, WALK_BUDGET = WALK_SPEED * SRV.MOVE_BURST_S + SRV.MOVE_BURST_M;
+const CROUCH_SPEED = PLAYER.CROUCH * SRV.SPEED_SLACK, CROUCH_BUDGET = CROUCH_SPEED * SRV.MOVE_BURST_S + SRV.MOVE_BURST_M;
 
 export function freshMove(f: FloorId, x: number, z: number, t: number): MoveState {
-  return { f, x, z, t, budget: MAX_BUDGET };
+  return { f, x, z, t, budget: MAX_BUDGET, walk: WALK_BUDGET, crouch: CROUCH_BUDGET };
 }
 
 function inRect(r: Rect, p: Vec2, m: number): boolean {
@@ -103,14 +107,18 @@ export function inRoom(pos: { f: FloorId; x: number; z: number }, room: { floor:
 }
 const onStairs = (fl: FloorLayout, p: Vec2) => fl.stairs.some((r) => inRect(r, p, SRV.STAIR_MARGIN));
 
-export type MoveVerdict = { ok: true; next: MoveState } | { ok: false; why: 'speed' | 'wall' | 'floor'; budget: number };
+/** 서버가 정한 자세(POSTURE): 보낸 자세가 그 속도로 설명되지 않으면 더 시끄러운 쪽으로 올린다 */
+export type Posture = 'stand' | 'run' | 'crouch';
+export type MoveVerdict = { ok: true; next: MoveState; posture: Posture } | { ok: false; why: 'speed' | 'wall' | 'floor'; budget: number };
 
 /**
  * pose 하나를 판정한다. 이동 예산 방식: 시간이 지나면 MAX_SPEED 만큼 예산이 쌓이고(상한 MAX_BUDGET), 움직인 거리만큼 쓴다.
- * 같은 층이면 벽(floor.walls)을 가로지르면 안 된다. 층을 바꾸면 위·아래 한 층이고, 두 위치 모두 계단실 안이어야 한다.
- * 닫힌 문은 이동 충돌에 넣지 않는다(CONTRACTS 4절: 클라 몫).
+ * 같은 층이면 벽(floor.walls)을 가로지르면 안 된다. 층을 바꾸면 위·아래 한 층이고, 두 위치 모두 계단실 안(STAIR_MARGIN)이며
+ * 두 층 어느 쪽 벽도 가로지르지 않아야 한다. 닫힌 문은 이동 충돌에 넣지 않는다(CONTRACTS 4절: 클라 몫).
+ * claim(보낸 run·crouch)이 있으면 걷기·웅크림 예산도 따로 본다: 넘으면 posture 를 올린다(crouch → stand → run).
  */
-export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveState, f: FloorId, x: number, z: number, now: number): MoveVerdict {
+export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveState, f: FloorId, x: number, z: number, now: number,
+  claim: { run: boolean; crouch: boolean } = { run: true, crouch: false }): MoveVerdict {
   const dt = Math.max(0, now - prev.t) / 1000;
   const budget = Math.min(MAX_BUDGET, prev.budget + dt * MAX_SPEED);
   const dist = Math.hypot(x - prev.x, z - prev.z);
@@ -122,11 +130,22 @@ export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveS
     if (dist > 0 && segmentsBlock(to.walls, prev, p)) return { ok: false, why: 'wall', budget };
   } else {
     const from = floors.get(prev.f);
-    if (!from || Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX[prev.f]) !== 1 || !onStairs(from, prev) || !onStairs(to, p)) {
+    if (!from || Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX[prev.f]) !== 1 || !onStairs(from, prev) || !onStairs(to, p)
+      || (dist > 0 && (segmentsBlock(from.walls, prev, p) || segmentsBlock(to.walls, prev, p)))) {
       return { ok: false, why: 'floor', budget };
     }
   }
-  return { ok: true, next: { f, x, z, t: now, budget: budget - dist } };
+  // 조용한 자세 예산: 달리는 중(claim.run)에는 쓰지 않는다(달리다 멈춘 첫 pose 가 걷기 예산을 넘지 않게)
+  let walk = Math.min(WALK_BUDGET, prev.walk + dt * WALK_SPEED);
+  let crouch = Math.min(CROUCH_BUDGET, prev.crouch + dt * CROUCH_SPEED);
+  let posture: Posture = claim.crouch ? 'crouch' : claim.run ? 'run' : 'stand';
+  if (posture !== 'run') {
+    walk -= dist; crouch -= dist;
+    if (posture === 'crouch' && crouch < 0) posture = 'stand';
+    if (posture === 'stand' && walk < 0) posture = 'run';
+    walk = Math.max(0, walk); crouch = Math.max(0, crouch);
+  }
+  return { ok: true, next: { f, x, z, t: now, budget: budget - dist, walk, crouch }, posture };
 }
 
 // ---------------- 조 정하기 (GDD 3-1) ----------------
@@ -171,11 +190,36 @@ export function autoAssign(counts: readonly number[], unassigned: number): numbe
 }
 
 // ---------------- 사물·던지기 ----------------
-/** 같은 층, 사물과 PLAYER.REACH(+여유) 안 */
-export function canReach(pos: { f: FloorId; x: number; z: number }, objFloor: FloorId, def: InteractableDef): boolean {
-  return pos.f === objFloor && Math.hypot(pos.x - def.pos.x, pos.z - def.pos.z) <= PLAYER.REACH + SRV.REACH_SLACK;
+/** 벽 가림을 볼 사물 쪽 점들. 문은 양쪽(방·복도), 벽 사물은 dir(방 안쪽·엘리베이터 버튼은 복도 쪽)으로 REACH_INSET 나온 점, 그 밖은 제자리 */
+export function reachPoints(def: InteractableDef): Vec2[] {
+  const k = SRV.REACH_INSET, f = { x: def.pos.x + def.dir.x * k, z: def.pos.z + def.dir.z * k };
+  switch (def.kind) {
+    case 'door': return [f, { x: def.pos.x - def.dir.x * k, z: def.pos.z - def.dir.z * k }];
+    case 'lightSwitch': case 'blind': case 'smartBoard': case 'chalk': case 'elevatorCall': return [f];
+    default: return [def.pos];
+  }
 }
 
-export function canThrow(pos: Vec2, target: Vec2): boolean {
-  return Math.hypot(pos.x - target.x, pos.z - target.z) <= PLAYER.THROW_RANGE;
+/**
+ * 같은 층, 사물과 PLAYER.REACH(+여유) 안. walls 를 주면 벽·닫힌 문 너머의 사물은 안 된다(T2-5a ④):
+ * reachPoints 중 하나라도 플레이어에서 가리지 않고 보여야 한다. walls 에는 그 사물 자신의 문짝을 넣지 않는다.
+ */
+export function canReach(pos: { f: FloorId; x: number; z: number }, objFloor: FloorId, def: InteractableDef, walls?: readonly Segment[]): boolean {
+  if (pos.f !== objFloor || Math.hypot(pos.x - def.pos.x, pos.z - def.pos.z) > PLAYER.REACH + SRV.REACH_SLACK) return false;
+  return !walls || reachPoints(def).some((q) => !segmentsBlock(walls, pos, q));
+}
+
+/** THROW_RANGE 안이고, walls 를 주면 벽·닫힌 문을 넘지 않는다(건물 밖으로도 못 던진다) */
+export function canThrow(pos: Vec2, target: Vec2, walls?: readonly Segment[]): boolean {
+  if (Math.hypot(pos.x - target.x, pos.z - target.z) > PLAYER.THROW_RANGE) return false;
+  return !walls || !segmentsBlock(walls, pos, target);
+}
+
+// ---------------- 접속 ----------------
+/** 연결한 사람의 IP. 터널(cloudflared)은 localhost 에서 들어오므로 그때만 CF-Connecting-IP 를 믿는다(밖에서 직접 온 연결의 헤더는 무시). */
+export function clientIp(remote: string | undefined, header: string | string[] | undefined): string {
+  const r = remote ?? '';
+  const loop = r === '127.0.0.1' || r === '::1' || r === '::ffff:127.0.0.1';
+  const h = Array.isArray(header) ? header[0] : header;
+  return loop && h && h.length <= 64 ? h.trim() : r;
 }

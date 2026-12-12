@@ -4,12 +4,13 @@
 // 시계(now, ms)는 바깥에서 넣는다 — 테스트가 가짜 시계로 돌린다.
 import { CHASER, NET, PLAYER, RULES, SCORE, WORLD } from '@sehwa/shared/constants';
 import type { NoiseKind } from '@sehwa/shared/interactables';
-import { annexEdge, floorExtent, getRoom, roomCenter } from '@sehwa/shared/layout';
+import { sightWalls } from '@sehwa/shared/interactables';
+import { annexEdge, floorExtent, getRoom, roomCenter, segmentsBlock } from '@sehwa/shared/layout';
 import {
   CLOSE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID,
   type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus,
 } from '@sehwa/shared/protocol';
-import type { FloorId, RoomLayout, Vec2 } from '@sehwa/shared/types';
+import type { FloorId, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { canHide, chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS } from './data';
 import { SRV } from './tuning';
@@ -19,20 +20,33 @@ import { createWorld, diffs, interact, resetWorld, setState, stepWorld, type Obj
 export type Phase = 'lobby' | 'playing' | 'paused' | 'ended';
 
 /** 연결 하나. ws 를 감싼 것(테스트는 가짜). close 의 code 는 protocol CLOSE(일부러 끊음 → 클라가 재접속하지 않음) */
-export interface Conn { send(data: string): void; close(code?: number): void; buffered?(): number }
-/** 연결의 서버 쪽 기록. pid: null = hello 전, 0 = 교사, 1~ = 플레이어 */
-export interface Session { conn: Conn; room: Room | null; pid: number | null }
+export interface Conn {
+  send(data: string): void; close(code?: number): void; buffered?(): number;
+  /** ws ping(하트비트). 없으면 하트비트를 하지 않는다(테스트 가짜 연결) */
+  ping?(): void;
+  /** 닫기 핸드셰이크 없이 바로 끊기(반쪽 끊김·막힌 연결) */
+  terminate?(): void;
+  /** 연결한 쪽 IP(교사 PIN 시도 제한, validate clientIp) */
+  readonly ip?: string;
+}
+/** 연결의 서버 쪽 기록. pid: null = hello 전, 0 = 교사, 1~ = 플레이어. dead = 끊기로 한 연결(다음 Hub 틱이 정리) */
+export interface Session { conn: Conn; room: Room | null; pid: number | null; dead?: boolean }
 
 export interface Player {
   id: number; name: string; team: number; state: PState; style: number; token: string;
   sess: Session | null;
   f: FloorId; x: number; z: number; yaw: number; run: boolean; crouch: boolean;
   move: MoveState; correctedAt: number;
-  chalk: boolean; lastLand: number; eatingUntil: number;
+  chalk: string | null;                                  // 들고 있는 분필 사물 id(재접속 때 loot 로 다시 알린다)
+  lastLand: number; lastGreet: number;
+  eatingUntil: number; eatAt: { f: FloorId; x: number; z: number };   // 간식 먹는 동안(PLAYER.EAT_S) 그 자리에 묶인다
+  /** 서버가 정한 위치(place). 이 근처 pose 가 올 때까지 옛 pose 는 버린다(T2-5a ④) */
+  anchor: Spot | null;
   asleepSince: number; wasState: PState; movedAsleep: boolean;
   caught: { line: string; releaseAt: number } | null;   // 잡혀 있는 동안. 재접속 때 caught 를 다시 보낸다
   graceUntil: number;                                    // 풀려난 뒤 무적 끝 시각(RESCUE_GRACE_S)
   hideSpot: string | null;                               // 숨은 은신처 사물 id
+  hideTravel: number;                                    // 숨은 뒤 움직인 거리 합(SRV.HIDE_TRAVEL)
   rescue: { target: number; since: number } | null;      // 구출 중(C rescue hold=true)
 }
 
@@ -96,6 +110,8 @@ export class Room {
   private lastTick: number | null = null;
   private pausedAt = 0;
   emptySince: number;
+  /** 판이 끝난 시각. Hub 가 SRV.ENDED_KEEP_MS 뒤 방을 정리한다 */
+  endedAt: number | null = null;
 
   constructor(readonly code: string, readonly mode: RoomMode, readonly teams: number, now: number,
     private readonly forget: (token: string) => void = () => {}) {
@@ -119,16 +135,18 @@ export class Room {
     if (this.phase !== 'lobby') this.send(sess, { t: 'board', teams: this.teamStatus() });
   }
 
+  /** 밤(시작 뒤)에 들어온 사람은 인원이 가장 적은 조로(GDD 3-1 시작 때 자동 배정과 같은 원칙, T2-5a ③) */
   addPlayer(name: string, token: string, sess: Session, now: number): Player {
     const id = this.nextId++;
     const spot = this.spawnSpot(this.phase === 'lobby' ? SRV.LOBBY_FLOOR : SRV.NIGHT_FLOOR, id);
+    const team = this.phase === 'lobby' ? 0 : autoAssign(this.teamCounts(), 1)[0]!;
     const p: Player = {
-      id, name, team: 0, state: 'free', style: 0, token, sess: null,
+      id, name, team, state: 'free', style: 0, token, sess: null,
       f: spot.f, x: spot.x, z: spot.z, yaw: spot.yaw, run: false, crouch: false,
       move: freshMove(spot.f, spot.x, spot.z, now), correctedAt: -Infinity,
-      chalk: false, lastLand: -Infinity, eatingUntil: 0,
+      chalk: null, lastLand: -Infinity, lastGreet: -Infinity, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
-      graceUntil: 0, hideSpot: null, rescue: null,
+      graceUntil: 0, hideSpot: null, hideTravel: 0, rescue: null,
     };
     this.players.set(id, p);
     this.attach(p, sess, now);
@@ -141,11 +159,14 @@ export class Room {
     if (old && old !== sess) { old.room = null; old.pid = null; old.conn.close(CLOSE.REPLACED); }
     p.sess = sess; sess.room = this; sess.pid = p.id;
     if (p.state === 'asleep') p.state = p.wasState;
-    p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity;   // 클라는 welcome.pos 에서 다시 시작한다
+    p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity; p.anchor = null;   // 클라는 welcome.pos 에서 다시 시작한다
     this.send(sess, { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams });
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
+    // 재접속 복구(T2-5a ③): 들고 있던 분필, 순위표, 잡혀 있으면 코코아
+    if (p.chalk) this.send(sess, { t: 'loot', id: p.chalk, item: 'chalk' });
+    if (this.phase !== 'lobby') this.send(sess, { t: 'board', teams: this.teamStatus() });
     if (p.state === 'caught' && p.caught) this.send(sess, { t: 'caught', id: p.id, line: p.caught.line, releaseAt: p.caught.releaseAt });
-    this.broadcastRoster();
+    this.rosterDue = true;   // 다른 사람들에게는 다음 틱에(30명이 한꺼번에 다시 붙어도 roster 는 틱당 한 번)
   }
 
   /** 연결이 끊겼다. 플레이어는 그 자리에서 '졸음'(잡히지 않음), 판이 끝날 때까지 상태를 보존한다. */
@@ -158,7 +179,7 @@ export class Room {
         if (p.state === 'free' || p.state === 'hidden') {
           p.wasState = 'free'; p.state = 'asleep'; p.asleepSince = now; p.movedAsleep = false; p.hideSpot = null;
         }
-        this.broadcastRoster();
+        this.rosterDue = true;
       }
     }
     sess.room = null; sess.pid = null;
@@ -179,14 +200,12 @@ export class Room {
       case 'pose': return this.onPose(p, m, now);
       case 'team': return this.onTeam(p, m.team);
       case 'interact': return this.onInteract(p, m.id, m.action, now);
-      case 'throw': return this.onThrow(p, m.x, m.z);
+      case 'throw': return this.onThrow(p, m.x, m.z, now);
       case 'land': return this.onLand(p, now);
       case 'hide': return this.onHide(p, m.spot, now);
       case 'rescue': return this.onRescue(p, m.target, m.hold, now);
       case 'standUp': return this.onStandUp(p, now);
-      case 'greet':
-        if (this.phase === 'lobby' && p.state === 'free' && !this.greets.includes(p.id)) this.greets.push(p.id);
-        return;
+      case 'greet': return this.onGreet(p, now);
       default: return;   // puzzle·broadcast·useExit … 는 T3·T4
     }
   }
@@ -195,17 +214,34 @@ export class Room {
 
   private onPose(p: Player, m: Extract<C2S, { t: 'pose' }>, now: number): void {
     if (!this.active() || p.state === 'escaped' || p.state === 'caught') return;   // 잡힌 사람은 대기 방 자리에 앉아 있다
-    const v = checkMove(FLOORS, p.move, m.f, m.x, m.z, now);
-    if (v.ok) {
+    if (p.anchor) {   // 서버가 옮긴 직후: 새 자리 근처 pose 가 올 때까지 날아오던 옛 pose 는 버린다
+      const a = p.anchor;
+      if (m.f !== a.f || Math.hypot(m.x - a.x, m.z - a.z) > SRV.ANCHOR_R) {
+        if (now - p.correctedAt >= SRV.ANCHOR_RESEND_MS) {
+          p.correctedAt = now;
+          this.send(p.sess, { t: 'correct', f: a.f, x: a.x, z: a.z, yaw: null, why: 'speed' });
+        }
+        return;
+      }
+      p.anchor = null;
+    }
+    const v = checkMove(FLOORS, p.move, m.f, m.x, m.z, now, { run: m.run === 1, crouch: m.crouch === 1 });
+    const e = p.eatAt;
+    const stuck = now < p.eatingUntil && (m.f !== e.f || Math.hypot(m.x - e.x, m.z - e.z) > SRV.EAT_DRIFT);   // 간식 먹는 동안은 제자리
+    if (v.ok && !stuck) {
+      const moved = Math.hypot(m.x - p.x, m.z - p.z);
       p.move = v.next; p.f = m.f; p.x = m.x; p.z = m.z; p.yaw = m.yaw;
-      p.run = m.run === 1; p.crouch = m.crouch === 1;
-      if (p.state === 'hidden') {   // 은신처에서 손 닿는 거리 밖으로 나가면 나온 것으로 본다
-        const e = p.hideSpot ? OBJECTS.get(p.hideSpot) : undefined;
-        if (!e || !canReach(p, e.floor, e.def)) { p.state = 'free'; p.hideSpot = null; }
+      p.run = v.posture === 'run'; p.crouch = v.posture === 'crouch';   // 조용한 자세라면서 빠르면 서버는 달리기로 본다
+      if (p.state === 'hidden') {   // 은신처에서 손 닿는 거리 밖·벽 너머로 나가거나 많이 움직이면 나온 것으로 본다
+        p.hideTravel += moved;
+        const h = p.hideSpot ? OBJECTS.get(p.hideSpot) : undefined;
+        if (!h || p.hideTravel > SRV.HIDE_TRAVEL || !canReach(p, h.floor, h.def, this.blockers(this.worldKey(p), h.floor, h.def.id))) {
+          p.state = 'free'; p.hideSpot = null; this.rosterDue = true;
+        }
       }
       return;
     }
-    p.move = { ...p.move, t: now, budget: v.budget };
+    p.move = { ...p.move, t: now, budget: v.ok ? v.next.budget + Math.hypot(m.x - p.move.x, m.z - p.move.z) : v.budget };
     if (now - p.correctedAt < SRV.CORRECT_GRACE_MS) return;   // 되돌림 직후 날아오던 옛 pose
     p.correctedAt = now;
     this.send(p.sess, { t: 'correct', f: p.f, x: p.x, z: p.z, yaw: null, why: 'speed' });
@@ -224,24 +260,28 @@ export class Room {
   private onInteract(p: Player, id: string, action: Parameters<typeof interact>[2], now: number): void {
     if (!p.sess) return;
     const e = OBJECTS.get(id);
-    if (!this.active() || p.state !== 'free' || !e || !canReach(p, e.floor, e.def)) return this.error(p.sess, 'notAllowed', '여기서는 할 수 없어요');
-    if (e.def.kind === 'chalk' && p.chalk) return this.error(p.sess, 'notAllowed', '분필은 하나만 들 수 있어요');
     const wk = this.worldKey(p);
+    if (!this.active() || p.state !== 'free' || now < p.eatingUntil || !e || !canReach(p, e.floor, e.def, this.blockers(wk, e.floor, e.def.id))) {
+      return this.error(p.sess, 'notAllowed', '여기서는 할 수 없어요');
+    }
+    if (e.def.kind === 'chalk' && p.chalk) return this.error(p.sess, 'notAllowed', '분필은 하나만 들 수 있어요');
     const r = interact(this.world(wk), e, action, now, { run: p.run, crouch: p.crouch });
     if (!r.ok) return this.error(p.sess, r.code, r.code === 'cooldown' ? '잠시 뒤에 다시 해 보세요' : '여기서는 할 수 없어요');
     if (r.changed) this.toWorld(wk, { t: 'obj', id, state: r.state });
     if (r.noise) this.noise(wk, e.floor, e.def.pos, r.noise, p.id);
     if (r.loot) {
-      if (r.loot === 'chalk') p.chalk = true;
-      else p.eatingUntil = now + PLAYER.EAT_S * 1000;
+      if (r.loot === 'chalk') p.chalk = id;
+      else { p.eatingUntil = now + PLAYER.EAT_S * 1000; p.eatAt = { f: p.f, x: p.x, z: p.z }; }
       this.send(p.sess, { t: 'loot', id, item: r.loot });
     }
   }
 
-  private onThrow(p: Player, x: number, z: number): void {
+  private onThrow(p: Player, x: number, z: number, now: number): void {
     if (!p.sess) return;
-    if (!this.active() || p.state !== 'free' || !p.chalk || !canThrow(p, { x, z })) return this.error(p.sess, 'notAllowed', '던질 수 없어요');
-    p.chalk = false;
+    if (!this.active() || p.state !== 'free' || !p.chalk || now < p.eatingUntil || !canThrow(p, { x, z }, this.blockers(this.worldKey(p), p.f))) {
+      return this.error(p.sess, 'notAllowed', '던질 수 없어요');
+    }
+    p.chalk = null;
     this.noise(this.worldKey(p), p.f, { x, z }, 'chalk', p.id);
   }
 
@@ -255,18 +295,33 @@ export class Room {
   private onHide(p: Player, spot: string | null, now: number): void {
     if (!p.sess) return;
     if (spot === null) {
-      if (p.state === 'hidden') { p.state = 'free'; p.hideSpot = null; }
+      if (p.state === 'hidden') { p.state = 'free'; p.hideSpot = null; this.rosterDue = true; }
       return;
     }
     const e = OBJECTS.get(spot);
-    if (!this.active() || p.state !== 'free' || !e || e.def.kind !== 'hideSpot' || !canReach(p, e.floor, e.def)) {
+    const wk = this.worldKey(p);
+    if (!this.active() || p.state !== 'free' || now < p.eatingUntil || !e || e.def.kind !== 'hideSpot'
+      || !canReach(p, e.floor, e.def, this.blockers(wk, e.floor, e.def.id))) {
       return this.error(p.sess, 'notAllowed', '여기서는 숨을 수 없어요');
+    }
+    for (const q of this.players.values()) {   // 은신처 하나에 한 사람
+      if (q !== p && q.state === 'hidden' && q.hideSpot === spot && this.worldKey(q) === wk) return this.error(p.sess, 'notAllowed', '이미 누가 숨어 있어요');
     }
     if (this.phase === 'playing') {
       const c = this.chasers.get(this.worldKey(p));
       if (c && !canHide(LAYOUT, c, this.chaserPlayer(p, now), this.worldOf(p).states)) return this.error(p.sess, 'notAllowed', '교무부장님이 보고 있어요');
     }
-    p.state = 'hidden'; p.hideSpot = spot;
+    p.state = 'hidden'; p.hideSpot = spot; p.hideTravel = 0;
+    this.rosterDue = true;
+  }
+
+  /** 낮 greet: 같은 층 교무부장님과 사이에 벽이 없을 때만, 한 사람당 GREET_GAP_MS 에 한 번(거리는 stepChaser 가 GREET_DIST 로 본다) */
+  private onGreet(p: Player, now: number): void {
+    if (this.phase !== 'lobby' || p.state !== 'free' || now - p.lastGreet < SRV.GREET_GAP_MS || this.greets.includes(p.id)) return;
+    const c = this.chasers.get(0), fl = FLOORS.get(p.f);
+    if (!c || !fl || c.floor !== p.f || segmentsBlock(fl.walls, p, c.pos)) return;
+    p.lastGreet = now;
+    this.greets.push(p.id);
   }
 
   /** 구출(GDD 4절): 같은 조원이 대기 방 안에서 RESCUE_HOLD_S 동안 hold. 완료 판정은 tick 의 stepRescues */
@@ -298,13 +353,14 @@ export class Room {
       case 'pause':
         if (this.phase !== 'playing' || this.endsAt === null) return bad();
         this.remainMs = Math.max(0, this.endsAt - now); this.endsAt = null; this.pausedAt = now;
+        for (const p of this.players.values()) p.rescue = null;   // 일시정지 화면이 손 떼기(hold=false)를 가로챌 수 있다 → 재개 후 다시 눌러야
         return this.setPhase('paused');
       case 'resume':
         if (this.phase !== 'paused') return bad();
         this.endsAt = now + this.remainMs;
         this.setPhase('playing');
         return this.shiftTimers(now - this.pausedAt);
-      case 'end': return this.phase === 'ended' ? bad() : this.end();
+      case 'end': return this.phase === 'ended' ? bad() : this.end(now);
       case 'kick': {
         const p = this.players.get(Number(arg));
         return p ? this.kick(p, now) : bad();
@@ -312,14 +368,28 @@ export class Room {
     }
   }
 
-  /** 교사가 학생 조를 옮긴다(낮 대기실에서만). 교실 위치는 보지 않고 정원만 지킨다. */
+  /** 교사가 학생 조를 옮긴다(판이 끝나기 전까지, T2-5a ③). 교실 위치는 보지 않고 정원만 지킨다.
+   *  밤에 옮기면 그 사람의 구출은 취소되고, separate 모드면 새 조의 세계로 간다(사물 상태를 obj 로 맞춰 준다). */
   private setTeam(sess: Session, id: number, team: number): void {
     const p = this.players.get(id);
-    if (this.phase !== 'lobby' || !p) return this.error(sess, 'notAllowed', '지금은 조를 옮길 수 없어요');
+    if (this.phase === 'ended' || !p) return this.error(sess, 'notAllowed', '지금은 조를 옮길 수 없어요');
     if (team === p.team) return;
     const v = checkTeacherMove(team, this.teams, this.members(team, p), this.players.size);
     if (!v.ok) return this.error(sess, v.code, v.code === 'full' ? '이 조는 자리가 다 찼어요' : '그런 조가 없어요');
-    p.team = team;
+    const from = this.worldKey(p);
+    p.team = team; p.rescue = null;
+    for (const q of this.players.values()) if (q.rescue?.target === p.id) q.rescue = null;
+    const to = this.worldKey(p);
+    if (from !== to) {
+      if (p.state === 'hidden') { p.state = 'free'; p.hideSpot = null; }
+      const a = this.world(from), b = this.world(to), out: Session[] = p.sess ? [p.sess] : [];
+      for (const oid of new Set([...a.states.keys(), ...b.states.keys()])) {
+        const o = OBJECTS.get(oid);
+        if (!o) continue;
+        const ns = b.states.get(oid) ?? o.def.state;
+        if (ns !== (a.states.get(oid) ?? o.def.state)) this.sendRaw(out, JSON.stringify({ t: 'obj', id: oid, state: ns } satisfies S2C));
+      }
+    }
     this.broadcastRoster();
   }
 
@@ -329,11 +399,19 @@ export class Room {
       if (p.graceUntil > this.pausedAt) p.graceUntil += ms;
       if (p.eatingUntil > this.pausedAt) p.eatingUntil += ms;
       if (p.rescue) p.rescue.since += ms;
+      if (p.state === 'asleep' && !p.movedAsleep) p.asleepSince = p.asleepSince < this.pausedAt ? p.asleepSince + ms : this.pausedAt + ms;
       if (p.state === 'caught' && p.caught) {
         p.caught.releaseAt += ms;
         this.toAll({ t: 'caught', id: p.id, line: p.caught.line, releaseAt: p.caught.releaseAt });
       }
     }
+  }
+
+  /** counts[i] = i+1조 인원 */
+  private teamCounts(): number[] {
+    const counts = Array.from({ length: this.teams }, () => 0);
+    for (const p of this.players.values()) if (p.team >= 1 && p.team <= this.teams) counts[p.team - 1]!++;
+    return counts;
   }
 
   private members(team: number, except: Player): number {
@@ -344,10 +422,8 @@ export class Room {
 
   private start(now: number): void {
     // 1) 조 미정 → 인원 적은 조부터 (GDD 3-1)
-    const counts = Array.from({ length: this.teams }, () => 0);
-    const none: Player[] = [];
-    for (const p of this.players.values()) { if (p.team >= 1 && p.team <= this.teams) counts[p.team - 1]!++; else none.push(p); }
-    autoAssign(counts, none.length).forEach((t, i) => { none[i]!.team = t; });
+    const none = [...this.players.values()].filter((p) => p.team < 1 || p.team > this.teams);
+    autoAssign(this.teamCounts(), none.length).forEach((t, i) => { none[i]!.team = t; });
     // 2) 낮에 만진 사물은 밤 시작 때 원래대로
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (let t = 1; t <= this.teams; t++) this.worlds.set(t, createWorld());
@@ -366,17 +442,25 @@ export class Room {
     this.toAll({ t: 'announce', kind: 'story', text: (LINES.prologue ?? []).join('\n') });
     // 5) 모두 밤 시작 층으로
     for (const p of this.players.values()) {
-      p.chalk = false; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null;
+      p.chalk = null; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null;
       if (p.state === 'hidden') p.state = 'free';
       this.place(p, this.spawnSpot(SRV.NIGHT_FLOOR, p.id), 'spawn', now);
     }
     this.toAll({ t: 'board', teams: this.teamStatus() });
   }
 
-  private end(): void {
-    this.phase = 'ended'; this.endsAt = null;
+  private end(now: number): void {
+    this.phase = 'ended'; this.endsAt = null; this.endedAt = now;
     this.toAll({ t: 'phase', phase: this.phase, endsAt: null });
     this.toAll({ t: 'end', teams: this.teamStatus() });
+  }
+
+  /** 방을 정리할 때: 남은 연결을 모두 code 로 닫는다(클라는 재접속하지 않는다) */
+  closeAll(code: number): void {
+    const all: Session[] = [...this.teachers];
+    for (const p of this.players.values()) if (p.sess) { all.push(p.sess); p.sess = null; }
+    this.teachers.clear();
+    for (const s of all) { s.room = null; s.pid = null; try { s.conn.close(code); } catch { /* 끊김 */ } }
   }
 
   private kick(p: Player, now: number): void {
@@ -420,7 +504,7 @@ export class Room {
     }
     if (this.active()) this.stepChasers(now, dt);
     this.greets = [];
-    if (this.phase === 'playing' && this.endsAt !== null && now >= this.endsAt) this.end();
+    if (this.phase === 'playing' && this.endsAt !== null && now >= this.endsAt) this.end(now);
     if (this.phase === 'ended') { this.noises = []; return; }
     this.broadcastSnaps(now);
     if (this.ticks % TEAM_EVERY === 0) { this.broadcastTeams(); this.broadcastOverview(now); }
@@ -438,7 +522,7 @@ export class Room {
       const r = p.rescue;
       if (!r) continue;
       const q = this.players.get(r.target);
-      if (!p.sess || p.state !== 'free' || !q || q.state !== 'caught' || !inRoom(p, HOLD, SRV.TEAM_ROOM_SLACK)) { p.rescue = null; continue; }
+      if (!p.sess || p.state !== 'free' || !q || q.state !== 'caught' || q.team !== p.team || !inRoom(p, HOLD, SRV.TEAM_ROOM_SLACK)) { p.rescue = null; continue; }
       if (now - r.since < RULES.RESCUE_HOLD_S * 1000) continue;
       p.rescue = null;
       this.addScore(p.team, SCORE.RESCUE);
@@ -591,7 +675,7 @@ export class Room {
   /** 서버가 위치를 정한다(시작·졸음 이동·T2-3 잡힘/풀려남). 연결돼 있으면 correct 를 보낸다. */
   place(p: Player, s: Spot, why: 'spawn' | 'caught' | 'release', now: number): void {
     p.f = s.f; p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.run = false; p.crouch = false;
-    p.move = freshMove(s.f, s.x, s.z, now); p.correctedAt = now;
+    p.move = freshMove(s.f, s.x, s.z, now); p.correctedAt = now; p.anchor = { ...s };
     this.send(p.sess, { t: 'correct', f: s.f, x: s.x, z: s.z, yaw: s.yaw, why });
   }
 
@@ -624,6 +708,14 @@ export class Room {
     return Array.from({ length: this.teams }, (_, i) => ({ team: i + 1, keys: [], solved: [], score: this.scores[i] ?? 0, escapedRank: null }));
   }
 
+  /** 그 세계·층에서 사람 사이를 막는 것: 층의 벽 + 지금 닫히거나 잠긴 문(내린 블라인드). except = 판정 대상 사물 자신 */
+  private blockers(wk: number, f: FloorId, except?: string): Segment[] {
+    const fl = FLOORS.get(f);
+    if (!fl) return [];
+    const w = this.world(wk);
+    return sightWalls(fl, (id) => (id === except ? 'open' : w.states.get(id)));
+  }
+
   private toWorld(wk: number, msg: S2C): void {
     const to: Session[] = [];
     for (const p of this.players.values()) if (p.sess && this.worldKey(p) === wk) to.push(p.sess);
@@ -641,10 +733,17 @@ export class Room {
   private send(sess: Session | null, msg: S2C): void {
     if (sess) this.sendRaw([sess], JSON.stringify(msg));
   }
-  /** droppable: 느린 연결에는 건너뛰어도 되는 메시지(snap·team) */
+  /** droppable: 느린 연결에는 건너뛰어도 되는 메시지(snap·team). 버퍼가 HARD_BUF 를 넘은 연결은 끊는다(다음 Hub 틱이 졸음 처리) */
   private sendRaw(to: Session[], data: string, droppable = false): void {
     for (const s of to) {
-      if (droppable && (s.conn.buffered?.() ?? 0) > SRV.SLOW_BUF) continue;
+      if (s.dead) continue;
+      const buf = s.conn.buffered?.() ?? 0;
+      if (buf > SRV.HARD_BUF) {
+        s.dead = true;
+        try { if (s.conn.terminate) s.conn.terminate(); else s.conn.close(); } catch { /* 이미 끊김 */ }
+        continue;
+      }
+      if (droppable && buf > SRV.SLOW_BUF) continue;
       try { s.conn.send(data); } catch { /* 끊긴 연결: close 이벤트가 정리한다 */ }
     }
   }

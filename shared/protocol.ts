@@ -40,7 +40,7 @@ export type C2S =
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
   | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number }                    // kick 의 arg = 플레이어 id
-  | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 로비에서만, 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
+  | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
   | { t: 'greet' };                                                                // 낮(lobby)에 교무부장님 앞에서 '조사' → 같은 층·CHASER.GREET_DIST 안이면 멈춰 합장 인사(S chaserSay dayBow). 그 밖은 무시
 
 // ---------- 서버 -> 클라 ----------
@@ -79,7 +79,8 @@ export type S2C =
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 /** PoseTuple 6번째 값. 서버가 그 사람의 최근 pose 의 run/crouch 로 정한다(crouch 가 run 보다 우선). 걷기·멈춤은 클라가 보간 속도로 구분 */
 export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
-/** 서버가 일부러 끊을 때의 WebSocket close 코드. 클라 net 은 4000 이상이면 다시 접속하지 않는다(그 밖의 끊김은 token 으로 재접속) */
+/** 서버가 일부러 끊을 때의 WebSocket close 코드. 클라 net 은 4000 이상이면 다시 접속하지 않는다(그 밖의 끊김은 token 으로 재접속).
+ *  TIMEOUT = hello 없음, 또는 끝난 방 정리(판이 끝나고 서버 SRV.ENDED_KEEP_MS 뒤, T2-5a). 하트비트·버퍼 초과로 끊을 때는 코드 없이 끊는다(재접속) */
 export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 4004, ABUSE: 4005 } as const;
 /** 교사 연결의 welcome.you. 플레이어 id 는 1부터 */
 export const TEACHER_ID = 0;

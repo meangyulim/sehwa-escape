@@ -29,6 +29,8 @@ export interface NetDeps {
   now(): number;
   later(fn: () => void, ms: number): unknown;
   cancel(id: unknown): void;
+  /** 0..1 for reconnect jitter (default Math.random). */
+  random?(): number;
 }
 
 export interface GameNet {
@@ -53,7 +55,8 @@ export interface GameNet {
 
 const TOKEN_KEY = 'sehwa.session';
 const OPEN = 1;
-/** Reconnect wait: RETRY_MS × 2^n up to RETRY_MAX_MS, forever until welcome or a CLOSE code. */
+/** Reconnect wait: RETRY_MS × 2^n up to RETRY_MAX_MS, times a random 0.5..1 (jitter, so 30 tablets dropped by one Wi-Fi blip
+ *  do not all come back in the same instant), forever until welcome or a CLOSE code. */
 export const RETRY_MS = 500;
 export const RETRY_MAX_MS = 5000;
 
@@ -90,6 +93,13 @@ export function createNet(deps: NetDeps): GameNet {
         if (hello) hello = { t: 'hello', room: m.room, name: hello.name, role: m.role, token: m.token };
         save({ room: m.room, role: m.role, token: m.token });
         break;
+      case 'error':
+        // A reconnect into a room that is gone (server restart, room cleaned up): forget the dead token so the next hello is fresh.
+        if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin')) {
+          save(null);
+          if (hello?.token) hello = { t: 'hello', room: hello.room, name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams };
+        }
+        break;
       case 'snap':
         offset = nextOffset(offset, m.ts - deps.now());
         pushSnap(snaps, { f: m.f, ts: m.ts, p: m.p, c: m.c });
@@ -122,9 +132,10 @@ export function createNet(deps: NetDeps): GameNet {
       const was = welcomed;
       welcomed = false;
       if (!opened && reject) return reject(new Error('connect failed'));
-      if (e.code === CLOSE.KICKED) save(null);
+      // kicked / teacher token no longer valid / room cleaned up after the game: the saved token is useless
+      if (e.code === CLOSE.KICKED || e.code === CLOSE.BAD_PIN || e.code === CLOSE.TIMEOUT) save(null);
       if (stopped || e.code >= 4000 || !hello?.token || (!was && tries === 0)) return;
-      const wait = Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** tries++);
+      const wait = Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** tries++) * (0.5 + 0.5 * (deps.random ?? Math.random)());
       timer = deps.later(() => { timer = null; if (!stopped) open(); }, wait);
     };
   }

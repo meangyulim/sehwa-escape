@@ -4,3 +4,4 @@ dist/
 client/public/private/
 *.log
 tools/out/
+logs/
