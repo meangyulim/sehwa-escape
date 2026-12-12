@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PAL, TEAM_COLORS } from './palette';
 import { rbox, cyl, sphere, capsule, paint, at } from './geo';
 import { mergeColored, type Part } from './props';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, contactShadowMaterial } from './materials';
 
 export type CharKind = 'student' | 'chaser';
@@ -28,6 +29,8 @@ export interface Character {
   /** 랜턴 아래 바닥 번짐(가산) */
   glowDecal: THREE.ShaderMaterial | null;
   setState(s: CharState): void;
+  /** 교무부장님 표정(학생은 무시). setState가 상태에 맞춰 자동으로 바꾸고, 이것으로 덮어쓸 수 있다. 바뀔 때 한 번 깜빡인 뒤 넘어간다 */
+  setExpression(e: ChaserExpr): void;
   /** 0~1: 그 조가 모은 쪽지 비율. 랜턴 호박색의 채도·번짐을 아주 조금 키운다(ART 3-1절 뒤집힘) */
   setWarmth(w: number): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
@@ -91,7 +94,122 @@ function buildArm(sleeve: number, skin: number, len: number, sleeveLen: number, 
   return g;
 }
 
-function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; faceParts: THREE.Object3D[] } {
+/** 교무부장님 표정: 기본 미소 / 살짝 놀람("어머") / 눈웃음(잡았을 때·엔딩). blink는 전환·눈 깜빡임용 */
+export type ChaserExpr = 'smile' | 'surprised' | 'eyesmile';
+type FaceFrame = ChaserExpr | 'blink';
+interface ChaserFace { set(f: FaceFrame): void }
+
+// 얼굴 그림 영역(머리 그룹 기준 m): x -0.2~0.2, y 0.085~0.485 를 512px 캔버스에 그린다
+const FX0 = -0.2, FY0 = 0.085, FSZ = 0.4, FPX = 512;
+const fx = (x: number) => ((x - FX0) / FSZ) * FPX, fy = (y: number) => (1 - (y - FY0) / FSZ) * FPX, fw = (w: number) => (w / FSZ) * FPX;
+
+/** 평면 도형만으로 얼굴을 그린다(SPACES v0.3 3: 사진풍·그라디언트 음영 금지, 학생과 같은 굵기의 단순한 선과 점) */
+function drawFace(f: FaceFrame): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = c.height = FPX;
+  const g = c.getContext('2d')!;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const INK = '#2a1d18', BROW = '#5b4232', LIP = '#c4535f';
+  const EX = 0.092, EY = 0.302;
+  // 홍조: 옅은 장밋빛 타원(평면)
+  g.fillStyle = f === 'eyesmile' ? 'rgba(236,128,122,0.42)' : 'rgba(236,132,124,0.3)';
+  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(fx(sx * 0.15), fy(0.232), fw(0.032), fw(0.019), 0, 0, Math.PI * 2); g.fill(); }
+  // 눈썹: 가늘고 완만한 호, 바깥쪽이 살짝 내려간다
+  const lift = f === 'surprised' ? 0.016 : f === 'eyesmile' ? -0.004 : 0;
+  g.strokeStyle = BROW; g.lineWidth = fw(0.0065);
+  for (const sx of [-1, 1]) {
+    g.beginPath(); g.moveTo(fx(sx * 0.056), fy(0.368 + lift));
+    g.quadraticCurveTo(fx(sx * 0.094), fy(0.386 + lift * 1.4), fx(sx * 0.134), fy(0.357 + lift * 0.6)); g.stroke();
+  }
+  // 눈
+  g.strokeStyle = INK; g.fillStyle = INK;
+  for (const sx of [-1, 1]) {
+    const ex = sx * EX;
+    if (f === 'eyesmile') {           // 눈웃음: 위로 볼록한 호
+      g.lineWidth = fw(0.0075);
+      g.beginPath(); g.moveTo(fx(ex - 0.019), fy(EY - 0.004)); g.quadraticCurveTo(fx(ex), fy(EY + 0.021), fx(ex + 0.019), fy(EY - 0.004)); g.stroke();
+      continue;
+    }
+    if (f === 'blink') {              // 감은 눈: 살짝 아래로 처진 선
+      g.lineWidth = fw(0.007);
+      g.beginPath(); g.moveTo(fx(ex - 0.018), fy(EY + 0.002)); g.quadraticCurveTo(fx(ex), fy(EY - 0.008), fx(ex + 0.018), fy(EY - 0.002)); g.stroke();
+      continue;
+    }
+    const big = f === 'surprised';
+    const rx = big ? 0.0175 : 0.0155, ry = big ? 0.023 : 0.0185;
+    g.beginPath(); g.ellipse(fx(ex), fy(EY), fw(rx), fw(ry), 0, 0, Math.PI * 2); g.fill();
+    // 처진 눈매: 눈 위 짧은 눈꺼풀 선, 바깥 끝이 아래로
+    g.lineWidth = fw(0.0055);
+    g.beginPath(); g.moveTo(fx(ex - sx * 0.021), fy(EY + ry * 0.75));
+    g.quadraticCurveTo(fx(ex + sx * 0.002), fy(EY + ry + (big ? 0.012 : 0.008)), fx(ex + sx * 0.026), fy(EY + (big ? 0.008 : 0.001))); g.stroke();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(fx(ex - 0.0055), fy(EY + 0.0065), fw(0.0052), 0, Math.PI * 2); g.fill();
+    g.fillStyle = INK;
+  }
+  // 입: 입꼬리가 올라간 잔잔한 미소(장밋빛 초승달). 놀람은 작은 동그라미
+  g.fillStyle = LIP;
+  if (f === 'surprised') {
+    g.beginPath(); g.ellipse(fx(0), fy(0.205), fw(0.011), fw(0.013), 0, 0, Math.PI * 2); g.fill();
+  } else {
+    const w = f === 'eyesmile' ? 0.038 : 0.033, d = f === 'eyesmile' ? 0.032 : 0.027;
+    g.beginPath(); g.moveTo(fx(-w), fy(0.213));
+    g.quadraticCurveTo(fx(0), fy(0.213 - d), fx(w), fy(0.213));
+    g.quadraticCurveTo(fx(0), fy(0.213 - d * 0.45), fx(-w), fy(0.213));
+    g.fill();
+  }
+  return c;
+}
+
+/** 얼굴 앞면에 감기는 그림 껍질: 피부 구의 앞쪽 삼각형만 복사해 정면 투영 UV를 준다. 표정마다 캔버스 한 장 */
+function buildChaserFace(head: THREE.Group, skin: THREE.BufferGeometry, cy: number): ChaserFace {
+  const src = skin.index ? skin.toNonIndexed() : skin.clone();
+  const sp = src.getAttribute('position') as THREE.BufferAttribute;
+  const pos: number[] = [], uv: number[] = [];
+  for (let t = 0; t < sp.count; t += 3) {
+    let ok = true;
+    for (let k = 0; k < 3; k++) {
+      const x = sp.getX(t + k), y = sp.getY(t + k), z = sp.getZ(t + k);
+      if (z < 0.06 || x < FX0 - 0.02 || x > FX0 + FSZ + 0.02 || y < FY0 - 0.02 || y > FY0 + FSZ + 0.02) ok = false;
+    }
+    if (!ok) continue;
+    for (let k = 0; k < 3; k++) {
+      const x = sp.getX(t + k), y = sp.getY(t + k), z = sp.getZ(t + k);
+      const k2 = 1.004;
+      pos.push(x * k2, cy + (y - cy) * k2, z * k2);
+      uv.push((x - FX0) / FSZ, (y - FY0) / FSZ);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  const frames = new Map<FaceFrame, THREE.CanvasTexture>();
+  for (const f of ['smile', 'surprised', 'eyesmile', 'blink'] as const) {
+    const t = new THREE.CanvasTexture(drawFace(f));
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    frames.set(f, t);
+  }
+  const m = new THREE.MeshStandardMaterial({ map: frames.get('smile')!, transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.renderOrder = 2;
+  head.add(mesh);
+  return { set(f) { const t = frames.get(f)!; if (m.map !== t) { m.map = t; } } };
+}
+
+/** 머리카락 윤기 띠(그림의 밝은 갈색 하이라이트): 정수리 둘레 한 줄을 밝게. 밤에 갈색 머리가 뒤에서 검은 공으로 보였다(12/12) */
+function sheen(part: Part, cy: number, color: number): Part {
+  const pos = part.g.getAttribute('position') as THREE.BufferAttribute, col = part.g.getAttribute('color') as THREE.BufferAttribute;
+  const c = new THREE.Color(), hi = new THREE.Color(color), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.set(pos.getX(i), pos.getY(i) - cy, pos.getZ(i)).normalize();
+    const k = Math.exp(-((v.y - 0.62) ** 2) / 0.018);
+    c.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(hi, k * 0.75);
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  return part;
+}
+
+function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; face: ChaserFace | null } {
   const chaser = kind === 'chaser';
   const s = chaser ? 1 : 0.93;
   const root = new THREE.Group();
@@ -100,14 +218,20 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   hips.position.y = hipY;
 
   // ---- 다리 ----
-  const legCol = chaser ? 0x2b2e35 : (o.gym ? 0x1f2a4a : SKIN);
+  const legCol = chaser ? 0xd6b49c : (o.gym ? 0x1f2a4a : SKIN);   // 교무부장님: 살색 스타킹(피부보다 한 톤 짙고 덜 붉게)
   const legs: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(sx * 0.085 * s, 0, 0);
     const parts: Part[] = [C(at(capsule(0.072 * s, 0.24 * s, 3, 8), 0, -0.19 * s, 0), legCol)];
     if (!chaser && !o.gym) parts.push(C(at(cyl(0.068 * s, 0.07 * s, 0.1 * s, 8), 0, -0.34 * s, 0), 0xf4f4f0));       // 흰 양말
-    const shoe = rbox(0.13 * s, 0.075 * s, 0.21 * s, 0.035 * s, 2);
-    parts.push(C(at(shoe, 0, -0.39 * s, 0.03 * s), chaser ? 0x121318 : 0x2a2622));
+    if (chaser) {
+      // 굽 낮은 구두: 앞코가 둥근 얕은 펌프스 + 뒤꿈치 낮은 굽(또각 소리의 주인)
+      parts.push(C(at(rbox(0.115, 0.05, 0.2, 0.024, 2), 0, -0.392, 0.035), 0x141519));
+      parts.push(C(at(rbox(0.06, 0.04, 0.05, 0.01), 0, -0.405, -0.045), 0x0e0f12));
+    } else {
+      const shoe = rbox(0.13 * s, 0.075 * s, 0.21 * s, 0.035 * s, 2);
+      parts.push(C(at(shoe, 0, -0.39 * s, 0.03 * s), 0x2a2622));
+    }
     leg.add(partMesh(parts, mat));
     hips.add(leg); legs.push(leg);
   }
@@ -118,21 +242,48 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   let bag: THREE.Group | null = null;
   if (chaser) {
     const JK = 0x4a5266, JK_D = 0x363c4c;        // 진회색에 남색 기운 (P-6 4)
-    const body = cyl(0.17, 0.23, 0.5, 16); body.scale(1, 1, 0.82);
-    tp.push(C(at(body, 0, 0.25, 0), JK, JK_D));
-    const hem = cyl(0.235, 0.245, 0.08, 16); hem.scale(1, 1, 0.84);
-    tp.push(C(at(hem, 0, 0.02, 0), JK_D));
+    // 몸에 부드럽게 맞는 테일러드 재킷(참고 그림 12/12): 허리가 살짝 들어가고 가슴·엉덩이 쪽이 둥근 회전체
+    const prof: [number, number][] = [[0, -0.035], [0.236, -0.035], [0.24, 0.0], [0.222, 0.08], [0.192, 0.19], [0.2, 0.27], [0.212, 0.35], [0.198, 0.43], [0.16, 0.5], [0, 0.5]];
+    const body = new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 18); body.scale(1, 1, 0.82);
+    tp.push(C(body, JK, JK_D));
     // 어깨 덮개: 몸통과 팔 사이 각진 단차를 둥글게 잇는다
     const yoke = sphere(0.2, 16, 8); yoke.scale(1.12, 0.42, 0.82);
     tp.push(C(at(yoke, 0, 0.47, 0), JK));
-    // 흰 이너 + 라펠 (r2: 조각 여러 개가 외곽선과 겹쳐 어수선했다) → 이너 한 장 + 매끈한 라펠 한 쌍만. 깃 조각 없음
-    tp.push(C(at(rbox(0.11, 0.2, 0.02, 0.01), 0, 0.39, 0.148, 0, -0.2, 0), 0xb8b4ab));   // 흰 이너(회백: 바로 앞 랜턴에 타지 않게)
+    // 흰 라운드넥 이너 + 노치드 라펠 한 쌍(라펠 위에 작은 윗깃, 사이에 V 홈) — r2: 조각이 많으면 어수선 → 부품 수를 늘리지 않고 모양만
+    tp.push(C(at(rbox(0.12, 0.2, 0.02, 0.01), 0, 0.39, 0.148, 0, -0.2, 0), 0xc4c0b7));   // 흰 이너(회백: 바로 앞 랜턴에 타지 않게)
+    const neckline = new THREE.TorusGeometry(0.068, 0.012, 5, 12, Math.PI); neckline.rotateX(Math.PI / 2 + 0.25); neckline.rotateY(Math.PI);
+    tp.push(C(at(neckline, 0, 0.47, 0.03), 0xc4c0b7));                                              // 라운드넥 테두리
     for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.06, 0.3, 0.022, 0.011), sx * 0.062, 0.355, 0.162, 0, -0.18, sx * 0.34), JK_D));
+      tp.push(C(at(rbox(0.066, 0.27, 0.022, 0.011), sx * 0.066, 0.34, 0.165, 0, -0.18, sx * 0.34), JK_D));
+      tp.push(C(at(rbox(0.06, 0.05, 0.02, 0.01), sx * 0.1, 0.475, 0.12, 0, -0.5, sx * -0.5), JK_D));   // 윗깃(노치)
     }
-    tp.push(C(at(sphere(0.013, 6, 4), 0, 0.17, 0.19), 0x1a1c20));                                 // 단추
-    tp.push(C(at(sphere(0.013, 6, 4), 0, 0.09, 0.195), 0x1a1c20));
-    for (const sx of [-1, 1]) tp.push(C(at(rbox(0.1, 0.012, 0.02, 0.004), sx * 0.12, 0.13, 0.19, sx * 0.25), JK_D));   // 주머니 덮개
+    // 진주 목걸이: 이너 위 목둘레를 따라 작은 진주 한 줄
+    for (let k = 0; k <= 12; k++) {
+      const a = (k / 12 - 0.5) * Math.PI * 1.15;
+      tp.push(C(at(sphere(0.0105, 6, 4), Math.sin(a) * 0.082, 0.452 - Math.cos(a) * 0.03, Math.cos(a) * 0.082 * 0.92 + 0.045), 0xf4efe4));
+    }
+    // 작은 브로치: 왼쪽(본인 기준) 라펠 위 금색 테 + 진주
+    tp.push(C(at(cyl(0.019, 0.019, 0.008, 10), 0.082, 0.33, 0.187, Math.PI / 2 - 0.2), 0xc8a45e));
+    tp.push(C(at(sphere(0.01, 6, 4), 0.082, 0.33, 0.193), 0xf4efe4));
+    tp.push(C(at(sphere(0.013, 6, 4), 0, 0.2, 0.192), 0x23262e));                                 // 단추
+    tp.push(C(at(sphere(0.013, 6, 4), 0, 0.11, 0.196), 0x23262e));
+    for (const sx of [-1, 1]) tp.push(C(at(rbox(0.1, 0.012, 0.02, 0.004), sx * 0.125, 0.1, 0.188, sx * 0.25), JK_D));   // 주머니 덮개
+    // 무릎 아래 A라인 주름 치마(몸통이 아닌 골반에 붙여 추격 때 몸을 숙여도 치마는 아래로 떨어진다)
+    const SK = 0x2e3341;
+    const skirt = new THREE.CylinderGeometry(0.2, 0.262, 0.235, 24, 2);
+    {
+      const sp = skirt.getAttribute('position') as THREE.BufferAttribute;
+      for (let k = 0; k < sp.count; k++) {
+        const x = sp.getX(k), y = sp.getY(k), z = sp.getZ(k), rr = Math.hypot(x, z);
+        if (rr < 1e-4) continue;
+        const a = Math.atan2(z, x), tt = (0.1175 - y) / 0.235;
+        const f = 1 + 0.045 * Math.max(0, Math.cos(a * 12)) * tt;      // 아래로 갈수록 깊어지는 부드러운 주름
+        sp.setXYZ(k, x * f, y, z * f * 0.86);
+      }
+      skirt.computeVertexNormals();
+    }
+    const skirtMesh = partMesh([C(at(skirt, 0, -0.1, 0), SK, dark(SK, 0.8))], mat);
+    hips.add(skirtMesh);
     tp.push(C(at(cyl(0.07, 0.08, 0.06, 10), 0, 0.5, 0), SKIN));                                   // 목
   } else {
     const shirt = o.gym ? 0x8d9298 : 0xf4f4f0;
@@ -192,15 +343,25 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     return C(new THREE.TubeGeometry(curve, 14, r, 5, false), color);
   };
   // 피부 구: 볼터치는 정점색으로 스며들게(경계 없음)
-  const skin = sphere(hr, 32, 22); skin.translate(0, cy, 0);
-  paint(skin, SKIN);
+  const skin = chaser ? sphere(hr, 56, 40) : sphere(hr, 32, 22); skin.translate(0, cy, 0);   // 교무부장님은 1.5m 근접 검수: 머리카락과 만나는 선이 계단처럼 깨지지 않게 촘촘히
+  if (chaser) {
+    // 둥근 달걀형(SPACES v0.3 4): 눈 아래로 볼·턱을 조금 좁히고 턱선을 완만하게 늘인다
+    const sp = skin.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) {
+      const y = sp.getY(i); if (y >= cy) continue;
+      const t = (cy - y) / hr;
+      sp.setXYZ(i, sp.getX(i) * (1 - 0.075 * t), cy - (cy - y) * 1.05, sp.getZ(i) * (1 - 0.03 * t));
+    }
+    skin.computeVertexNormals();
+  }
+  paint(skin, chaser ? 0xeeccb2 : SKIN);
   {
     const pos = skin.getAttribute('position') as THREE.BufferAttribute, col = skin.getAttribute('color') as THREE.BufferAttribute;
     const blushC = new THREE.Color(0xf2a08a), base = new THREE.Color(SKIN), c = new THREE.Color();
     const bx = chaser ? 0.17 : 0.16, by = hr * (chaser ? 0.76 : 0.74);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      if (z < 0) continue;
+      if (z < 0 || chaser) continue;   // 교무부장님 홍조는 얼굴 그림(평면)에서
       const d = Math.min(Math.hypot(x - bx, (y - by) * 1.5), Math.hypot(x + bx, (y - by) * 1.5));
       const k = 1 - THREE.MathUtils.smoothstep(d, 0.015, 0.065);
       c.copy(base).lerp(blushC, k * 0.75);
@@ -208,28 +369,41 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     }
   }
   head.add(partMesh([{ key: 'c', g: skin }], faceMat));
+  const chaserFace = chaser ? buildChaserFace(head, skin, cy) : null;
   const hp: Part[] = [];
-  const hairCol = chaser ? 0x684430 : [0x2a211c, 0x3a2a20, 0x1e1a18][o.hair ?? 0]!;
-  const hairDark = dark(hairCol);
-  const faceParts: THREE.Object3D[] = [];
+  const hairCol = chaser ? 0x94705a : [0x2a211c, 0x3a2a20, 0x1e1a18][o.hair ?? 0]!;
+  const hairDark = chaser ? 0x5c4334 : dark(hairCol);   // 밤의 푸른 빛에서 갈색이 검게 죽어 실제보다 밝게(12/12)
   if (chaser) {
     // 옆 가르마의 볼륨 있는 짧은 머리 (P-6 4: 정수리 위 덩어리=상투 없음). 윤곽은 둥근 헬멧 한 덩어리 + 이마로 쓸어 넘긴 앞머리 + 귀 덮는 옆 볼륨
-    const cap = sphere(hr * 1.1, 28, 18); cap.scale(1.06, 0.94, 1.02);
-    hp.push(C(at(cap, 0, hr * 1.02, -0.055), hairCol, hairDark));
+    const cap = sphere(hr * 1.1, 56, 36); cap.scale(1.06, 0.94, 1.02);
+    hp.push(sheen(C(at(cap, 0, hr * 1.02, -0.055), hairCol, hairDark), hr * 1.02, 0xc29a7a));
     const back = sphere(hr * 1.02, 20, 14); back.scale(1.06, 0.9, 0.9);
     hp.push(C(at(back, 0, hr * 0.78, -0.1), hairCol, hairDark));
-    // 앞머리: 가르마(왼쪽 위)에서 오른쪽 관자놀이로 비스듬히 흘러내린다. 수평 띠로 두면 모자 챙처럼 읽혀서 기울기를 크게 준다
-    const sweep = sphere(0.2, 18, 12); sweep.scale(1.25, 0.46, 0.6); sweep.rotateZ(-0.55);
-    hp.push(C(at(sweep, 0.07, hr * 1.36, 0.15), hairCol));
-    const tip = sphere(0.09, 12, 8); tip.scale(0.9, 1.3, 0.8);
-    hp.push(C(at(tip, 0.2, hr * 1.1, 0.16), hairCol));            // 오른쪽 관자놀이로 내려온 끝
+    // 앞머리(참고 그림 12/12): 가르마는 본인 왼쪽(+x, 그림 오른쪽). 이마 위로 볼륨 있게 넘어가 본인 오른쪽 관자놀이로 비스듬히 흘러내린다. 수평 띠로 두면 모자 챙처럼 읽혀서 기울기를 크게 준다
+    const sweep = sphere(0.2, 32, 20); sweep.scale(1.25, 0.46, 0.6); sweep.rotateZ(0.55);
+    hp.push(C(at(sweep, -0.07, hr * 1.36, 0.165), hairCol));
+    const tip = sphere(0.09, 22, 14); tip.scale(0.9, 1.3, 0.8);
+    hp.push(C(at(tip, -0.2, hr * 1.1, 0.16), hairCol));           // 본인 오른쪽 관자놀이로 내려온 끝
+    // 밝은 갈색 가닥 몇 줄(SPACES v0.3 1): 앞머리 덩어리 표면을 따라 흐르는 가는 관
+    {
+      const rz = new THREE.Matrix4().makeRotationZ(0.55), tr = new THREE.Vector3(-0.07, hr * 1.36, 0.165);
+      const onSweep = (u: number, c1: number, c2: number) => {
+        const d = new THREE.Vector3(Math.sin(u), c1, c2).normalize();
+        return d.set(d.x * 0.25, d.y * 0.092, d.z * 0.12).multiplyScalar(1.03).applyMatrix4(rz).add(tr);
+      };
+      for (const [c1, c2, u0, u1] of [[0.7, 0.6, -0.8, 0.7], [0.95, 0.3, -0.4, 1.0]] as const) {
+        const pts = Array.from({ length: 7 }, (_, k) => onSweep(u0 + ((u1 - u0) * k) / 6, c1, c2));
+        hp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0042, 4, false), 0x95705a));
+      }
+    }
     // 가르마 쪽 볼륨: 정수리 왼쪽이 살짝 솟아 윤곽이 비대칭이 된다(상투처럼 위로 뾰족하지 않게 넓고 낮게)
-    const part = sphere(0.15, 14, 10); part.scale(1.15, 0.55, 1.25);
-    hp.push(C(at(part, -0.13, hr * 1.62, 0.0), hairCol, hairDark));
+    const part = sphere(0.15, 36, 20); part.scale(1.15, 0.55, 1.25);
+    hp.push(C(at(part, 0.13, hr * 1.62, 0.0), hairCol, hairDark));
     for (const sx of [-1, 1]) {
-      const side = sphere(0.135, 14, 10); side.scale(0.72, 0.95, 1.05);
+      const side = sphere(0.135, 36, 24); side.scale(0.72, 0.95, 1.05);
       hp.push(C(at(side, sx * 0.272, hr * 1.0, 0.02), hairCol, hairDark));      // 귀를 덮고 귓불 위에서 끝나는 옆 볼륨
-      hp.push(C(at(sphere(0.022, 10, 8), sx * 0.302, hr * 0.56, 0.03), 0xf7f3ea));   // 진주 귀걸이 (옆머리 바로 아래)
+      hp.push(C(at(sphere(0.022, 10, 8), sx * 0.302, hr * 0.53, 0.03), 0xf7f3ea));   // 진주 드롭 귀걸이 (옆머리 바로 아래, 작게)
+      hp.push(C(at(sphere(0.008, 6, 4), sx * 0.3, hr * 0.62, 0.03), 0xc8a45e));     // 고리
     }
   } else {
     hp.push(C(at(sphere(hr * 1.07, 20, 14), 0, hr * 1.0, -0.06), hairCol, hairDark));
@@ -254,35 +428,40 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   head.add(partMesh(hp, mat));
 
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
-  const fp: Part[] = [];
+  // 교무부장님의 눈·눈썹·입·홍조는 얼굴 앞면에 감긴 평면 그림(buildChaserFace). 학생은 점 눈 + 입
   const ey = hr * (chaser ? 0.98 : 0.95);
-  const ex = chaser ? 0.1 : 0.095;
-  for (const sx of [-1, 1]) fp.push(tangentDisc(sx * ex, ey, chaser ? 0.025 : 0.023, 1.25, 0.002, 0x1a1410));
-  if (chaser) fp.push(surfaceTube([[-0.05, hr * 0.72], [-0.025, hr * 0.68], [0, hr * 0.665], [0.025, hr * 0.68], [0.05, hr * 0.72]], 0.008, 0.004, 0x7a3a2a));
-  else fp.push(surfaceTube([[-0.018, hr * 0.685], [0, hr * 0.672], [0.018, hr * 0.685]], 0.006, 0.003, 0x7a3a2a));
-  const face = new THREE.Mesh(mergeColored(fp), faceMat);
-  head.add(face); faceParts.push(face);
+  if (!chaser) {
+    const fp: Part[] = [];
+    for (const sx of [-1, 1]) fp.push(tangentDisc(sx * 0.095, ey, 0.023, 1.25, 0.002, 0x1a1410));
+    fp.push(surfaceTube([[-0.018, hr * 0.685], [0, hr * 0.672], [0.018, hr * 0.685]], 0.006, 0.003, 0x7a3a2a));
+    head.add(new THREE.Mesh(mergeColored(fp), faceMat));
+  }
 
   if (chaser) {
-    // 둥근 검은테 안경: 테는 얼굴 표면을 따라 기울고(뜬 것처럼 보이지 않게) 다리는 머리 옆면을 따라 귀까지
+    // 안경(SPACES v0.3 2): 가로로 긴 타원형 얇은 검은 테. 테는 얼굴 표면을 따라 기울고 다리는 머리 옆면을 따라 귀까지.
+    //   10m에서도 실루엣에 남게 테는 너무 가늘게 하지 않는다. 렌즈는 거의 투명(희미한 반사만)
     const gp: Part[] = [];
-    const GL = 0x16171c, ringR = 0.068;
-    const centers: THREE.Vector3[] = [];
+    const GL = 0x15161b, RX = 0.083, RY = 0.043, EX = 0.093, EY = ey;
+    const lens: THREE.BufferGeometry[] = [];
     for (const sx of [-1, 1]) {
-      const { p, n } = onHead(sx * 0.1, ey, 0.024);
-      centers.push(p);
-      const ring = new THREE.TorusGeometry(ringR, 0.011, 6, 24);
-      ring.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n));
-      ring.translate(p.x, p.y, p.z);
+      const { p, n } = onHead(sx * EX, EY, 0.026);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      const ell = Array.from({ length: 24 }, (_, k) => { const a = (k / 24) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * RX, Math.sin(a) * RY, 0); });
+      const ring = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ell, true), 48, 0.0075, 6, true);
+      ring.applyQuaternion(q); ring.translate(p.x, p.y, p.z);
       gp.push(C(ring, GL));
-      // 다리: 테 바깥 끝 → 귀 위 (머리 표면 바로 바깥)
-      const a = onHead(sx * (0.1 + ringR * 0.95), ey + 0.005, 0.02).p;
-      const b = onHead(sx * hr * 0.97, ey + 0.01, 0.016).p; b.z = Math.min(b.z, -0.02);
-      gp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, onHead(sx * hr * 0.86, ey + 0.008, 0.02).p, b]), 8, 0.007, 4, false), GL));
+      const lg = new THREE.CircleGeometry(1, 24); lg.scale(RX, RY, 1); lg.applyQuaternion(q); lg.translate(p.x, p.y, p.z);
+      lens.push(lg);
+      const a = onHead(sx * (EX + RX * 0.97), EY + 0.004, 0.022).p;
+      const b = onHead(sx * hr * 0.97, EY + 0.012, 0.016).p; b.z = Math.min(b.z, -0.02);
+      gp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, onHead(sx * hr * 0.86, EY + 0.009, 0.02).p, b]), 8, 0.0065, 4, false), GL));
     }
     gp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-      onHead(-0.1 + ringR, ey + 0.012, 0.026).p, onHead(0, ey + 0.02, 0.03).p, onHead(0.1 - ringR, ey + 0.012, 0.026).p]), 6, 0.007, 4, false), GL));
+      onHead(-EX + RX * 0.98, EY + 0.012, 0.028).p, onHead(0, EY + 0.02, 0.032).p, onHead(EX - RX * 0.98, EY + 0.012, 0.028).p]), 6, 0.0065, 4, false), GL));
     head.add(new THREE.Mesh(mergeColored(gp), faceMat));
+    const lensMesh = new THREE.Mesh(mergeGeometries(lens), new THREE.MeshStandardMaterial({ color: 0xdfe8f2, transparent: true, opacity: 0.1, roughness: 0.08, metalness: 0.2, depthWrite: false }));
+    lensMesh.renderOrder = 3;
+    head.add(lensMesh);
   }
 
   // ---- 팔 ----
@@ -290,12 +469,12 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   const sleeve = chaser ? 0x4a5266 : (o.gym ? 0x8d9298 : 0xf4f4f0);
   const armLen = chaser ? 0.36 : 0.32 * s;
   const cuff = chaser ? 0xc2beb5 : undefined;
-  const armL = buildArm(sleeve, SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
-  const armR = buildArm(sleeve, SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
+  const armL = buildArm(sleeve, chaser ? 0xe8c6aa : SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
+  const armR = buildArm(sleeve, chaser ? 0xe8c6aa : SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
   armL.position.set(-shoulderX, shoulderY, 0); armR.position.set(shoulderX, shoulderY, 0);
   torso.add(armL, armR);
 
-  return { root, hips, torso, head, legL: legs[0]!, legR: legs[1]!, armL, armR, bag, shoulderX, shoulderY, armLen, hipY, faceParts };
+  return { root, hips, torso, head, legL: legs[0]!, legR: legs[1]!, armL, armR, bag, shoulderX, shoulderY, armLen, hipY, face: chaserFace };
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -311,7 +490,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const chaser = kind === 'chaser';
   // 림라이트: 몸은 아주 약하게(금색 스티커 외곽 금지), 얼굴(머리 피부)만 또렷하게 (P-6 4)
   const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0) : characterMaterial(PAL.moon, 0.06, 3.5);
-  const faceMat = chaser ? characterMaterial(PAL.warm, 0.18, 2.6, 0.85) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
+  const faceMat = chaser ? characterMaterial(PAL.warm, 0.14, 2.6, 0.5) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
   const r = buildRig(kind, o, mat, faceMat);
   const root = r.root;
   root.name = kind;
@@ -356,17 +535,12 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2), glowDecal);
     floorGlow.position.y = 0.012; floorGlow.renderOrder = 2;
     root.add(floorGlow);
-    // 선생님 제공 얼굴 그림(private, 허락 전 커밋 금지)이 있으면 기본 얼굴 대신 쓴다
-    new THREE.TextureLoader().load('private/chaser-face.png', (t) => {
-      t.colorSpace = THREE.SRGBColorSpace;
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-      plane.position.set(0, 0.3, 0.31);
-      r.head.add(plane);
-      for (const f of r.faceParts) f.visible = false;
-    }, undefined, () => { /* 파일 없음: 기본 얼굴 유지 */ });
   }
 
   let phase = Math.random() * 10, t = 0, lanSwing = 0, bagSwing = 0, warmth = 0;
+  // 표정 전환: 새 표정 전에 0.09초 눈 감은 그림을 끼운다(딱 바뀌는 느낌 없이). 평소에는 3~5초마다 깜빡인다
+  let expr: ChaserExpr = 'smile', blinkT = 0, nextBlink = 2 + Math.random() * 3;
+  const setExpr = (e: ChaserExpr) => { if (!r.face || e === expr) return; expr = e; blinkT = 0.09; r.face.set('blink'); };
   // 부드러운 가중치 (이징)
   const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0 };
   const target = { ...w };
@@ -382,7 +556,9 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       target.peek = s === 'peek' ? 1 : 0;
       target.sigh = s === 'sigh' ? 1 : 0;
       target.catch = s === 'catch' ? 1 : 0;
+      setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' ? 'eyesmile' : 'smile');
     },
+    setExpression(e) { setExpr(e); },
     setWarmth(v) {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
@@ -394,6 +570,10 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     },
     update(dt, speed) {
       t += dt;
+      if (r.face) {
+        if (blinkT > 0) { blinkT -= dt; if (blinkT <= 0) r.face.set(expr); }
+        else if (expr !== 'eyesmile' && (nextBlink -= dt) <= 0) { blinkT = 0.11; nextBlink = 3 + Math.random() * 2.5; r.face.set('blink'); }
+      }
       target.move = Math.min(1, speed / 1.2);
       const k = 1 - Math.exp(-dt * 8);
       for (const key of Object.keys(w) as (keyof typeof w)[]) w[key] += (target[key] - w[key]) * k;
@@ -465,7 +645,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         lantern.rotation.x = lanSwing * (1 - w.pray);
         floorGlow.position.x = lantern.position.x; floorGlow.position.z = lantern.position.z;
         // 들어 올리면 빛 중심을 랜턴 몸통으로 내려 얼굴이 하얗게 타지 않게
-        if (warmLight) warmLight.position.y = 0.2 - 0.16 * w.peek;
+        if (warmLight) warmLight.position.y = 0.2 - 0.16 * w.peek - 0.1 * clasp;   // 합장 때 랜턴이 손 바로 아래라 손이 하얗게 타지 않게
         if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth));
       }
     },

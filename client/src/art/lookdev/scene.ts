@@ -13,6 +13,10 @@ import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../mat
 import { exterior } from './exterior';
 
 export const T = 0.18;          // 벽 두께
+/** 교실 책상 배치 값(T1-0g): 책상 폭 DW·깊이 DD, 의자 중심이 책상 중심 뒤로 CH, 의자 중심→등받이 끝 CB, 통로 최소 AISLE */
+export const DESK = { DW: 0.6, DD: 0.46, CH: 0.17, CB: 0.205, AISLE: 0.92 } as const;
+/** 교탁 중심의 앞벽(칠판)으로부터 거리 */
+const PODIUM_X = 0.98;
 export const CEIL_CLASS = 2.8;
 export const CEIL_CORR = 2.65;
 const DOOR_H = 2.1;
@@ -292,9 +296,9 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     P.place(fur, P.blackboard(), x0, FY, cz);
     P.place(fur, P.smartTV(), x0, FY, cz + 2.75);
     P.place(fur, P.clock(9, 42), x0, Y(2.45), cz);
-    P.place(fur, P.podium(), x0 + 1.2, FY, cz, Math.PI);
-    boxes.push(new THREE.Box3(new THREE.Vector3(x0 + 0.87, FY, cz - 0.58), new THREE.Vector3(x0 + 1.53, Y(1.05), cz + 0.58)));
-    blobs.push({ p: new THREE.Vector3(x0 + 1.2, FY, cz), sx: 1.0, sz: 1.5 });
+    P.place(fur, P.podium(), x0 + PODIUM_X, FY, cz, Math.PI);
+    boxes.push(new THREE.Box3(new THREE.Vector3(x0 + PODIUM_X - 0.33, FY, cz - 0.58), new THREE.Vector3(x0 + PODIUM_X + 0.33, Y(1.05), cz + 0.58)));
+    blobs.push({ p: new THREE.Vector3(x0 + PODIUM_X, FY, cz), sx: 1.0, sz: 1.5 });
     // 뒷벽(동쪽): 사물함 2단×15칸, 청소도구함, 게시판
     P.place(fur, P.classLockers(15, 0.43), x1, FY, 4.85, Math.PI);
     P.place(fur, P.cleaningCabinet(), x1, FY, 8.4, Math.PI);
@@ -302,7 +306,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     boxes.push(new THREE.Box3(new THREE.Vector3(x1 - 0.47, FY, 1.6), new THREE.Vector3(x1, Y(1.8), 8.9)));
     // 천장 형광등 (꺼짐)
     for (const fx of [0.3, 0.55, 0.8]) for (const fz of [3.2, 5.25, 7.3]) P.place(fur, P.fluorescent(1.25), r.rect.x0 + (r.rect.x1 - r.rect.x0) * fx, Y(CEIL_CLASS), fz);
-    // 책상 5열 × 6행 (인스턴싱)
+    // 책상: 2인 짝 3줄 × 4행 = 24석 (인스턴싱). 통로는 모두 0.9m 이상(T1-0g)
     deskInstances(r, main);
     if (main) {
       // 칠판 낙서 (글자만 캔버스로)
@@ -324,32 +328,46 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   }
 
   function deskInstances(r: RoomLayout, main: boolean): void {
-    const deskG = P.mergeColored(P.desk()), chairG = P.mergeColored(P.chair());
-    const n = 30;
-    const dm = new THREE.InstancedMesh(deskG, M.props, n), cm = new THREE.InstancedMesh(chairG, M.props, n);
+    // 선생님 피드백 3차(T1-0g): 플레이어(반지름 0.3)가 모든 세로 통로와 앞뒤 줄 사이를 걸어 지나갈 수 있게 실제 빈 폭 0.9m 이상.
+    //   책상 0.60×0.46(학생용 표준), 두 개씩 붙인 짝 3줄 × 4행 = 24석. 의자는 야자 뒤 정돈된 상태로 책상 밑에 밀어 넣는다
+    //   (의자를 다 빼 두면 9m 교실에 0.9m 줄 간격으로 3행 18석이 최대다).
+    //   세로 통로 = 창가·짝 사이·복도 벽 쪽 4개, 가로 통로 = 교탁 앞·줄 사이 3개·사물함 앞. 값은 아래 DESK에서 계산된다.
+    const { DW, DD, CH, CB, AISLE } = DESK;
+    const x0 = r.rect.x0 + T / 2, x1 = r.rect.x1 - T / 2;
+    const zA = 1.5 + T / 2, zB = 9 - T / 2;
+    const pairW = DW * 2 + 0.02;
+    const za = (zB - zA - pairW * 3) / 4;                      // 세로 통로 폭(4개)
+    const front = x0 + PODIUM_X + 0.33 + AISLE;                 // 첫 줄 책상 앞 모서리
+    const back = x1 - 0.47 - AISLE;                             // 마지막 줄 의자 등받이 끝 한계
+    const unit = DD / 2 + CH + CB;                              // 책상 앞 모서리 → 의자 등받이 끝
+    const pitch = (back - front - unit) / 3;                    // 줄 간격
+    const n = 24;
+    const dm = new THREE.InstancedMesh(P.mergeColored(P.desk()), M.props, n), cm = new THREE.InstancedMesh(P.mergeColored(P.chair()), M.props, n);
     dm.castShadow = cm.castShadow = true; dm.receiveShadow = cm.receiveShadow = true;
     let seed = Math.floor(r.rect.x0 * 137) % 233280;
     const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sD = new THREE.Vector3(DD / 0.5, 1, DW / 0.66), s1 = new THREE.Vector3(1, 1, 1);
     let i = 0;
     const deskPos: THREE.Vector3[] = [];
-    for (let row = 0; row < 6; row++) for (let col = 0; col < 5; col++) {
-      const x = r.rect.x0 + 2.5 + row * 1.05 + (rnd() - 0.5) * 0.06, z = 5.25 + (col - 2) * 1.25 + (rnd() - 0.5) * 0.08;
-      e.set(0, (rnd() - 0.5) * 0.08, 0); q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, FY, z), q, s); dm.setMatrixAt(i, m);
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) {
+      const pair = Math.floor(col / 2), side = col % 2 === 0 ? -1 : 1;
+      const pz = zA + za * (pair + 1) + pairW * (pair + 0.5);
+      const x = front + DD / 2 + row * pitch + (rnd() - 0.5) * 0.03, z = pz + side * (DW / 2 + 0.01);
+      e.set(0, (rnd() - 0.5) * 0.03, 0); q.setFromEuler(e);
+      m.compose(new THREE.Vector3(x, FY, z), q, sD); dm.setMatrixAt(i, m);
       deskPos.push(new THREE.Vector3(x, FY, z));
-      const out = 0.42 + rnd() * 0.12 + (rnd() > 0.8 ? 0.25 : 0);
-      e.set(0, (rnd() - 0.5) * 0.5, 0); q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x + out, FY, z + (rnd() - 0.5) * 0.12), q, s); cm.setMatrixAt(i, m);
-      boxes.push(new THREE.Box3(new THREE.Vector3(x - 0.27, FY, z - 0.34), new THREE.Vector3(x + 0.27, Y(0.75), z + 0.34)));
-      blobs.push({ p: new THREE.Vector3(x + 0.2, FY, z), sx: 1.1, sz: 0.95 });
+      e.set(0, (rnd() - 0.5) * 0.16, 0); q.setFromEuler(e);
+      m.compose(new THREE.Vector3(x + CH, FY, z + (rnd() - 0.5) * 0.04), q, s1); cm.setMatrixAt(i, m);
+      // 충돌: 책상 + 밀어 넣은 의자 한 덩어리 (보이는 만큼 막는다)
+      boxes.push(new THREE.Box3(new THREE.Vector3(x - DD / 2 - 0.01, FY, z - DW / 2), new THREE.Vector3(x + CH + CB, Y(0.75), z + DW / 2)));
+      blobs.push({ p: new THREE.Vector3(x + 0.12, FY, z), sx: 1.0, sz: 0.9 });
       i++;
     }
     dm.computeBoundingSphere(); cm.computeBoundingSphere();
     group.add(dm, cm);
     if (!main) return;
     // 이야기 소품: 펼친 문제집(단서, 은은한 호박색), 체육복, 물병, 가방
-    const d = (row: number, col: number) => deskPos[row * 5 + col]!;
+    const d = (row: number, col: number) => deskPos[row * 6 + col]!;
     const wb = d(2, 1);
     P.place(fur, P.workbook(), wb.x, wb.y + 0.73, wb.z, 0.25);
     const gm = M.warmGlow.clone();
@@ -370,14 +388,15 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     const note = new THREE.Mesh(noteG, new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.9, emissive: 0x3a2a10, emissiveMap: noteTex, emissiveIntensity: 0.5 }));
     note.position.set(wb.x - 0.08, wb.y + 0.735, wb.z + 0.24); note.rotation.y = -0.5;
     group.add(note);
-    const gj = d(3, 3); P.place(fur, P.gymJacket(), gj.x + 0.5, FY, gj.z);
-    const bt = d(1, 3); P.place(fur, P.bottle(), bt.x - 0.1, bt.y + 0.73, bt.z + 0.2);
-    for (const [row, col, c] of [[0, 4, 0x2a3550], [2, 0, 0x6a4a3a], [4, 2, 0x3a3a40], [5, 1, 0x7a2a3a]] as const) {
-      const p = d(row, col); P.place(fur, P.bag(c), p.x, Y(0.42), p.z + 0.43);
+    const gj = d(3, 3); P.place(fur, P.gymJacket(), gj.x + DESK.CH, FY, gj.z);
+    const bt = d(1, 2); P.place(fur, P.bottle(), bt.x - 0.1, bt.y + 0.73, bt.z + 0.18);
+    // 가방은 통로로 튀어나오지 않게 책상 위에 세워 둔다(T1-0g: 통로 0.9m)
+    for (const [row, col, c, ry] of [[0, 4, 0x2a3550, 0.2], [2, 5, 0x6a4a3a, -0.3], [3, 2, 0x3a3a40, 0.1], [1, 3, 0x7a2a3a, -0.15]] as const) {
+      const p = d(row, col); P.place(fur, P.bag(c), p.x + 0.04, Y(0.895), p.z + 0.08, ry);
     }
-    const wb2 = d(4, 3); P.place(fur, P.workbook(), wb2.x, wb2.y + 0.73, wb2.z, -0.4);
+    const wb2 = d(3, 4); P.place(fur, P.workbook(), wb2.x, wb2.y + 0.73, wb2.z, -0.4);
     // 엎드려 자던 자리: 의자 등받이에 흘러내린 무릎 담요 (STORY B0, 누가 덮어 줬는지는 말하지 않는다)
-    const bk = d(1, 0); P.place(fur, P.blanket(0x8a5a6a), bk.x + 0.48, FY, bk.z);   // r2: 단서 책상 앞을 가렸다 → 복도 쪽 앞줄로
+    const bk = d(1, 0); P.place(fur, P.blanket(0x8a5a6a), bk.x + DESK.CH, FY, bk.z);   // r2: 단서 책상 앞을 가렸다 → 복도 쪽 앞줄로
   }
 
   function stairwell(): void {

@@ -1,9 +1,10 @@
 // 기준 장면 캡처 (Playwright). 명령 한 번으로 고품질·저품질 각 5개 고정 시점을 1280x800으로 찍는다.
-//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5,6]
+//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5,6] [--chaser 0]
 // - dev 서버(5173)가 없으면 스스로 띄우고 끝나면 끈다. 이미 떠 있으면 건드리지 않는다.
 // - 설치된 Chrome(channel: 'chrome')을 쓴다. 브라우저를 따로 내려받지 않는다.
 // - 시점은 페이지의 ?view=N 고정 시점(client/src/art/lookdev/lookdev.ts VIEWS)을 쓴다.
 // - 결과: <out>/view{N}-{tier}.png, <out>/stats.json (fps·드로콜·삼각형·카메라 값·콘솔 에러)
+// - 교무부장님 검수(T1-0i): 고품질로 view 7 → chaser-close-high.png(1.5m 정면), view 8 → chaser-10m-high.png(10m 복도). --chaser 0 이면 생략
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -19,6 +20,7 @@ const out = resolve(process.cwd(), arg('out', join(root, 'tools', 'out', 'lookde
 const base = arg('url', 'http://localhost:5173/');
 const tiers = arg('tiers', 'high,low').split(',');
 const views = arg('views', '1,2,3,4,5,6').split(',').map(Number);
+const chaserShots = arg('chaser', '1') !== '0';
 const W = 1280, H = 800;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,7 +67,10 @@ try {
   const allErrors: string[] = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
-    for (const tier of tiers) for (const v of views) {
+    const jobs: { v: number; tier: string; name: string }[] = [];
+    for (const tier of tiers) for (const v of views) jobs.push({ v, tier, name: `view${v}-${tier}` });
+    if (chaserShots) jobs.push({ v: 7, tier: 'high', name: 'chaser-close-high' }, { v: 8, tier: 'high', name: 'chaser-10m-high' });
+    for (const { v, tier, name } of jobs) {
       const page = await ctx.newPage();
       const errs: string[] = [];
       page.on('console', (m: ConsoleMessage) => { if (m.type() === 'error') errs.push(`console: ${m.text()}`); });
@@ -79,7 +84,7 @@ try {
       catch { errs.push(`timeout: __ready 안 켜짐 ${url}`); }
       await sleep(1500);
 
-      const file = join(out, `view${v}-${tier}.png`);
+      const file = join(out, `${name}.png`);
       await page.screenshot({ path: file, type: 'png' });
       const info = await page.evaluate(() => {
         const w = window as unknown as {
@@ -92,9 +97,9 @@ try {
           camera: c ? { x: c.position.x, y: c.position.y, z: c.position.z, rx: c.rotation.x, ry: c.rotation.y, rz: c.rotation.z } : null,
         };
       });
-      const key = `view${v}-${tier}`;
+      const key = name;
       stats[key] = {
-        view: v, tier, file: `view${v}-${tier}.png`,
+        view: v, tier, file: `${name}.png`,
         fps: info.fps, calls: info.calls, tris: info.tris,
         camera: info.camera ?? { x: NaN, y: NaN, z: NaN, rx: NaN, ry: NaN, rz: NaN },
         consoleErrors: errs,

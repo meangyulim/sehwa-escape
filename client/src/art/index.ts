@@ -79,5 +79,5 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
 
 export { quality } from './quality';
 export type { Tier } from './quality';
-export type { Character, CharKind, CharState } from './characters';
+export type { Character, CharKind, CharState, ChaserExpr } from './characters';
 export type { Act } from './lighting';

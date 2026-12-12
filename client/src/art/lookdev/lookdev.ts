@@ -104,6 +104,10 @@ const VIEWS: Record<number, View> = {
        friend: { x: d23 + 1.7, z: -1.12, ry: 1.25, state: 'hide' } },   // 복도 북쪽 벽(창 아래 나무 패널)에 붙어 무릎 꿇고 두 손으로 입을 막는다
   // 6 화장실 안 (P-7 2): 꺾인 입구를 돌아 들어선 자리. 왼쪽 거울 간접조명·세면대, 정면 높은 가로창, 오른쪽 짙은 회색 칸. 층마다 있는 작은 '쉼표'
   6: { x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06, flash: false, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
+  // 7 교무부장님 1.5m 근접 정면(T1-0i: 얼굴·안경·머리 조형 검수). 합장 대기 자세
+  7: { x: 38.5, z: 0.0, yaw: -Math.PI / 2, pitch: -0.14, chaser: { x: 40, z: 0.0, ry: -Math.PI / 2, state: 'idle' } },
+  // 8 교무부장님 10m 복도(T1-0i: 실루엣만으로 알아보는지 — 머리 볼륨 + 안경 + 재킷 + 랜턴)
+  8: { x: 30, z: 0.3, yaw: -Math.PI / 2, pitch: -0.02, chaser: { x: 40, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
 };
 const v = VIEWS[view];
 if (v) controls.place(v.x, v.z, v.yaw, v.pitch);
