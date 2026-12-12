@@ -157,6 +157,16 @@ describe('closed doors block sight', () => {
     states.set(door.id, 'closed');
     expect(segmentsBlock(sightWalls(f3, stateOf), outside, inside)).toBe(true);
   });
+  it('a closed door leaks no sight through its jamb corner (T1-6b, H-8 ⑤)', () => {
+    // 문짝 끝점과 벽 끝점이 만나는 문설주 꼭짓점을 정확히 지나는 선. 끝점 접촉도 막힘이어야 한다
+    const tx = -door.dir.z, tz = door.dir.x;                       // 문짝 방향
+    const jamb = { x: door.pos.x - tx * 0.5, z: door.pos.z - tz * 0.5 };
+    const from = { x: 2 * jamb.x - door.pos.x - door.dir.x * 1.5, z: 2 * jamb.z - door.pos.z - door.dir.z * 1.5 };
+    const to = { x: door.pos.x + door.dir.x * 1.5, z: door.pos.z + door.dir.z * 1.5 };
+    const closed = (id: string) => (id === door.id ? 'closed' as ObjState : undefined);
+    expect(segmentsBlock(sightWalls(f3, closed), from, to)).toBe(true);
+    expect(segmentsBlock(sightWalls(f3, closed), to, from)).toBe(true);
+  });
   it('blinds and other objects never add sight walls', () => {
     const open = new Map(f3.objects.filter((o) => o.kind === 'door').map((o) => [o.id, 'open' as ObjState]));
     expect(sightWalls(f3, (id) => open.get(id)).length).toBe(f3.walls.length);

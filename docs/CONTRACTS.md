@@ -23,12 +23,14 @@
 - 메시지를 추가·변경하려면: protocol.ts 수정 → 이 문서 3절에 한 줄 추가 → TASKS.md '계약 변경 기록'에 적는다.
 
 ## 3. 메시지 흐름 요약
-1. 접속: C `hello` → S `welcome`(+`roster`). 조 선택 C `team` → S `roster`.
-2. 시작: 교사 C `admin start` → S `phase playing` + `announce story`(프롤로그).
-3. 이동: C `pose` 10Hz → S `snap` 10Hz(같은 층) + `team` 2Hz + `chaserHint` 1Hz.
-4. 숨기: C `hide spot` → 서버가 상태 hidden으로. 추격자가 CHASE 중 시야 안이었다면 무효(곧 잡힘).
+1. 접속: C `hello` → S `welcome`(+`roster`). 조 선택 C `team` → S `roster`. `welcome.pos`(Spot: f·x·z·yaw)가 서버가 정한 현재 위치이고, token 재접속이면 끊기기 전 위치·상태를 돌려준다.
+   - 교사(T1-6b): 먼저 C `hello {role:'teacher', room:'', pin, mode?}` → 서버가 pin을 환경변수 `TEACHER_PIN`과 비교(틀리거나 없으면 S `error badPin` 후 연결 종료, 서버에 `TEACHER_PIN`이 없으면 교사 접속 전부 거부) → 새 방을 만들고 S `welcome {you: TEACHER_ID(0), role:'teacher', room: 새 코드, pos: null}`. 이미 있는 방 코드를 주면 그 방에 교사로 붙는다. 교사 token 재접속은 pin을 다시 묻지 않는다. 학생은 그 뒤 방 코드로 `hello`(없으면 `error roomNotFound`).
+   - 교사는 플레이어가 아니다: `players`·`roster`·`snap`·추격 대상·현관 과반 모수에 들지 않고, `snap`·`team`·`chaserHint`·`noise`를 받지 않는다(받는 것: `roster`·`phase`·`board`·`announce`·`caught`·`rescued`·`end`). 플레이어 id는 1부터.
+2. 시작: 교사 C `admin start` → S `phase playing` + `announce story`(프롤로그) + 각 플레이어에게 S `correct {why:'spawn'}`(5층 밤 시작 위치). `admin`은 교사로 확인된 연결에서만 받고 그 밖은 `error notAllowed`.
+3. 이동: C `pose` 10Hz → S `snap` 10Hz(같은 층) + `team` 2Hz + `chaserHint` 1Hz. `PoseTuple`의 자세코드는 `POSTURE_CODE`(서버가 최근 pose의 run/crouch로 정함). 서버가 위치를 덮어쓸 때는 S `correct {f,x,z,yaw,why}`: speed(속도·벽 관통 되돌림, yaw null=방향 유지)·spawn·caught(2층 생활지도석)·revive(조 전멸 60초 뒤 5층).
+4. 숨기: C `hide spot` → 서버가 상태 hidden으로. 그 순간 추격자 시야 안이었다면(추격 상태와 무관, GDD 4절) 무효(곧 잡힘). 판정 구현은 T1-6a.
 5. 퍼즐: C `puzzleOpen` → S `puzzle`(조별 변형의 prompt/clue/options/quiz) → C `puzzleTry` → S `puzzleResult` (+ 성공 시 조 전체에 `teamStatus`, 열쇠면 방 전체 `board`).
-6. 잡힘: S `caught`(방 전체) → 해당 클라는 대기석으로 이동 연출. 구출: C `rescue hold=true` 5초 유지 → S `rescued`.
+6. 잡힘: S `caught`(방 전체) + 본인에게 S `correct {why:'caught'}` → 대기석으로 이동 연출. 구출: C `rescue hold=true` 5초 유지 → S `rescued {by}`. 조 전멸 60초 자동 복귀는 S `rescued {by:null}` + 본인에게 `correct {why:'revive'}`.
 7. 방송: C `broadcast floor` → S `announce broadcast`(방 전체) 또는 `error cooldown`.
 8. 탈출: C `useExit` → 조건 충족 시 S `announce escape` + `board`. 종료 시 S `end`.
 9. 사물(GDD 4-1, T1-1a): 사물 목록·처음 상태는 `buildLayout()`의 `FloorLayout.objects`(클라·서버가 같은 결과를 만든다, 메시지로 보내지 않음). 접속·재접속 시 S `objs`(처음과 달라진 상태만). C `interact {id, action}` → 서버가 `nextState`로 판정 → S `obj {id, state}`(방 전체) + 소리가 있으면 S `noise`(그 층) + 획득이면 본인에게 S `loot`. 불가능한 동작·쿨다운·거리 밖은 S `error notAllowed|cooldown`. 은신처는 `interact`가 아니라 기존 `hide`. 저절로 돌아가는 사물(수도꼭지 20초·의자 30초)과 교무부장님이 되돌린 사물도 S `obj`로 알린다. 계속 나는 소리(물·전자칠판)는 서버가 `NOISE_LOOP_S`마다 `noise`를 다시 보낸다.
@@ -43,7 +45,8 @@
 - `roomId: "@start"`는 그 조의 시작 교실(puzzles.json startRooms[team-1])을 뜻한다.
 - 닉네임: 1~8자, 공백 제거, 금칙어 목록(server/src/badwords.ts) 통과.
 - 사물: `interact`는 같은 층, 사물과 `PLAYER.REACH` 안, `nextState(kind, 현재 상태, action)`가 null이 아니고 쿨다운(`OBJ[kind].cooldownS`, scope floor면 층 단위)이 끝났을 때만. 소리 크기는 클라가 정하지 않고 서버가 최근 pose의 run/crouch로 `actionNoise`를 부른다. 분필은 1개만 소지, `throw`는 `PLAYER.THROW_RANGE` 안. 간식은 먹는 `PLAYER.EAT_S` 동안 무방비. 엘리베이터 호출은 문이 열리지 않는다(상태 idle 유지, 소리만).
-- 시야: 추격자 시야는 `segmentsBlock(sightWalls(floor, stateOf), 눈, 대상)`. 닫힌·잠긴 문이 선분으로 막는다. 교무부장님은 닫힌 문을 `CHASER.DOOR_OPEN_S` 걸려 연다. 흔적(`isTrace`: 열린 문·켜진 불·틀어진 물·켜진 전자칠판)은 `CHASER.TRACE_*` 값으로 순찰 우선순위에 쓴다. 플레이어 이동 충돌에 닫힌 문을 넣을지는 클라 몫(같은 `panelSegment` 사용 가능).
+- 교사 권한: `TEACHER_PIN`은 서버 환경변수로만 둔다(코드·config.json 금지). 교사 여부는 연결 단위로 서버가 기억하고, 클라가 보낸 `role`만으로 믿지 않는다.
+- 시야: 추격자 시야는 `segmentsBlock(sightWalls(floor, stateOf), 눈, 대상)`. `segmentsBlock`은 끝점 접촉·공선 겹침도 막힘으로 본다(T1-6b, 문짝과 벽이 맞닿는 문설주 꼭짓점으로 새지 않게). 닫힌·잠긴 문이 선분으로 막는다. 교무부장님은 닫힌 문을 `CHASER.DOOR_OPEN_S` 걸려 연다. 흔적(`isTrace`: 열린 문·켜진 불·틀어진 물·켜진 전자칠판)은 `CHASER.TRACE_*` 값으로 순찰 우선순위에 쓴다. 플레이어 이동 충돌에 닫힌 문을 넣을지는 클라 몫(같은 `panelSegment` 사용 가능).
 
 ## 5. 데이터 파일 규칙
 - `building.json`: BuildingDef. `puzzles.json`: PuzzleDef[] + specials. `quiz.json`: QuizItem[]. `notes.json`, `lines.json`: 문자열. 스키마는 shared/types.ts.

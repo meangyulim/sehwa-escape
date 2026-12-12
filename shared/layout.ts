@@ -23,14 +23,23 @@ function orient(a: Vec2, b: Vec2, c: Vec2): number {
   return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
 }
 
-function properCross(p: Vec2, q: Vec2, r: Vec2, s: Vec2): boolean {
-  const d1 = orient(r, s, p), d2 = orient(r, s, q), d3 = orient(p, q, r), d4 = orient(p, q, s);
-  return ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS));
+/** c 가 a-b 의 축 정렬 상자 안에 있는가(공선 점이 선분 위인지 볼 때) */
+function inBox(a: Vec2, b: Vec2, c: Vec2): boolean {
+  return c.x >= Math.min(a.x, b.x) - EPS && c.x <= Math.max(a.x, b.x) + EPS
+    && c.z >= Math.min(a.z, b.z) - EPS && c.z <= Math.max(a.z, b.z) + EPS;
 }
 
-/** 선분 a→b 가 walls 중 하나라도 가로지르면 true. 충돌·시야·길찾기 공용. */
+/** 두 선분이 만나거나 닿으면 true. 끝점 접촉·공선 겹침도 만남으로 본다(T1-6b: 문짝과 벽이 맞닿는 문설주 꼭짓점 누수 방지). */
+function segmentsTouch(p: Vec2, q: Vec2, r: Vec2, s: Vec2): boolean {
+  const d1 = orient(r, s, p), d2 = orient(r, s, q), d3 = orient(p, q, r), d4 = orient(p, q, s);
+  if (((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))) return true;
+  return (Math.abs(d1) <= EPS && inBox(r, s, p)) || (Math.abs(d2) <= EPS && inBox(r, s, q))
+    || (Math.abs(d3) <= EPS && inBox(p, q, r)) || (Math.abs(d4) <= EPS && inBox(p, q, s));
+}
+
+/** 선분 a→b 가 walls 중 하나라도 가로지르거나 닿으면 true(끝점 접촉 포함). 충돌·시야·길찾기 공용. */
 export function segmentsBlock(walls: readonly Segment[], a: Vec2, b: Vec2): boolean {
-  for (const w of walls) if (properCross(a, b, w.a, w.b)) return true;
+  for (const w of walls) if (segmentsTouch(a, b, w.a, w.b)) return true;
   return false;
 }
 

@@ -75,6 +75,15 @@ describe('buildLayout', () => {
     expect(segmentsBlock(f1.walls, { x: c.x, z: 0 }, c)).toBe(true);
   });
 
+  it('segmentsBlock counts endpoint contact and collinear overlap as blocked (T1-6b)', () => {
+    const wall = { a: { x: 0, z: 0 }, b: { x: 2, z: 0 } };
+    expect(segmentsBlock([wall], { x: 2, z: -1 }, { x: 2, z: 1 })).toBe(true);    // 벽 끝점을 지남
+    expect(segmentsBlock([wall], { x: 1, z: 1 }, { x: 1, z: 0 })).toBe(true);     // 벽 위에서 멈춤
+    expect(segmentsBlock([wall], { x: 1, z: 0 }, { x: 3, z: 0 })).toBe(true);     // 공선 겹침
+    expect(segmentsBlock([wall], { x: 2.1, z: -1 }, { x: 2.1, z: 1 })).toBe(false);
+    expect(segmentsBlock([wall], { x: 3, z: 0 }, { x: 4, z: 0 })).toBe(false);    // 공선이지만 떨어짐
+  });
+
   it('hide spots lie inside their rooms', () => {
     for (const f of layout.floors) for (const h of f.hideSpots) {
       const r = f.rooms.find((x) => x.id === h.roomId)!;
