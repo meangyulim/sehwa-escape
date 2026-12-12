@@ -22,6 +22,16 @@
   할 일: `shared/layout.ts` — buildLayout, segmentsBlock, findPath(A*). 단위 테스트.
   완료 기준: 7개 층 모두 방이 겹치지 않고 길이 130을 채움 / 모든 방 중심에서 중앙현관까지 경로 존재 / `tools/layout-svg.ts`가 층별 평면도 SVG를 `tools/out/`에 출력(선생님 확인용).
   ⚠ 선생님 확인: SVG를 보여드리고 계단 위치·3층 이름 없는 방 2개·6층 구조를 실제와 맞춘다 → building.json 수정.
+- [x] **T0-3 평면도 1차 수정 (선생님 확인 반영)** · world-builder(sonnet)
+  읽기: 이 항목, data/building.json, shared/layout.ts·layout.test.ts(T0-2 결과), shared/types.ts
+  선생님 확인 내용(12/12):
+  1. 서쪽 끝은 본관과 다른 '회색 건물'(좁고 높은 별동)이다. 모든 층에서 이 구역에는 복도가 없고, 방들이 문으로 서로 연결되며 본관 복도의 서쪽 끝과도 문으로 연결된다. 서쪽 끝 계단(현재 xRatio 0.08)은 이 건물 안에 있다.
+  2. 이 구역의 방: B1 매점 / 1층 회의실·현관(서)·행정실(행정실은 복도 폭까지 차지) / 5층·6층 자기주도학습실. 즉 본관 복도는 서쪽 끝에서 이 방들로 이어진다. 2~4층은 각 층 서쪽 끝 방을 같은 방식으로 두되 verified=false.
+  3. 1층 도서관 옆 현관(1f-door-w2)에서 북쪽으로 복도를 건너면 바로 계단이다 → 그 계단 x를 이 현관 위치에 맞춘다.
+  할 일: building.json에 회색 건물 구역 표현 추가(타입이 부족하면 types.ts를 고치고 아래 '계약 변경 기록'에 적음) → layout.ts 반영 → 테스트 갱신 → SVG 재출력 → 로컬 커밋.
+  결과(12/12): building.json에 `annex`(폭 14m 추정)·방별 `zone:"annex"`·`stairs.alignToRoom` 추가. 별동 방은 서쪽 [0,14]를 w 비율로 채우고 복도 없이 서로 문으로 연결, 가장 동쪽 방(1F 행정실 등)이 복도 폭까지 차지해 본관 복도 서쪽 끝(x=14,z=0)과 문으로 이어짐. 서쪽 계단(10.4)은 그 방 북쪽에 붙음. 2번째 계단은 1f-door-w2 중심(≈15.7)에 정렬. 본관 복도·북쪽 방은 x≥14부터. 6층은 별동 방+짧은 복도(약 24m)로 유지(미확인). 테스트 15→17 통과.
+  완료 기준: 1~3이 SVG에 보임 / 방 겹침 없음 / 모든 방 중심에서 중앙현관까지 경로 존재(회색 건물 방 포함, 문 경유) / 테스트 통과.
+  아직 미확인(손대지 않음): 3층 이름 없는 방 2개, 6층 길이, 나머지 계단 위치.
 
 ## 1단계 — 혼자 하는 시제품: 3층 한 층 (재미 검증)
 - [ ] **T1-1 3층 월드** · world-builder(sonnet)
@@ -87,3 +97,4 @@
 (날짜 · 무엇을 · 왜)
 - 12/12 · shared/package.json 추가(`@sehwa/shared`, exports `./*` → `./*.ts`), shared/constants.test.ts 추가 · client·server가 같은 경로로 shared를 import하도록 (CONTRACTS 2절)
 - 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해
+- 12/12 · shared/types.ts: RoomDef.zone, BuildingDef.annex·stairs.alignToRoom, RoomLayout.annex 추가(모두 optional) · 서쪽 별동 표현. layout.ts에 annexEdge() 추가, floorExtent()는 벽 기준으로 변경

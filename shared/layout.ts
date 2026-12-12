@@ -46,20 +46,25 @@ function hLineWithGaps(z: number, x0: number, x1: number, gaps: { c: number; w: 
   return out;
 }
 
+/** 수직선(x 고정) z0..z1 에서 gaps(중심,폭)를 뺀 선분들 */
+function vLineWithGaps(x: number, z0: number, z1: number, gaps: { c: number; w: number }[]): Segment[] {
+  return hLineWithGaps(0, z0, z1, gaps).map((s) => ({ a: { x, z: s.a.x }, b: { x, z: s.b.x } }));
+}
+
 function vSeg(x: number, z0: number, z1: number): Segment { return { a: { x, z: z0 }, b: { x, z: z1 } }; }
 
 // ───────────── 층 생성 ─────────────
 
 type Interval = { l: number; r: number };
 
-/** 북쪽 방을 중심 비율 위치에 놓되, 서로·계단실과 겹치면 동쪽으로 밀고, 동쪽 끝을 넘치면 서쪽으로 되민다. */
-function placeNorth(widths: number[], desired: number[], obstacles: Interval[], extent: number): Interval[] {
+/** 북쪽 방을 중심 위치에 놓되, 서로·계단실과 겹치면 동쪽으로 밀고, 동쪽 끝을 넘치면 서쪽으로 되민다. */
+function placeNorth(widths: number[], desired: number[], obstacles: Interval[], minX: number, extent: number): Interval[] {
   const n = widths.length;
   const res: Interval[] = [];
-  let prevR = 0;
+  let prevR = minX;
   for (let i = 0; i < n; i++) {
     const w = widths[i] ?? 0;
-    let l = Math.max((desired[i] ?? 0) - w / 2, prevR, 0);
+    let l = Math.max((desired[i] ?? 0) - w / 2, prevR, minX);
     for (let guard = 0; guard < 20; guard++) {
       const hit = obstacles.find((o) => l < o.r - EPS && l + w > o.l + EPS);
       if (!hit) break;
@@ -105,41 +110,80 @@ function connectedStairX(fd: FloorDef, all: number[]): number[] {
   return fd.partial ? all.slice(0, 2) : all;
 }
 
-function buildFloor(fd: FloorDef, allStairX: number[]): FloorLayout {
+interface SouthSlot { def: RoomDef; x0: number; x1: number; annex: boolean }
+
+/** 남쪽 줄 배치: 별동 방은 [0, annexW]를, 본관 방은 [annexW, extent]를 w 비율로 채운다. */
+function placeSouth(fd: FloorDef, annexW: number, extent: number): SouthSlot[] {
+  const ann = fd.south.filter((d) => d.zone === 'annex');
+  const main = fd.south.filter((d) => d.zone !== 'annex');
+  const out: SouthSlot[] = [];
+  const fill = (list: RoomDef[], from: number, to: number, annex: boolean) => {
+    const sum = list.reduce((s, r) => s + (r.w ?? 1), 0) || 1;
+    let cur = from;
+    list.forEach((def, i) => {
+      const x0 = cur;
+      cur += ((def.w ?? 1) * (to - from)) / sum;
+      out.push({ def, x0, x1: i === list.length - 1 ? to : cur, annex });
+    });
+  };
+  fill(ann, 0, annexW, true);
+  fill(main, ann.length > 0 ? annexW : 0, extent, false);
+  return out;
+}
+
+function annexWidth(def: BuildingDef, fd: FloorDef): number {
+  return fd.south.some((d) => d.zone === 'annex') ? (def.annex?.widthM ?? 0) : 0;
+}
+
+function buildFloor(def: BuildingDef, fd: FloorDef, allStairX: number[]): FloorLayout {
+  const A = annexWidth(def, fd);
   const sx = connectedStairX(fd, allStairX);
   const stairs: Rect[] = sx.map((c) => ({ x0: c - LAYOUT.STAIR_W / 2, x1: c + LAYOUT.STAIR_W / 2, z0: Z_NORTH_BACK, z1: Z_NORTH_WALL }));
-  const extent = fd.partial && stairs.length > 0
-    ? Math.max(...stairs.map((s) => s.x1)) + LAYOUT.PARTIAL_MARGIN
+  let ext = fd.partial && stairs.length > 0
+    ? Math.max(A, ...stairs.map((s) => s.x1)) + LAYOUT.PARTIAL_MARGIN
     : WORLD.L;
 
   const rooms: RoomLayout[] = [];
   const walls: Segment[] = [];
   const hideSpots: HideSpot[] = [];
+  const dw = WORLD.DOOR_W;
 
-  // --- 남쪽: w 비율로 길이를 채운다 ---
-  const sumW = fd.south.reduce((s, r) => s + (r.w ?? 1), 0) || 1;
-  const scale = extent / sumW;
-  const southRooms: RoomLayout[] = [];
-  let cursor = 0;
-  fd.south.forEach((def, i) => {
-    const x0 = cursor;
-    cursor += (def.w ?? 1) * scale;
-    const x1 = i === fd.south.length - 1 ? extent : cursor;   // 부동소수 오차 제거
-    southRooms.push(makeRoom(def, fd.id, { x0, x1, z0: Z_SOUTH_WALL, z1: Z_SOUTH_BACK }));
+  // --- 남쪽(별동 + 본관) ---
+  const slots = placeSouth(fd, A, ext);
+  const annexSlots = slots.filter((s) => s.annex);
+  const annexRooms: RoomLayout[] = annexSlots.map((s, i) => {
+    const band = i === annexSlots.length - 1;   // 가장 동쪽 별동 방은 복도 폭까지 차지
+    const r = makeRoom(s.def, fd.id, { x0: s.x0, x1: s.x1, z0: band ? Z_NORTH_WALL : Z_SOUTH_WALL, z1: Z_SOUTH_BACK });
+    r.annex = true;
+    return r;
   });
+  const mainRooms: RoomLayout[] = slots.filter((s) => !s.annex)
+    .map((s) => makeRoom(s.def, fd.id, { x0: s.x0, x1: s.x1, z0: Z_SOUTH_WALL, z1: Z_SOUTH_BACK }));
 
-  // --- 북쪽: 중심 비율 + 계단실 회피 ---
+  // --- 북쪽(본관): 중심 비율 + 계단실 회피 ---
   const sortedNorth = [...fd.north].sort((p, q) => (p.x ?? 0) - (q.x ?? 0));
   const widths = sortedNorth.map((d) => (d.type === 'wc' ? LAYOUT.WC_W : LAYOUT.NORTH_ROOM_W));
-  const desired = sortedNorth.map((d) => (d.x ?? 0) * extent);
-  const placed = placeNorth(widths, desired, stairs.map((s) => ({ l: s.x0, r: s.x1 })), extent);
-  const northRooms = sortedNorth.map((def, i) => {
+  const desired = sortedNorth.map((d) => A + (d.x ?? 0) * (ext - A));
+  const placed = placeNorth(widths, desired, stairs.map((s) => ({ l: s.x0, r: s.x1 })), A, fd.partial ? Infinity : ext);
+  if (fd.partial) for (const iv of placed) ext = Math.max(ext, iv.r);
+  const northRooms = sortedNorth.map((d, i) => {
     const iv = placed[i]!;
-    return makeRoom(def, fd.id, { x0: iv.l, x1: iv.r, z0: Z_NORTH_BACK, z1: Z_NORTH_WALL });
+    return makeRoom(d, fd.id, { x0: iv.l, x1: iv.r, z0: Z_NORTH_BACK, z1: Z_NORTH_WALL });
   });
 
   // --- 문 ---
-  for (const r of southRooms) {
+  annexRooms.forEach((r, i) => {
+    const last = i === annexRooms.length - 1;
+    const next = annexRooms[i + 1];
+    if (next) {   // 이웃 방과 사이 문 (겹치는 z 구간 중앙)
+      const z = (Z_SOUTH_WALL + Z_SOUTH_BACK) / 2;
+      r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z }, isExit: false });
+      next.doors.push({ roomId: next.id, pos: { x: r.rect.x1, z }, isExit: false });
+    }
+    if (last) r.doors.push({ roomId: r.id, pos: { x: A, z: 0 }, isExit: false });   // 본관 복도 서쪽 끝
+    if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: Z_SOUTH_BACK }, isExit: true });
+  });
+  for (const r of mainRooms) {
     const w = r.rect.x1 - r.rect.x0;
     const fracs = w < LAYOUT.SMALL_ROOM_W ? [0.5] : LAYOUT.DOOR_FRAC;
     for (const f of fracs) r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w * f, z: Z_SOUTH_WALL }, isExit: false });
@@ -148,32 +192,45 @@ function buildFloor(fd: FloorDef, allStairX: number[]): FloorLayout {
   for (const r of northRooms) {
     r.doors.push({ roomId: r.id, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: Z_NORTH_WALL }, isExit: false });
   }
+  const southRooms = [...annexRooms, ...mainRooms];
   rooms.push(...southRooms, ...northRooms);
 
   // --- 벽 ---
-  const dw = WORLD.DOOR_W;
-  // 복도 남쪽 벽(문 구간 제외)
-  walls.push(...hLineWithGaps(Z_SOUTH_WALL, 0, extent,
-    southRooms.flatMap((r) => r.doors.filter((d) => d.pos.z === Z_SOUTH_WALL).map((d) => ({ c: d.pos.x, w: dw })))));
-  // 복도 북쪽 벽(북쪽 방 문 + 계단 개구부 제외)
-  walls.push(...hLineWithGaps(Z_NORTH_WALL, 0, extent, [
+  const stairC = stairs.map((s) => (s.x0 + s.x1) / 2);
+  const openGap = (c: number) => ({ c, w: LAYOUT.STAIR_OPEN_W });
+  // 본관 복도 남·북 벽 (문·계단 개구부 제외)
+  walls.push(...hLineWithGaps(Z_SOUTH_WALL, A, ext,
+    mainRooms.flatMap((r) => r.doors.filter((d) => d.pos.z === Z_SOUTH_WALL).map((d) => ({ c: d.pos.x, w: dw })))));
+  walls.push(...hLineWithGaps(Z_NORTH_WALL, A, ext, [
     ...northRooms.map((r) => ({ c: r.doors[0]!.pos.x, w: dw })),
-    ...stairs.map((s) => ({ c: (s.x0 + s.x1) / 2, w: LAYOUT.STAIR_OPEN_W })),
+    ...stairC.filter((c) => c >= A).map(openGap),
   ]));
-  // 복도 양 끝
-  walls.push(vSeg(0, Z_NORTH_WALL, Z_SOUTH_WALL), vSeg(extent, Z_NORTH_WALL, Z_SOUTH_WALL));
-  // 남쪽 방 사이 벽 + 외벽(탈출구 제외)
+  walls.push(vSeg(ext, Z_NORTH_WALL, Z_SOUTH_WALL));
+  if (A === 0) walls.push(vSeg(0, Z_NORTH_WALL, Z_SOUTH_WALL));
+
   const seen = new Set<string>();
   const addV = (x: number, z0: number, z1: number) => {
     const key = `${x.toFixed(4)}|${z0}|${z1}`;
     if (!seen.has(key)) { seen.add(key); walls.push(vSeg(x, z0, z1)); }
   };
-  for (const r of southRooms) {
-    addV(r.rect.x0, Z_SOUTH_WALL, Z_SOUTH_BACK);
+  const atA = (x: number) => A > 0 && Math.abs(x - A) < EPS;   // x=A 경계는 별동 쪽 벽이 담당
+
+  // 본관 남쪽 방: 사이 벽 + 외벽(탈출구 제외)
+  for (const r of mainRooms) {
+    if (!atA(r.rect.x0)) addV(r.rect.x0, Z_SOUTH_WALL, Z_SOUTH_BACK);
     addV(r.rect.x1, Z_SOUTH_WALL, Z_SOUTH_BACK);
     const exits = r.doors.filter((d) => d.isExit).map((d) => ({ c: d.pos.x, w: dw }));
     walls.push(...hLineWithGaps(Z_SOUTH_BACK, r.rect.x0, r.rect.x1, exits));
   }
+  // 별동 방: 북변(계단 개구부), 외벽(탈출구), 서변, 그리고 가장 동쪽 방의 동변(복도로 가는 문)
+  annexRooms.forEach((r, i) => {
+    const { x0, x1, z0 } = r.rect;
+    walls.push(...hLineWithGaps(z0, x0, x1, stairC.filter((c) => c > x0 && c < x1).map(openGap)));
+    walls.push(...hLineWithGaps(Z_SOUTH_BACK, x0, x1, r.doors.filter((d) => d.isExit).map((d) => ({ c: d.pos.x, w: dw }))));
+    const vGaps = (x: number) => r.doors.filter((d) => !d.isExit && Math.abs(d.pos.x - x) < EPS).map((d) => ({ c: d.pos.z, w: dw }));
+    walls.push(...vLineWithGaps(x0, z0, Z_SOUTH_BACK, vGaps(x0)));
+    if (i === annexRooms.length - 1) walls.push(...vLineWithGaps(x1, z0, Z_SOUTH_BACK, vGaps(x1)));
+  });
   // 북쪽 방·계단실 옆벽 + 뒷벽
   const northBoxes: Rect[] = [...northRooms.map((r) => r.rect), ...stairs];
   for (const b of northBoxes) {
@@ -195,7 +252,14 @@ function makeRoom(def: RoomDef, floor: FloorId, rect: Rect): RoomLayout {
 /** 층의 동쪽 끝 x (복도 길이). 일반 층은 WORLD.L, 부분 층은 더 짧다. */
 export function floorExtent(fl: FloorLayout): number {
   let m = 0;
-  for (const r of fl.rooms) m = Math.max(m, r.rect.x1);
+  for (const w of fl.walls) m = Math.max(m, w.a.x, w.b.x);
+  return m;
+}
+
+/** 별동(회색 건물)과 본관 복도의 경계 x. 별동이 없는 층은 0. */
+export function annexEdge(fl: FloorLayout): number {
+  let m = 0;
+  for (const r of fl.rooms) if (r.annex) m = Math.max(m, r.rect.x1);
   return m;
 }
 
@@ -217,11 +281,12 @@ export function roomCenter(r: RoomLayout): Vec2 {
 // ───────────── 길찾기 그래프 ─────────────
 //
 // 노드 종류(층마다):
-//  - 복도 노드: z=0, 간격 ≤ NAV_STEP
+//  - 복도 노드: 본관 복도(x ≥ 별동 경계)의 z=0, 간격 ≤ NAV_STEP
 //  - 문 밖/문 안 노드: 문 중심선 위, 벽에서 NAV_OUT / NAV_IN 만큼. 방 중심 노드와 연결.
+//    별동 방 사이 문은 양쪽 문 안 노드끼리 연결, 별동→복도 문은 문 밖 노드가 복도 노드와 연결.
 //  - 탈출구 문 안 노드: 외벽 안쪽.
-//  - 계단 노드(계단실마다 3개): 복도 쪽 'out', 복도 벽에서 STAIR_NODE_S 안쪽 'S', 안쪽 벽에서 STAIR_NODE_N 앞 'N'.
-//    S_f ↔ N_{f+1} 이 층간 경사로(위로 오르는 길). 같은 층 S↔N 은 계단참을 걸어 건너는 구간.
+//  - 계단 노드(계단실마다 3개): 'out'(복도 쪽, 별동 계단은 별동 방 안), 복도 벽에서 STAIR_NODE_S 안쪽 'S',
+//    안쪽 벽에서 STAIR_NODE_N 앞 'N'. S_f ↔ N_{f+1} 이 층간 경사로(위로 오르는 길). 같은 층 S↔N 은 계단참을 건너는 구간.
 
 interface StairNodes { x: number; out: number; s: number; n: number }
 
@@ -237,39 +302,63 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
 
   for (const fl of floors) {
     const ext = floorExtent(fl);
+    const A = annexEdge(fl);
     const corridor: number[] = [];
-    const n = Math.max(2, Math.ceil((ext - 3) / LAYOUT.NAV_STEP) + 1);
-    const step = (ext - 3) / (n - 1);
-    for (let i = 0; i < n; i++) corridor.push(add(fl.id, { x: 1.5 + i * step, z: 0 }));
+    const len = Math.max(0, ext - A - 3);
+    const n = Math.max(2, Math.ceil(len / LAYOUT.NAV_STEP) + 1);
+    for (let i = 0; i < n; i++) corridor.push(add(fl.id, { x: A + 1.5 + (i * len) / (n - 1), z: 0 }));
     for (let i = 1; i < corridor.length; i++) link(corridor[i - 1]!, corridor[i]!);
 
     const nearestCorridor = (x: number): number[] =>
       [...corridor].sort((p, q) => Math.abs(nav[p]!.pos.x - x) - Math.abs(nav[q]!.pos.x - x)).slice(0, 2);
 
+    const centerOf = new Map<string, number>();
+    const sideDoors = new Map<string, { inn: number; dirX: number; pos: Vec2 }[]>();   // 세로벽 문(별동)
     for (const room of fl.rooms) {
-      const center = add(fl.id, roomCenter(room));
+      const rc = roomCenter(room);
+      const center = add(fl.id, rc);
+      centerOf.set(room.id, center);
       for (const d of room.doors) {
         if (d.isExit) {
-          const inner = add(fl.id, { x: d.pos.x, z: d.pos.z - LAYOUT.NAV_IN });
-          link(inner, center);
-          continue;
+          link(add(fl.id, { x: d.pos.x, z: d.pos.z - LAYOUT.NAV_IN }), center);
+        } else if (Math.abs(d.pos.x - room.rect.x0) < EPS || Math.abs(d.pos.x - room.rect.x1) < EPS) {
+          const dirX = rc.x > d.pos.x ? 1 : -1;
+          const inn = add(fl.id, { x: d.pos.x + dirX * LAYOUT.NAV_IN, z: d.pos.z });
+          link(inn, center);
+          const key = `${d.pos.x.toFixed(3)}|${d.pos.z.toFixed(3)}`;
+          const arr = sideDoors.get(key) ?? [];
+          arr.push({ inn, dirX, pos: d.pos });
+          sideDoors.set(key, arr);
+        } else {
+          const sign = d.pos.z > 0 ? 1 : -1;
+          const out = add(fl.id, { x: d.pos.x, z: sign * (WORLD.CORRIDOR_HALF - LAYOUT.NAV_OUT) });
+          const inn = add(fl.id, { x: d.pos.x, z: sign * (WORLD.CORRIDOR_HALF + LAYOUT.NAV_IN) });
+          link(out, inn); link(inn, center);
+          for (const c of nearestCorridor(d.pos.x)) link(out, c);
         }
-        const sign = d.pos.z > 0 ? 1 : -1;
-        const out = add(fl.id, { x: d.pos.x, z: sign * (WORLD.CORRIDOR_HALF - LAYOUT.NAV_OUT) });
-        const inn = add(fl.id, { x: d.pos.x, z: sign * (WORLD.CORRIDOR_HALF + LAYOUT.NAV_IN) });
-        link(out, inn); link(inn, center);
-        for (const c of nearestCorridor(d.pos.x)) link(out, c);
+      }
+    }
+    for (const arr of sideDoors.values()) {
+      if (arr.length >= 2) link(arr[0]!.inn, arr[1]!.inn);
+      else {
+        const e = arr[0]!;   // 별동 → 본관 복도 문
+        const out = add(fl.id, { x: e.pos.x - e.dirX * LAYOUT.NAV_OUT, z: e.pos.z });
+        link(e.inn, out);
+        for (const c of nearestCorridor(e.pos.x)) link(out, c);
       }
     }
 
     const list: StairNodes[] = [];
     for (const s of fl.stairs) {
       const x = (s.x0 + s.x1) / 2;
-      const out = add(fl.id, { x, z: Z_NORTH_WALL + LAYOUT.NAV_OUT });
+      const outPos = { x, z: Z_NORTH_WALL + LAYOUT.NAV_OUT };
+      const out = add(fl.id, outPos);
       const sN = add(fl.id, { x, z: Z_NORTH_WALL - LAYOUT.STAIR_NODE_S });
       const nN = add(fl.id, { x, z: Z_NORTH_BACK + LAYOUT.STAIR_NODE_N });
       link(out, sN); link(sN, nN);
-      for (const c of nearestCorridor(x)) link(out, c);
+      const host = fl.rooms.find((r) => outPos.x > r.rect.x0 && outPos.x < r.rect.x1 && outPos.z > r.rect.z0 && outPos.z < r.rect.z1);
+      if (host) link(out, centerOf.get(host.id)!);   // 별동 계단: 별동 방 안에서 이어짐
+      else for (const c of nearestCorridor(x)) link(out, c);
       list.push({ x, out, s: sN, n: nN });
     }
     stairsByFloor.set(fl.id, list);
@@ -289,9 +378,23 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
 
 // ───────────── 생성 진입점 ─────────────
 
+/** 계단 x: 기본은 xRatio×L, alignToRoom 이 있으면 그 방(남쪽 줄) 중심. 서→동 정렬. */
+function resolveStairX(def: BuildingDef): number[] {
+  return def.stairs.xRatio.map((r, i) => {
+    const rid = def.stairs.alignToRoom?.[i];
+    if (rid) {
+      for (const fd of def.floors) {
+        const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L).find((s) => s.def.id === rid);
+        if (slot) return (slot.x0 + slot.x1) / 2;
+      }
+    }
+    return r * WORLD.L;
+  }).sort((a, b) => a - b);
+}
+
 export function buildLayout(def: BuildingDef): Layout {
-  const stairX = [...def.stairs.xRatio].sort((a, b) => a - b).map((r) => r * WORLD.L);
-  const floors = def.floors.map((f) => buildFloor(f, stairX));
+  const stairX = resolveStairX(def);
+  const floors = def.floors.map((f) => buildFloor(def, f, stairX));
   return { floors, nav: buildNav(floors) };
 }
 

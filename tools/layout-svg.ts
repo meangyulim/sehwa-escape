@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildLayout, floorExtent } from '../shared/layout';
+import { annexEdge, buildLayout, floorExtent } from '../shared/layout';
 import type { BuildingDef, FloorLayout, RoomType } from '../shared/types';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,10 +32,12 @@ function floorSvg(f: FloorLayout, title: string): string {
   o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Malgun Gothic, Apple SD Gothic Neo, sans-serif">`);
   o.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
   o.push(`<text x="${PAD}" y="22" font-size="16" font-weight="bold">${esc(title)}  (서 ← → 동, 길이 ${ext.toFixed(1)}m / 위=북쪽 화장실 줄, 아래=남쪽 교실 줄)</text>`);
-  o.push(`<rect x="${X(0)}" y="${Z(-1.5)}" width="${ext * S}" height="${3 * S}" fill="#fafaf0"/>`);
+  const A = annexEdge(f);
+  o.push(`<rect x="${X(A)}" y="${Z(-1.5)}" width="${(ext - A) * S}" height="${3 * S}" fill="#fafaf0"/>`);
   for (const r of f.rooms) {
     const { x0, x1, z0, z1 } = r.rect;
     o.push(`<rect x="${X(x0)}" y="${Z(z0)}" width="${(x1 - x0) * S}" height="${(z1 - z0) * S}" fill="${COLOR[r.type] ?? '#eee'}"/>`);
+    if (r.annex) o.push(`<rect x="${X(x0)}" y="${Z(z0)}" width="${(x1 - x0) * S}" height="${(z1 - z0) * S}" fill="#777" fill-opacity="0.35"/>`);
     const cx = X((x0 + x1) / 2), cy = Z((z0 + z1) / 2);
     const label = `${r.name}`;
     const narrow = (x1 - x0) * S < label.length * 11 + 6;
@@ -55,7 +57,7 @@ function floorSvg(f: FloorLayout, title: string): string {
     o.push(`<circle cx="${X(d.pos.x)}" cy="${Z(d.pos.z)}" r="${d.isExit ? 5 : 3}" fill="${d.isExit ? '#0a0' : '#c33'}"/>`);
   }
   for (const h of f.hideSpots) o.push(`<circle cx="${X(h.pos.x)}" cy="${Z(h.pos.z)}" r="2.5" fill="#60a"/>`);
-  o.push(`<text x="${PAD}" y="${H - 5}" font-size="9" fill="#666">빨강 점=문, 초록 큰 점=탈출구, 보라 점=숨기 지점, 노랑=계단실, 회색 숫자=방 서쪽 끝 x(m)</text>`);
+  o.push(`<text x="${PAD}" y="${H - 5}" font-size="9" fill="#666">빨강 점=문, 초록 큰 점=탈출구, 보라 점=숨기 지점, 노랑=계단실, 진한 회색=서쪽 별동(회색 건물, 복도 없음), 작은 숫자=방 서쪽 끝 x(m)</text>`);
   o.push('</svg>');
   return o.join('\n');
 }
