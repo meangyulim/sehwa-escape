@@ -238,6 +238,11 @@
   읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
   완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
+  ui 부분 결과(12/12, Codex Astra H-9): 낮 대기실·교사 화면·전환 연출, 가짜 net으로 2탭 검증, 콘솔 에러 0, 캡처 tools/out/ui-stage2/.
+- [ ] **T2-2n 클라 net 계층 + 교사 화면 계약 3건** · server-dev(opus) — T2-1 다음
+  읽기: CONTRACTS 1·3절, HANDOFF H-9 결과 줄, client/src/ui/fakeNet.ts(가짜 net이 기대하는 모양), shared/protocol.ts
+  ① `client/src/net/index.ts`에 CONTRACTS 1절 `net`(connect·send·on·getInterpolated) 구현, 스냅샷 보간(100ms 지연), 재접속 token ② 계약 보강: 교사에게 학생 위치·추격자 상태 보내기(교사 평면도), 조 수 설정, 교사가 학생 조 옮기기 — protocol·CONTRACTS·계약 변경 기록 ③ ui/의 fakeNet 대신 실제 net으로 바꿔 끼우는 한 줄 연결(`?fake=1`이면 가짜 유지).
+  완료 기준: 로컬 서버 + 탭 2개(학생)·1개(교사)로 서로 보이고 부드럽게 움직임, 교사 시작/일시정지/종료·순위표, 콘솔 에러 0, typecheck·test·build 통과.
 - [ ] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
   읽기: GDD 4·5절, ARCHITECTURE 8절
   할 일: T1-3 코드를 서버 루프에 연결, 잡힘/구출/졸음 판정. 낮(lobby) 동안 chaser `mode: 'day'`(순찰만, 잡지 않음, 달리는 학생 근처에서 "뛰지 말고~!", 조사하면 합장 인사 — P-14). 미니PC 자동 시작 스크립트와 터널 설정 문서(docs/DEPLOY.md), GitHub Pages 배포 워크플로.

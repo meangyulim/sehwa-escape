@@ -79,3 +79,12 @@
 결과: 명령 실행·코드 수정 없이 서버·공용 계약·테스트 파일을 검토해 `docs/reviews/2026-12-12-stage1-code.md`에 ①②③ 항목별 판정과 상세 문제 표(18행)를 작성함.
 2단계 전 고칠 것 5건: ① 벽·창·닫힌 문 너머 잡힘(`chaser.ts:447`) ② 순찰·추격 중 연 문 `s.own` 영구 개방(`chaser.ts:209,338`) ③ 교사 `role`/`admin` 인증·관전자 분리 계약 부재(`protocol.ts:12,25`) ④ `correct.f`·강제 이동/재접속 좌표·`PoseTuple` `자세코드` 누락(`protocol.ts:8,32,38`) ⑤ `properCross` 문설주 꼭짓점 누수 및 시야 내 `hide` 판정 구멍(`layout.ts:26`, `chaser.ts:175-185`).
 총괄 확인(12/12): 리뷰 파일 1개, ①②③ 판정, 고칠 것 5개. 코드 변경 없음. chaser 쪽은 T1-6a(server-dev), 계약 쪽은 T1-6b(integrator).
+
+## H-9 [Codex Astra 6.3] T2-2 화면 쪽: 낮 대기실 흐름·교사 화면 (ui/) — 상태: 완료
+읽기: docs/TASKS.md T2-2 전체, docs/CONTRACTS.md 1절(`client/src/net/*` 인터페이스)·3절, shared/protocol.ts, docs/GDD.md 2·3·3-1·6-1절, docs/STORY.md 4-1절, docs/STYLE.md 6절(UI), data/lines.json `ui`
+구역: `client/src/ui/`(새 파일 자유), `client/src/main.ts`의 모드 연결 몇 줄, `data/lines.json`의 `ui` 키 추가만. `client/src/net/`은 server-dev(T2-1·T2-2 net)가 만든다 → 너는 CONTRACTS 1절 인터페이스대로 쓰고, 개발용 가짜 net(`client/src/ui/fakeNet.ts`)으로 화면을 돌린다. server/·shared/·client/src/art·world·chaser·player는 고치지 않는다(필요하면 HANDOFF 결과에 적기).
+할 일: ① 낮 대기실 화면 흐름(GDD 3-1절): 조 팻말(1조~6조) 표시, 교실 자리에 앉으면 `team` 전송, 정원 차면 안내 한 줄, 교사 '시작' 수신 → 종례 종·대사 → `art.playDusk(10)` → 암전 → B0 시작 신호. ② 교사 화면(`?teacher=1`): PIN 입력(값을 저장하지 않음), 시작·일시정지·종료 버튼, 조별 순위표, 3층 평면도에 학생 점과 교무부장님 상태 아이콘(교사 화면은 아이콘 허용 — P-23). ③ 태블릿 터치: 버튼 52px 이상, STYLE 6절 색·글꼴. ④ 한국어 문구는 data/lines.json `ui`에서 읽는다.
+완료 기준: `?mode=lobby&fake=1`과 `?teacher=1&fake=1`이 콘솔 에러 0으로 열림(Playwright 확인 + 캡처 `tools/out/ui-stage2/`), typecheck·test·build 통과, 구역 밖 변경 없음.
+결과: 낮 대기실·교사 화면 구현. Playwright 가짜 네트워크 2탭에서 착석·정원·조 유지, 시작→종례·노을·암전→`sehwa:B0`, 일시정지·재개·종료 확인(콘솔 오류 0, 캡처 `tools/out/ui-stage2/`). 타입 검사·테스트 132개·빌드 통과.
+실서버 연동은 `client/src/net/index.ts`의 `net` 내보내기가 필요함. 현 계약은 교사에게 위치를 보내지 않고 조 수 설정·교사의 조 이동 메시지가 없어 이 세 기능은 가짜 네트워크에서만 검증함.
+총괄 확인(12/12): 구역 밖 변경 없음(ui/, main.ts 3줄, lines.json ui 키, HANDOFF). lobby·teacher 캡처 확인. 계약 부족 3건(교사 위치 수신·조 수 설정·교사 조 이동)은 T2-2n(server-dev)으로.

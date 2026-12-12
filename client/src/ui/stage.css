@@ -1,0 +1,123 @@
+.stage,.stage-rotate {
+  --paper:#e9e4d8; --amber:#ffc878; --muted:rgba(233,228,216,.65); --line:rgba(157,184,255,.18);
+  position:fixed; inset:0; color:var(--paper); font:500 16px/1.4 Pretendard,"Malgun Gothic",sans-serif;
+  background:linear-gradient(140deg,#1b2a4a,#0e1626); font-variant-numeric:tabular-nums;
+}
+.stage * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+.stage .glass,.stage .tc-btn,.stage .tc-base {
+  background:rgba(14,22,38,.62); border:1px solid var(--line);
+  border-radius:14px; backdrop-filter:blur(6px); color:var(--paper);
+}
+.stage :is(button,input) {
+  min-height:52px; min-width:52px; border:1px solid var(--line); border-radius:10px;
+  background:#9db8ff12; color:inherit; font:inherit; padding:0 16px; transition:.18s;
+}
+.stage button { cursor:pointer; font-weight:700 }
+.stage button:disabled,.stage fieldset:disabled { opacity:.42; cursor:default }
+.stage button.primary { background:var(--amber); color:#14213a }
+@media (hover:hover) {
+  .stage button:hover:enabled { background:var(--amber); color:#14213a }
+}
+.stage button:active:enabled { transform:scale(.92); background:var(--amber); color:#14213a }
+.stage :is(input,button):focus-visible,.stage fieldset input:focus-visible+span { outline:2px solid var(--amber) }
+.stage :is(h1,h2,p) { margin:0 }
+.stage h2 { display:flex; align-items:center; gap:16px; font-size:20px }
+.stage [role=alert] { color:var(--amber); font-size:14px }
+.entry,.desk { height:100%; overflow:auto; touch-action:pan-y }
+.entry { display:flex; align-items:center; padding:3vh 8vw; justify-content:space-between }
+.school { position:fixed; inset:0; width:100%; height:100% }
+.brand { position:relative; align-self:flex-start; margin-top:17vh; text-shadow:0 3px 24px #11203e }
+.brand span { color:var(--amber); font:bold 15px Georgia,serif; letter-spacing:.34em }
+.brand h1 { font-size:4.1vw; letter-spacing:-.055em; margin-top:.2em }
+.gate { position:relative; width:min(446px,46vw); padding:30px; margin-block:auto; box-shadow:0 16px 50px #0e16264d }
+.gate h2 { font-size:26px; letter-spacing:-.04em }
+.gate>label,.gate legend { display:block; font-size:14px; font-weight:600; color:var(--muted) }
+.gate>label,.gate .options,.gate button { margin-top:18px }
+.gate input:not([type=radio]) { display:block; width:100%; color:var(--paper); margin-top:6px; font-size:17px; user-select:text; touch-action:manipulation }
+.gate input::placeholder { color:#e9e4d87d; font-size:15px; font-weight:400 }
+.gate fieldset { display:flex; gap:5px; border:0; padding:0; margin:12px 0 0; min-width:0 }
+.gate legend { margin-bottom:6px }
+.gate fieldset input { position:absolute; opacity:0; pointer-events:none }
+.gate fieldset label { flex:1 }
+.gate fieldset span {
+  display:grid; place-items:center; cursor:pointer; font-size:15px; height:52px;
+  border:1px solid var(--line); border-radius:10px; transition:.18s;
+}
+.gate :checked+span { background:#ffc87814; border-color:#ffc87888; color:var(--amber) }
+.gate button { width:100%; font-size:17px }
+.gate button span { margin-left:8px }
+.gate p:not(:empty) { margin-top:10px }
+.desk { padding:clamp(12px,2vh,30px) clamp(12px,2.3vw,36px); background:radial-gradient(at 18% 0%,#2e466e,transparent 58%) }
+.desk * { touch-action:pan-y }
+.desk>header,.desk>section { max-width:1320px; margin:0 auto 16px }
+.desk header,.desk header div { display:flex; align-items:center; gap:10px }
+.desk header { gap:clamp(14px,2.5vw,38px) }
+.desk header>span { display:flex; align-items:center; gap:14px; color:var(--muted) }
+.desk .code,.desk time { font-size:28px; color:var(--paper) }
+.desk .code { letter-spacing:.1em; color:var(--amber) }
+.desk header div { margin-left:auto }
+.desk header button { min-width:96px }
+.desk section { padding:10px 24px }
+.desk .ranks { padding-top:4px }
+.desk .ranks h2 { min-height:52px }
+.desk .ranks table { margin-top:0 }
+.desk h2 span { font-size:15px; font-weight:500; color:var(--muted) }
+.desk h2 .status { margin-left:auto; color:var(--amber) }
+.desk .map svg { display:block; margin-top:8px; width:100% }
+.desk table { width:100%; border-collapse:collapse; margin-top:10px }
+.desk th,.desk td { text-align:center; border-top:1px solid var(--line); padding:0 5px; height:44px; white-space:nowrap }
+.desk th { font-size:14px; font-weight:500; height:36px; color:var(--muted) }
+.desk :is(th,td):nth-child(3) { text-align:left; white-space:normal; width:50% }
+.desk :is(th,td):last-child { text-align:right }
+.desk td span { margin-right:1em; display:inline-block; overflow-wrap:anywhere }
+.desk td button,.desk .unassigned button { padding:0 10px; font-weight:500; border:none; background:none; overflow-wrap:anywhere }
+.desk dialog { padding:20px; background:#14213a }
+.desk dialog h2 { margin-bottom:8px }
+.desk dialog h2 button { margin-left:auto }
+.desk dialog::backdrop { background:#0e1626aa }
+.stage i:not(.tc-stam>i) { display:inline-block; width:12px; height:12px; border-radius:50%; background:var(--color); margin-right:9px }
+.lobby .team,.lobby .hint,.lobby .caption,.lobby .fade { position:absolute; z-index:30; pointer-events:none; transition:opacity .25s }
+.lobby .team { top:16px; left:16px; width:104px; height:40px; display:grid; grid-auto-flow:column; place-content:center; align-items:center }
+.lobby .hint { bottom:26px; left:50%; transform:translateX(-50%); padding:10px 18px; white-space:nowrap }
+.lobby .caption { bottom:20%; left:0; width:100%; text-align:center; font-size:clamp(18px,2vw,28px); text-shadow:0 2px 4px #0e1626,0 0 12px #0e1626 }
+.lobby .fade { inset:0; background:#080d17; opacity:0 }
+.lobby.blackout .fade { opacity:1 }
+.lobby.dismissed :is(.tc,.hint,.team),.lobby .hint:empty { opacity:0; visibility:hidden }
+.lobby .tc { font:inherit; transition:opacity .2s }
+.lobby .tc-btn { border-radius:50%; padding:5px; width:70px; height:70px; font-size:14px; word-break:keep-all }
+.lobby .tc-btn.on { color:var(--amber); border-color:var(--amber) }
+.lobby .tc-act { width:92px; height:92px; font-size:17px }
+.lobby .tc-base { width:150px; height:150px; margin:-75px; border-radius:50% }
+.lobby .tc-knob { width:62px; height:62px; margin:-31px; background:#e9e4d88c }
+.lobby .tc-stam { top:62px; width:104px; height:5px }
+.lobby .tc-stam>i { background:var(--amber) }
+.stage-rotate { display:none }
+@media (max-height:620px) {
+  .entry { padding:10px 4vw }
+  .gate { padding:14px 18px; width:51vw }
+  .gate h2 { font-size:20px }
+  .gate>label,.gate .options,.gate fieldset,.gate button { margin-top:5px }
+  .gate input:not([type=radio]) { margin-top:2px }
+  .gate fieldset span { font-size:14px }
+  .gate legend { margin-bottom:2px }
+  .gate .options { display:flex; gap:8px }
+  .gate fieldset { flex:1 }
+  .gate fieldset:first-child { flex:1.2 }
+  .desk { font-size:14px }
+  .desk section { padding:12px }
+  .desk .code,.desk time { font-size:21px }
+  .desk header button { min-width:78px; padding:0 10px }
+  .desk h2 { font-size:17px }
+  .lobby .hint { bottom:14px; font-size:14px; left:43% }
+}
+@media (max-width:740px) {
+  .desk header { gap:8px; flex-wrap:wrap }
+  .lobby .hint { left:38%; font-size:12px; padding:8px }
+  .gate { width:58vw }
+}
+@media (orientation:portrait) and (pointer:coarse) {
+  .stage { visibility:hidden }
+  .stage-rotate { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:26px }
+  .stage-rotate::before { content:""; width:34px; height:60px; border:3px solid var(--amber); border-radius:8px; animation:turn-phone 2.4s ease-in-out infinite }
+}
+@keyframes turn-phone { 0%,20% { transform:rotate(0) } 60%,90% { transform:rotate(-90deg) } }
