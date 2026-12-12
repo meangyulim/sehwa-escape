@@ -50,6 +50,7 @@
   추가(12/12 선생님): 서쪽 끝(별동) 계단은 아예 없앤다(1·2층 포함 모든 층). T0-4 추가4는 취소.
   완료 기준: 1F SVG에서 현관 바로 북쪽(복도 건너) 계단 / 서쪽 끝 계단 없음 / T0-4 나머지 유지 / 방 겹침 없음 / 모든 방 중심에서 중앙현관까지 경로 / 테스트 통과.
   결과(12/12): 첫 계단을 1f-door-w2 중심 x(≈15.7)의 복도 북쪽으로 복귀, 현관 w 0.3 복귀. 서쪽 별동 계단은 모든 층에서 삭제(xRatio 3개: 현관 정면·0.52·0.97, 6F는 현관 정면 계단 1개만). 남쪽 줄 계단 코드는 일반 기능으로 남기되 data의 south는 비움. T0-4 나머지 유지. 테스트 19개 통과.
+  총괄 확인(12/12): 커밋 `49cc73d`, 테스트 19개 통과. 1F SVG에서 현관 맞은편 북쪽 계단(x=15.7)·서쪽 계단 없음, B1 SVG에서 매점(복도 끝 방)에 계단 없음 확인. 층별 계단 x: 15.7·67.6·126.1(6F는 15.7만).
 
 ## 1단계 — 혼자 하는 시제품: 3층 한 층 (재미 검증)
 - [ ] **T1-0 기준 장면 (look-dev)** · art-director(opus, high)
@@ -57,6 +58,19 @@
   할 일: ART.md 8절의 범위를 고품질·저품질 두 단계로 구현. 필요한 텍스처는 ASSETS.md에 추가하고 총괄이 Codex(HANDOFF)로 생성. 검수는 총괄이 Antigravity에 캡처·문제 목록을 맡기고(최대 3회) art-director가 반영.
   완료 기준: `npm run dev`에서 기준 장면을 걸어 다닐 수 있음 / 스크린샷 5장(tools/out/lookdev/) / 태블릿 고품질 30fps / docs/LICENSES.md 기록.
   ⛳ 선생님 승인: 화면을 직접 보고 "이 느낌으로 간다" → art-director가 docs/STYLE.md 작성. **승인 전에는 T1-1 이하를 시작하지 않는다.**
+  결과 1차(12/12, art-director): `client/src/art/*` + `lookdev/` 구현, 고·저품질 각 5시점 `tools/out/lookdev/view1~5-{high,low}.png`(캡처 `npx tsx tools/lookdev-shots.ts`). PC 헤드리스 1280×800: 고품질 드로콜 68~166·렌더 삼각형 27~41만(달빛·랜턴 그림자 패스 포함, 장면 자체 약 17만), 저품질 31~91콜, gzip 222KB, 외부 에셋 0. ART_SIGNATURE 1절(교무부장님 호박색 랜턴, 반경 7m, 학생·벽 그림자) 반영 → 기본 자세는 합장 대신 랜턴(합장은 'pray' 상태로 남김). 남은 것: 태블릿 실기 30fps, 텍스처 5장 Codex 생성(ASSETS 텍스처 표, 넣으면 자동 적용), Antigravity 검수, 선생님 승인. 가구는 CC0 모델 대신 코드 저폴리(내려받기 승인 전).
+- [x] **T1-0a 기준 장면 캡처 스크립트 (Playwright)** · qa-runner(sonnet) — 선생님 지시로 이 스크립트는 Codex 대신 qa-runner가 작성
+  읽기: 이 항목, COLLAB 4-1절, tools/lookdev-shots.ts(시점 정의·접속 방법만)
+  할 일: `tools/lookdev-capture.ts`를 Playwright로 작성. dev 서버가 없으면 스스로 띄우고 끝나면 끈다. 고품질·저품질 각 5개 **고정** 시점(lookdev-shots.ts와 같은 위치·각도)을 1280×800으로 찍어 `view{1..5}-{high,low}.png`, 콘솔 에러·드로콜·fps를 `stats.json`에 저장. 출력 폴더 기본값 `tools/out/lookdev/`, `--out <폴더>`로 바꿀 수 있게. 브라우저는 설치된 Chrome(`channel: 'chrome'`)을 써서 브라우저를 따로 내려받지 않는다. playwright는 npm 공식 레지스트리에서 루트 devDependency로. 동작이 확인되면 lookdev-shots.ts를 지운다.
+  주의: Antigravity가 H-3에서 `tools/out/lookdev/`의 기존 10장을 읽는 중이다 → **시험 실행은 `--out tools/out/lookdev-test`로만**, 기존 이미지를 덮어쓰지 않는다. 커밋하지 않는다(T1-0 묶음으로 나중에).
+  완료 기준: 명령 한 번으로 10장+stats.json 생성 / 두 번 돌려도 같은 시점(카메라 값 동일) / 콘솔 에러 기록 / 끝난 뒤 5173·8787 포트에 남는 프로세스 없음.
+  결과·총괄 확인(12/12): `npx tsx tools/lookdev-capture.ts [--out 폴더] [--url] [--tiers] [--views]`(약 50초, `?view=N&q=tier&shot=1` 고정 시점, Chrome channel, 클라만 띄우고 끔). 2회 카메라 값 일치, 기존 10장 보존, 포트 정리 확인. playwright ^1.66.0 devDependency, lookdev-shots.ts 삭제. 콘솔 에러 1건 = favicon 404(T1-0b에서 처리).
+- [x] **T1-0b 검수 1회차·바뀐 문서 반영** · art-director(opus, high)
+  읽기: docs/reviews/2026-12-12-lookdev-r1.md, docs/ART_SIGNATURE.md 전체, STORY 3·5절(v0.2), data/lines.json·notes.json(기준 장면에 쓰는 부분만), COLLAB 4-1·4-2절, TASKS T4-5·T5-3a
+  할 일: ① 리뷰 문제 반영 ② ART_SIGNATURE.md를 기준 장면에 반영하고 ART.md에 통합(ART_SIGNATURE.md 맨 위에 통합된 ART.md 절 번호 표시). 특히 1절(교무부장님의 호박색 랜턴, 모퉁이에서 빛이 먼저 오는 연출)이 5개 고정 시점 중 하나에서 보이게 ③ 캐릭터 연출은 STORY v0.2 3·5절을 따른다 ④ 장면에 대사·쪽지 글이 나오면 바뀐 lines.json·notes.json을 쓴다(문장은 고치지 않음, 한국어 문장 검수는 COLLAB 4-2) ⑤ 시점을 바꾸면 `tools/lookdev-capture.ts`가 그대로 찍을 수 있게 시점 정의를 맞춘다. ⑥ (선생님 12/12) 교실의 복도 반대편 벽에는 창문이 있어야 한다. 창밖으로는 반포동의 재건축된 고층 아파트 단지들이 보인다(밤: 불 켜진 창이 점점이 있는 실루엣, 실제 단지명·브랜드 로고 금지). 창밖 배경 그림이 필요하면 ASSETS.md에 추가 → 총괄이 Codex로 생성. ⑦ favicon 404(콘솔 에러 0을 위해 client에 favicon 추가), ART.md의 옛 캡처 명령 `lookdev-shots.ts` → `lookdev-capture.ts`로 고침.
+  완료 기준: 리뷰 파일 아래에 문제마다 반영/보류(이유) 표시 / ART_SIGNATURE 1절이 보이는 고정 시점 있음 / ART.md 통합 / `npm test`·typecheck 통과 / 커밋하지 않음.
+  결과(12/12, art-director): 리뷰 33건 모두 반영(리뷰 파일 아래 표). 시점 4 = 모퉁이에서 빛이 먼저 오는 장면(ART 3-1절), 시점 5 = 랜턴 들고 교실 들여다보기 + 입 막고 숨은 학생. ART_SIGNATURE → ART 3-1~3-6·7·9절 통합. 창밖 반포 고층 아파트(코드, 그림 불필요), favicon.svg, 콘솔 에러 0. 고품질 116~184콜, 저품질 54~95콜. typecheck·test 19개·build 통과, 커밋 안 함. 남은 것: ART 3-3절(달 이동)은 T1-1 이후.
+  총괄 확인(12/12): `npx tsx tools/lookdev-capture.ts`로 다시 찍음 → 10장, 콘솔 에러 0, 저품질 드로콜 54~95(한계 150 이내), 헤드리스 PC 59.9~60fps. view4-high에서 계단실 입구로 호박색 빛이 먼저 번지는 장면, view5-high에서 랜턴 든 교무부장님·숨은 학생·교실 창 확인. 태블릿 실기 30fps 미확인, 커밋 안 함. 검수 1/3회 사용.
 - [ ] **T1-1 3층 월드** · world-builder(sonnet) — 읽기에 docs/STYLE.md 추가, 화면 표현은 STYLE.md를 그대로 복제(새 화풍 금지)
   읽기: SPACES 공통 팔레트·복도·classroom·wc, CONTRACTS 1절(world 인터페이스)
   완료 기준: 3층 복도+교실 15개+화장실이 밤 조명으로 보임. 교실 가구 InstancedMesh. 드로콜 ≤150.
@@ -96,11 +110,13 @@
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
 - [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · client-dev(sonnet) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방
-- [ ] **T4-3 스토리 연출 B0~B6, 엔딩 분기** · client-dev(sonnet) — 읽기: STORY 전체
+- [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · client-dev(sonnet) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
 - [ ] **T4-4 콘텐츠 확장** · content-writer(sonnet) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
   ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
+
+- [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (Codex CLI, docs/ASSETS.md 목록) · client-dev — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
@@ -108,6 +124,7 @@
 - [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + qa-runner
+- [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · content-writer
   ⛳ 최종: 실제 한 반 리허설.
 
@@ -123,3 +140,4 @@
 - 12/12 · shared/constants.ts에 `LAYOUT` 추가(문·계단·길찾기 노드 치수), eslint에 tools/**/*.ts node 전역 허용 · layout.ts 숫자를 상수 파일에 두기 위해
 - 12/12 · shared/types.ts: RoomDef.zone, BuildingDef.annex·stairs.alignToRoom, RoomLayout.annex 추가(모두 optional) · 서쪽 별동 표현. layout.ts에 annexEdge() 추가, floorExtent()는 벽 기준으로 변경
 - 12/12 · shared/types.ts: RoomDef.zone에 'end', stairs.south·floors, RoomLayout.deadEnd 추가(optional). FloorLayout.stairs의 Rect는 z0>0이면 남쪽 줄 계단(입구 z0 쪽=복도 쪽 벽), z1<0이면 북쪽 줄(입구 z1 쪽). constants LAYOUT.ROOM_UNIT_W 추가. 6F 부분 층 연결 계단 2개→1개
+- 12/12 · 화면 캡처 담당을 Antigravity → 총괄/qa-runner(Playwright `tools/lookdev-capture.ts`)로 옮기고, Antigravity는 명령 없이 이미지만 읽고 검수(COLLAB 4-1·5절) · agy 비대화형 실행이 명령 권한을 받을 수 없어서(선생님 결정)

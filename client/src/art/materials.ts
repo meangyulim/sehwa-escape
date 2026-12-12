@@ -1,0 +1,110 @@
+// 공용 재질 묶음. world-builder·client-dev는 art.materials 로만 쓴다(새 재질을 만들지 않는다).
+import * as THREE from 'three';
+import { PAL } from './palette';
+import { applySurface, type SurfaceOpts } from './surface';
+import { paperAtlas } from './paper';
+
+function std(color: number, rough: number, s: SurfaceOpts, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  return applySurface(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }), s);
+}
+
+/** HDR 발광색(블룸이 집어 가도록 1 이상). */
+function glow(color: number, k: number, fog = true): THREE.MeshBasicMaterial {
+  const c = new THREE.Color(color).multiplyScalar(k);
+  return new THREE.MeshBasicMaterial({ color: c, fog });
+}
+
+export function createMaterials() {
+  const m = {
+    wall: std(PAL.wall, 0.92, { pattern: 'paint', noise: 0.06, noiseScale: 0.9, contact: 0.4 }),
+    wainscot: std(PAL.wainscot, 0.55, { pattern: 'panel', noise: 0.06, contact: 0.45 }),
+    floorWood: std(PAL.floorClass, 0.5, { pattern: 'planks', noise: 0.1, noiseScale: 0.7, rough: 0.3 }),
+    floorCorr: std(PAL.floorCorr, 0.6, { pattern: 'terrazzo', noise: 0.1, noiseScale: 0.5, rough: 0.5 }),
+    ceiling: std(PAL.ceiling, 0.95, { pattern: 'paint', noise: 0.05, contact: 0 }),
+    board: std(PAL.board, 0.95, { noise: 0.14, noiseScale: 2.2, contact: 0 }),
+    /** 버텍스 컬러 가구·소품 (색은 geo.paint로 칠함) */
+    props: std(0xffffff, 0.6, { pattern: 'none', noise: 0.08, noiseScale: 2.5, rough: 0.35, contact: 0.35 }, { vertexColors: true }),
+    /** 금속 다리·손잡이 */
+    metal: std(PAL.metal, 0.4, { noise: 0.06, noiseScale: 4, contact: 0.2 }, { metalness: 0.6 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
+    screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2 }),
+    // 유도등은 안개를 뚫고 보인다 (길 안내). 초록이 하얗게 타지 않도록 1.3배까지만(저품질에도 초록 유지), 그림은 흰 발광
+    exitGlow: glow(PAL.exitGlow, 1.3, false),
+    exitWhite: glow(0xeefff4, 1.15, false),
+    warmGlow: glow(PAL.warm, 2.4),
+    moonGlow: glow(PAL.moon, 1.6),
+    ledRed: glow(0xff3020, 3.0),
+    /** 게시판 인쇄물 (paper.ts 아틀라스 + 버텍스 컬러로 바랜 정도) */
+    paper: std(0xffffff, 0.85, { pattern: 'none', noise: 0.05, noiseScale: 3, contact: 0.1 }, { vertexColors: true, map: paperAtlas() }),
+    chalk: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+  };
+  // 타일 텍스처(docs/ASSETS.md 텍스처 표, Codex 생성 대기). 파일이 있으면 자동으로 입힌다. tile = 한 장이 덮는 m
+  const TEX: [keyof typeof m, string, number][] = [
+    ['floorWood', 'tex-floor-wood.webp', 1.2], ['floorCorr', 'tex-floor-corridor.webp', 1.2],
+    ['wall', 'tex-wall-paint.webp', 2.0], ['ceiling', 'tex-wall-paint.webp', 2.0],
+    ['wainscot', 'tex-wood-panel.webp', 1.0],
+  ];
+  const loader = new THREE.TextureLoader();
+  for (const [key, file, tile] of TEX) {
+    const mat = m[key] as THREE.MeshStandardMaterial;
+    mat.userData.tile = tile;
+    loader.load(`${import.meta.env.BASE_URL}img/${file}`, (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      mat.map = t; mat.needsUpdate = true;
+      const u = mat.userData.surface as { uPatMix: { value: number } } | undefined;
+      if (u) u.uPatMix.value = 0.25;
+    }, undefined, () => { /* 아직 없음: 셰이더 무늬로 대신 */ });
+  }
+  return m;
+}
+export type Materials = ReturnType<typeof createMaterials>;
+
+/** 캐릭터용: 버텍스 컬러 + 림라이트 */
+export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6): THREE.MeshStandardMaterial {
+  return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow }, { vertexColors: true });
+}
+
+/** 접지 그림자 (가구 아래·벽 밑동). uv.y=0 진한 쪽, 1 투명. 박스형/원형 두 가지. */
+export function contactShadowMaterial(round: boolean, strength = 0.55): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uStr: { value: strength } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: round
+      ? 'varying vec2 vUv; uniform float uStr; void main(){ float d = length(vUv-0.5)*2.0; float a = (1.0-smoothstep(0.25,1.0,d))*uStr; gl_FragColor = vec4(0.012,0.02,0.04,a); }'
+      : 'varying vec2 vUv; uniform float uStr; void main(){ vec2 q = abs(vUv-0.5)*2.0; float a = (1.0-smoothstep(0.55,1.0,q.x))*(1.0-smoothstep(0.55,1.0,q.y))*uStr; gl_FragColor = vec4(0.012,0.02,0.04,a); }',
+  });
+}
+
+/** 가산 빛 (창틀 모양 바닥 빛, 빛줄기). uv 0~1 안에 창살 격자 cols×rows. */
+export function lightPatchMaterial(color: number, intensity: number, cols: number, rows: number, soft = 0.04): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uGrid: { value: new THREE.Vector2(cols, rows) }, uSoft: { value: soft } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uInt; uniform vec2 uGrid; uniform float uSoft;
+      void main(){
+        vec2 g = fract(vUv*uGrid); vec2 e = min(g, 1.0-g);
+        float bar = smoothstep(0.02, 0.02+uSoft*4.0, min(e.x*1.2, e.y));
+        vec2 q = abs(vUv-0.5)*2.0; float edge = (1.0-smoothstep(1.0-uSoft*3.0, 1.0, q.x))*(1.0-smoothstep(1.0-uSoft*3.0, 1.0, q.y));
+        gl_FragColor = vec4(uColor*uInt*bar*edge, 1.0);
+      }`,
+  });
+}
+
+/** 빛줄기(볼륨 흉내): 창에서 멀어질수록(uv.y) 옅어지고 가장자리 부드럽게. */
+export function shaftMaterial(color: number, intensity: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `varying vec2 vUv; varying vec3 vW; uniform vec3 uColor; uniform float uInt; uniform float uTime;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+      void main(){
+        float side = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x);
+        float along = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6) * smoothstep(0.0, 0.2, vUv.y);
+        float flick = 0.85 + 0.15*sin(vW.x*3.0 + vW.y*2.0 + uTime*0.4);
+        gl_FragColor = vec4(uColor*uInt*side*along*flick, 1.0);
+      }`,
+  });
+}

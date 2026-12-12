@@ -1,0 +1,59 @@
+{
+  "_note": "방 단위 조명 프리셋 (ART 4절). default ← act{1,2,3}(막별 환경색, ART 3-2절 컬러 스크립트) ← 방 종류(RoomType) 순으로 덮어쓴다. low_* 는 저품질 값. 색은 16진 문자열.",
+  "default": {
+    "exposure": 1.1,
+    "hemiSky": "#3a5280",
+    "hemiGround": "#1b2a4a",
+    "hemiInt": 0.85,
+    "moonColor": "#9DB8FF",
+    "moonInt": 3.4,
+    "fogColor": "#0E1626",
+    "fogNear": 5,
+    "fogFar": 26,
+    "flashInt": 4.8,
+    "bloomStrength": 0.42,
+    "bloomRadius": 0.45,
+    "bloomThreshold": 0.95,
+    "vignette": 0.35,
+    "grain": 0.012,
+    "low_hemiInt": 1.25,
+    "low_moonInt": 0.55,
+    "low_patch": 0.3
+  },
+  "act1": {
+    "hemiSky": "#3a5280",
+    "hemiGround": "#1b2a4a",
+    "fogColor": "#0E1626",
+    "moonInt": 3.7
+  },
+  "act2": {
+    "hemiSky": "#45497f",
+    "hemiGround": "#221f40",
+    "fogColor": "#1A1B3A",
+    "moonInt": 3.3
+  },
+  "act3": {
+    "hemiSky": "#48618c",
+    "hemiGround": "#20304e",
+    "fogColor": "#1B2A4A",
+    "moonInt": 2.9,
+    "hemiInt": 0.95
+  },
+  "classroom": {
+    "exposure": 1.15,
+    "hemiInt": 0.7,
+    "fogNear": 7,
+    "fogFar": 28,
+    "moonInt": 4.2
+  },
+  "corridor": {
+    "exposure": 1.25,
+    "hemiInt": 0.95,
+    "fogNear": 6,
+    "fogFar": 30
+  },
+  "wc": {
+    "exposure": 1.0,
+    "hemiInt": 0.45
+  }
+}

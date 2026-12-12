@@ -11,6 +11,7 @@
 | `client/src/world/*` | world-builder | `createWorld(layout): World` , `world.setFloor(id)`, `world.root`(THREE.Group), `world.getInteractables(): Interactable[]` |
 | `client/src/net/*` | server-dev | `net.connect(url)`, `net.send(msg: C2S)`, `net.on(type, handler)`, `net.getInterpolated(ts): 원격 pose 목록` |
 | `client/src/player/*`, `ui/*`, `puzzle/*`, `chaser/*`, `audio/*` | client-dev | `ui.toast(text)`, `ui.showNote(id)`, `puzzleUI.open(msg)`, `audio.play(name, pos?)` |
+| `docs/ART.md`, `docs/STYLE.md`, `client/src/art/*`(조명 프리셋·후처리·재질·캐릭터 모델), `client/public/models/*` | art-director | world·client는 `art.applyRoomPreset(roomType)`, `art.materials`, `art.createCharacter(kind)`만 호출 |
 | `data/*.json` (building 제외) | content-writer | — |
 | `data/building.json` | 총괄 (선생님 확인 사항 반영) | — |
 | `tests/*`, `tools/*` | qa-runner | — |
@@ -41,6 +42,6 @@
 - 서버와 클라 모두 빌드 시 data/를 번들에 포함(클라는 puzzles의 answer/variants를 제외한 공개본 `client/public/data/`를 `tools/export-public-data.ts`로 생성).
 
 ## 6. 성능·품질 계약
-- 클라: 태블릿 30fps, 드로콜 ≤150, 초기 다운로드 ≤5MB, 메모리 ≤300MB.
+- 클라(고품질): 태블릿 30fps, 드로콜 ≤250, 한 층 삼각형 ≤300k, 초기 다운로드 ≤8MB + 층별 지연 로딩 각 ≤4MB, 메모리 ≤400MB. 저품질: 드로콜 ≤150. (ART.md 10절과 동일)
 - 서버: 30명 1방에서 틱 처리 ≤5ms, snap 1개 ≤2KB.
-- 모든 모듈: TypeScript strict, 외부 의존성은 three, ws, vite, vitest, playwright 외 추가 시 총괄 승인.
+- 모든 모듈: TypeScript strict, 외부 의존성은 three(및 three/examples의 로더·후처리), ws, vite, vitest, playwright 외 추가 시 총괄 승인. 외부 모델·서체·소리는 CC0만, docs/LICENSES.md 기록 필수.

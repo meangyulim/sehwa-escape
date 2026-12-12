@@ -1,0 +1,203 @@
+// 기준 장면 진입점. URL: ?q=high|low  ?view=1..5(고정 시점, 캡처용)  ?shot=1(통계 숨김)  ?stats=1
+// 키: WASD 이동, Shift 달리기, C 웅크리기, F 손전등, Q 품질 전환, ` 통계
+import * as THREE from 'three';
+import { CHASER } from '@sehwa/shared/constants';
+import { createArt, quality } from '../index';
+import { buildLookdev } from './scene';
+import { WalkControls } from './controls';
+import { createHud } from './hud';
+import { PAL } from '../palette';
+import type { CharState } from '../characters';
+import notesJson from '../../../../data/notes.json';
+
+const NOTES = notesJson as Record<string, { title: string; text: string }>;
+
+const params = new URLSearchParams(location.search);
+const view = Number(params.get('view') ?? 0);
+const shot = params.has('shot');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.info.autoReset = false;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 420);
+scene.add(camera);
+
+const art = createArt(renderer, scene, camera);
+const env = buildLookdev(art, scene);
+art.setFloorY(env.floorY);
+art.rig.setShadowArea(env.shadowBox);
+art.resize(innerWidth, innerHeight);
+addEventListener('resize', () => art.resize(innerWidth, innerHeight));
+
+(window as unknown as { __dbg: object }).__dbg = { scene, art, renderer, camera, THREE };
+
+// ---- 캐릭터 ----
+const chaser = art.createCharacter('chaser');
+scene.add(chaser.root);
+const hider = art.createCharacter('student', { team: 1, hair: 1 });
+hider.setState('hide');
+hider.root.position.copy(env.hideStudentAt);
+hider.root.rotation.y = -Math.PI / 2 - 0.4;
+scene.add(hider.root);
+const friend = art.createCharacter('student', { team: 4, hair: 0 });
+friend.root.visible = false;
+scene.add(friend.root);
+art.rig.setAct(2, true);          // 3층 = 2막(의심): 보라 기운 남색 (ART 3-2절)
+
+// ---- 손전등 먼지 (고품질) ----
+const dust = (() => {
+  const n = 45, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    // 손전등 원뿔 안에만 (깊이 0.8~4m, 반경 = 깊이 × 0.3)
+    const zz = 0.8 + Math.random() * 3.2, a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * zz * 0.3;
+    pos[i * 3] = 0.18 + Math.cos(a) * rr; pos[i * 3 + 1] = -0.25 - zz * 0.15 + Math.sin(a) * rr; pos[i * 3 + 2] = -zz;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ color: new THREE.Color(PAL.warm).multiplyScalar(0.9), size: 0.003, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  const p = new THREE.Points(g, m); p.frustumCulled = false;
+  camera.add(p);
+  return p;
+})();
+
+// ---- 조작·HUD ----
+const controls = new WalkControls(camera, renderer.domElement, env.walls, env.boxes, env.floorY);
+const hud = createHud();
+hud.onJoystick((x, y) => controls.setJoystick(x, y));
+hud.onButton('run', (d) => { controls.runLatch = d; });
+hud.onButton('crouch', (d) => { if (d) controls.crouchLatch = !controls.crouchLatch; });
+// 단서 쪽지: 3층에서 읽는 체크리스트(STORY 4절 2막). 문장은 data/notes.json 그대로
+hud.onButton('hand', (d) => { if (d) hud.toast(NOTES.n3?.title ?? ''); });
+hud.setKeys(1);
+let showStats = params.has('stats') && !shot;
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyQ') { quality.set(quality.tier === 'high' ? 'low' : 'high'); hud.toast(`품질: ${quality.tier === 'high' ? '고품질' : '저품질'}`); }
+  if (e.code === 'KeyF') art.rig.flash.visible = !art.rig.flash.visible;
+  if (e.code === 'Backquote') showStats = !showStats;
+});
+
+// ---- 시점 ----
+// 캡처(tools/lookdev-capture.ts)는 ?view=N&q=tier&shot=1 로 이 표를 그대로 쓴다. 시점을 바꾸면 여기만 고친다.
+interface ChaserPose { x: number; z: number; ry: number; state: CharState; walk?: boolean; selfShadow?: boolean; y?: number }
+interface View { x: number; z: number; yaw: number; pitch: number; flash?: boolean; chaser: ChaserPose; friend?: { x: number; z: number; ry: number; state: CharState } }
+const st = env.stair, d23 = env.door23;
+const VIEWS: Record<number, View> = {
+  // 1 복도 끝에서 걸어오는 교무부장님 (ART 8절)
+  1: { x: 21.6, z: 0.45, yaw: -Math.PI / 2 + 0.05, pitch: -0.02, chaser: { x: 32.5, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
+  // 2 교실 뒤에서 칠판·창 쪽 (단서 책상·달빛 창틀)
+  2: { x: 36.3, z: 2.15, yaw: 2.2, pitch: -0.13, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
+  // 3 교실 앞에서 뒤쪽 (입 막고 숨은 학생·게시판·창밖 아파트)
+  3: { x: 29.4, z: 7.6, yaw: -1.3, pitch: -0.1, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
+  // 4 모퉁이에서 빛이 먼저 온다 (ART 3-1절 대표 장면): 복도 사물함 옆에서 계단실 입구 쪽.
+  //   교무부장님은 계단을 내려오는 중이라 벽에 가려 아직 안 보이고, 호박색 빛과 긴 그림자가 계단실 입구로 먼저 번진다
+  4: { x: 21.2, z: 1.05, yaw: 1.32, pitch: -0.04, flash: false,   // 구두 소리를 듣고 손전등을 끈 순간
+       chaser: { x: st.cx - 0.87, z: -3.0, y: 0.32, ry: 0.1, state: 'peek', selfShadow: true } },   // 4층에서 내려오다 계단 둘째 단에서 랜턴을 들어 복도를 살핀다
+  // 5 캐릭터 2종: 2-3 앞문에서 랜턴을 들어 교실을 들여다보는 교무부장님 + 사물함 앞에 숨어 입을 막은 학생
+  5: { x: d23 + 4.3, z: -0.55, yaw: 1.92, pitch: -0.1,
+       chaser: { x: d23 + 0.05, z: 0.9, ry: 0.15, state: 'peek' },
+       friend: { x: d23 + 2.0, z: -0.6, ry: 1.25, state: 'hide' } },
+};
+const v = VIEWS[view];
+if (v) controls.place(v.x, v.z, v.yaw, v.pitch);
+else controls.place(21.6, 0.45, -Math.PI / 2, 0);
+if (v?.flash === false) art.rig.flash.visible = false;
+if (v?.friend) {
+  friend.root.visible = true;
+  friend.root.position.set(v.friend.x, env.floorY, v.friend.z); friend.root.rotation.y = v.friend.ry;
+  friend.setState(v.friend.state);
+}
+
+// 교무부장님 순찰 (자유 이동 모드): 계단으로 올라와(빛이 먼저) 복도를 걷고, 2-3 앞문에서 멈춰 랜턴을 들어 들여다본 뒤 되돌아간다.
+// 걷는 리듬은 일정하게(메트로놈). 속도는 constants.
+const ROUTE: { x: number; z: number; wait?: number; state?: CharState; face?: number }[] = [
+  { x: st.cx + 0.75, z: -5.4 }, { x: st.cx + 0.75, z: -2.1 }, { x: st.cx + 0.4, z: 0.15 },
+  { x: d23 - 0.4, z: 0.15 }, { x: d23 + 0.05, z: 0.85, wait: 3.0, state: 'peek', face: 0.15 },
+  { x: d23 + 0.6, z: 0.15 }, { x: 56, z: 0.15 }, { x: 56, z: 0.15, wait: 1.6, state: 'sigh' },
+  { x: st.cx + 0.4, z: 0.15 }, { x: st.cx + 0.75, z: -2.1 }, { x: st.cx + 0.75, z: -5.4 },
+];
+let wp = 1, waitT = 0;
+const frozen = !!v;
+const cpos = new THREE.Vector3();
+const stairY = (z: number) => (z < -2.5 && cpos.x > st.cx) ? -Math.min(11, (-2.5 - z) / st.tread) * st.rise : 0;
+if (v) {
+  cpos.set(v.chaser.x, env.floorY + (v.chaser.y ?? 0), v.chaser.z);
+  chaser.root.rotation.y = v.chaser.ry;
+  chaser.setState(v.chaser.state);
+  chaser.setSelfShadow(!!v.chaser.selfShadow);
+} else {
+  cpos.set(ROUTE[0]!.x, env.floorY, ROUTE[0]!.z);
+  chaser.setState('walk');
+  chaser.setSelfShadow(true);
+}
+chaser.root.position.copy(cpos);
+
+// ---- 루프 ----
+const clock = new THREE.Timer();
+clock.connect(document);
+let elapsed = 0, frames = 0, fpsAcc = 0, fpsN = 0, fps = 0;
+let roomType = '';
+function turnTo(yaw: number, dt: number): void {
+  const ry = chaser.root.rotation.y;
+  chaser.root.rotation.y = ry + Math.atan2(Math.sin(yaw - ry), Math.cos(yaw - ry)) * Math.min(1, dt * 3);
+}
+renderer.setAnimationLoop(() => {
+  clock.update();
+  const dt = Math.min(clock.getDelta(), 0.1);
+  elapsed += dt; frames++;
+  quality.sample(dt * 1000, elapsed * 1000);
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+
+  if (!frozen) controls.update(dt);
+  const here = env.roomAt(controls.pos.x, controls.pos.z);
+  if (here.type !== roomType) { roomType = here.type; art.applyRoomPreset(roomType); if (frames < 3) art.rig.applyRoomPreset(roomType, true); }
+
+  // 교무부장님
+  let cspeed = 0;
+  if (!frozen) {
+    const sp = CHASER.WALK * 0.7;
+    const tgt = ROUTE[wp]!;
+    if (waitT > 0) {
+      waitT -= dt;
+      if (waitT <= 0) { chaser.setState('walk'); wp = (wp + 1) % ROUTE.length; }
+    } else {
+      const dx = tgt.x - cpos.x, dz = tgt.z - cpos.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.05) {
+        if (tgt.wait) { waitT = tgt.wait; chaser.setState(tgt.state ?? 'idle'); }
+        else wp = (wp + 1) % ROUTE.length;
+      } else {
+        const step = Math.min(dist, sp * dt);
+        cpos.x += (dx / dist) * step; cpos.z += (dz / dist) * step; cspeed = sp;
+        turnTo(Math.atan2(dx, dz), dt);
+      }
+    }
+    if (waitT > 0 && tgt.face !== undefined) turnTo(tgt.face, dt);
+    cpos.y = env.floorY + stairY(cpos.z);
+  } else if (v?.chaser.walk) {
+    cspeed = CHASER.WALK * 0.7;          // 캡처 때도 걷는 자세
+  }
+  chaser.root.position.copy(cpos);
+  chaser.update(dt, cspeed);
+  friend.update(dt, 0);
+  hider.update(dt, 0);
+  // 학생 시선: 문 쪽을 살핀다
+  hider.root.rotation.y = -Math.PI / 2 - 0.4 + Math.sin(elapsed * 0.7) * 0.15;
+
+  // 고품질 전용 점광 (화면 내 최대 3개: 교무부장님 랜턴, 단서 문제집). 저품질은 단서 카드 발광을 키워 대신한다
+  const high = quality.tier === 'high';
+  env.clueLight.visible = high;
+  env.clueGlow.color.copy(env.clueGlow.userData.base as THREE.Color).multiplyScalar(high ? 0.028 : 0.04);
+  dust.visible = high && art.rig.flash.visible;
+  if (dust.visible) { dust.rotation.z = elapsed * 0.02; dust.position.y = Math.sin(elapsed * 0.3) * 0.05; }
+  env.update(dt, elapsed);
+  hud.setTimer(Math.max(0, 24 * 60 + 13 - elapsed));
+
+  renderer.info.reset();
+  art.frame(dt, elapsed);
+  if (showStats) {
+    const i = renderer.info;
+    hud.setStats(`${quality.tier}  ${fps.toFixed(0)} fps\ncalls ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k\nprog ${i.programs?.length ?? 0}  tex ${i.memory.textures}  geo ${i.memory.geometries}\n${here.id}`);
+  } else hud.setStats(null);
+  if (frames === 90) (window as unknown as { __ready: boolean }).__ready = true;
+  (window as unknown as { __stats: object }).__stats = { fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier: quality.tier };
+});

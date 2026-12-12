@@ -1,0 +1,30 @@
+// 색의 원본. 학교 고유색은 docs/SPACES.md 공통 팔레트, 조명색은 docs/ART.md 3절.
+// 원색은 바꾸지 않는다. 밤의 채도 감소는 surface.ts(NIGHT_DESAT)와 조명이 처리한다.
+export const PAL = {
+  wall: 0xefeae0,
+  wainscot: 0xb98a5e,
+  floorClass: 0xc9a777,
+  floorCorr: 0xbdb8ae,
+  desk: 0xa8c64a,
+  deskTop: 0xe9e2cf,
+  locker: 0xc8b08a,
+  board: 0x2f5d4a,
+  brick: 0xb4513e,
+  stage: 0x1f8a78,
+  night: 0x0e1626,
+  nightHi: 0x1b2a4a,
+  exitGlow: 0x46e08a,
+  moon: 0x9db8ff,
+  warm: 0xffc878,
+  // 보조색 (SPACES에 없는 것: 금속·유리·천장 등 중립색만)
+  ceiling: 0xe4e0d6,
+  metal: 0x6b7078,
+  metalDark: 0x3a3f47,
+  frame: 0xd9d4c8,        // 창틀·문틀 (크림보다 살짝 회색)
+  corrLocker: 0xc9c4b6,   // 복도 사물함 (베이지/회색)
+  blind: 0xf2f0ea,
+  doorWood: 0xa8825c,
+  tile: 0xe6e8ea,
+} as const;
+
+export const TEAM_COLORS = [0xe0463c, 0xf08a2c, 0xf2c94c, 0x3fae5a, 0x3a78d8, 0x8a58c8] as const;

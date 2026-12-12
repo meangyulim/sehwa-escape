@@ -11,7 +11,7 @@
 |---|---|---|---|
 | **Claude Code** | 총괄, 서버·추격자·퍼즐 판정, shared 계약, 통합·디버깅, 월드·클라 본 구현 | `server/` `shared/` `client/src/` `data/` `docs/` | 기본 전부 |
 | **Codex CLI** | ⓪ GitHub 설정(저장소·원격·Pages·Actions) ① 이미지 생성(ASSETS.md) ② 독립 코드 리뷰(서버·네트워크 변경에 한해) ③ 테스트·도구 스크립트 | `.github/` `client/public/img/` `tests/` `tools/` `docs/reviews/` | T5-0, T1-5·T2-1의 봇/테스트 도구, 단계 끝 리뷰 |
-| **Antigravity** | 브라우저로 직접 실행해 보는 화면 검수, UI·연출 다듬기, 태블릿 화면 크기별 레이아웃 점검 | `client/src/ui/` 의 스타일·레이아웃, `docs/reviews/` | T4-2·T5-2의 다듬기 부분, 단계 끝 화면 검수 |
+| **Antigravity** | 브라우저로 직접 실행해 보는 화면 검수, UI·연출 다듬기, 태블릿 화면 크기별 레이아웃 점검, **한국어 문장 검수(4-2절)** | `client/src/ui/` 의 스타일·레이아웃, `docs/reviews/` | T4-2·T5-2의 다듬기 부분, 단계 끝 화면 검수 |
 - qa-runner(sonnet) 에이전트의 일 중 도구 스크립트 작성은 Codex가 맡고, 실행·결과 확인만 Claude 쪽 qa-runner가 한다.
 - Antigravity가 UI를 다듬는 동안 Claude의 client-dev는 `client/src/ui/`를 건드리지 않는다(반대도 같음). 누가 쓰는 중인지는 HANDOFF.md 맨 위 '점유' 줄에 적는다.
 
@@ -53,11 +53,23 @@
 - 이미지는 목록의 것만 생성하고, 마음에 안 들면 프롬프트를 고쳐 **한 번만** 재생성한다. 여러 장 뽑아 고르지 않는다.
 - 한 도구의 한도가 바닥나면 그 구역 일을 다른 도구로 옮기지 말고 대기한다(구역이 섞이면 충돌 해결에 더 든다). 예외: 이미지 생성과 리뷰는 급하지 않으니 뒤로 미룬다.
 
-## 5. 단계 끝 화면 검수 체크리스트 (Antigravity)
-1. 1280×800(태블릿 가로), 844×390(폰 가로) 두 크기에서 로비 → 게임 → 퍼즐 → 잡힘 화면 캡처
-2. 버튼이 손가락에 가려지거나 44px보다 작은 곳
+## 4-1. 화면 품질 순환 (기준 장면 T1-0, 아트 패스 T5-2a)
+art-director(Claude, opus)가 만든다 → 총괄 또는 qa-runner가 `npx tsx tools/lookdev-capture.ts`(Playwright)로 고품질·저품질 각 5개 **고정** 시점을 캡처(tools/out/lookdev/, 콘솔 에러는 스크립트가 기록) → Antigravity는 **명령을 실행하지 않고** 캡처 이미지 파일만 읽어 ART.md 2절의 세 기둥과 docs/ART_SIGNATURE.md 기준으로 문제 목록만 작성(docs/reviews/) → art-director가 반영. 최대 3회. 텍스처·그림은 Codex가 ASSETS.md 목록대로 생성.
+- 12/12 변경: Antigravity 비대화형 실행(agy -p)은 명령 실행 권한을 받을 수 없어 캡처를 Claude 쪽으로 옮겼다. `--dangerously-skip-permissions`는 쓰지 않는다.
+
+## 4-2. 한국어 문장 검수 (Antigravity 담당)
+게임에 나오는 모든 한국어 글(대사, 쪽지, 퍼즐 문구, 퀴즈, 화면 UI 문구, 교사용 안내문)은 공개 전에 Antigravity(Gemini 4 Neon, high)가 검수한다. 글의 내용과 아이디어는 총괄·content-writer가 정하고, Antigravity는 **문장이 자연스러운 한국어인지**만 본다.
+- 보는 것: 번역투·어색한 조사와 어미, 띄어쓰기·맞춤법, 문장 호응, 고등학생이 읽기에 어색한 말투, 같은 뜻의 표현이 화면마다 다르게 쓰인 곳, 퀴즈 문항의 중의성(답이 둘로 읽히는 문장).
+- 바꾸지 않는 것: 뜻, 정답, 퍼즐 단서의 숫자·순서, 고유명사, JSON 키와 구조.
+- **직접 고쳐도 되는 것**: `data/quiz.json`의 문항·선택지 문장, 퍼즐 `prompt`·`title`, UI 문구. 고친 뒤 `npx tsx tools/validate-data.ts`(있으면) 실행. 브랜치 `ag/korean-<날짜>`.
+- **제안만 하는 것**(직접 수정 금지): 교무부장님 대사(`lines.json`의 chaser·ending), 쪽지(`notes.json`). 이 문장들은 "문맥 없이 들으면 섬뜩하고 알고 들으면 다정하게"(STORY 3절) 일부러 모호하게 쓴 것이라, 자연스럽게 다듬다가 의도가 사라질 수 있다. `docs/reviews/`에 원문 → 제안 → 이유 표로 내고, 채택은 총괄이 한다.
+- 시점: 4단계 콘텐츠 확장(T4-4) 직후 1회, 5단계 마감 전 UI 문구 포함 1회. 문구가 조금 바뀔 때마다 돌리지 않는다.
+
+## 5. 단계 끝 화면 검수 체크리스트 (캡처 = qa-runner, 검수 = Antigravity)
+1. qa-runner가 Playwright 스크립트(tools/)로 1280×800(태블릿 가로), 844×390(폰 가로) 두 크기에서 로비 → 게임 → 퍼즐 → 잡힘 화면을 캡처하고 콘솔 에러를 기록(tools/out/)
+2. Antigravity는 명령 실행 없이 캡처 이미지만 읽고: 버튼이 손가락에 가려지거나 44px보다 작은 곳
 3. 글자가 잘리거나 겹치는 곳
-4. 콘솔 에러
+4. 콘솔 에러는 qa-runner의 캡처 기록으로 확인(Antigravity가 실행하지 않음)
 → `docs/reviews/`에 문제 목록만 기록.
 
 ## 6. 확인이 필요한 것
