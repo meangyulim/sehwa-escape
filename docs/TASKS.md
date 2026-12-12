@@ -279,6 +279,11 @@
   결과(12/13, server-dev): ① ws ping/pong 하트비트(10s, 무응답 → terminate → 졸음)·송신 버퍼 1MB 넘으면 끊음·끝난 방 10분 뒤 정리(CLOSE.TIMEOUT)·attach/detach roster 다음 틱 1회·클라 재접속 지터(×0.5~1) ② PIN 실패 IP 5회/전체 20회 → 1분 잠금(터널은 CF-Connecting-IP), 방 20개 상한·코드 생성 무한 루프 제거 ③ 밤 늦은 입장 → 인원 최소 조, 교사 setTeam 밤에도(separate는 사물 obj 재동기), 재접속 때 분필 loot·board, 클라는 죽은 token 지움 ④ 강제 이동 뒤 새 자리 1m 안 pose가 올 때까지 옛 pose 버림(프로토콜 변경 없이 '앵커'로), 걷기·웅크림 예산 분리(빠르면 서버가 달리기로 봄), 간식 2초 제자리·숨기/조작/던지기 불가, 벽·닫힌 문 너머 조작·은신·투척 금지, 층 전환 여유 1.0→0.3m+두 층 벽 검사, 은신처 1인·이동 3m 넘으면 나옴·roster 반영, 일시정지 때 구출 취소, 낮 greet 벽·2초 간격 ⑤ start-tunnel: GIT_TERMINAL_PROMPT=0, fetch·pull 먼저 → config.json만 커밋·push(경합 3회), 충돌 시 리베이스 취소·원격 우선(reset --keep)·로그, 뮤텍스 1개 실행, 남은 cloudflared 정리, `-SetUrl`; start-server: 뮤텍스·포트 사용 중이면 대기·PIN 매번 다시 읽기·14일 로그 정리, .gitignore `logs/` (임시 bare 저장소로 충돌 복구·중복 실행 확인) ⑥ 프로파일: 틱 시간의 80%가 소켓 쓰기(Windows writev ~40µs/회), 로직 ~0.3ms → 틱 동안 소켓 cork·끝에 uncork(소켓당 쓰기 1회), 같은 방송 버퍼 재사용, 시작 전 warmUp(첫 틱 4.8ms 일회성). bots 30개 10분 `tools/out/multi-t25a/`: 틱 최대 4.09ms(20구간 모두 ≤5ms), 평균 2.41ms. 평균이 시간 따라 오르는 것(1.8→3.2)은 전부 소켓 쓰기 몫(`tickIoAvgMs` 1.19→1.82, 로직은 평평 — 같은 PC 봇 부하 영향으로 봄, 30분 실측은 총괄 몫). 봇 오류 notAllowed 8건 = 새 '은신처 1인' 규칙에 걸린 봇의 hide. 테스트 hardening.test.ts 22건+net 2건(옛 코드에서 전부 실패 확인), typecheck·test 205·build·lint 통과. DEPLOY 2·3절 갱신. 남은 것: interp 층 전환 직후 옛 층 snap(리뷰 ① ④, client net 보간)은 범위 밖.
   총괄 확인(12/13): typecheck·test 205 통과. 봇 30개 10분 틱 최대 4.09ms(20구간 모두 5ms 이하), 평균 2.41ms(후반 소켓 쓰기 증가 → 30분 실측 때 다시 볼 것). '은신처 1인' 규칙은 기획 판단이라 Q-8로. 층 바뀐 직후 옛 층 snap 보간 문제는 남음(T3-2와 함께).
 
+- [ ] **T2-7 2단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
+  보고 첫 줄에 지금 쓰는 모델 이름.
+  자료: 지표 = 봇 30개 10분 틱 최대 4.09ms·평균 2.41ms(T2-5a), 30분 오류·끊김 0(H-12), 추격 균형 따돌림 56.4%·봇당 잡힘 1.94(T3-1c). 캡처 3장 = `tools/out/ui-art/tablet-teacher-desk.png`(교사 화면), `tools/out/night-stage2/b-rescue-hold.png`(구출), `tools/out/minimap/offline-3F.png`(층 팻말·미니맵). 리뷰 = docs/reviews/2026-12-13-stage2-code.md 요약, docs/reviews/2026-12-13-lines.md. PLANNING_INBOX '기획실에 묻기' Q-7(B1 창)·Q-8(은신처 정원).
+  할 일: ① Q-7·Q-8 답 ② 3단계로 넘어가기 전 지시 최대 3개 ③ 결정은 PLANNING_INBOX(새 P-번호)와 기획 문서에. 코드는 고치지 않는다.
+
 ## 3단계 — 건물 전체
 - [x] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에
   읽기: docs/PLANNING_INBOX.md P-10 전문, SPACES 맨 위 '대지와 건물 배치', shared/types.ts, data/building.json, shared/layout.ts, CONTRACTS(관심 영역 부분)
