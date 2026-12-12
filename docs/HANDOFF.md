@@ -62,3 +62,18 @@
 완료 기준: 봇 테스트 통과 / 200판 결과 / typecheck·test·build 통과 / 구역 밖 변경 없음.
 결과: 도망 경로에 방향·경로 거리·남은 체력을 반영하고, 걷는 중 시야·소리 회피와 0.3~0.6초 반응 지연·10% 차선 선택을 적용함. 전체·도구 타입 검사, 봇 포함 테스트 71개, 빌드 통과.
 상수 변경 없이 시드 1부터 200판(`tools/out/sim-chase.json`)에서 따돌림 54.19%(2,356/4,348, 미결 132건 제외), 봇 1명당 판별 잡힘 1.992회, 끼임 0초로 모두 목표 충족.
+
+## H-7 [Antigravity Neon] 1단계 끝 화면 검수 (AUTOPILOT 3절, 단계당 1회) — 상태: 완료
+읽기: docs/STYLE.md 전체, docs/ART.md 2절(세 기둥)·10절, docs/ART_SIGNATURE.md, docs/GDD.md 0절(재현 원칙·특징점), docs/SPACES.md 교무부장님 캐릭터 v0.3
+볼 이미지(총괄이 캡처, 콘솔 에러 0): `tools/out/world/world-view1~9-high.png`·`world-view1~9-low.png`(실제 게임 3층, 밤), `tools/out/lookdev-day/view1~5-high.png`(낮 프리셋), `tools/out/lookdev/chaser-close-high.png`·`chaser-10m-high.png`(교무부장님)
+할 일: **명령을 실행하지 않는다**(서버·캡처·빌드·git 모두 금지). 이미지만 읽고 `docs/reviews/2026-12-12-stage1.md`에 표로: 이미지 | 증상 | 근거(STYLE/ART/ART_SIGNATURE/GDD 0절 절 번호) | 제안 한 줄 | 중요도(높음·중간·낮음). 맨 위에 '지금 고칠 것' 최대 3개, 나머지는 '5단계 아트 패스(T5-2a)로'. 게임 화면(world)이 STYLE의 밤 기준 장면과 다르게 보이는 곳을 특히 본다. 코드·다른 문서는 고치지 않는다.
+완료 기준: 리뷰 파일 1개, 이미지 모두 언급(문제 없으면 "없음"), '지금 고칠 것' ≤3.
+결과: 명령 실행 없이 25장 전체(`world-view1~9` high·low, `lookdev-day/view1~5`, `chaser-close/10m`)를 검수해 `docs/reviews/2026-12-12-stage1.md`에 작성함(25장 모두 언급, 표 39행, `world-view8-low`·`chaser-10m-high` 문제 없음).
+지금 고칠 것 3건: ① 복도 끝 청크 절단으로 안개 미적용 하늘·운동장 노출(`world-view1·6·7·9` high/low) ② 계단실 하행 계단 붉은 벽돌 관통 및 저품질 `3F` 표지판 암전(`world-view5`) ③ 교실 남쪽 창밖 붉은 벽면 가림·과채도(`world-view2`). 나머지는 T5-2a로 분류.
+총괄 확인(12/12): 리뷰 파일 1개(25장 전체 언급, 지금 고칠 것 3건). 코드 변경 없음. 3건은 T1-1c(world-builder), 나머지는 T5-2a 목록으로.
+
+## H-8 [Antigravity Carbon] 1단계 서버·계약 코드 독립 리뷰 (단계당 1회, 진단만) — 상태: 진행 (12/12)
+읽기: docs/CONTRACTS.md 전체, docs/GDD.md 4·4-1·5절, shared/types.ts·protocol.ts·constants.ts·layout.ts·interactables.ts, server/src/chaser.ts, 각 `*.test.ts`
+할 일: **명령을 실행하지 않고 코드를 고치지 않는다.** 파일을 읽고 `docs/reviews/2026-12-12-stage1-code.md`에 표로: 파일:줄 | 문제(버그·계약 불일치·2단계 멀티에서 터질 부분·성능) | 근거 | 재현 시나리오 한 줄 | 중요도. 특히 ① chaser의 상태 전이·시야·소리·닫힌 문 처리가 GDD 5절·CONTRACTS와 맞는지 ② protocol 메시지가 30명 동시 접속에서 서버 권한(위치 검증, 사물 상태 소유)을 지키는지 ③ 테스트가 놓친 경계 조건. 맨 위에 '2단계 전에 고칠 것' 최대 5개.
+완료 기준: 리뷰 파일 1개, 위 ①②③ 각각 판정, '고칠 것' ≤5.
+결과:
