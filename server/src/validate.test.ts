@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFloor, getRoom } from '@sehwa/shared/layout';
+import { getFloor, getRoom, stairGeom } from '@sehwa/shared/layout';
 import { FLOORS, LAYOUT } from './data';
 import { SRV } from './tuning';
 import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
@@ -81,6 +81,12 @@ describe('checkMove', () => {
     expect(checkMove(FLOORS, s, '5F', c.x, c.z, 100)).toMatchObject({ ok: false, why: 'floor' });
     const far = freshMove('3F', 60, 0, 0);
     expect(checkMove(FLOORS, far, '4F', 60, 0, 100)).toMatchObject({ ok: false, why: 'floor' });
+  });
+  it('rejects stepping through the stairwell centre wall (T3-1c), allows going round it via the landing', () => {
+    const r = fl.stairs[0]!, g = stairGeom(r), zMid = (g.zEntry + g.zLand) / 2;
+    const s = freshMove('3F', g.xUp, zMid, 0);
+    expect(checkMove(FLOORS, s, '3F', g.xDown, zMid, 1000)).toMatchObject({ ok: false, why: 'wall' });
+    expect(checkMove(FLOORS, s, '3F', g.cx, g.zLandNode, 1000).ok).toBe(true);
   });
 });
 

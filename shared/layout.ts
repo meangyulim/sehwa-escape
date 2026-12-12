@@ -64,6 +64,21 @@ function vLineWithGaps(x: number, z0: number, z1: number, gaps: { c: number; w: 
 
 function vSeg(x: number, z0: number, z1: number): Segment { return { a: { x, z: z0 }, b: { x, z: z1 } }; }
 
+/** 계단실 안 구역(T3-1c). 월드(client/src/world/stairs.ts)와 같은 치수: 복도 쪽 입구 구역 → 계단 구역(중앙 벽 x=cx 로 갈림) → 층참 구역.
+ *  sg = 안쪽 방향(북쪽 계단 −1, 남쪽 계단 +1). zEntry = 입구|계단 경계, zLand = 계단|층참 경계. xUp = 올라가는 계단 쪽, xDown = 내려가는 계단 쪽 */
+export interface StairGeom { cx: number; sg: 1 | -1; zEntry: number; zLand: number; xUp: number; xDown: number; zEntryNode: number; zFlightNode: number; zLandNode: number }
+export function stairGeom(s: Rect): StairGeom {
+  const sg = s.z0 > 0 ? 1 : -1;
+  const front = sg < 0 ? s.z1 : s.z0, back = sg < 0 ? s.z0 : s.z1;
+  const cx = (s.x0 + s.x1) / 2, q = (s.x1 - s.x0) / 4;
+  const zEntry = front + sg * LAYOUT.STAIR_ENTRY_D;
+  const zLand = zEntry + sg * LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD;
+  return {
+    cx, sg, zEntry, zLand, xUp: cx - q, xDown: cx + q,
+    zEntryNode: front + sg * LAYOUT.STAIR_NODE_S, zFlightNode: (zEntry + zLand) / 2, zLandNode: back - sg * LAYOUT.STAIR_NODE_N,
+  };
+}
+
 // ───────────── 층 생성 ─────────────
 
 type Interval = { l: number; r: number };
@@ -356,6 +371,9 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
     walls.push({ a: { x: x0, z: z0 }, b: { x: x1, z: z0 } });
     addV(x0, z0, z1); addV(x1, z0, z1);
   }
+  // 계단실 중앙 벽(T3-1c): 올라가는 계단과 내려가는 계단 사이, 계단 구역 전체. 구덩이 바닥부터 천장까지라 충돌·시야 모두 막는다.
+  //  난간은 중앙 벽·옆벽에 붙어 있어 따로 선분이 없다.
+  for (const s of stairs) { const g = stairGeom(s); walls.push(vSeg(g.cx, Math.min(g.zEntry, g.zLand), Math.max(g.zEntry, g.zLand))); }
 
   for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true));
   for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false));
@@ -539,13 +557,14 @@ export function roomCenter(r: RoomLayout): Vec2 {
 //  - 문 밖/문 안 노드: 문 중심선 위, 벽에서 NAV_OUT / NAV_IN 만큼. 방 중심 노드와 연결.
 //    별동 방 사이 문은 양쪽 문 안 노드끼리 연결, 별동→복도 문은 문 밖 노드가 복도 노드와 연결.
 //  - 탈출구 문 안 노드: 외벽 안쪽.
-//  - 계단 노드(계단실마다 3개): 'out'(복도 쪽, 별동 계단은 별동 방 안), 복도 벽에서 STAIR_NODE_S 안쪽 'S',
-//    안쪽 벽에서 STAIR_NODE_N 앞 'N'. S_f ↔ N_{f+1} 이 층간 경사로(위로 오르는 길). 같은 층 S↔N 은 계단참을 건너는 구간.
-//  - 반층 방이 붙은 계단(T3-0): 아래층 소속 '계단참' 노드 L(N 과 같은 자리) 을 더해 S_f ↔ L ↔ N_{f+1}.
+//  - 계단 노드(T3-1c, stairGeom): 층마다 'out'(복도 쪽, 별동 계단은 별동 방 안)·'S'(입구 구역 가운데).
+//    두 층 f·f+1 에 같은 계단이 있으면 U(f 소속, 올라가는 계단 가운데)·L(층참)·D(f+1 소속, f+1 의 내려가는 계단 가운데)를 더해
+//    S_f ↔ U ↔ L ↔ D ↔ S_{f+1}. 중앙 벽을 피해 U 는 xUp, D 는 xDown 쪽이다.
+//    L 의 주인: 반층 방이 붙은 층참은 아래층 f(T3-0), 그 밖은 위층 f+1 — 월드 stairLink 와 같은 자리에서 층이 바뀐다.
 //    반층 방 문 밖 노드(계단실 안)는 L 에, 문 안 노드는 방 중심에. 반층 방 노드는 모두 아래층 floor 다.
 //  - 엘리베이터 방은 들어갈 수 없어 노드가 없다.
 
-interface StairNodes { x: number; out: number; s: number; n: number; land?: number }
+interface StairNodes { g: StairGeom; s: number; mezz: number[] }   // mezz = 이 계단 층참에 붙은 반층 방 문 밖 노드
 
 function buildNav(floors: FloorLayout[]): NavNode[] {
   const nav: NavNode[] = [];
@@ -604,24 +623,16 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
     }
     const list: StairNodes[] = [];
     for (const s of fl.stairs) {
-      const x = (s.x0 + s.x1) / 2;
-      const sg = s.z0 > 0 ? 1 : -1;   // 남쪽 계단 +1, 북쪽 계단 -1
-      const outPos = { x, z: sg * (WORLD.CORRIDOR_HALF - LAYOUT.NAV_OUT) };
+      const g = stairGeom(s), x = g.cx;
+      const outPos = { x, z: g.sg * (WORLD.CORRIDOR_HALF - LAYOUT.NAV_OUT) };
       const out = add(fl.id, outPos);
-      const sN = add(fl.id, { x, z: sg * (WORLD.CORRIDOR_HALF + LAYOUT.STAIR_NODE_S) });
-      const nN = add(fl.id, { x, z: sg > 0 ? Z_SOUTH_BACK - LAYOUT.STAIR_NODE_N : Z_NORTH_BACK + LAYOUT.STAIR_NODE_N });
-      link(out, sN); link(sN, nN);
+      const sN = add(fl.id, { x, z: g.zEntryNode });
+      link(out, sN);
       const host = fl.rooms.find((r) => outPos.x > r.rect.x0 && outPos.x < r.rect.x1 && outPos.z > r.rect.z0 && outPos.z < r.rect.z1);
       if (host) link(out, centerOf.get(host.id)!);   // 별동 계단: 별동 방 안에서 이어짐
       else for (const c of nearestCorridor(x)) link(out, c);
-      const item: StairNodes = { x, out, s: sN, n: nN };
-      const outs = sg < 0 ? mezzOuts.filter((m) => m.x > s.x0 && m.x < s.x1) : [];
-      if (outs.length > 0) {
-        item.land = add(fl.id, { x, z: Z_NORTH_BACK + LAYOUT.STAIR_NODE_N });
-        link(sN, item.land);
-        for (const m of outs) link(m.node, item.land);
-      }
-      list.push(item);
+      const mezz = g.sg < 0 ? mezzOuts.filter((m) => m.x > s.x0 && m.x < s.x1).map((m) => m.node) : [];
+      list.push({ g, s: sN, mezz });
     }
     for (const arr of sideDoors.values()) {
       if (arr.length >= 2) { link(arr[0]!.inn, arr[1]!.inn); continue; }
@@ -639,14 +650,20 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
     stairsByFloor.set(fl.id, list);
   }
 
-  // 층간 연결: 아래층 S ↔ 위층 N
+  // 층간 연결(같은 x 계단이 두 층에 다 있을 때): 아래층 S → 올라가는 계단(아래층) → 층참 → 위층의 내려가는 계단(위층) → 위층 S.
+  //  층참 L 의 주인 = 반층 방이 붙었으면 아래층, 아니면 위층(월드 stairs.ts 의 stairLink 와 같다). 층이 바뀌는 간선 = 주인이 다른 쪽 계단 노드 ↔ L.
   const byIndex = [...floors].sort((a, b) => FLOOR_INDEX[a.id] - FLOOR_INDEX[b.id]);
   for (let i = 0; i + 1 < byIndex.length; i++) {
-    const lo = stairsByFloor.get(byIndex[i]!.id) ?? [], hi = stairsByFloor.get(byIndex[i + 1]!.id) ?? [];
+    const loF = byIndex[i]!.id, hiF = byIndex[i + 1]!.id;
+    const lo = stairsByFloor.get(loF) ?? [], hi = stairsByFloor.get(hiF) ?? [];
     for (const a of lo) {
-      const b = hi.find((h) => Math.abs(h.x - a.x) < 1e-6);
-      if (b) link(a.s, b.n);
-      if (b && a.land !== undefined) link(a.land, b.n);
+      const b = hi.find((h) => Math.abs(h.g.cx - a.g.cx) < 1e-6 && h.g.sg === a.g.sg);
+      if (!b) continue;
+      const up = add(loF, { x: a.g.xUp, z: a.g.zFlightNode });
+      const down = add(hiF, { x: b.g.xDown, z: b.g.zFlightNode });
+      const land = add(a.mezz.length > 0 ? loF : hiF, { x: a.g.cx, z: a.g.zLandNode });
+      link(a.s, up); link(up, land); link(land, down); link(down, b.s);
+      for (const m of a.mezz) link(m, land);
     }
   }
   return nav;

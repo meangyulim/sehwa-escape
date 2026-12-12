@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
 import { LAYOUT, WORLD } from './constants';
-import { buildLayout, findPath, floorExtent, getRoom, roomCenter, segmentsBlock } from './layout';
+import { FLOOR_INDEX, buildLayout, findPath, floorExtent, getRoom, roomCenter, segmentsBlock, stairGeom } from './layout';
 import type { BuildingDef, Rect } from './types';
 
 const layout = buildLayout(building as unknown as BuildingDef);
@@ -237,6 +237,36 @@ describe('mezzanine rooms (P-10, T3-0)', () => {
     const land = layout.nav.filter((n) => n.floor === '3F' && n.pos.z < -6 && n.links.some((l) => layout.nav[l]!.floor === '4F'));
     expect(land).toHaveLength(1);
     expect(land[0]!.links.filter((l) => Math.abs(layout.nav[l]!.pos.z - (r.rect.z1 + LAYOUT.NAV_OUT)) < 1e-6)).toHaveLength(2);
+  });
+});
+
+describe('stairwell centre wall and stair nodes (T3-1c)', () => {
+  const inStair = (fid: string, p: { x: number; z: number }) =>
+    layout.floors.find((f) => f.id === fid)!.stairs.some((s) => p.x >= s.x0 && p.x <= s.x1 && p.z >= s.z0 && p.z <= s.z1);
+
+  it('centre wall splits up and down flights on every stair; entry and landing stay open across the width', () => {
+    for (const f of layout.floors) for (const s of f.stairs) {
+      const g = stairGeom(s), zMid = (g.zEntry + g.zLand) / 2;
+      expect(segmentsBlock(f.walls, { x: g.xUp, z: zMid }, { x: g.xDown, z: zMid }), `${f.id} ${g.cx}`).toBe(true);
+      expect(segmentsBlock(f.walls, { x: g.xUp, z: g.zEntryNode }, { x: g.xDown, z: g.zEntryNode })).toBe(false);
+      expect(segmentsBlock(f.walls, { x: g.xUp, z: g.zLandNode }, { x: g.xDown, z: g.zLandNode })).toBe(false);
+      expect(segmentsBlock(f.walls, { x: g.cx, z: g.zEntryNode }, { x: g.cx, z: g.zLandNode })).toBe(true);   // 가운데로 곧장은 못 간다
+    }
+  });
+
+  it('every floor-changing nav link joins a flight node and a landing node inside the same stairwell, one floor apart', () => {
+    let n = 0;
+    for (const a of layout.nav) for (const id of a.links) {
+      const b = layout.nav[id]!;
+      if (a.floor === b.floor || a.id > b.id) continue;
+      n++;
+      expect(Math.abs(FLOOR_INDEX[a.floor] - FLOOR_INDEX[b.floor])).toBe(1);
+      expect(inStair(a.floor, a.pos) && inStair(b.floor, b.pos), `${a.id}-${b.id}`).toBe(true);   // 서버 층 전환 검증(두 위치 모두 계단실 안)
+      const st = layout.floors.find((f) => f.id === a.floor)!.stairs.find((s) => a.pos.x >= s.x0 && a.pos.x <= s.x1)!;
+      const g = stairGeom(st);
+      expect([a, b].filter((q) => Math.abs(q.pos.z - g.zLandNode) < 1e-6 && Math.abs(q.pos.x - g.cx) < 1e-6)).toHaveLength(1);
+    }
+    expect(n).toBeGreaterThan(10);
   });
 });
 

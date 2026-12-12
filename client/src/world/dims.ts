@@ -1,3 +1,4 @@
+import { LAYOUT } from '@sehwa/shared/constants';
 // 월드 렌더링 치수(화면 전용). 게임 규칙 값(속도·반경·시간)은 shared/constants, 여기는 벽 두께·천장·창 높이 같은 모양 값만.
 // 값의 출처는 기준 장면(art/lookdev/scene.ts)이고 STYLE.md의 재질·조명과 함께 승인된 상태다.
 export const T = 0.18;                 // 벽 두께
@@ -15,7 +16,7 @@ export const VIS = { shellHigh: 24, shellLow: 19, innerHigh: 12, innerLow: 11, h
 /** 계단 통로(shaft): 천장은 층 바닥 + 5.4m(올라가는 계단 위 머리 공간 + 위층 쪽 계단이 보이는 높이). 층 바꿀 때 천장이 튀지 않도록 모든 층 같은 값 */
 export const CEIL_SHAFT = 5.4;
 /** 계단: 한 층 = 반층 계단 2개(올라가는 서쪽 + 올라가는 동쪽). 단 11개, 단 높이 = 층참 높이(LAYOUT.MEZZ_DY) / 11 */
-export const STEPS = 11;
-export const TREAD = 0.28;
+export const STEPS = LAYOUT.STAIR_STEPS;     // 치수 원본은 shared(LAYOUT.STAIR_*): 서버 충돌 벽·nav 와 같아야 한다(T3-1c)
+export const TREAD = LAYOUT.STAIR_TREAD;
 /** 반층 방(급식실·강당) 천장 높이: 방 바닥 기준 */
 export const CEIL_MEZZ: Record<string, number> = { cafeteria: 3.3, hall: 7.0 };

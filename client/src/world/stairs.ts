@@ -31,7 +31,7 @@ export interface StairInfo {
 
 export function makeStairInfo(rect: { x0: number; x1: number; z0: number; z1: number }, hasUp: boolean, hasDown: boolean, upSelf: boolean, downSelf: boolean): StairInfo {
   const dy = LAYOUT.MEZZ_DY;
-  const zE0 = rect.z1 - 1.0;
+  const zE0 = rect.z1 - LAYOUT.STAIR_ENTRY_D;
   return {
     ...rect, cx: (rect.x0 + rect.x1) / 2, zE0, zE1: zE0 - STEPS * TREAD,
     rise: dy / STEPS, tread: TREAD, steps: STEPS, dy, hasUp, hasDown, upSelf, downSelf,
@@ -89,8 +89,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
 
   // 중앙 벽(두 계단 사이): 구덩이 바닥부터 천장까지
   const wallBot = info.hasDown ? FY + pitTop : FY - 0.3;
-  b.add('wall', at(box(0.12, Y(CEIL_SHAFT) - wallBot, runL), cx, (wallBot + Y(CEIL_SHAFT)) / 2, zMid));
-  ctx.extraWalls.push({ a: { x: cx, z: zE0 }, b: { x: cx, z: zE1 } });
+  b.add('wall', at(box(0.12, Y(CEIL_SHAFT) - wallBot, runL), cx, (wallBot + Y(CEIL_SHAFT)) / 2, zMid));   // 충돌·시야 선분은 shared layout walls(T3-1c)
 
   // 구덩이(아래 층 높이까지): 옆벽·뒷벽·앞벽 연장
   if (info.hasDown) {

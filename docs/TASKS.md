@@ -291,10 +291,11 @@
   카메라 높이를 `world.groundAt`으로(계단·층참·반층 방 1.8m), 이동 뒤 `world.stairLink`로 층이 바뀌면 `setFloor`, net 모드에선 pose의 f도 바뀜. 점프·웅크리기와 함께 동작.
   완료 기준: Playwright로 3층→2층→2.5층 급식실→3층을 걸어서 이동(스크립트 입력), 층 표시·캡처 `tools/out/stairs/`, 콘솔 에러 0, typecheck·test·build·lint 통과. 서버 쪽 검증(층 전환 허용)이 막으면 재현 절차만.
   결과(12/13, client-dev): PlayerController.setTerrain(world)·onFloorChange 추가(발 높이=groundAt, 이동 뒤 stairLink→setFloor, pose f 자동), lobby.ts 연결, demo `?mode=player&world=1&floor=&x=&z=&yaw=`, tools/stairs-walk.ts로 3F→2.5층 층참→2F→급식실→3F 걷기 통과(캡처 tools/out/stairs/, 콘솔 에러 0). 서버 이동 검증은 net 모드에서 미확인. layout.test·world/stairs.test 2건은 T3-1c 쪽 진행 중 실패(내 변경 아님).
-- [ ] **T3-1c 계단실 벽·난간 충돌과 시야 (shared)** · integrator(opus)
+- [x] **T3-1c 계단실 벽·난간 충돌과 시야 (shared)** · integrator(opus)
   읽기: TASKS T3-1 결과 줄, client/src/world/stairs.ts(치수만), shared/layout.ts(walls·sightWalls), server/src/validate.ts(이동 검증이 쓰는 벽)
   계단실 중앙 벽·난간·반층 방 벽을 layout의 충돌 벽과 시야 벽에 넣어 서버 이동 검증·추격자 시야·길찾기가 월드와 같게. 층 전환 판정(계단 노드)이 클라 stairLink와 같은 위치인지 테스트.
   완료 기준: 테스트, typecheck·test·build 통과, 시뮬 `npx tsx tools/sim-chase.ts --games 200 --seed 1` 목표 안. server/src/는 validate의 벽 출처만 바뀌는 정도로(T2-5a가 뒤이어 손댐).
+  결과(12/13, integrator): 원인 = 중앙 벽이 클라 extraWalls에만 있고 layout walls에 없었음, 그리고 nav 계단 노드가 중앙 벽 선 위(x=cx)에 있었음. shared `stairGeom(rect)`·`LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD`(클라 dims·stairs.ts가 이 값을 씀), 중앙 벽을 `FloorLayout.walls`로 옮김(서버 validate·시야·길찾기·클라 충돌 공통, server/src 코드 변경 없음). nav 계단 = out·S + 층 사이 U·L·D, L 주인 = 반층이면 아래층 아니면 위층. 테스트 176→181: 중앙 벽·층 전환 간선(shared), 중앙 벽 관통 거부(validate), nav 경로를 월드 stairGroundRel/stairLinkRel로 걸어 층이 같은 자리에서 바뀌는지(client/src/world/stairs.test.ts). typecheck·test·lint·build 통과, 시뮬 시드1 따돌림 56.4%·잡힘 1.94·끼임 0(전 57.1%·1.99). 남은 것: 2D 시야라 같은 층 안 위·아래 층참(±1.8m)끼리는 서로 보인다(실제는 층참 슬래브가 가림, 영향 작음).
 - [ ] **T3-1d 전 층 화면 점검 (특별실·급식실·강당)** · art-director(opus) — T3-1b 뒤
   읽기: STYLE.md, SPACES 특별실 절, TASKS T3-1 결과 줄. `npx tsx tools/world-tour.ts`로 층마다 3~4장 캡처해 직접 보고, 급식실·강당 달빛(창 없음) 조정, 특별실 가구가 STYLE과 맞는지, 삼각형·드로콜 한도. 고친 뒤 캡처를 `tools/out/world-all/`에.
 - [ ] **T3-2 층간 추격·방송 유인·보조 순찰자** · server-dev(opus) — 읽기: GDD 5절
@@ -352,3 +353,4 @@
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder
 - 12/12 · T3-0 types `MezzanineDef`·`FloorDef.mezzanines`·`RoomLayout.dy`·`BuildingDef.elevator`·`BuildingDef.westLink`, RoomType `cafeteria`·`hall`, constants `LAYOUT.MEZZ_DY`, InteractableDef.roomId `'corridor'`(서쪽 연결문) / layout: 반층 방(아래층 소속, 계단참 nav), 층마다 같은 x 엘리베이터 칸(벽 막힘·nav 없음), `<층>-westlink` 잠긴 문 · P-10 반층 공간·편복도·세화고 연결문, Q-2 엘리베이터. 관심 영역 결정: 반층 = 아래층 (CONTRACTS 2절 '건물 레이아웃 규칙') · integrator
 - 12/13 · T2-3 protocol: `CHASER_STATE.DAY`(4, 낮의 교무부장님), 타입 `ChaserSayKey`('dayRun'|'dayBow'), C `greet`, S `chaserSay {f,key,line,to}` / constants `CHASER.LINE_GAP_S·DAY_SCOLD_DIST·GREET_DIST·DAY_BOW_S·SPEEDUP_MAX` / data/lines.json `chaser.dayRun·dayBow`(임시 3줄씩, content-writer 확인) / CONTRACTS 3절 3·4·6·14번 · P-14 낮 교무부장님(뛰지 말고·합장 인사), 서버 추격자 연결 · server-dev
+- 12/13 · T3-1c constants `LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD` 추가, `STAIR_NODE_S` 1.0→0.5 / layout `stairGeom()`·`StairGeom` export, 계단실 중앙 벽을 `FloorLayout.walls`에, nav 계단 노드 S·N → S·U·L·D(층 전환 간선 = 층참 L, 주인 규칙은 CONTRACTS 2절 '계단실') · 월드 stairLink와 같은 자리에서 층 전환, 서버 이동 검증·시야가 중앙 벽을 막음 · integrator
