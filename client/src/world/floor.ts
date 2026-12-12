@@ -240,6 +240,16 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         P.place(ch.inner, P.blinds(ww - 0.05, drop, drop > 1.2 ? 0.5 : 0.12), cx, Y(WIN_S[1]) - 0.04, SOUTH_Z - T / 2 - 0.12);
       }
       ctx.moonWindows.push({ room: r, wx0: cx - ww / 2, wx1: cx + ww / 2, wy0: Y(ws0 + 0.04), wy1: Y(ws1 - 0.04), wz: SOUTH_Z - T / 2 - 0.05 });
+      if (basement) {
+        // 반지하 채광정: 창 밖은 어두운 옹벽 우물. 지상 운동장·펜스를 가리고 위로 하늘과 달만 보인다(SPACES B1 공통)
+        const zo = SOUTH_Z + (T + 0.1) / 2, D = 2.6, hw = ww / 2 + 0.45, top = 0.1, bot = FY - 0.1, hh = top - bot, wc = 0x1d2838, wb = 0x07090d;
+        const well = (g: THREE.BufferGeometry) => ch.batch.add('wall', paint(g, wc, wb));
+        well(at(box(2 * hw + 0.4, hh, 0.3), cx, bot + hh / 2, zo + D + 0.15));
+        for (const s of [-1, 1]) well(at(box(0.3, hh, D + 0.3), cx + s * (hw + 0.15), bot + hh / 2, zo + (D + 0.3) / 2));
+        well(at(box(2 * hw + 0.4, 0.2, D + 0.3), cx, bot - 0.1, zo + (D + 0.3) / 2 - 0.05));
+        // 옹벽 상단 턱(지면 높이)
+        well(at(box(2 * hw + 0.9, 0.12, 0.6), cx, top + 0.06, zo + D + 0.3));
+      }
     });
   }
 
@@ -316,7 +326,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         const s0 = cuts[i]!, s1 = cuts[i + 1]!, mid = (s0 + s1) / 2;
         const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
         const ch = chunkAt(mid);
-        for (const g of holedWall('x', s0, s1, z, 0, H, thick, holesFor(z, s0, s1))) ch.batch.add('wall', g.translate(0, FY, 0));
+        for (const g of holedWall('x', s0 - 0.03, s1 + 0.03, z, 0, H + 0.06, thick, holesFor(z, s0, s1).map(([a, b, c, d]) => [a + 0.03, b + 0.03, c, d] as [number, number, number, number]))) ch.batch.add('wall', g.translate(0, FY, 0));
         if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, [-1, 1], [], FY);
         else if (zKey(z) === zKey(-1.5)) wainscot(ch.batch, 'x', s0, s1, z, [1], [], FY);
         else if (zKey(z) === zKey(SOUTH_Z)) wainscot(ch.batch, 'x', s0, s1, z, [-1], [], FY, 0.85);
@@ -337,7 +347,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const z0 = Math.min(w.a.z, w.b.z), z1 = Math.max(w.a.z, w.b.z), x = w.a.x, mz = (z0 + z1) / 2;
     const H = hOf(ceilAt(x - 0.4, mz), ceilAt(x + 0.4, mz));
     const ch = chunkAt(x);
-    for (const g of holedWall('z', z0, z1, x, 0, H, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
+    for (const g of holedWall('z', z0 - 0.03, z1 + 0.03, x, 0, H + 0.06, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
     if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, [-1, 1], [], FY);
   }
 

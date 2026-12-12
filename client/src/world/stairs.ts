@@ -89,7 +89,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
 
   // 중앙 벽(두 계단 사이): 구덩이 바닥부터 천장까지
   const wallBot = info.hasDown ? FY + pitTop : FY - 0.3;
-  b.add('wall', at(box(0.12, Y(CEIL_SHAFT) - wallBot, runL), cx, (wallBot + Y(CEIL_SHAFT)) / 2, zMid));   // 충돌·시야 선분은 shared layout walls(T3-1c)
+  b.add('wall', at(box(0.16, Y(CEIL_SHAFT) + 0.06 - wallBot, runL + 0.04), cx, (wallBot + Y(CEIL_SHAFT) + 0.06) / 2, zMid));   // 충돌·시야 선분은 shared layout walls(T3-1c)
 
   // 구덩이(아래 층 높이까지): 옆벽·뒷벽·앞벽 연장
   if (info.hasDown) {
@@ -138,6 +138,8 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   const rail = (x: number, y0: number, dir: 1 | -1): void => {
     const g = rbox(0.05, 0.045, len, 0.012); g.rotateX(dir > 0 ? ang : -ang);
     b.add('metal', g.translate(x, FY + y0 + dir * dy / 2 + 0.92, zMid));
+    // 공중에 떠 보이지 않게 난간 기둥(3칸마다)
+    for (let i = 1; i < steps; i += 3) b.add('metal', at(box(0.04, 1.0, 0.04), x, FY + y0 + dir * rise * (i + 0.5) + 0.42, zE0 - tread * (i + 0.5)));
   };
   if (info.hasUp) { rail(cx - 0.1, 0, 1); rail(x0 + 0.06, 0, 1); rail(cx + 0.1, 2 * dy, -1); rail(x1 - 0.06, 2 * dy, -1); }
   if (info.hasDown) { rail(cx + 0.1, 0, -1); rail(x1 - 0.06, 0, -1); rail(cx - 0.1, -2 * dy, 1); rail(x0 + 0.06, -2 * dy, 1); }
