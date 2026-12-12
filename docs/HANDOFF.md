@@ -72,8 +72,10 @@
 지금 고칠 것 3건: ① 복도 끝 청크 절단으로 안개 미적용 하늘·운동장 노출(`world-view1·6·7·9` high/low) ② 계단실 하행 계단 붉은 벽돌 관통 및 저품질 `3F` 표지판 암전(`world-view5`) ③ 교실 남쪽 창밖 붉은 벽면 가림·과채도(`world-view2`). 나머지는 T5-2a로 분류.
 총괄 확인(12/12): 리뷰 파일 1개(25장 전체 언급, 지금 고칠 것 3건). 코드 변경 없음. 3건은 T1-1c(world-builder), 나머지는 T5-2a 목록으로.
 
-## H-8 [Antigravity Carbon] 1단계 서버·계약 코드 독립 리뷰 (단계당 1회, 진단만) — 상태: 진행 (12/12)
+## H-8 [Antigravity Carbon] 1단계 서버·계약 코드 독립 리뷰 (단계당 1회, 진단만) — 상태: 완료
 읽기: docs/CONTRACTS.md 전체, docs/GDD.md 4·4-1·5절, shared/types.ts·protocol.ts·constants.ts·layout.ts·interactables.ts, server/src/chaser.ts, 각 `*.test.ts`
 할 일: **명령을 실행하지 않고 코드를 고치지 않는다.** 파일을 읽고 `docs/reviews/2026-12-12-stage1-code.md`에 표로: 파일:줄 | 문제(버그·계약 불일치·2단계 멀티에서 터질 부분·성능) | 근거 | 재현 시나리오 한 줄 | 중요도. 특히 ① chaser의 상태 전이·시야·소리·닫힌 문 처리가 GDD 5절·CONTRACTS와 맞는지 ② protocol 메시지가 30명 동시 접속에서 서버 권한(위치 검증, 사물 상태 소유)을 지키는지 ③ 테스트가 놓친 경계 조건. 맨 위에 '2단계 전에 고칠 것' 최대 5개.
 완료 기준: 리뷰 파일 1개, 위 ①②③ 각각 판정, '고칠 것' ≤5.
-결과:
+결과: 명령 실행·코드 수정 없이 서버·공용 계약·테스트 파일을 검토해 `docs/reviews/2026-12-12-stage1-code.md`에 ①②③ 항목별 판정과 상세 문제 표(18행)를 작성함.
+2단계 전 고칠 것 5건: ① 벽·창·닫힌 문 너머 잡힘(`chaser.ts:447`) ② 순찰·추격 중 연 문 `s.own` 영구 개방(`chaser.ts:209,338`) ③ 교사 `role`/`admin` 인증·관전자 분리 계약 부재(`protocol.ts:12,25`) ④ `correct.f`·강제 이동/재접속 좌표·`PoseTuple` `자세코드` 누락(`protocol.ts:8,32,38`) ⑤ `properCross` 문설주 꼭짓점 누수 및 시야 내 `hide` 판정 구멍(`layout.ts:26`, `chaser.ts:175-185`).
+총괄 확인(12/12): 리뷰 파일 1개, ①②③ 판정, 고칠 것 5개. 코드 변경 없음. chaser 쪽은 T1-6a(server-dev), 계약 쪽은 T1-6b(integrator).

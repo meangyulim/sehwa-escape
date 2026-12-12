@@ -189,6 +189,19 @@
   결과(12/12, 1회 시도 후 중단): 목표 미달, 상수 원래 값 유지(변경 기록 없음). 원인은 시뮬 봇 — 잡힘의 88%가 봇이 추격자 쪽으로 도망친 경우(`escapeRoute`가 추격자 위치 무시). CHASE 3.8·FOV 60도 16.9%·4.82회로 거의 그대로. 표·다음 할 일은 REVIEW_QUEUE R-1. 봇 수정(tools/, Codex 구역) 후 재조정 필요. typecheck·test·build 통과.
   총괄 확인(12/12): 원인은 상수가 아니라 시뮬 봇(H-6에서 수정). 기본 상수 그대로 시드 1·2·3 = 따돌림 54.2%·54.2%·54.1%, 봇당 판별 잡힘 1.99·1.99·2.00회, 끼임 0초 → 목표 범위. 상수 변경 없음.
 
+- [ ] **T1-6a 추격자 버그 수정 (H-8 Carbon 리뷰 1·2·5)** · server-dev(opus)
+  읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 1·2·5와 ① 판정, server/src/chaser.ts·chaser.test.ts, GDD 5절
+  ① 잡기 판정에 벽·창·닫힌 문 차폐 검사(벽 너머 1.2m 잡힘 금지) ② 순찰·추격 중 교무부장님이 연 문이 영구 개방되는 문제: 지나간 뒤 닫거나 흔적 규칙(GDD 5절 '문을 열어 둔 흔적')과 맞게 ③ 숨기(hide) 판정 구멍: 시야 안에서 숨으면 들킴(GDD 4절) ④ 구출 직후 무적 학생의 소리를 듣고 따라오는 문제. 각 버그마다 실패하던 테스트를 먼저 만든다. `shared/`는 고치지 않는다(문설주 properCross는 T1-6b).
+  완료 기준: 새 테스트 포함 전체 test 통과, typecheck, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 지표가 목표 안(따돌림 40~60%, 봇당 잡힘 1~3, 끼임 0). 벗어나면 수치 표를 남기고 멈춘다.
+- [ ] **T1-6b 통신 계약 보강 (H-8 Carbon 리뷰 3·4·5)** · integrator(opus)
+  읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 3·4·5와 ② 판정, shared/protocol.ts·layout.ts, docs/CONTRACTS.md 3절, GDD 4·7절
+  ① 교사 권한: hello role 'teacher'와 admin 명령에 서버 환경변수 비밀값(교사 PIN) 확인 자리, 방 생성 선후 정리 ② 위치 보정·강제 이동·재접속에 층(f)과 좌표, 자세 코드 상수 ③ properCross의 문설주 꼭짓점 누수(끝점 접촉을 막힘으로). CONTRACTS와 계약 변경 기록 갱신. `server/src/chaser.ts`는 고치지 않는다(T1-6a 진행 중). properCross 변경으로 chaser 테스트가 깨지면 원인만 적는다.
+  완료 기준: 계약 테스트 추가, typecheck·test·build 통과, CONTRACTS 갱신.
+- [ ] **T1-7 1단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
+  보고 첫 줄에 지금 쓰는 모델 이름을 적는다(Fable 확인용, P-19).
+  자료: 지표 docs/REVIEW_QUEUE.md R-1(추격 균형, 시드 1~3 따돌림 약 54%·봇당 잡힘 약 2회), 캡처 3장 `tools/out/world/world-view2-high.png`(3층 교실, 밤), `tools/out/lookdev-day/view3-high.png`(낮 교실), `tools/out/lookdev-m/view10-high.png`(학생 근접 + 멀리 교무부장님), 화면 검수 docs/reviews/2026-12-12-stage1.md 요약, PLANNING_INBOX '기획실에 묻기' Q-6.
+  할 일: ① Q-6 답 ② 2단계 시작 전에 반영할 지시 최대 3개(기획 관점: 재현 원칙·주제·세 기둥) ③ 결정은 PLANNING_INBOX(새 P-번호)와 해당 기획 문서에. 코드는 고치지 않는다.
+
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
   읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절
