@@ -68,6 +68,7 @@ export class Post {
     this.bloom.strength = p.bloomStrength; this.bloom.radius = p.bloomRadius; this.bloom.threshold = p.bloomThreshold;
     const u = this.grade.uniforms as typeof GradeShader.uniforms;
     u.uVignette.value = p.vignette; u.uGrain.value = p.grain; u.uTime.value = time;
+    u.uShadowTint.value.copy(p.liftColor); u.uLift.value = p.lift;
     this.composer.render();
   }
 }

@@ -1,8 +1,9 @@
 // 기준 장면 진입점. URL: ?q=high|low  ?view=1..5(고정 시점, 캡처용)  ?shot=1(통계 숨김)  ?stats=1
-// 키: WASD 이동, Shift 달리기, C 웅크리기, F 손전등, Q 품질 전환, ` 통계
+//   ?tod=night|day|morning|dusk (시간대, T1-0j. dusk = 낮 3초 → 10초 전환 → 밤 4초 반복)  ?dusk=0~1 (전환의 한 순간에 멈춤, 캡처용)
+// 키: WASD 이동, Shift 달리기, C 웅크리기, F 손전등, Q 품질 전환, T 시간대(밤→낮→아침→전환), ` 통계
 import * as THREE from 'three';
 import { CHASER } from '@sehwa/shared/constants';
-import { createArt, quality } from '../index';
+import { createArt, quality, type TimeOfDay } from '../index';
 import { buildLookdev } from './scene';
 import { WalkControls } from './controls';
 import { createHud } from './hud';
@@ -45,6 +46,19 @@ friend.root.visible = false;
 scene.add(friend.root);
 art.rig.setAct(2, true);          // 3층 = 2막(의심): 보라 기운 남색 (ART 3-2절)
 
+// ---- 시간대 (T1-0j) ----
+art.rig.setDustArea(new THREE.Box3(new THREE.Vector3(env.room23.rect.x0 + 0.2, env.floorY + 0.1, 1.7), new THREE.Vector3(env.room23.rect.x1 - 0.2, env.floorY + 2.6, 8.8)));
+const todParam = params.get('tod') ?? 'night';
+const duskFreeze = params.has('dusk') ? Math.min(1, Math.max(0, Number(params.get('dusk')))) : -1;
+let duskLoop = todParam === 'dusk';
+function startDuskLoop(): void {
+  art.setTimeOfDay('day', true);
+  setTimeout(() => art.playDusk(10, () => setTimeout(() => { if (duskLoop) startDuskLoop(); }, 4000)), 3000);
+}
+if (duskFreeze >= 0) { art.setTimeOfDay('day', true); art.rig.freezeDusk(duskFreeze); duskLoop = false; }
+else if (duskLoop) startDuskLoop();
+else if (todParam === 'day' || todParam === 'morning') art.setTimeOfDay(todParam as TimeOfDay, true);
+
 // ---- 손전등 먼지 (고품질) ----
 const dust = (() => {
   const n = 45, pos = new Float32Array(n * 3);
@@ -78,6 +92,14 @@ let showStats = params.has('stats') && !shot;
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') { quality.set(quality.tier === 'high' ? 'low' : 'high'); hud.toast(`품질: ${quality.tier === 'high' ? '고품질' : '저품질'}`); }
   if (e.code === 'KeyF') art.rig.flash.visible = !art.rig.flash.visible;
+  if (e.code === 'KeyT') {
+    const order: (TimeOfDay | 'dusk')[] = ['night', 'day', 'morning', 'dusk'];
+    const cur = duskLoop ? 'dusk' : art.rig.timeOfDay;
+    const next = order[(order.indexOf(cur) + 1) % order.length]!;
+    duskLoop = next === 'dusk';
+    if (next === 'dusk') startDuskLoop(); else art.setTimeOfDay(next);
+    hud.toast(`시간대: ${{ night: '밤', day: '낮', morning: '아침', dusk: '전환(낮→밤)' }[next]}`);
+  }
   if (e.code === 'Backquote') showStats = !showStats;
 });
 
@@ -166,7 +188,7 @@ renderer.setAnimationLoop(() => {
 
   if (!frozen) controls.update(dt);
   const here = env.roomAt(controls.pos.x, controls.pos.z);
-  if (here.type !== roomType) { roomType = here.type; art.applyRoomPreset(roomType); if (frames < 3) art.rig.applyRoomPreset(roomType, true); }
+  if (here.type !== roomType) { roomType = here.type; art.applyRoomPreset(roomType); if (frames < 3) art.rig.applyRoomPreset(roomType, true); if (duskFreeze >= 0) art.rig.freezeDusk(duskFreeze); }
 
   // 교무부장님
   let cspeed = 0;
@@ -201,9 +223,11 @@ renderer.setAnimationLoop(() => {
 
   // 고품질 전용 점광 (화면 내 최대 3개: 교무부장님 랜턴, 단서 문제집). 저품질은 단서 카드 발광을 키워 대신한다
   const high = quality.tier === 'high';
+  const warmK = art.rig.current.warmK;          // 낮·아침에는 단서 발광 없음(따뜻한 빛은 밤의 단서·사람 전용)
   env.clueLight.visible = high;
+  env.clueLight.intensity = 0.4 * warmK;
   env.setQuality(high);
-  env.clueGlow.color.copy(env.clueGlow.userData.base as THREE.Color).multiplyScalar(high ? 0.028 : 0.04);
+  env.clueGlow.color.copy(env.clueGlow.userData.base as THREE.Color).multiplyScalar((high ? 0.028 : 0.04) * warmK);
   dust.visible = high && art.rig.flash.visible;
   if (dust.visible) { dust.rotation.z = elapsed * 0.02; dust.position.y = Math.sin(elapsed * 0.3) * 0.05; }
   env.update(dt, elapsed);

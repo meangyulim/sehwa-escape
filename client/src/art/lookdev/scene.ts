@@ -11,6 +11,7 @@ import * as P from '../props';
 import { slidingWindow, protrudingSign, signFace, elevatorFront, wcRoom, SIGN } from '../prefabs';
 import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../materials';
 import { exterior } from './exterior';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const T = 0.18;          // 벽 두께
 /** 교실 책상 배치 값(T1-0g): 책상 폭 DW·깊이 DD, 의자 중심이 책상 중심 뒤로 CH, 의자 중심→등받이 끝 CB, 통로 최소 AISLE */
@@ -259,7 +260,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   exitGlows(exits);
 
   // ---------- 바깥 (하늘·달 / 남: 인조잔디 운동장 / 북: 도로·반포중·고층 아파트) ----------
-  group.add(exterior(FY, art.rig.moonDir));
+  group.add(exterior(FY));
 
   // ---------- 이야기 소품 단서 발광 ----------
   // 범위 1.7m: 책상 둘레만 데우고 천장(1.75m 위)에는 닿지 않는다
@@ -426,9 +427,11 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     const glowMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       uniforms: { uColor: { value: new THREE.Color(PAL.moon) }, uInt: { value: 0.16 } },
+      userData: { base: 0.16 },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
       fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0,0.35,vUv.x)*smoothstep(1.0,0.65,vUv.x); float v = pow(clamp(vUv.y,0.0,1.0),1.3); gl_FragColor = vec4(uColor*uInt*sx*v, 1.0); }',
     });
+    art.rig.registerSkyGlow(glowMat);
     for (const dz of [1.4, 2.6, 3.8]) {
       const gq = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4), glowMat);
       gq.position.set((x0 + x1) / 2, Y(1.7), zS - dz);
@@ -502,52 +505,48 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     group.add(sMesh);
   }
 
+  // 창틀 바닥 빛 + 빛줄기: 정점은 창 모서리, 셰이더가 지금 빛 방향(해·달)으로 바닥에 내린다(시간대마다 길이가 바뀐다)
   function moonPatches(): void {
-    const d = art.rig.moonDir;
+    const plane = FY + 0.006;
     const patchGeos: { g: THREE.BufferGeometry; inShadow: boolean }[] = [];
     const shaftGeos: THREE.BufferGeometry[] = [];
+    const quad = (pts: THREE.Vector3[], reach: number[]) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap((v) => [v.x, v.y, v.z]), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+      g.setAttribute('aReach', new THREE.Float32BufferAttribute(reach, 1));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      return g;
+    };
     for (const r of classes) {
       const x0 = r.rect.x0, w = r.rect.x1 - r.rect.x0;
+      const depth = r.rect.z1 - r.rect.z0 - T - 0.1;            // 창에서 맞은편 벽까지
       const inShadow = r.rect.x0 >= shadowBox.min.x - 0.5 && r.rect.x1 <= shadowBox.max.x + 0.5;
       for (const f of [0.17, 0.5, 0.83]) {
         const cx = x0 + w * f;
         const wx0 = cx - 1.2, wx1 = cx + 1.2, wy0 = Y(WIN_S[0] + 0.04), wy1 = Y(WIN_S[1] - 0.04), wz = 9 - T / 2 - 0.05;
-        const proj = (x: number, y: number) => { const t = (FY + 0.006 - y) / d.y; return new THREE.Vector3(x + t * d.x, FY + 0.006, wz + t * d.z); };
-        const c = [proj(wx0, wy0), proj(wx1, wy0), proj(wx1, wy1), proj(wx0, wy1)];
-        // 바닥 데칼 (uv: x=창 가로, y=창 세로)
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(c.flatMap((v) => [v.x, v.y, v.z]), 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-        g.setIndex([0, 1, 2, 0, 2, 3]);
-        patchGeos.push({ g, inShadow });
-        // 빛줄기: 창 → 바닥으로 뻗는 평행육면체의 네 옆면
-        if (inShadow) {
-          const top = [new THREE.Vector3(wx0, wy0, wz), new THREE.Vector3(wx1, wy0, wz), new THREE.Vector3(wx1, wy1, wz), new THREE.Vector3(wx0, wy1, wz)];
-          for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) {
-            const sg = new THREE.BufferGeometry();
-            const A = top[a]!, B = top[b]!, Bp = c[b]!, Ap = c[a]!;
-            sg.setAttribute('position', new THREE.Float32BufferAttribute([A, B, Bp, Ap].flatMap((v) => [v.x, v.y, v.z]), 3));
-            sg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-            sg.setIndex([0, 1, 2, 0, 2, 3]);
-            shaftGeos.push(sg);
-          }
-        }
+        const top = [new THREE.Vector3(wx0, wy0, wz), new THREE.Vector3(wx1, wy0, wz), new THREE.Vector3(wx1, wy1, wz), new THREE.Vector3(wx0, wy1, wz)];
+        patchGeos.push({ g: quad(top, [depth, depth, depth, depth]), inShadow });
+        // 빛줄기: 창 → 바닥으로 뻗는 평행육면체의 네 옆면 (창 쪽 정점은 그대로, 바닥 쪽만 투영)
+        if (inShadow) for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) shaftGeos.push(quad([top[a]!, top[b]!, top[b]!, top[a]!], [0, 0, depth, depth]));
       }
     }
     for (const inShadow of [true, false]) {
       const list = patchGeos.filter((p) => p.inShadow === inShadow).map((p) => p.g);
       if (!list.length) continue;
-      const mat = lightPatchMaterial(PAL.moon, 0.55, 2, 2, 0.03);
-      mat.userData.base = 0.55; mat.userData.highScale = inShadow ? 0 : 0.8;
+      const mat = lightPatchMaterial(PAL.moon, 0.55, 2, 2, 0.03, plane);
+      mat.userData.base = 0.55; mat.userData.highScale = inShadow ? 0 : 0.8; mat.userData.kind = 'sun';
       art.rig.registerPatch(mat);
-      const mesh = new THREE.Mesh(mergeAll(list), mat);
-      mesh.renderOrder = 2;
+      const mesh = new THREE.Mesh(mergeGeometries(list, false)!, mat);
+      mesh.renderOrder = 2; mesh.frustumCulled = false;
       group.add(mesh);
     }
-    const sm = shaftMaterial(PAL.moon, 0.05);
+    const sm = shaftMaterial(PAL.moon, 0.05, plane);
+    sm.userData.base = 0.05;
+    art.rig.registerShaft(sm);
     shafts.push(sm);
-    const shaftMesh = new THREE.Mesh(mergeAll(shaftGeos), sm);
-    shaftMesh.renderOrder = 3;
+    const shaftMesh = new THREE.Mesh(mergeGeometries(shaftGeos, false)!, sm);
+    shaftMesh.renderOrder = 3; shaftMesh.frustumCulled = false;
     group.add(shaftMesh);
   }
 

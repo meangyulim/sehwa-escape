@@ -1,5 +1,6 @@
 // 기준 장면 캡처 (Playwright). 명령 한 번으로 고품질·저품질 각 5개 고정 시점을 1280x800으로 찍는다.
-//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5,6] [--chaser 0]
+//   npx tsx tools/lookdev-capture.ts [--out <폴더>] [--url <주소>] [--tiers high,low] [--views 1,2,3,4,5,6] [--chaser 0] [--tod day|morning] [--dusk 0.5]
+// - --tod: 시간대 프리셋(T1-0j). --dusk: 낮→밤 전환의 한 순간(0~1)에 멈춰 찍는다. 파일 이름은 같고 폴더로 나눈다(예: --out tools/out/lookdev-day)
 // - dev 서버(5173)가 없으면 스스로 띄우고 끝나면 끈다. 이미 떠 있으면 건드리지 않는다.
 // - 설치된 Chrome(channel: 'chrome')을 쓴다. 브라우저를 따로 내려받지 않는다.
 // - 시점은 페이지의 ?view=N 고정 시점(client/src/art/lookdev/lookdev.ts VIEWS)을 쓴다.
@@ -21,6 +22,9 @@ const base = arg('url', 'http://localhost:5173/');
 const tiers = arg('tiers', 'high,low').split(',');
 const views = arg('views', '1,2,3,4,5,6').split(',').map(Number);
 const chaserShots = arg('chaser', '1') !== '0';
+const tod = arg('tod', '');
+const dusk = arg('dusk', '');
+const todQ = (tod ? `&tod=${tod}` : '') + (dusk ? `&dusk=${dusk}` : '');
 const W = 1280, H = 800;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,7 +82,7 @@ try {
       page.on('response', (r) => { if (r.status() >= 400) errs.push(`http ${r.status()}: ${r.url()}`); });
       page.on('requestfailed', (r) => errs.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
 
-      const url = `${base}?view=${v}&q=${tier}&shot=1`;
+      const url = `${base}?view=${v}&q=${tier}&shot=1${todQ}`;
       await page.goto(url, { waitUntil: 'load' });
       try { await page.waitForFunction('window.__ready === true', undefined, { timeout: 60_000 }); }
       catch { errs.push(`timeout: __ready 안 켜짐 ${url}`); }

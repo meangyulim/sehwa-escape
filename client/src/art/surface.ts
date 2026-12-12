@@ -19,9 +19,29 @@ export interface SurfaceOpts {
   lightCap?: number;
 }
 
-/** 전 재질 공용 uniform. uFloorY = 현재 층 바닥 높이(접지 어둠 기준). */
+/** 전 재질 공용 uniform. uFloorY = 현재 층 바닥 높이(접지 어둠 기준).
+ *  나머지는 시간대(낮·전환·아침·밤)를 조명 리그가 매 프레임 쓴다(lighting.ts apply):
+ *  uNightK 밤 채도 감소·림 세기 계수(밤 1, 낮 0) · uDay 창밖 풍경 낮 색 비율 · uLampK 형광등 발광 · uLampOff 형광등 끄기 진행(0~1, 씨앗보다 크면 꺼짐)
+ *  uLightDir 해·달 빛이 나아가는 방향(창틀 바닥 빛 투영) */
 export const SURFACE_UNIFORMS = {
   uFloorY: { value: 0 },
+  uNightK: { value: 1 },
+  uDay: { value: 0 },
+  uLampK: { value: 0 },
+  uLampOff: { value: 0 },
+  uLightDir: { value: new THREE.Vector3(-0.36, -0.52, -0.78).normalize() },
+};
+
+/** 하늘 구 uniform(창밖 하늘, lookdev/exterior.ts sky). 조명 리그가 프리셋으로 매 프레임 쓴다.
+ *  uSun = 해(빛이 오는 쪽) 방향, uSunC = 해 쪽 하늘 번짐 색, uStars·uMoonVis·uCity = 별·달·도시 불빛 세기 */
+export const SKY_UNIFORMS = {
+  uTop: { value: new THREE.Color(0x070c18) },
+  uHor: { value: new THREE.Color(0x22335a) },
+  uSunC: { value: new THREE.Color(0) },
+  uSun: { value: new THREE.Vector3(0, 1, 0) },
+  uStars: { value: 1 },
+  uMoonVis: { value: 1 },
+  uCity: { value: 1 },
 };
 
 export const NIGHT_DESAT = 0.3;
@@ -103,7 +123,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSW; varying vec3 vSN;
-        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap;
+        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap, uNightK;
         uniform vec3 uRimColor;
         ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -116,7 +136,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
         float ground = mix(1.0 - uContact, 1.0, smoothstep(0.0, 0.9, hh));
         diffuseColor.rgb *= mix(1.0, ground, side);
         float lum = dot(diffuseColor.rgb, vec3(0.299,0.587,0.114));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), uDesat);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), uDesat * uNightK);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * (1.0 + (sh_noise(sp*uNoiseScale*3.1+11.0)-0.5)*2.0*uRough), 0.04, 1.0);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -128,7 +148,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), uRimPow);
-        totalEmissiveRadiance += uRimColor * rimF * uRimStr;`);
+        totalEmissiveRadiance += uRimColor * rimF * uRimStr * mix(0.35, 1.0, uNightK);   // 낮에는 달빛 림을 거의 끈다`);
   };
   mat.customProgramCacheKey = () => `surf:${pattern}`;
   return mat;

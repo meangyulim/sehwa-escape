@@ -15,6 +15,7 @@ export type CharKind = 'student' | 'chaser';
  */
 export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch';
 
+export type Carry = 'lantern' | 'folder';
 export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?: boolean }
 
 export interface Character {
@@ -33,6 +34,8 @@ export interface Character {
   setExpression(e: ChaserExpr): void;
   /** 0~1: 그 조가 모은 쪽지 비율. 랜턴 호박색의 채도·번짐을 아주 조금 키운다(ART 3-1절 뒤집힘) */
   setWarmth(w: number): void;
+  /** 교무부장님이 드는 것: 밤 = 호박색 랜턴, 낮·아침 = 가슴에 안은 서류철(랜턴 빛 0, ART_SIGNATURE 2-1절). 광원 수는 그대로(세기만 0) */
+  setCarry(c: Carry): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
   update(dt: number, speed: number): void;
 }
@@ -505,6 +508,8 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   let warmLight: THREE.PointLight | null = null;
   let glowDecal: THREE.ShaderMaterial | null = null;
   let lantern: THREE.Group | null = null, floorGlow: THREE.Mesh | null = null, coreMat: THREE.MeshBasicMaterial | null = null;
+  let lanternFrame: THREE.Mesh | null = null, lanternCore: THREE.Mesh | null = null, folder: THREE.Mesh | null = null;
+  let carry: Carry = 'lantern';
   const BASE_INT = 1.7;
   if (chaser) {
     // 호박색 랜턴: 화면에서 움직이는 유일한 따뜻한 광원. 모퉁이를 돌기 전에 빛이 먼저 온다
@@ -517,11 +522,11 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     ];
     const handle = new THREE.TorusGeometry(0.055, 0.008, 5, 12, Math.PI);
     lp.push(C(at(handle, 0, 0.125, 0), 0x3a3028));
-    const frame = new THREE.Mesh(mergeColored(lp), mat); frame.castShadow = false;
-    lantern.add(frame);
+    lanternFrame = new THREE.Mesh(mergeColored(lp), mat); lanternFrame.castShadow = false;
+    lantern.add(lanternFrame);
     coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.warm).multiplyScalar(2.2) });
-    const core = new THREE.Mesh(rbox(0.11, 0.13, 0.11, 0.02), coreMat);
-    lantern.add(core);
+    lanternCore = new THREE.Mesh(rbox(0.11, 0.13, 0.11, 0.02), coreMat);
+    lantern.add(lanternCore);
     // 감쇠 1.0(완만): 발밑이 하얗게 타지 않으면서 7m 밖 모퉁이까지 빛이 먼저 닿는다
     warmLight = new THREE.PointLight(PAL.warm, BASE_INT, 7.5, 1.0);
     warmLight.position.set(0, 0.2, 0.12);   // 빛 중심을 랜턴 위·앞쪽에: 발밑 바닥과 몸 앞(턱·손)이 하얗게 타지 않게(r2)
@@ -537,6 +542,19 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2), glowDecal);
     floorGlow.position.y = 0.012; floorGlow.renderOrder = 2;
     root.add(floorGlow);
+    // 낮의 서류철: 남색 표지 + 비죽 나온 종이 몇 장 + 금속 집게. 가슴에 비스듬히 안는다(몸통에 붙임)
+    const fp: Part[] = [
+      C(at(rbox(0.235, 0.31, 0.012, 0.006), 0, 0, 0.016), 0x2f4a78),
+      C(at(rbox(0.235, 0.31, 0.012, 0.006), 0, 0, -0.016), 0x2a4270),
+      C(at(rbox(0.022, 0.31, 0.044, 0.008), -0.118, 0, 0), 0x263c66),
+      C(at(rbox(0.22, 0.3, 0.02, 0.003), 0.01, 0.006, 0), 0xf1ede2),
+      C(at(rbox(0.07, 0.02, 0.03, 0.006), -0.06, 0.15, 0.0), 0x9aa0a8),
+      C(at(rbox(0.06, 0.08, 0.003, 0.001), 0.06, 0.17, 0.004, 0, 0, 0.08), 0xe8e2d2),
+    ];
+    folder = new THREE.Mesh(mergeColored(fp), mat); folder.castShadow = false;
+    folder.position.set(-0.01, 0.27, 0.215); folder.rotation.set(-0.16, 0.12, 0.2);
+    folder.visible = false;
+    r.torso.add(folder);
   }
 
   let phase = Math.random() * 10, t = 0, lanSwing = 0, bagSwing = 0, warmth = 0;
@@ -565,10 +583,27 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
         warmLight.color.copy(WARM_COOL).lerp(new THREE.Color(PAL.warm), Math.min(1, warmth * 2)).lerp(WARM_HOT, Math.max(0, warmth * 2 - 1) * 0.6);
-        warmLight.intensity = BASE_INT * (1 + 0.12 * warmth);
+        warmLight.intensity = carry === 'lantern' ? BASE_INT * (1 + 0.12 * warmth) : 0;
         warmLight.distance = 7.5 + 0.6 * warmth;
       }
       if (glowDecal) glowDecal.uniforms.uColor!.value.copy(warmLight ? warmLight.color : new THREE.Color(PAL.warm));
+    },
+    setCarry(c) {
+      if (!lantern) return;
+      carry = c;
+      const lit = c === 'lantern';
+      if (lanternFrame) lanternFrame.visible = lit;
+      if (lanternCore) lanternCore.visible = lit;
+      if (floorGlow) floorGlow.visible = lit;
+      if (folder) folder.visible = !lit;
+      if (warmLight) warmLight.intensity = lit ? BASE_INT * (1 + 0.12 * warmth) : 0;
+      // 조도 상한은 바로 앞 랜턴에 타지 않게 하려는 것: 랜턴이 없으면 풀어 준다(낮 햇빛에 얼굴이 칙칙해지지 않게)
+      for (const m of [mat, faceMat]) {
+        const u = m.userData.surface as { uLightCap: { value: number } } | undefined;
+        if (!u) continue;
+        m.userData.lightCap ??= u.uLightCap.value;
+        u.uLightCap.value = lit ? m.userData.lightCap as number : 0;
+      }
     },
     update(dt, speed) {
       t += dt;
@@ -607,13 +642,18 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       // 교무부장님 대기 자세: 두 손을 앞에 모은다(합장, P-6 4). 랜턴은 오른손에 건 채 앞에 매달린다
       const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) : 0;
       const sy = r.shoulderY - w.sigh * 0.04, sx = r.shoulderX, L = r.armLen + 0.05;
+      const hasLantern = !!lantern && carry === 'lantern', hasFolder = !!folder && carry === 'folder';
       for (const [arm, side] of [[r.armL, -1], [r.armR, 1]] as const) {
         const from = new THREE.Vector3(side * sx, sy, 0);
         const swing = -side * sw * amp * 0.8;
         const hang = new THREE.Vector3(side * (sx + 0.05), sy - L * Math.cos(swing), L * Math.sin(swing) * 0.9);
-        if (lantern && side === 1) hang.set(sx + 0.06, sy - L * 0.86, 0.17 + sw * 0.03 * w.move);   // 랜턴 든 손은 살짝 앞으로
-        if (lantern && side === -1) hang.set(-sx - 0.01, sy - L * 0.8, 0.12);                        // 빈손은 몸 앞쪽으로 가볍게
-        const fold = new THREE.Vector3(side * 0.035, sy - 0.2 + Math.sin(t * 1.1) * 0.004, 0.21);
+        if (hasLantern && side === 1) hang.set(sx + 0.06, sy - L * 0.86, 0.17 + sw * 0.03 * w.move);   // 랜턴 든 손은 살짝 앞으로
+        if (hasLantern && side === -1) hang.set(-sx - 0.01, sy - L * 0.8, 0.12);                        // 빈손은 몸 앞쪽으로 가볍게
+        // 서류철: 왼팔로 아래를 받쳐 가슴에 안고(걸어도 흔들리지 않음), 오른손은 대기 때 표지 위에 얹는다
+        if (hasFolder && side === -1) hang.set(0.07, sy - 0.33, 0.25);
+        const fold = hasFolder
+          ? (side === -1 ? new THREE.Vector3(0.07, sy - 0.33, 0.25) : new THREE.Vector3(0.02, sy - 0.2 + Math.sin(t * 1.1) * 0.004, 0.27))
+          : new THREE.Vector3(side * 0.035, sy - 0.2 + Math.sin(t * 1.1) * 0.004, 0.21);
         const pump = new THREE.Vector3(side * (sx * 0.8), sy - L * 0.55, 0.15 + side * sw * 0.2 * w.run);
         const pray = new THREE.Vector3(side * 0.03, sy - 0.16, 0.25 + Math.sin(t * 1.7) * 0.01);
         const crouchHug = new THREE.Vector3(side * 0.12, sy - 0.3, 0.22);
@@ -621,7 +661,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         //   오른손은 왼손 위에 겹쳐 입을 같이 누른다(두 손). 팔이 짧은 2.5등신이라 숨을 때만 팔을 조금 늘린다(아래 stretch)
         const mouth = side === -1 ? new THREE.Vector3(-0.015, sy + 0.25, 0.31) : new THREE.Vector3(0.03, sy + 0.2, 0.3);
         // 들여다보기: 랜턴을 얼굴 높이 앞으로 들어 올린다
-        const lift = side === 1 && lantern ? new THREE.Vector3(sx + 0.02, sy - 0.06, 0.34) : hang.clone();   // r2: 수평으로 뻗으면 뻣뻣해 보였다 → 조금 낮고 몸 가까이
+        const lift = side === 1 && hasLantern ? new THREE.Vector3(sx + 0.02, sy - 0.06, 0.34) : hang.clone();   // r2: 수평으로 뻗으면 뻣뻣해 보였다 → 조금 낮고 몸 가까이
         // 잡기: 빈손(왼손)을 앞사람 어깨 높이로 얹는다
         const reach = side === -1 ? new THREE.Vector3(-0.1, sy - 0.08, 0.42) : hang.clone();
         const p = hang.clone().lerp(fold, ease(clasp))
@@ -630,14 +670,14 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
         aimArm(arm, from, p);
         arm.scale.y = 1 + Math.max(0, Math.min(0.45, p.distanceTo(from) / L - 1)) * ease(w.hide);
-        if (lantern && side === 1) handR.copy(p);
+        if (hasLantern && side === 1) handR.copy(p);
       }
       if (r.bag) {
         bagSwing += ((-sw * 0.18 * w.move * (0.4 + w.run)) - bagSwing) * Math.min(1, dt * 7);
         r.bag.rotation.x = -0.05 + Math.abs(bagSwing) * 0.6 + w.run * 0.08;
         r.bag.rotation.z = bagSwing;
       }
-      if (lantern && floorGlow) {
+      if (lantern && floorGlow && hasLantern) {
         // 랜턴은 오른손 아래에 매달려 흔들린다. 합장할 때는 발치 바닥에 내려놓는다
         root.updateMatrixWorld(true);
         const hand = root.worldToLocal(r.torso.localToWorld(handR.clone()));

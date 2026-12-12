@@ -1,7 +1,7 @@
 // 공용 재질 묶음. world-builder·client-dev는 art.materials 로만 쓴다(새 재질을 만들지 않는다).
 import * as THREE from 'three';
 import { PAL } from './palette';
-import { applySurface, type SurfaceOpts } from './surface';
+import { applySurface, SURFACE_UNIFORMS, type SurfaceOpts } from './surface';
 import { paperAtlas } from './paper';
 
 function std(color: number, rough: number, s: SurfaceOpts, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
@@ -42,6 +42,8 @@ export function createMaterials() {
     /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
     wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),
+    /** 형광등 확산판. 밤에는 꺼진 회색 판, 낮에는 발광(uLampK). 정점색은 색이 아니라 등마다 다른 씨앗(하나씩 꺼지는 순서) */
+    lampTube: lampMaterial(),
     /** 게시판 인쇄물 (paper.ts 아틀라스 + 버텍스 컬러로 바랜 정도) */
     paper: std(0xffffff, 0.85, { pattern: 'none', noise: 0.05, noiseScale: 3, contact: 0.1 }, { vertexColors: true, map: paperAtlas() }),
     chalk: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
@@ -67,6 +69,42 @@ export function createMaterials() {
 }
 export type Materials = ReturnType<typeof createMaterials>;
 
+/** 형광등 확산판: 정점색 r = 씨앗(0~1). uLampOff보다 씨앗이 작으면 꺼진다(전환 때 하나씩 꺼짐) */
+function lampMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.5, metalness: 0, vertexColors: true, emissive: 0xf2f4ee, emissiveIntensity: 1 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLampK = SURFACE_UNIFORMS.uLampK; sh.uniforms.uLampOff = SURFACE_UNIFORMS.uLampOff;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uLampK, uLampOff;')
+      .replace('#include <color_fragment>', '')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uLampK * step(uLampOff + 0.001, vColor.r);');
+  };
+  m.customProgramCacheKey = () => 'lampTube';
+  return m;
+}
+
+/** 창밖 풍경용 무조명 재질: 밤 색(color / instanceColor)과 낮 색(colorDay / instanceColorDay)을 uDay로 섞는다.
+ *  낮에는 면 방향에 따라 해 쪽을 밝게(평면 색만으로는 건물이 종이처럼 보인다). mode 'vc' = 정점색, 'ic' = 인스턴스 색 */
+export function dayNightBasic(mode: 'vc' | 'ic', extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: mode === 'vc', fog: false, ...extra });
+  const attr = mode === 'vc' ? 'colorDay' : 'instanceColorDay';
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDay = SURFACE_UNIFORMS.uDay; sh.uniforms.uLightDir = SURFACE_UNIFORMS.uLightDir;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uDay; uniform vec3 uLightDir; attribute vec3 ${attr};`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        vec3 dnN = normal;
+        #ifdef USE_INSTANCING
+          dnN = mat3(instanceMatrix) * dnN;
+        #endif
+        dnN = normalize(mat3(modelMatrix) * dnN);
+        float dnSun = 0.74 + 0.36 * max(dot(dnN, -uLightDir), 0.0) + 0.06 * dnN.y;
+        vColor.rgb = mix(vColor.rgb, ${attr} * dnSun, uDay);`);
+  };
+  m.customProgramCacheKey = () => `dn-${mode}`;
+  return m;
+}
+
 /** 캐릭터용: 버텍스 컬러 + 림라이트 */
 export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.2): THREE.MeshStandardMaterial {
   return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow, lightCap }, { vertexColors: true });
@@ -84,12 +122,29 @@ export function contactShadowMaterial(round: boolean, strength = 0.55): THREE.Sh
   });
 }
 
-/** 가산 빛 (창틀 모양 바닥 빛, 빛줄기). uv 0~1 안에 창살 격자 cols×rows. */
-export function lightPatchMaterial(color: number, intensity: number, cols: number, rows: number, soft = 0.04): THREE.ShaderMaterial {
+/** 투영 정점 셰이더 조각: aReach > 0 인 정점은 창 위치(position)에서 빛 방향(uLightDir)으로 바닥 uPlaneY까지 내린다.
+ *  수평 이동은 aReach(m, 방 깊이)에서 자른다(해가 낮아져도 벽 너머로 넘어가지 않게). 해가 낮아지면 바닥 빛이 길어진다 */
+const PROJECT_GLSL = `
+  attribute float aReach; uniform vec3 uLightDir; uniform float uPlaneY;
+  vec3 projW(vec3 w){
+    if (aReach <= 0.0) return w;
+    float t = (uPlaneY - w.y) / min(uLightDir.y, -0.02);
+    vec2 dd = uLightDir.xz * t; float hz = length(dd);
+    w.xz += dd * min(1.0, aReach / max(hz, 1e-4)); w.y = uPlaneY;
+    return w;
+  }`;
+
+/** 가산 빛 (창틀 모양 바닥 빛, 빛줄기). uv 0~1 안에 창살 격자 cols×rows.
+ *  planeY를 주면 '투영형': 정점은 창 모서리(창 위치)이고 aReach 속성으로 바닥에 내린다(시간대마다 빛 방향이 바뀌어도 맞는다) */
+export function lightPatchMaterial(color: number, intensity: number, cols: number, rows: number, soft = 0.04, planeY?: number): THREE.ShaderMaterial {
+  const proj = planeY !== undefined;
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uGrid: { value: new THREE.Vector2(cols, rows) }, uSoft: { value: soft } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uGrid: { value: new THREE.Vector2(cols, rows) }, uSoft: { value: soft },
+      uLightDir: SURFACE_UNIFORMS.uLightDir, uPlaneY: { value: planeY ?? 0 } },
+    vertexShader: proj
+      ? `varying vec2 vUv; ${PROJECT_GLSL} void main(){ vUv = uv; vec3 w = projW((modelMatrix*vec4(position,1.0)).xyz); gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`
+      : 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uInt; uniform vec2 uGrid; uniform float uSoft;
       void main(){
         vec2 g = fract(vUv*uGrid); vec2 e = min(g, 1.0-g);
@@ -100,12 +155,15 @@ export function lightPatchMaterial(color: number, intensity: number, cols: numbe
   });
 }
 
-/** 빛줄기(볼륨 흉내): 창에서 멀어질수록(uv.y) 옅어지고 가장자리 부드럽게. */
-export function shaftMaterial(color: number, intensity: number): THREE.ShaderMaterial {
+/** 빛줄기(볼륨 흉내): 창에서 멀어질수록(uv.y) 옅어지고 가장자리 부드럽게. planeY를 주면 투영형(lightPatchMaterial 참고) */
+export function shaftMaterial(color: number, intensity: number, planeY?: number): THREE.ShaderMaterial {
+  const proj = planeY !== undefined;
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uTime: { value: 0 } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
+    uniforms: { uColor: { value: new THREE.Color(color) }, uInt: { value: intensity }, uTime: { value: 0 }, uLightDir: SURFACE_UNIFORMS.uLightDir, uPlaneY: { value: planeY ?? 0 } },
+    vertexShader: proj
+      ? `varying vec2 vUv; varying vec3 vW; ${PROJECT_GLSL} void main(){ vUv = uv; vec3 w = projW((modelMatrix*vec4(position,1.0)).xyz); vW = w; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`
+      : 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
     fragmentShader: `varying vec2 vUv; varying vec3 vW; uniform vec3 uColor; uniform float uInt; uniform float uTime;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){

@@ -161,11 +161,13 @@ export function bulletin(w: number, h: number, seed = 1): Part[] {
   return p;
 }
 
-/** 형광등 (밤이라 꺼짐). 천장에 붙음. 길이 방향 = x */
+/** 형광등. 천장에 붙음. 길이 방향 = x. 확산판은 'lampTube'(밤 꺼짐 / 낮 켜짐). 정점색 r = 등마다 다른 씨앗(전환 때 꺼지는 순서) */
+let lampSeed = 0;
 export function fluorescent(len: number): Part[] {
+  const seed = ((lampSeed++ * 0.618034) % 1) * 0.96 + 0.02;
   return [
     P('props', at(paint(rbox(len, 0.06, 0.22, 0.01), 0xdedad2), 0, -0.03, 0)),
-    P('props', at(paint(box(len - 0.06, 0.012, 0.16), 0xb8bcc4), 0, -0.065, 0)),
+    P('lampTube', at(paint(box(len - 0.06, 0.012, 0.16), new THREE.Color(seed, seed, seed)), 0, -0.065, 0)),
   ];
 }
 

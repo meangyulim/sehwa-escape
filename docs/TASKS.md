@@ -130,9 +130,10 @@
   읽기: GDD 0절(재현 원칙), GDD 5절 외형, ART_SIGNATURE 5절, PLANNING_INBOX Q-3·Q-5·P-13
   할 일: ① 교실 24석(4열×6행), 통로 3개 각 1.0m 이상, 앞문·뒷문이 순환 동선, 특징점 3개(연두 책상 / 뒷벽 나무무늬 사물함·파란 번호표 / 칠판·전자칠판) 유지. SPACES classroom 줄 맞춤. ② 교무부장님 장신구는 작고 절제되게(진주 귀걸이·가는 목걸이·작은 브로치), 과장·희화화 금지 — T1-0g 결과를 이 기준으로 점검. ③ 기준 장면에 교실 미닫이문 여닫기 연출 하나(조사 버튼, 웅크리면 조용히 — 연출만, 승인 조건 아님). ④ 엘리베이터 문 안내문 '야간 운행 정지 -교무부-'. 커밋하지 않는다.
   완료 기준: 교실 모든 통로를 직접 걸어 통과 / 문 여닫기 동작 / 콘솔 에러 0 / ART 10절 / typecheck·테스트 통과.
-- [ ] **T1-0j 낮·전환·아침 조명 프리셋 (PLANNING_INBOX P-14, P-17에 따라 T1-4 무렵)** · art-director(opus, high)
+- [x] **T1-0j 낮·전환·아침 조명 프리셋 (PLANNING_INBOX P-14, P-17에 따라 T1-4 무렵)** · art-director(opus, high)
   읽기: ART_SIGNATURE 2-1절, STORY 4-1절, GDD 6-1절
   할 일: 새 모델·텍스처 없이 조명 프리셋 3개(낮 #FFE9C4 늦은 오후 남쪽 창 햇빛·복도 전등 켜짐 / 전환 10초 주황→보라→남색 / 아침 #FFF4E0 동쪽 햇빛·먼지). 낮의 교무부장님은 랜턴 대신 서류철. 같은 시점들을 낮 프리셋으로 캡처해 선생님께 한 번 보인다. STYLE.md에 낮·아침 수치. 밤 승인은 이것을 기다리지 않는다.
+  결과(12/12, art-director): `art.setTimeOfDay`·`art.playDusk(10)` + lightPresets day·duskA·duskB·morning, 형광등 `lampTube`(하나씩 꺼짐), 창틀 빛 투영형(해 방향 따라 길어짐), 창밖 낮 색·하늘, 아침 먼지, 교무부장님 서류철(`setCarry`). 밤 화면 변화 없음 확인. 캡처 `tools/out/lookdev-day/view1~5-{high,low}.png` + chaser 2장, 아침 `lookdev-morning/`, 전환 `lookdev-dusk/{0.2,0.5,0.62}/`. STYLE 1-1절·CONTRACTS art 줄 추가. 남은 것: 선생님께 낮 캡처 보이기, world/decals.ts 투영형 전환(T2-2).
 - [x] **T1-0k 화장실 디테일·학생 얼굴 (P-11 ①②, P-17 ②b)** · client-dev(sonnet) — **T1-0i가 끝난 뒤**(characters.ts를 같이 건드리지 않게)
   읽기: docs/STYLE.md, PLANNING_INBOX P-11 ①②
   할 일: ① 학생 캐릭터 얼굴의 검은 얼룩(앞머리가 얼굴을 파고듦) — 머리카락과 얼굴 면 분리. ② 화장실 부품(prefabs.ts): 세면기 3개의 볼·수전, 물비누, 칸 문 3~4개 구분선·손잡이, 거울에 방이 어렴풋이 비치는 가짜 반사. T1-1은 이 부품을 그대로 쓴다.

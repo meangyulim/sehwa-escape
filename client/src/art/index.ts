@@ -2,7 +2,7 @@
 //   art.applyRoomPreset(roomType), art.materials, art.createCharacter(kind)
 import * as THREE from 'three';
 import { createMaterials, type Materials } from './materials';
-import { LightRig, type Act } from './lighting';
+import { LightRig, type Act, type TimeOfDay } from './lighting';
 import { Post } from './post';
 import { quality, type Tier } from './quality';
 import { createCharacter as makeChar, type CharKind, type CharOpts, type Character } from './characters';
@@ -15,6 +15,11 @@ export interface Art {
   applyRoomPreset(roomType: string): void;
   /** 층이 바뀔 때: 1 = 5F~4F, 2 = 3F~2F, 3 = 1F~B1 (ART 3-2절 컬러 스크립트, 2초 보간) */
   setAct(act: Act): void;
+  /** 시간대(ART_SIGNATURE 2-1절): 'day' 낮 대기실 · 'morning' 아침 한 컷 · 'night' 본 게임. 약 2초 보간(instant면 즉시).
+   *  낮·아침에는 교무부장님이 랜턴 대신 서류철을 든다(createCharacter로 만든 캐릭터 전부) */
+  setTimeOfDay(tod: TimeOfDay, instant?: boolean): void;
+  /** 낮 → 밤 10초 타임랩스(교사 '시작' 후). 끝나면 night가 되고 onDone 호출. 교무부장님은 끝날 때 랜턴으로 바뀐다 */
+  playDusk(duration?: number, onDone?: () => void): void;
   createCharacter(kind: CharKind, opts?: CharOpts): Character;
   /** 현재 층 바닥 높이 (재질의 접지 어둠 기준) */
   setFloorY(y: number): void;
@@ -50,10 +55,19 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     get tier() { return quality.tier; },
     applyRoomPreset(type) { rig.applyRoomPreset(type); },
     setAct(a) { rig.setAct(a); },
+    setTimeOfDay(tod, instant = false) {
+      rig.setTimeOfDay(tod, instant);
+      for (const c of chars) c.setCarry(tod === 'night' ? 'lantern' : 'folder');
+    },
+    playDusk(duration = 10, onDone) {
+      for (const c of chars) c.setCarry('folder');
+      rig.playDusk(duration, () => { for (const c of chars) c.setCarry('lantern'); onDone?.(); });
+    },
     createCharacter(kind, opts) {
       const c = makeChar(kind, opts);
       chars.push(c);
       tierChar(c, quality.tier);
+      c.setCarry(rig.timeOfDay === 'night' && rig.duskProgress < 0 ? 'lantern' : 'folder');
       return c;
     },
     setFloorY(y) { SURFACE_UNIFORMS.uFloorY.value = y; },
@@ -66,6 +80,8 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     },
     frame(dt, time) {
       rig.update(dt);
+      // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘
+      materials.moonGlow.color.copy(rig.current.winGlow).multiplyScalar(rig.current.winGlowK);
       post.render(rig.current, time);
     },
   };
@@ -79,5 +95,5 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
 
 export { quality } from './quality';
 export type { Tier } from './quality';
-export type { Character, CharKind, CharState, ChaserExpr } from './characters';
-export type { Act } from './lighting';
+export type { Character, CharKind, CharState, ChaserExpr, Carry } from './characters';
+export type { Act, TimeOfDay, Preset } from './lighting';
