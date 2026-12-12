@@ -286,10 +286,11 @@
 - [x] **T3-1 전 층 월드 + 계단** · world-builder(sonnet) — 읽기: SPACES 전체(v0.2: study A형=6층·B형, av, cafeteria, hall — P-8·P-9), ARCHITECTURE 3절 4항, T3-0 결과
   결과(12/13, world-builder): 계단실 4플라이트(올라가는 서쪽·내려가는 동쪽 + 층참 ±1.8m, 중앙 벽·경사 난간)와 반층 방(급식실 2·강당) 월드, 특별실 전 종류(special.ts)·급식실·강당 가구(InstancedMesh), 북쪽 별도 건물 껍데기(mezz.ts). World에 `groundAt(x,z,nearY?)`·`stairLink(x,z,y)` 추가. tools/world-tour.ts(임의 시점 캡처)·dev.ts `?x=&z=&yaw=&pitch=&y=&walk=1`. typecheck·test 176·lint·build 통과, 콘솔 에러 0, 55fps(캡처 환경). 남은 일: 플레이어(client-dev)가 카메라 높이에 `world.groundAt(x,z,y)`를, 이동 뒤 `world.stairLink`로 setFloor 전환을 연결해야 하고, 중앙 벽·난간 충돌은 shared(layout sightWalls)에 아직 없음(integrator). 급식실·강당 안은 창이 없어 달빛 밝기 조정 여지(art-director).
   총괄 확인(12/13): typecheck 통과, 계단 걸어 오르기·특별실 가구 화면은 미확인 → T3-1b·T3-1c·T3-1d.
-- [ ] **T3-1b 계단 걷기·층 전환 (플레이어)** · client-dev(sonnet)
+- [x] **T3-1b 계단 걷기·층 전환 (플레이어)** · client-dev(sonnet)
   읽기: CONTRACTS World 줄(`groundAt(x,z,nearY?)`·`stairLink(x,z,y)`), TASKS T3-1 결과 줄, client/src/player/controller.ts
   카메라 높이를 `world.groundAt`으로(계단·층참·반층 방 1.8m), 이동 뒤 `world.stairLink`로 층이 바뀌면 `setFloor`, net 모드에선 pose의 f도 바뀜. 점프·웅크리기와 함께 동작.
   완료 기준: Playwright로 3층→2층→2.5층 급식실→3층을 걸어서 이동(스크립트 입력), 층 표시·캡처 `tools/out/stairs/`, 콘솔 에러 0, typecheck·test·build·lint 통과. 서버 쪽 검증(층 전환 허용)이 막으면 재현 절차만.
+  결과(12/13, client-dev): PlayerController.setTerrain(world)·onFloorChange 추가(발 높이=groundAt, 이동 뒤 stairLink→setFloor, pose f 자동), lobby.ts 연결, demo `?mode=player&world=1&floor=&x=&z=&yaw=`, tools/stairs-walk.ts로 3F→2.5층 층참→2F→급식실→3F 걷기 통과(캡처 tools/out/stairs/, 콘솔 에러 0). 서버 이동 검증은 net 모드에서 미확인. layout.test·world/stairs.test 2건은 T3-1c 쪽 진행 중 실패(내 변경 아님).
 - [ ] **T3-1c 계단실 벽·난간 충돌과 시야 (shared)** · integrator(opus)
   읽기: TASKS T3-1 결과 줄, client/src/world/stairs.ts(치수만), shared/layout.ts(walls·sightWalls), server/src/validate.ts(이동 검증이 쓰는 벽)
   계단실 중앙 벽·난간·반층 방 벽을 layout의 충돌 벽과 시야 벽에 넣어 서버 이동 검증·추격자 시야·길찾기가 월드와 같게. 층 전환 판정(계단 노드)이 클라 stairLink와 같은 위치인지 테스트.

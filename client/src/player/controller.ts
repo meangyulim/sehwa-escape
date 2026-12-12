@@ -19,6 +19,14 @@ export interface PlayerHooks {
   /** 사물 요청 결과 (cooldown·notAllowed 등 안내용) */
   onResult?(def: InteractableDef, action: ObjAction, r: RequestResult): void;
   onLoot?(kind: 'chalk' | 'stamina'): void;
+  /** 계단실에서 층이 바뀌었다(world.setFloor·art.setFloorY 로 화면을 바꾸고, pose 의 f 는 getPose 가 알아서 바뀐다) */
+  onFloorChange?(id: FloorId): void;
+}
+
+/** world 의 groundAt·stairLink 만 쓴다(CONTRACTS World 줄). 안 주면 평평한 층 바닥 */
+export interface Terrain {
+  groundAt(x: number, z: number, nearY?: number): number;
+  stairLink(x: number, z: number, y: number): FloorId | null;
 }
 
 /** 지금 '조사' 버튼이 하는 일. key 는 lines.json ui.act 의 키 */
@@ -35,6 +43,8 @@ export class PlayerController {
   hasChalk = false;
   prompt: Prompt | null = null;
 
+  private terrain: Terrain | null = null;
+  private footY: number;                        // 발 높이(월드 절대). 계단·반층에서 층 y 와 다르다
   private y = 0; private vy = 0;                // 점프 높이(바닥 기준)
   private eye: number = PLAYER.EYE;
   private exhausted = false;
@@ -56,11 +66,14 @@ export class PlayerController {
     private readonly hooks: PlayerHooks = {},
   ) {
     this.floor = getFloor(layout, spawn.floor);
+    this.footY = this.floor.y;
     this.pos = { ...spawn.pos };
     this.yaw = spawn.yaw ?? 0;
     this.loadFloor();
   }
 
+  /** 카메라(눈) 월드 y — 시험·HUD 용 */
+  camY(): number { return this.footY + this.eye + this.y; }
   get floorId(): FloorId { return this.floor.id; }
   get airborne(): boolean { return this.y > 0 || this.vy > 0; }
   get busy(): boolean { return this.clock < this.busyUntil; }
@@ -70,9 +83,11 @@ export class PlayerController {
     return { f: this.floor.id, x: this.pos.x, z: this.pos.z, yaw: this.yaw, run: this.running ? 1 : 0, crouch: this.crouching || this.hiddenIn ? 1 : 0 };
   }
 
+  setTerrain(t: Terrain | null): void { this.terrain = t; }
+
   setFloor(id: FloorId, pos?: Vec2): void {
     this.floor = getFloor(this.layout, id);
-    if (pos) this.pos = { ...pos };
+    if (pos) { this.pos = { ...pos }; this.footY = this.floor.y; }
     this.loadFloor();
   }
 
@@ -81,6 +96,7 @@ export class PlayerController {
     if (this.hiddenIn) this.leaveHide(false);
     this.crouching = false; this.y = 0; this.vy = 0;
     this.setFloor(floor, pos);
+    this.footY = this.terrain ? this.terrain.groundAt(pos.x, pos.z, this.floor.y) : this.floor.y;
   }
 
   private loadFloor(): void {
@@ -120,7 +136,19 @@ export class PlayerController {
       this.bumpChairs();
     }
     this.integrateJump(dt);
+    this.followGround(dt);
     this.applyCamera(dt);
+  }
+
+  /** 계단·반층 방 높이를 따라가고, 계단실에서 층이 바뀌면 알린다 */
+  private followGround(dt: number): void {
+    const t = this.terrain;
+    if (!t) { this.footY = this.floor.y; return; }
+    const g = t.groundAt(this.pos.x, this.pos.z, this.footY);
+    const k = Math.min(1, FEEL.GROUND_LERP * dt);
+    this.footY = Math.abs(g - this.footY) > 1 ? g : this.footY + (g - this.footY) * k;
+    const link = t.stairLink(this.pos.x, this.pos.z, this.footY);
+    if (link && link !== this.floor.id) { this.setFloor(link); this.hooks.onFloorChange?.(link); }
   }
 
   // ───────── 이동 ─────────
@@ -242,7 +270,7 @@ export class PlayerController {
     const target = this.hiddenIn ? FEEL.EYE_HIDDEN : this.crouching ? FEEL.EYE_CROUCH : PLAYER.EYE;
     this.eye += (target - this.eye) * Math.min(1, FEEL.EYE_LERP * dt);
     this.camera.rotation.order = 'YXZ';
-    this.camera.position.set(this.pos.x, this.floor.y + this.eye + this.y, this.pos.z);
+    this.camera.position.set(this.pos.x, this.footY + this.eye + this.y, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 }

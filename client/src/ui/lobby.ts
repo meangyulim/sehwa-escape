@@ -114,8 +114,10 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
   const touch = new TouchControls(input,ui,root);
   bindKeyboardMouse(input,canvas);
   const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
-    onHide: spot => net.send({t:'hide',spot}), onLand: () => net.send({t:'land'})
+    onHide: spot => net.send({t:'hide',spot}), onLand: () => net.send({t:'land'}),
+    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); }
   });
+  player.setTerrain(world);
   const chairs = floor.objects.filter(o => o.kind === 'chair');
   let seated: InteractableDef | undefined;
   function nearestSeat() {
