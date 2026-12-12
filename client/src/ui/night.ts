@@ -11,12 +11,13 @@ import building from '../../../data/building.json';
 import lines from '../../../data/lines.json';
 import type { Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
-import { CocoaWait, EdgeSqueeze, type Subtitle } from '../chaser/overlay';
+import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
 import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
-import { layout, ui, type Message, type Net } from './session';
+import { clock as formatTime, duration, layout, ui, type Message, type Net } from './session';
+import { formatNotice } from './particles';
 import type { TouchControls } from './touchControls';
 
 export interface NightCtx {
@@ -28,7 +29,6 @@ export interface NightCtx {
   player: PlayerController;
   touch: TouchControls;
   remote: RemoteView;
-  sub: Subtitle;
   audio: GameAudio;
   hint: HTMLElement;
   /** transition.hideStory: stop re-showing the prologue caption */
@@ -54,7 +54,7 @@ const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
 
 export function createNight(c: NightCtx) {
-  const { net, welcome, world, player, remote, sub, art } = c;
+  const { net, welcome, world, player, remote, art } = c;
   const me = welcome.you;
   let active = false;
   let offset: number | null = null;      // server ms - performance.now()
@@ -70,6 +70,44 @@ export function createNight(c: NightCtx) {
   const serverNow = () => offset === null ? Date.now() + skew : performance.now() + offset + skew;
   const team = () => c.players().find(p => p.id === me)?.team ?? 0;
   const nameOf = (id: number | null) => (id === null ? '' : c.players().find(p => p.id === id)?.name ?? '');
+
+  const speech = c.root.querySelector<HTMLElement>('.speech')!;
+  let speechTimer = 0, noteTimer = 0;
+  function speak(text: string) {
+    clearTimeout(speechTimer);
+    speech.textContent = text;
+    speechTimer = window.setTimeout(() => { speech.textContent = ''; }, FEEL.SUBTITLE_MS);
+  }
+  function notify(text: string, length = 1.5) {
+    clearTimeout(noteTimer);
+    c.hint.textContent = text;
+    noteTimer = window.setTimeout(() => { c.hint.textContent = ''; }, FEEL.SUBTITLE_MS * length);
+  }
+
+  const timer = document.createElement('time');
+  timer.className = 'night-clock';
+  timer.textContent = formatTime(duration);
+  c.root.append(timer);
+  let endsAt = welcome.endsAt, lastSecond = -1;
+  net.on('phase', m => { endsAt = m.endsAt; });
+
+  const keys = document.createElement('span');
+  keys.className = 'keyring';
+  keys.setAttribute('role', 'img');
+  const icons = Array.from({ length: RULES.KEYS_TO_WIN }, () => {
+    const icon = document.createElement('i');
+    icon.className = 'ico';
+    keys.append(icon);
+    return icon;
+  });
+  c.root.querySelector('.team')!.append(keys);
+  function setKeys(n: number) {
+    keys.setAttribute('aria-label', `${ui.keys} ${n} / ${icons.length}`);
+    icons.forEach((icon, i) => icon.classList.toggle('got', i < n));
+  }
+  setKeys(0);
+  net.on('teamStatus', ({ status }) => { if (status.team === team()) setKeys(status.keys.length); });
+  net.on('board', m => setKeys(m.teams.find(t => t.team === team())?.keys.length ?? 0));
 
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -95,7 +133,7 @@ export function createNight(c: NightCtx) {
   function say(key: string, near: boolean) {
     if (!near || clock - (sayAt[key] ?? -99) < CHASER.LINE_GAP_S) return;
     sayAt[key] = clock;
-    sub.show(pick(chaserLines[key]), { ms: FEEL.SUBTITLE_MS });
+    speak(pick(chaserLines[key]));
   }
 
   // ---------- network ----------
@@ -110,24 +148,24 @@ export function createNight(c: NightCtx) {
     if (!active) return;
     const info = c.players().find(p => p.id === m.id);
     if (info && info.team === team()) {
-      sub.show((lines.teamCaught[0] ?? '').replace('{name}', info.name).replace('{room}', holdRoom?.name ?? ''), { ms: FEEL.SUBTITLE_MS * 1.5 });
+      notify(formatNotice(lines.teamCaught[0] ?? '', { name: info.name, room: holdRoom?.name ?? '' }));
     } else {
       const ci = remote.chaserInfo;
-      if (ci && Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) <= CHASER.SIGHT) sub.show(m.line, { ms: FEEL.SUBTITLE_MS });
+      if (ci && Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) <= CHASER.SIGHT) speak(m.line);
     }
   });
   net.on('rescued', m => {
     if (m.id === me) {
       caught = null; standPending = false;
       cocoa.hide();
-      if (active && m.by !== null) sub.show(lines.rescueTalk[0]?.rescued ?? '', { me: true, ms: FEEL.SUBTITLE_MS });
+      if (active && m.by !== null) speak(lines.rescueTalk[0]?.rescued ?? '');
       return;
     }
     if (!active || m.by === null) return;
     const info = c.players().find(p => p.id === m.id);
-    if (m.by === me) sub.show(lines.rescueTalk[0]?.rescuer ?? '', { me: true, ms: FEEL.SUBTITLE_MS });
+    if (m.by === me) speak(lines.rescueTalk[0]?.rescuer ?? '');
     else if (info && info.team === team()) {
-      sub.show((lines.rescued[0] ?? '').replace('{by}', nameOf(m.by)).replace('{name}', info.name), { ms: FEEL.SUBTITLE_MS * 1.5 });
+      notify(formatNotice(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
     }
   });
   net.on('chaserSay', m => {
@@ -135,9 +173,9 @@ export function createNight(c: NightCtx) {
     const ci = remote.chaserInfo;
     if (m.key === 'dayBow') remote.bow(CHASER.DAY_BOW_S);
     if (!ci || Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) > CHASER.SIGHT) return;
-    sub.show(m.line, { me: m.to === me, ms: FEEL.SUBTITLE_MS });
+    speak(m.line);
   });
-  net.on('announce', m => { if (active && m.kind !== 'story') sub.show(m.text, { ms: FEEL.SUBTITLE_MS * 2 }); });
+  net.on('announce', m => { if (active && m.kind !== 'story') notify(m.text, 2); });
   net.on('error', m => {
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {
@@ -145,7 +183,7 @@ export function createNight(c: NightCtx) {
       return;
     }
     // the server's own line first (hide spot full = lines.ui.hideFull), else the generic text for the code
-    sub.show(m.msg || ((ui as Record<string, unknown>)[m.code] as string ?? ''), { ms: FEEL.SUBTITLE_MS * .75 });
+    notify(m.msg || ui[m.code], .75);
   });
 
   // ---------- rescue button (hold) ----------
@@ -197,14 +235,14 @@ export function createNight(c: NightCtx) {
     }
     if (ci.mode === CHASER_STATE.PATROL && near && clock >= humAt) {
       humAt = clock + 12 + Math.random() * 8;
-      sub.show(pick(chaserLines.patrolHum), { ms: FEEL.SUBTITLE_MS });
+      speak(pick(chaserLines.patrolHum));
     }
     if (!seenOnce && near && d > 0.01) {
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
       const facing = ((ci.x - player.pos.x) * fx + (ci.z - player.pos.z) * fz) / d;
       if (facing >= FIRST_SIGHT_COS && !segmentsBlock(sightWalls(getFloor(layout, player.floorId), c.stateOf), player.pos, { x: ci.x, z: ci.z })) {
         seenOnce = true;
-        sub.show(lines.firstSight[0] ?? '', { me: true, ms: FEEL.SUBTITLE_MS });
+        speak(lines.firstSight[0] ?? '');
       }
     }
   }
@@ -218,6 +256,8 @@ export function createNight(c: NightCtx) {
     start(spawn: Spawn | null | undefined) {
       if (active) return;
       active = true;
+      c.root.classList.add('night');
+      speech.textContent = '';
       c.art.setTimeOfDay('night', true);
       const s = spawn ?? (welcome.pos ? { ...welcome.pos } : null);
       if (s) place(s);
@@ -232,7 +272,13 @@ export function createNight(c: NightCtx) {
       if (!active) return;
       clock += dt;
       if (serverTs !== null) offset = serverTs + NET.INTERP_MS - now;
+      if (endsAt !== null) {
+        const seconds = Math.max(0, Math.ceil((endsAt - serverNow()) / 1000));
+        if (seconds !== lastSecond) timer.textContent = formatTime(seconds);
+        lastSecond = seconds;
+      }
       if (caught) {
+        c.touch.sync(1, false);
         if (!cocoa.isShown) cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000);
         cocoa.update(serverNow());
         edge.set(false);
@@ -246,7 +292,7 @@ export function createNight(c: NightCtx) {
       }
       const key = player.prompt?.key;
       c.touch.setPrompt(key ? (ui.act as Record<string, string>)[key] ?? null : null);
-      c.touch.sync(player.stamina, player.crouching);
+      c.touch.sync(player.stamina, player.crouching, c.audio.volume);
 
       const ci = remote.chaserInfo;
       edge.set(!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);

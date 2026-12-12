@@ -6,7 +6,6 @@ import type { fakeNet } from './fakeNet';
 import type { GameNet } from '../net';
 import { createArt } from '../art';
 import { GameAudio } from '../audio/gameAudio';
-import { Subtitle } from '../chaser/overlay';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
@@ -59,8 +58,10 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   const canvas = renderer.domElement;
   root.classList.add('lobby');
-  root.innerHTML = `<div class="tag team"><b></b></div><div class="paper tape hint" role="status"></div>
-    <div class="fade"></div><div class="caption" role="status"></div>`;
+  root.innerHTML = `<div class="tag team"><b></b></div>
+    <div class="fade"></div><div class="caption" role="status"></div>
+    <div class="hud-lines"><div class="speech" role="status"></div>
+      <div class="paper tape hint" role="status"></div></div>`;
   root.prepend(canvas);
   const art = createArt(renderer, scene, camera);
   const world = createWorld(layout, art, spawn.f);
@@ -175,7 +176,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     const blocked = near && isFull(teamOf(near.roomId,count()));
     const key = seated ? 'seat.stand' : near ? 'seat.sit' : player.prompt?.key ?? (bowable() ? 'greet' : undefined);
     touch.setPrompt(key && !blocked ? (ui.act as Record<string,string>)[key] ?? null : null);
-    touch.sync(player.stamina,player.crouching);
+    touch.sync(player.stamina,player.crouching,audio.volume);
     const text = blocked ? ui.teamFull : performance.now() < until ? notice : ui.hints[step] ?? '';
     if (hint.textContent !== text) hint.textContent = text;
   }
@@ -185,12 +186,11 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
   let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
   net.on('chaserHint', m => { chaserFloor = m.floor; });
   const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
-  const sub = new Subtitle();
   let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
   net.on('snap', m => { lastSnap = m; });
   const transition = dismissal(root,art,net,welcome);
   const night = createNight({
-    root, net, welcome, art, world, player, touch, remote, sub, audio, hint,
+    root, net, welcome, art, world, player, touch, remote, audio, hint,
     hideStory: () => transition.hideStory(), players: () => players, stateOf: id => states.get(id)!
   });
   net.on('correct', m => {

@@ -1,6 +1,7 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱, 오른쪽 빈 곳 = 한 손가락 드래그 시점,
 // 오른쪽 아래 = 조사·점프·달리기(토글)·웅크리기(토글). 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
+import { breathe, unlockHudAudio } from './hudAudio';
 import './theme.css';
 import type { InputState } from '../player/input';
 
@@ -29,8 +30,7 @@ const CSS = `
 .tc-jump{--i:var(--i-jump);right:134px;bottom:28px;width:68px;height:68px}
 .tc-run{--i:var(--i-run);right:30px;bottom:134px;width:68px;height:68px}
 .tc-crouch{--i:var(--i-crouch);right:116px;bottom:116px;width:68px;height:68px}
-.tc-stam{position:absolute;left:16px;top:16px;width:120px;height:5px;border-radius:3px;background:rgba(243,238,226,.22);overflow:hidden}
-.tc-stam>i{display:block;height:100%;width:100%;background:#ffc878;transform-origin:left}
+.tc-breath{position:absolute;inset:0;opacity:0;backdrop-filter:blur(5px);mask-image:radial-gradient(ellipse closest-side,transparent 72%,#000 135%)}
 `;
 
 export class TouchControls {
@@ -39,7 +39,7 @@ export class TouchControls {
   private readonly bJump = btn('tc-jump');
   private readonly bRun = btn('tc-run');
   private readonly bCrouch = btn('tc-crouch');
-  private readonly stam = document.createElement('i');
+  private readonly blur = div('tc-breath');
   private readonly base = document.createElement('div');
   private readonly knob = document.createElement('div');
 
@@ -48,9 +48,10 @@ export class TouchControls {
     this.root.className = 'tc';
     const zl = div('tc-zone tc-L'), zr = div('tc-zone tc-R');
     this.base.className = 'tc-base'; this.base.append(this.knob); this.knob.className = 'tc-knob'; zl.append(this.base);
-    const stamWrap = div('tc-stam'); stamWrap.append(this.stam); stamWrap.title = lines.stamina;
+    window.addEventListener('pointerdown', unlockHudAudio, { once:true });
+    window.addEventListener('keydown', unlockHudAudio, { once:true });
     this.bAct.textContent = lines.interact; this.bJump.textContent = lines.jump; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch;
-    this.root.append(zl, zr, this.bAct, this.bJump, this.bRun, this.bCrouch, stamWrap);
+    this.root.append(this.blur, zl, zr, this.bAct, this.bJump, this.bRun, this.bCrouch);
     parent.append(this.root);
     this.bindJoystick(zl); this.bindLook(zr);
     tap(this.bAct, () => input.pressInteract()); tap(this.bJump, () => input.pressJump()); tap(this.bCrouch, () => input.pressCrouch());
@@ -64,8 +65,10 @@ export class TouchControls {
     this.bAct.classList.toggle('dim', label === null);
   }
   /** 매 프레임: 스태미나(0..1), 웅크림, 달리기 토글 상태 */
-  sync(stamina: number, crouching: boolean): void {
-    this.stam.style.transform = `scaleX(${stamina})`;
+  sync(stamina: number, crouching: boolean, volume = 1): void {
+    const effort = Math.max(0, 1 - stamina / .4);
+    this.blur.style.opacity = effort.toFixed(2);
+    if (effort > 0) breathe(effort, volume);
     this.bCrouch.textContent = crouching ? this.lines.stand : this.lines.crouch;
     this.bCrouch.classList.toggle('on', crouching);
     this.bRun.classList.toggle('on', this.input.runLatched);

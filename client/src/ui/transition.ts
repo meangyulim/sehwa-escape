@@ -1,34 +1,23 @@
 import type { Art } from '../art';
+import { unlockHudAudio } from './hudAudio';
 import { ui, type Message, type Net } from './session';
 
-function bell() {
-  let audio: AudioContext | undefined;
-  function unlock() {
-    if (!window.AudioContext) return;
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') void audio.resume();
-  }
-  window.addEventListener('pointerdown',unlock,{once:true});
-  window.addEventListener('keydown',unlock,{once:true});
-  return () => {
-    unlock();
-    if (!audio) return;
-    const ctx = audio;
-    [659,523,587,392].forEach((hz,i) => {
-      const start = ctx.currentTime + i*.34;
-      const tone = ctx.createOscillator(), gain = ctx.createGain();
-      tone.frequency.value = hz;
-      gain.gain.setValueAtTime(.001,start);
-      gain.gain.exponentialRampToValueAtTime(.15,start+.015);
-      gain.gain.exponentialRampToValueAtTime(.0001,start+1.3);
-      tone.connect(gain).connect(ctx.destination);
-      tone.start(start); tone.stop(start+1.35);
-    });
-  };
+function ring() {
+  const ctx = unlockHudAudio();
+  if (!ctx) return;
+  [659,523,587,392].forEach((hz,i) => {
+    const start = ctx.currentTime + i*.34;
+    const tone = ctx.createOscillator(), gain = ctx.createGain();
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(.001,start);
+    gain.gain.exponentialRampToValueAtTime(.15,start+.015);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+1.3);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(start); tone.stop(start+1.35);
+  });
 }
 
 export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Message<'welcome'>) {
-  const ring = bell();
   const caption = root.querySelector<HTMLElement>('.caption')!;
   let phase = welcome.phase, started = false, fading = false, done = false;
   let story = '', spawn: Message<'correct'> | undefined, showStory = true;

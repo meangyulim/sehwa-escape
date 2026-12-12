@@ -17,7 +17,7 @@ body > .paper.floor-sign {
 }
 button.minimap {
   position: fixed;
-  z-index: 25;
+  z-index: 27;
   right: max(16px, env(safe-area-inset-right));
   top: calc(max(16px, env(safe-area-inset-top)) + 36px);
   box-sizing: border-box;
@@ -33,6 +33,7 @@ button.minimap {
   transition: width .2s ease-out;
 }
 .minimap[aria-expanded=true] { width: min(76vw, 84vh, 760px) }
+.night .minimap, body > .minimap, body > .paper.floor-sign { filter: brightness(.78) }
 .minimap:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
 .minimap::after {
   content: '';
@@ -66,8 +67,14 @@ button.minimap {
 }
 .map-edge:empty, .lobby.dismissed .minimap { display: none }
 @media (max-height: 480px) {
-  button.minimap { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)) }
-  .minimap[aria-expanded=true] { width: min(58vw, 105vh) }
+  button.minimap { right: max(12px, env(safe-area-inset-right)) }
+  .minimap[aria-expanded=true] { width: min(42vw, 74vh) }
+}
+@media (max-height: 374px) {
+  .night .minimap { top: max(12px, env(safe-area-inset-top)); right: calc(108px + env(safe-area-inset-right)) }
+}
+@media (max-height: 374px) and (max-width: 675px) {
+  .night .floor-sign { left: 0; top: calc(100% + 8px) }
 }
 @media (orientation: portrait) and (pointer: coarse) {
   .minimap, .floor-sign { display: none }

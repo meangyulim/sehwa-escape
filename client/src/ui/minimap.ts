@@ -63,7 +63,7 @@ function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number) {
     }
   }
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 5;
   ctx.beginPath();
   for (const { a, b } of f.walls) {
     ctx.moveTo(x(a.x), z(a.z));
@@ -159,7 +159,8 @@ export function createMinimap(root: HTMLElement, group?: Group) {
       sign.textContent = name;
     }
     ctx.clearRect(0, 0, plan.width, plan.height);
-    const radius = expanded ? 10 : 24;
+    // Keep the arrow legible on the smaller landscape phone plan.
+    const radius = expanded ? Math.min(22, Math.max(10, 8000 / innerHeight)) : 24;
     drawGroup(floor, radius);
     ctx.save();
     ctx.translate(project.x(pos.x), project.z(pos.z));

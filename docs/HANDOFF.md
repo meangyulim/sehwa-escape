@@ -163,9 +163,11 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 지금 고칠 것 3건: ① 계단실 층간 예고 시 교무부장님 높이 오배치·중앙 벽 관통(`stairs-chaser/*`) ② 밤 자막·알림의 금지된 어두운 알약 카드 및 타이머/열쇠고리 누락·스태미나 막대·밤 미니맵 과노출(`stairs-chaser/*`, `minimap/*`) ③ B1 지구과학실 띠창 밖 지상 운동장 노출 및 5·6F 자습실·계단실(`07-out-to-landing`) 메쉬 누광. 교무실 따뜻한 연출과 교사 단면도 종이 스타일은 매우 우수.
 총괄 확인(12/13): 리뷰 파일 1개, 49장 언급, 지금 고칠 것 3개 → ① T3-10(server-dev, 계단 예고 층) ② H-18(Astra, 밤 자막·알림·HUD) ③ T3-11(world-builder, B1 띠창 밖·틈새). 나머지는 T5-2a.
 
-## H-18 [Codex Astra 6.3] 밤 게임 자막·알림·HUD를 T2-6 종이 스타일로 (Neon 3단계 검수 ②) — 상태: 진행 (12/13)
+## H-18 [Codex Astra 6.3] 밤 게임 자막·알림·HUD를 T2-6 종이 스타일로 (Neon 3단계 검수 ②) — 상태: 완료
 읽기: docs/reviews/2026-12-13-stage3.md '지금 고칠 것' 2번과 해당 이미지 행, docs/STYLE.md 6절, docs/ART_SIGNATURE.md 4절, client/src/ui/(night·remote·minimap·stage·theme).ts/css, data/lines.json 맨 위 _note
 구역: `client/src/ui/`(css 포함), `data/lines.json`의 문장 다듬기(키 추가·삭제 없이). server·shared·net·chaser·world는 고치지 않는다(T3-10·T3-11 진행 중).
 할 일: ① 밤 자막(교무부장님 대사·혼잣말)은 판 없는 명조, 알림(잡힘·숨기 가득·구출 등)은 테이프 붙인 쪽지로 통일 — 어두운 반투명 알약 박스 없애기 ② 이름이 들어가는 문장의 `(이)가`·`(으)로` 같은 기계적 조사를 받침에 맞춰 고르는 작은 함수(테스트 포함) ③ 밤 화면에서 타이머·명찰 열쇠고리가 미니맵을 펼쳐도 빠지지 않게 배치 정리, 미니맵 밤 명도 ④ 스태미나 노란 막대: ART_SIGNATURE 4절이 금하면 숨 쉬는 몸짓·소리 등 문서가 말하는 방식으로 바꾸고, 문서가 애매하면 그대로 두고 결과에 적기.
 완료 기준: 캡처 `tools/out/ui-stage3b/`(밤 자막, 잡힘 알림, 미니맵 펼침, 폰 크기) 직접 확인, 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음. 새 글자는 결과에 적기.
-결과:
+결과: 판 없는 명조 자막·테이프 쪽지, 조사 자동 선택(6건), 시계·열쇠고리·밤 지도(밝기 0.78), 체력 40% 미만 숨소리·가장자리 흐림 적용. 방송은 ‘{floor} 쪽으로’로 수정, 새 글자 없음.
+  모의 통신 캡처 `tools/out/ui-stage3b/` 3개 크기 직접 확인, 콘솔 오류 0. typecheck·test(239/239)·build·UI lint 통과. 전체 lint는 범위 밖 `tools/stage3-check.ts:34`(미사용 hold), `tools/tmp/rects.ts:3`(any) 2건 실패, 해당 파일 미수정.
+총괄 확인(12/13): 구역 안 변경(ui/·lines.json 1줄). 캡처 night-subtitle·team-caught 확인(판 없는 명조 자막, 테이프 쪽지 알림; ?는 ?debug=1 촬영). 전체 lint 2건은 tools/(T3-10·T3-11 쪽)에서 정리.
