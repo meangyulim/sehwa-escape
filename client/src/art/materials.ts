@@ -32,11 +32,11 @@ export function createMaterials() {
     /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
     frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
     /** 화장실 거울: 환경맵 없이 어두운 광택면(밤에는 간접조명 테두리만 빛난다) */
-    mirror: new THREE.MeshStandardMaterial({ color: 0x5e6874, roughness: 0.22, metalness: 0.35, emissive: 0x141a22 }),   // 반사 대신 어스름한 회청색: 검은 판으로 보이지 않게
+    mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, metalness: 0.1, emissive: 0x1a222e }),   // 반사 대신 위가 밝은 회청 그라디언트(버텍스 색): 검은 판으로 보이지 않게
     screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2 }),
     // 유도등은 안개를 뚫고 보인다 (길 안내). 초록이 하얗게 타지 않도록 1.3배까지만(저품질에도 초록 유지), 그림은 흰 발광
     exitGlow: glow(PAL.exitGlow, 1.3, false),
-    exitWhite: glow(0xeefff4, 1.15, false),
+    exitWhite: glow(0xeefff4, 0.95, false),   // r2: 블룸에 기호가 뭉개졌다
     warmGlow: glow(PAL.warm, 2.4),
     moonGlow: glow(PAL.moon, 1.6),
     /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
@@ -68,7 +68,7 @@ export function createMaterials() {
 export type Materials = ReturnType<typeof createMaterials>;
 
 /** 캐릭터용: 버텍스 컬러 + 림라이트 */
-export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.6): THREE.MeshStandardMaterial {
+export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.2): THREE.MeshStandardMaterial {
   return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow, lightCap }, { vertexColors: true });
 }
 
@@ -93,7 +93,7 @@ export function lightPatchMaterial(color: number, intensity: number, cols: numbe
     fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uInt; uniform vec2 uGrid; uniform float uSoft;
       void main(){
         vec2 g = fract(vUv*uGrid); vec2 e = min(g, 1.0-g);
-        float bar = smoothstep(0.02, 0.02+uSoft*4.0, min(e.x*1.2, e.y));
+        float bar = smoothstep(0.045, 0.045+uSoft*3.0, min(e.x*1.2, e.y));   // 창살을 조금 굵고 또렷하게(r2: 저품질 데칼이 넓은 띠로 보였다)
         vec2 q = abs(vUv-0.5)*2.0; float edge = (1.0-smoothstep(1.0-uSoft*3.0, 1.0, q.x))*(1.0-smoothstep(1.0-uSoft*3.0, 1.0, q.y));
         gl_FragColor = vec4(uColor*uInt*bar*edge, 1.0);
       }`,
@@ -110,7 +110,7 @@ export function shaftMaterial(color: number, intensity: number): THREE.ShaderMat
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         float side = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x);
-        float along = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6) * smoothstep(0.0, 0.2, vUv.y);
+        float along = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6) * smoothstep(0.0, 0.42, vUv.y);   // 창 쪽 끝을 길게 풀어 블라인드에 잘린 직선 경계가 안 보이게(r2)
         float flick = 0.85 + 0.15*sin(vW.x*3.0 + vW.y*2.0 + uTime*0.4);
         gl_FragColor = vec4(uColor*uInt*side*along*flick, 1.0);
       }`,

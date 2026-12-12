@@ -3,7 +3,7 @@
 // - 복도 창(북쪽) 밖: 도로(가로등) 건너편 반포중학교(4~5층 크림색, 큰 유리창, 펜스)와
 //   재건축 고층 아파트 단지(30층 넘는 가는 타워, 짙은 회색·검정 외벽 + 구리·청동색 가로 발코니 띠, 평평한 옥상, 높이 들쭉날쭉).
 //   단지명·브랜드 로고·학교 간판 글자는 넣지 않는다.
-// 드로콜: 하늘 1 + 정적 묶음 1 + 타워 몸통 1 + 발코니 띠 1 + 불 켜진 창 1 + 가로등 머리 1
+// 드로콜: 하늘 1 + 정적 묶음 1 + 타워 몸통 1 + 발코니 띠 1 + 불 켜진 창 1 + 가로등 머리 1 + 가로등 번짐 1
 import * as THREE from 'three';
 import { PAL } from '../palette';
 import { Batch, box, rbox, cyl, sphere, paint, at } from '../geo';
@@ -58,8 +58,38 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
   fence(F.x0 - 2, F.z1 + 2, F.x1 + 2, F.z1 + 2, 4.5);
   fence(F.x0 - 2, F.z0 - 1, F.x0 - 2, F.z1 + 2, 4.5);
   fence(F.x1 + 2, F.z0 - 1, F.x1 + 2, F.z1 + 2, 4.5);
-  // 녹색 계단식 스탠드 (운동장 건너편)
-  for (let i = 0; i < 4; i++) add(at(box(70, 0.5, 1.2), fcx, 0.25 + i * 0.5, F.z1 + 4 + i * 1.2), new THREE.Color(0x1c3a30).multiplyScalar(1 - i * 0.12).getHex());
+  // 녹색 계단식 스탠드 (운동장 건너편): 가운데 40m만, 위에 얇은 차양 지붕(기둥 + 기울어진 판)
+  for (let i = 0; i < 4; i++) add(at(box(40, 0.5, 1.2), fcx, 0.25 + i * 0.5, F.z1 + 4 + i * 1.2), new THREE.Color(0x1c3a30).multiplyScalar(1 - i * 0.12).getHex());
+  for (let i = 0; i <= 5; i++) add(at(box(0.15, 4.4, 0.15), fcx - 20 + i * 8, 2.2, F.z1 + 9.2), 0x1a2226);
+  add(at(box(41, 0.08, 5.4), fcx, 4.25, F.z1 + 6.6, -0.12, 0, 0), 0x202a30);
+  // 운동장 너머 층(r2: 윗변이 칼같이 잘린 납작한 띠) → 높낮이가 들쭉날쭉한 나무 실루엣 두 겹 + 먼 저층 주택가(불 켜진 창 몇 개)
+  for (let i = 0; i < 34; i++) {
+    const x = -50 + i * 4.6 + rnd() * 2.5, z = F.z1 + 12 + rnd() * 5, tall = rnd();
+    const col = new THREE.Color(0x0b1712).lerp(new THREE.Color(0x101c24), rnd() * 0.6).getHex();
+    if (tall > 0.55) {   // 키 큰 침엽수: 원뿔 두세 개
+      const H = 8 + rnd() * 7;
+      add(at(cyl(0.2, 0.25, H * 0.4, 5), x, H * 0.2, z), 0x0e0b0a);
+      for (let k = 0; k < 3; k++) add(at(cyl(0.01, 2.4 - k * 0.6, H * 0.38, 7), x, H * (0.38 + k * 0.2), z), col);
+    } else {             // 둥근 활엽수
+      const R = 2.6 + rnd() * 2.2; const bl = sphere(R, 9, 7); bl.scale(1.1, 0.95 + rnd() * 0.3, 1.0);
+      add(at(cyl(0.2, 0.25, 3, 5), x, 1.5, z), 0x0e0b0a);
+      add(at(bl, x, 3 + R * 0.8, z), col);
+    }
+  }
+  // 동남쪽(운동장 동쪽 너머)도 비워 두면 빈 땅이 지평선까지 납작한 띠로 보인다 → 같은 저층 주택가를 부채꼴로 이어 붙인다
+  const town: [number, number][] = [];
+  for (let i = 0; i < 16; i++) town.push([-70 + i * 12 + rnd() * 5, 112 + rnd() * 18]);
+  for (let i = 0; i < 22; i++) { const a = -0.05 + i * 0.065, R = 150 + rnd() * 70; town.push([60 + Math.cos(a) * R, 40 + Math.sin(a) * R * 0.9]); }
+  for (let i = 0; i < 10; i++) {   // 동쪽 가까운 나무 줄
+    const x = 92 + rnd() * 10, z = 10 + i * 7 + rnd() * 3, R = 2.4 + rnd() * 2; const bl = sphere(R, 9, 7); bl.scale(1.1, 1.0 + rnd() * 0.4, 1.0);
+    add(at(cyl(0.2, 0.25, 3, 5), x, 1.5, z), 0x0e0b0a); add(at(bl, x, 3 + R * 0.8, z), 0x0b1713);
+  }
+  for (const [x, z] of town) {
+    const w = 8 + rnd() * 8, h = 7 + rnd() * 9, d = 8 + rnd() * 4;
+    add(at(box(w, h, d), x, h / 2, z), new THREE.Color(0x141a26).multiplyScalar(0.8 + rnd() * 0.3).getHex());
+    add(at(box(w + 0.6, 0.4, d + 0.6), x, h + 0.2, z), 0x10151e);
+    for (let k = 0; k < 4; k++) if (rnd() < 0.45) add(at(box(1.1, 0.9, 0.1), x - w / 2 + 1 + rnd() * (w - 2), 1.6 + Math.floor(rnd() * (h / 2.8)) * 2.8, z - d / 2 - 0.05), rnd() < 0.7 ? 0x8a6a3c : 0x5c6a80);
+  }
   // 소나무 (학교 앞 화단, 둥글게 다듬은)
   for (let i = 0; i < 9; i++) {
     const x = 6 + i * 7.5 + (i % 2) * 2, z = 13 + (i % 3) * 1.5;
@@ -67,7 +97,7 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
     for (let k = 0; k < 3; k++) { const bl = sphere(1.4 - k * 0.3, 8, 6); bl.scale(1.3, 0.55, 1.3); add(at(bl, x + (k - 1) * 0.3, 2.4 + k * 0.9, z), 0x0a1612); }
   }
   // 운동장 너머: 낮은 나무 줄 (먼 남쪽은 고층 없이 어둡게)
-  for (let i = 0; i < 26; i++) { const bl = sphere(5 + rnd() * 3, 8, 6); bl.scale(1.4, 0.8, 1); add(at(bl, -60 + i * 8 + rnd() * 4, 3, 96 + rnd() * 8), 0x0a1410); }
+  for (let i = 0; i < 26; i++) { const bl = sphere(5 + rnd() * 3, 8, 6); bl.scale(1.4, 0.6 + rnd() * 0.7, 1); add(at(bl, -60 + i * 8 + rnd() * 4, 2 + rnd() * 4, 96 + rnd() * 8), 0x0c1518); }
   // 건너편 붉은 벽돌 별동
   add(at(box(12, 16, 40), -14, 8, 28), new THREE.Color(PAL.brick).multiplyScalar(0.12).getHex());
 
@@ -113,11 +143,16 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
     const y = f * MS.fh + 1.0 + 1.0;
     add(at(box(msW - 2, 2.0, 0.08), msCx, y, MS.z + 0.05), 0x0e1522);                                     // 유리 띠
     for (let x = MS.x0 + 1; x <= MS.x1 - 1; x += 1.8) add(at(box(0.12, 2.0, 0.12), x, y, MS.z + 0.1), 0x4a4740);   // 창살
-    for (let x = MS.x0 + 1.9; x < MS.x1 - 1; x += 1.8) if (rnd() < 0.05) litMS.push(new THREE.Matrix4().makeScale(1.6, 1.8, 1).setPosition(x, y, MS.z + 0.12));
+    for (let x = MS.x0 + 1.9; x < MS.x1 - 2.8; x += 1.8) if (rnd() < 0.07) litMS.push(new THREE.Matrix4().makeScale(1.62, 1.8, 1).setPosition(x, y, MS.z + 0.12));   // 창살 칸 안에만(r2: 끝 칸이 기둥과 어긋났다)
   }
   fence(MS.x0 - 4, MS.z + 6, MS.x1 + 4, MS.z + 6, 2.2);
   // 학교 사이 나무 몇 그루
-  for (let i = 0; i < 8; i++) { const bl = sphere(2.2 + rnd(), 8, 6); bl.scale(1, 1.2, 1); add(at(bl, MS.x0 + i * 10 + rnd() * 3, 3.2, MS.z + 9), 0x0b1512); }
+  //   r2: 검은 구 덩어리 → 줄기 + 크기·명도가 다른 잎 덩어리 세 겹(위가 달빛에 조금 밝다)
+  for (let i = 0; i < 8; i++) {
+    const x = MS.x0 + i * 10 + rnd() * 3, z = MS.z + 9;
+    add(at(cyl(0.16, 0.22, 3, 6), x, 1.5, z), 0x14100d);
+    for (let k = 0; k < 3; k++) { const bl = sphere(2.0 - k * 0.45 + rnd() * 0.3, 9, 7); bl.scale(1.15, 0.75, 1.1); add(at(bl, x + (rnd() - 0.5) * 0.8, 3.0 + k * 1.25, z + (rnd() - 0.5) * 0.6), new THREE.Color(0x0c1814).lerp(new THREE.Color(0x1e2e34), k * 0.3).getHex(), 0x08100d); }
+  }
 
   const stat = b.build({ x: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }) });
   for (const c of stat.children) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = false; }
@@ -167,19 +202,28 @@ export function exterior(FY: number, moonDir: THREE.Vector3): THREE.Group {
       winC.push((rnd() < 0.7 ? warm.clone().multiplyScalar(0.5 + rnd() * 0.25) : cool.clone().multiplyScalar(0.38)).multiplyScalar(fade));
     }
   }
-  for (const mm of litMS) { winM.push(mm); winC.push(cool.clone().multiplyScalar(0.3)); }
+  for (const mm of litMS) { winM.push(mm); winC.push(rnd() < 0.4 ? warm.clone().multiplyScalar(0.28 + rnd() * 0.12) : cool.clone().multiplyScalar(0.18 + rnd() * 0.16)); }   // 당직실 전구색 + 복도 LED, 밝기 제각각
   const wins = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ fog: false }), winM.length);
   winM.forEach((mm, i) => { wins.setMatrixAt(i, mm); wins.setColorAt(i, winC[i]!); });
   // 가로등 머리
-  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.14, 0.35), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xdfe8ff).multiplyScalar(0.9), fog: false }), lampHeads.length);
+  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 0.16, 0.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xdfe8ff).multiplyScalar(1.3), fog: false }), lampHeads.length);
   lampHeads.forEach((p, i) => heads.setMatrixAt(i, M.makeTranslation(p.x, p.y, p.z)));
-  for (const im of [body, bands, wins, heads]) { im.computeBoundingSphere(); im.frustumCulled = false; g.add(im); }
+  // 가로등 둘레 번짐(가산, 차가운 흰빛): 머리만으로는 3층에서 안 보였다(r2)
+  const hv = document.createElement('canvas'); hv.width = hv.height = 64;
+  const hx = hv.getContext('2d')!; const hg = hx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  hg.addColorStop(0, 'rgba(255,255,255,1)'); hg.addColorStop(0.2, 'rgba(255,255,255,0.35)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+  hx.fillStyle = hg; hx.fillRect(0, 0, 64, 64);
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hv), color: new THREE.Color(0xc8d6ff).multiplyScalar(0.55), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), lampHeads.length);
+  lampHeads.forEach((p, i) => halos.setMatrixAt(i, M.makeTranslation(p.x, p.y - 0.15, p.z + 0.3)));
+  for (const im of [body, bands, wins, heads, halos]) { im.computeBoundingSphere(); im.frustumCulled = false; g.add(im); }
   return g;
 }
 
 function sky(FY: number, moonDir: THREE.Vector3): THREE.Mesh {
   // 달은 구도를 위해 실제 빛 방향보다 낮게 둔다(교실 창으로 보이게)
-  const md = new THREE.Vector3(-moonDir.x, 0.0, -moonDir.z).normalize(); md.y = 0.26; md.normalize();
+  //   r2: 어느 시점에서도 달이 안 보였다 → 남동쪽 낮은 하늘(운동장 나무 띠 바로 위)로 돌려 시점 3의 교실 창에 들어오게. 빛 방향(남남동)과 30° 남짓 차이는 눈에 띄지 않는다
+  void moonDir;
+  const md = new THREE.Vector3(0.92, 0.08, 0.4).normalize();
   const m = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uMoon: { value: md }, uTop: { value: new THREE.Color(0x070c18) }, uHor: { value: new THREE.Color(0x22335a) }, uMoonC: { value: new THREE.Color(PAL.moon) } },
@@ -189,9 +233,14 @@ function sky(FY: number, moonDir: THREE.Vector3): THREE.Mesh {
       void main(){
         float y = clamp(vD.y, -0.2, 1.0);
         vec3 c = mix(uHor, uTop, pow(smoothstep(-0.02, 0.6, y), 0.7));
+        // 지평선 아래(땅 끝과 하늘 사이 틈)는 먼 땅의 어두운 안개색으로: 땅 판의 끝이 칼같은 선으로 보이지 않게
+        c = mix(c, vec3(0.045, 0.06, 0.09), smoothstep(0.012, -0.03, y));
         float md = dot(normalize(vD), uMoon);
-        c += uMoonC * (pow(max(md,0.0), 60.0)*0.35 + pow(max(md,0.0), 8.0)*0.08);
-        c += vec3(1.0,0.97,0.9) * smoothstep(0.99955, 0.99975, md) * 3.0;
+        c += uMoonC * (pow(max(md,0.0), 300.0)*0.25 + pow(max(md,0.0), 40.0)*0.12 + pow(max(md,0.0), 8.0)*0.06);
+        // 달 원반(반지름 약 1.9°) + 옅은 바다 무늬: 완전한 흰 원이 아니라 '달'로 읽히게
+        float disc = smoothstep(0.99935, 0.99950, md);
+        vec3 q = normalize(vD) - uMoon; float mare = h(floor(q*260.0)) * 0.12 + 0.88 - 0.12*smoothstep(0.004, 0.0, length(q - vec3(0.008, 0.01, -0.006)));
+        c = mix(c, vec3(1.0,0.97,0.9) * 1.25 * mare, disc);
         // 도시 불빛이 지평선 하늘을 옅게 데운다: 아파트 단지가 있는 북쪽(-z)이 더 밝다
         float north = smoothstep(0.3, -0.6, vD.z);
         c += vec3(0.11,0.075,0.07) * exp(-max(y,0.0)*12.0) * mix(0.45, 1.25, north);

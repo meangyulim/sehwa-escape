@@ -33,7 +33,8 @@ const DESK_LO = new THREE.Color(PAL.desk).multiplyScalar(0.74).getHex();
 /** 학생 책상: 상판 크림, 연두 앞판·책 넣는 칸, 회색 철제 다리. 폭(z) 0.65, 깊이(x) 0.5, 높이 0.72. 앞=-x */
 export function desk(): Part[] {
   const p: Part[] = [];
-  p.push(P('props', at(paint(rbox(0.5, 0.03, 0.66, 0.012), PAL.deskTop), 0, 0.715, 0)));
+  p.push(P('props', at(paint(rbox(0.5, 0.03, 0.66, 0.012), PAL.deskTop), 0, 0.716, 0)));
+  p.push(P('props', at(paint(rbox(0.508, 0.018, 0.668, 0.008), PAL.desk, DESK_LO), 0, 0.708, 0)));   // 상판 둘레 연두 몰딩(r2: 상판이 무늬 없는 판으로 보였다)
   p.push(P('props', at(paint(rbox(0.46, 0.012, 0.6, 0.004), 0xd8d0ba), 0, 0.696, 0)));          // 상판 아래 테두리 그림자 쪽
   p.push(P('props', at(paint(rbox(0.025, 0.34, 0.62, 0.008), PAL.desk, DESK_LO), -0.235, 0.52, 0)));       // 앞판 (아래로 어두워짐)
   p.push(P('props', at(paint(rbox(0.44, 0.012, 0.58, 0.004), PAL.desk), 0, 0.57, 0)));            // 책 넣는 칸 바닥
@@ -312,24 +313,28 @@ export function slipper(): Part[] {
 export function mopBucket(): Part[] {
   const bucket = cyl(0.15, 0.12, 0.26, 14);
   const handle = cyl(0.012, 0.012, 1.35, 6); handle.rotateZ(0.16);
-  const head = rbox(0.06, 0.12, 0.3, 0.03, 2);
+  const head = rbox(0.12, 0.06, 0.32, 0.03, 2);
   return [
     P('props', at(paint(bucket, 0x4a7fb8, 0x355f8c), 0, 0.13, 0)),
     P('props', at(paint(new THREE.TorusGeometry(0.15, 0.008, 4, 16).rotateX(Math.PI / 2), 0x3a6a9c), 0, 0.26, 0)),
     P('props', at(paint(new THREE.TorusGeometry(0.11, 0.004, 4, 12, Math.PI), 0x8a9098), 0, 0.26, 0, 0, 0)),
     P('metal', at(handle, 0.28, 0.72, 0.2)),
-    P('props', at(paint(head, 0xd8d2c0, 0xa8a290), 0.17, 0.06, 0.2)),
+    // 걸레 머리는 자루 아래 끝(x 0.39)에 붙는다: 이음쇠 + 바닥에 눌린 회백 천 뭉치(r2: 자루와 떨어진 흰 상자로 보였다)
+    P('props', at(paint(cyl(0.02, 0.025, 0.06, 8), 0x5a6068), 0.385, 0.075, 0.2)),
+    P('props', at(paint(head, 0xb9b3a4, 0x8a8478), 0.39, 0.035, 0.2, 0, 0, 0)),
   ];
 }
 
 /** 의자 등받이에 걸친 무릎 담요 (STORY B0: 엎드려 자던 흔적). 체크무늬는 버텍스 색 두 겹 */
 export function blanket(color = 0xc9a0a0): Part[] {
   const dark = new THREE.Color(color).multiplyScalar(0.7).getHex();
-  return [
-    // 등받이 위로 걸쳐 앞뒤로 흘러내린 담요: 둥근 접힘 + 끝단 술 띠
-    P('props', at(paint(capsule0(0.05, 0.5), color), 0.2, 0.86, 0, 0, Math.PI / 2, 0)),
-    P('props', at(paint(rbox(0.045, 0.4, 0.5, 0.02, 3), color, dark), 0.24, 0.64, 0, 0, 0, -0.07)),
-    P('props', at(paint(rbox(0.045, 0.3, 0.46, 0.02, 3), color, dark), 0.15, 0.7, 0.02, 0, 0, 0.12)),
-    P('props', at(paint(box(0.05, 0.025, 0.5), 0xf0e6d8), 0.255, 0.44, 0, 0, 0, -0.07)),
-  ];
+  // r2: 평판 두 장이 각진 덩어리로 보였다 → 등받이 위 둥근 접힘 + 앞뒤로 흘러내린 주름(굵기가 다른 캡슐 여러 개가 겹친 천)
+  const p: Part[] = [P('props', at(paint(capsule0(0.045, 0.46), color), 0.2, 0.86, 0, 0, Math.PI / 2, 0))];
+  const folds = [[-0.17, 0.05, 0.36], [-0.06, 0.06, 0.42], [0.05, 0.055, 0.38], [0.16, 0.05, 0.33]] as const;
+  for (const [z, r, len] of folds) {
+    p.push(P('props', at(paint(capsule0(r, len), color, dark), 0.245, 0.86 - len / 2 - 0.02, z, 0, 0, -0.07)));      // 등 쪽
+    p.push(P('props', at(paint(capsule0(r * 0.9, len * 0.6), color, dark), 0.16, 0.86 - len * 0.3 - 0.02, z * 0.95, 0, 0, 0.12)));   // 앞쪽(짧게)
+  }
+  p.push(P('props', at(paint(capsule0(0.018, 0.46), 0xf0e6d8), 0.27, 0.48, 0, 0, Math.PI / 2, 0)));   // 끝단 술 띠
+  return p;
 }

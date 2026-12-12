@@ -29,6 +29,8 @@ export interface Lookdev {
   roomAt(x: number, z: number): { id: string; type: string };
   room23: RoomLayout;
   update(dt: number, t: number): void;
+  /** 품질 단계별 미세 조정: 저품질은 후처리·그림자 맵이 없으니 분필 발광·접지 그림자를 조금 세게 */
+  setQuality(high: boolean): void;
   clueLight: THREE.PointLight;
   /** 화장실 거울 간접조명(그림자 없음). 저품질에서는 끈다 */
   wcLight: THREE.PointLight;
@@ -63,6 +65,8 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   const shafts: THREE.ShaderMaterial[] = [];
   const Y = (y: number) => FY + y;
   let clueGlow!: THREE.MeshBasicMaterial;
+  const chalkMats: THREE.MeshStandardMaterial[] = [];
+  const shadowMats: THREE.ShaderMaterial[] = [];
 
   // ---------- 바닥·천장 ----------
   const xEnd = Math.min(X_MAX + 4, classes[classes.length - 1]!.rect.x1);
@@ -185,6 +189,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   }
   // 복도 양 끝 막음 (안개 속)
   arch.add('wall', at(box(T, CEIL_CLASS, 3), X_MIN, Y(CEIL_CLASS / 2), 0));
+  arch.add('wall', at(box(T, CEIL_CLASS, 3.2), xEnd, Y(CEIL_CLASS / 2), 0));   // 동쪽 끝: 열려 있으면 하늘(안개 없음)이 밝은 사각형으로 보였다(r2)
   extraWalls.push({ a: { x: X_MIN + 0.2, z: -1.5 }, b: { x: X_MIN + 0.2, z: 1.5 } }, { a: { x: X_MAX - 1, z: -1.5 }, b: { x: X_MAX - 1, z: 1.5 } });
 
   // ---------- 계단실 ----------
@@ -261,7 +266,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   scene.add(group);
 
   const walls = floor.walls.filter((w) => Math.max(w.a.x, w.b.x) > X_MIN - 1 && Math.min(w.a.x, w.b.x) < X_MAX + 1).concat(extraWalls);
-  const hideStudentAt = new THREE.Vector3(room23.rect.x1 - 0.95, FY, 7.55);
+  const hideStudentAt = new THREE.Vector3(room23.rect.x1 - 0.95, FY, 8.3);   // r2: 책상 줄 뒤에 가려 손이 안 읽혔다 → 창가 통로 쪽으로
 
   return {
     group, floorY: FY, walls, boxes, shadowBox, room23, clueLight, clueGlow, hideStudentAt, wcLight,
@@ -273,6 +278,10 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
       return { id: 'corridor', type: 'corridor' };
     },
     update(_dt, t) { for (const s of shafts) s.uniforms.uTime!.value = t; },
+    setQuality(high) {
+      for (const m of chalkMats) m.emissiveIntensity = high ? 0.22 : 0.42;
+      for (const m of shadowMats) m.uniforms.uStr!.value = (m.userData.base as number) * (high ? 1 : 1.45);
+    },
   };
 
   // =====================================================================
@@ -306,7 +315,9 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
         { text: '주번: 칠판 지우기', x: 1040, y: 320, size: 34, color: 'rgba(240,240,230,0.6)', font: pen },
       ], 1200, 360);
       // 분필은 어둠 속에서도 읽히게 아주 약하게 스스로 밝힌다(저품질 포함)
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.0 * 0.95, 1.2 * 0.95), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, emissive: 0x9aa4b4, emissiveMap: tex, emissiveIntensity: 0.22 }));
+      const chalk = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, emissive: 0x9aa4b4, emissiveMap: tex, emissiveIntensity: 0.22 });
+      chalkMats.push(chalk);
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.0 * 0.95, 1.2 * 0.95), chalk);
       plane.position.set(x0 + 0.025, Y(1.5), cz); plane.rotation.y = Math.PI / 2;
       group.add(plane);
     }
@@ -366,7 +377,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     }
     const wb2 = d(4, 3); P.place(fur, P.workbook(), wb2.x, wb2.y + 0.73, wb2.z, -0.4);
     // 엎드려 자던 자리: 의자 등받이에 흘러내린 무릎 담요 (STORY B0, 누가 덮어 줬는지는 말하지 않는다)
-    const bk = d(2, 1); P.place(fur, P.blanket(0x8a5a6a), bk.x + 0.48, FY, bk.z);
+    const bk = d(1, 0); P.place(fur, P.blanket(0x8a5a6a), bk.x + 0.48, FY, bk.z);   // r2: 단서 책상 앞을 가렸다 → 복도 쪽 앞줄로
   }
 
   function stairwell(): void {
@@ -407,7 +418,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     }
     // 계단 옆 층 표시판
     const t = textTexture([{ text: '3F', x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: '↑ 4F   ↓ 2F', x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0x74726c }));   // r2: 흰 판이 어두운 벽에서 떠 보였다 → 알베도를 벽 수준으로
     plate.position.set(stOpen[1] + 0.35, Y(1.6), -1.5 + T / 2 + 0.01);
     group.add(plate);
   }
@@ -435,7 +446,8 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
 
   // 접지 그림자: 원형(가구 아래) 인스턴스 1회 + 벽 밑동 띠 1회
   function contactShadows(): void {
-    const round = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contactShadowMaterial(true, 0.5), blobs.length);
+    const roundMat = contactShadowMaterial(true, 0.5); roundMat.userData.base = 0.5; shadowMats.push(roundMat);
+    const round = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), roundMat, blobs.length);
     const m = new THREE.Matrix4();
     blobs.forEach((b, i) => { m.makeScale(b.sx, 1, b.sz).setPosition(b.p.x, FY + 0.004, b.p.z); round.setMatrixAt(i, m); });
     round.renderOrder = 1;

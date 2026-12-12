@@ -125,15 +125,10 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     // 어깨 덮개: 몸통과 팔 사이 각진 단차를 둥글게 잇는다
     const yoke = sphere(0.2, 16, 8); yoke.scale(1.12, 0.42, 0.82);
     tp.push(C(at(yoke, 0, 0.47, 0), JK));
-    // 흰 이너(블라우스): V 자로 보이게 두 장 + 셔츠 깃
+    // 흰 이너 + 라펠 (r2: 조각 여러 개가 외곽선과 겹쳐 어수선했다) → 이너 한 장 + 매끈한 라펠 한 쌍만. 깃 조각 없음
+    tp.push(C(at(rbox(0.11, 0.2, 0.02, 0.01), 0, 0.39, 0.148, 0, -0.2, 0), 0xb8b4ab));   // 흰 이너(회백: 바로 앞 랜턴에 타지 않게)
     for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.07, 0.2, 0.04, 0.015), sx * 0.032, 0.38, 0.13, 0, -0.2, sx * -0.25), 0xb8b4ab));   // 흰 이너: 랜턴이 바로 앞이라 회백으로 둬야 하얗게 타지 않는다
-      tp.push(C(at(rbox(0.07, 0.04, 0.05, 0.015), sx * 0.06, 0.5, 0.11, sx * 0.4, -0.3, sx * 0.5), 0xc9c5bc));    // 깃
-    }
-    // 재킷 라펠: 두께와 꺾임이 있는 입체 (몸통에서 살짝 들뜸)
-    for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.065, 0.28, 0.035, 0.014), sx * 0.085, 0.32, 0.158, sx * 0.12, -0.12, sx * 0.3), JK_D, dark(JK_D, 0.8)));
-      tp.push(C(at(rbox(0.05, 0.08, 0.03, 0.012), sx * 0.12, 0.45, 0.13, sx * 0.3, -0.25, sx * 0.9), JK_D));   // 위 깃
+      tp.push(C(at(rbox(0.06, 0.3, 0.022, 0.011), sx * 0.062, 0.355, 0.162, 0, -0.18, sx * 0.34), JK_D));
     }
     tp.push(C(at(sphere(0.013, 6, 4), 0, 0.17, 0.19), 0x1a1c20));                                 // 단추
     tp.push(C(at(sphere(0.013, 6, 4), 0, 0.09, 0.195), 0x1a1c20));
@@ -238,8 +233,9 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     }
   } else {
     hp.push(C(at(sphere(hr * 1.07, 20, 14), 0, hr * 1.0, -0.06), hairCol, hairDark));
-    const bang = sphere(hr * 0.9, 14, 10); bang.scale(1.05, 0.5, 0.75);
-    hp.push(C(at(bang, 0.0, hr * 1.5, 0.1), hairCol));
+    // 앞머리: 이마 곡면을 따라 내려오게(r2: 선반처럼 튀어나왔다) — 얇게, 뒤로 넣고, 앞쪽을 아래로 기울인다
+    const bang = sphere(hr * 0.92, 16, 10); bang.scale(1.06, 0.44, 0.68); bang.rotateX(0.32);
+    hp.push(C(at(bang, 0.0, hr * 1.42, 0.05), hairCol));
     if ((o.hair ?? 0) === 0) {
       // 단발: 열린 면 없이 닫힌 덩어리(양옆 + 뒤)로 만든다. 열린 원통은 외곽선이 안쪽에서 비쳐 검은 고리가 생겼다
       for (const sx of [-1, 1]) {
@@ -314,8 +310,8 @@ const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const chaser = kind === 'chaser';
   // 림라이트: 몸은 아주 약하게(금색 스티커 외곽 금지), 얼굴(머리 피부)만 또렷하게 (P-6 4)
-  const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0) : characterMaterial(PAL.moon, 0.06, 3.5);
-  const faceMat = chaser ? characterMaterial(PAL.warm, 0.18, 2.6) : characterMaterial(PAL.moon, 0.1, 3.0);
+  const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0) : characterMaterial(PAL.moon, 0.06, 3.5);
+  const faceMat = chaser ? characterMaterial(PAL.warm, 0.18, 2.6, 0.85) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
   const r = buildRig(kind, o, mat, faceMat);
   const root = r.root;
   root.name = kind;
@@ -347,7 +343,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     lantern.add(core);
     // 감쇠 1.0(완만): 발밑이 하얗게 타지 않으면서 7m 밖 모퉁이까지 빛이 먼저 닿는다
     warmLight = new THREE.PointLight(PAL.warm, BASE_INT, 7.5, 1.0);
-    warmLight.position.y = 0.2;           // 빛 중심을 랜턴 위쪽에: 발밑 바닥이 하얗게 타지 않게
+    warmLight.position.set(0, 0.2, 0.12);   // 빛 중심을 랜턴 위·앞쪽에: 발밑 바닥과 몸 앞(턱·손)이 하얗게 타지 않게(r2)
     warmLight.castShadow = false;         // 점광 그림자 없음: 폰 GPU에서 큐브 그림자가 천장에 톱니로 깨졌다(P-6 1). 바닥 번짐 + 접지 그림자로 대신
     lantern.add(warmLight);
     root.add(lantern);
@@ -409,8 +405,10 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       // 서 있을 때 체중 이동(정지 자세가 굳어 보이지 않게)
       const idle = (1 - w.move) * (1 - w.crouch);
       const shift = Math.sin(t * 0.8) * idle;
-      r.legL.rotation.x = sw * amp - w.crouch * 1.1;
-      r.legR.rotation.x = -sw * amp - w.crouch * 1.1;
+      // 숨기(hide)는 무릎 꿇고 웅크린다(다리를 뒤로 접음). r2: 앞으로 뻗으면 바닥에 퍼질러 앉은 것처럼 보였다
+      const kneel = w.hide;
+      r.legL.rotation.x = sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.2;
+      r.legR.rotation.x = -sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.3;
       r.legL.rotation.z = -0.03 * shift; r.legR.rotation.z = -0.03 * shift;
       r.hips.position.y = r.hipY - w.crouch * 0.2 + w.move * bob * (0.025 + 0.03 * w.run) + Math.sin(t * 2.1) * 0.006 * idle - w.sigh * 0.015;
       r.hips.position.x = shift * 0.018;
@@ -419,9 +417,9 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1;
       r.torso.rotation.z = Math.sin(phase) * 0.035 * w.move - shift * 0.045;
       r.torso.rotation.y = w.peek * -0.12;
-      r.head.rotation.x = -w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.05;
+      r.head.rotation.x = -w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2;
       r.head.rotation.z = Math.sin(phase + 0.6) * 0.04 * w.move + (chaser ? Math.sin(t * 0.9) * 0.05 * (1 - w.run) : 0) + shift * 0.04;
-      r.head.rotation.y = w.peek * 0.25 + (w.hide ? Math.sin(t * 0.7) * 0.25 * w.hide : 0);
+      r.head.rotation.y = w.peek * 0.25 + (w.hide ? Math.sin(t * 0.7) * 0.08 * w.hide : 0);   // 손이 입에서 떨어지지 않을 만큼만 살핀다
       // 손 목표 위치 (몸통 로컬)
       const handR = new THREE.Vector3();
       // 교무부장님 대기 자세: 두 손을 앞에 모은다(합장, P-6 4). 랜턴은 오른손에 건 채 앞에 매달린다
@@ -438,9 +436,10 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         const pray = new THREE.Vector3(side * 0.03, sy - 0.16, 0.25 + Math.sin(t * 1.7) * 0.01);
         const crouchHug = new THREE.Vector3(side * 0.12, sy - 0.3, 0.22);
         // 숨기: 왼손으로 입을 막는다(STORY 3절의 긴장), 오른손은 무릎
-        const mouth = side === -1 ? new THREE.Vector3(0.0, sy + 0.34, 0.3) : crouchHug.clone();
+        //   오른손은 왼손 위에 겹쳐 입을 같이 누른다(두 손). 팔이 짧은 2.5등신이라 숨을 때만 팔을 조금 늘린다(아래 stretch)
+        const mouth = side === -1 ? new THREE.Vector3(-0.015, sy + 0.25, 0.31) : new THREE.Vector3(0.03, sy + 0.2, 0.3);
         // 들여다보기: 랜턴을 얼굴 높이 앞으로 들어 올린다
-        const lift = side === 1 && lantern ? new THREE.Vector3(sx + 0.04, sy + 0.02, 0.42) : hang.clone();
+        const lift = side === 1 && lantern ? new THREE.Vector3(sx + 0.02, sy - 0.06, 0.34) : hang.clone();   // r2: 수평으로 뻗으면 뻣뻣해 보였다 → 조금 낮고 몸 가까이
         // 잡기: 빈손(왼손)을 앞사람 어깨 높이로 얹는다
         const reach = side === -1 ? new THREE.Vector3(-0.1, sy - 0.08, 0.42) : hang.clone();
         const p = hang.clone().lerp(fold, ease(clasp))
@@ -448,6 +447,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
           .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch));
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
         aimArm(arm, from, p);
+        arm.scale.y = 1 + Math.max(0, Math.min(0.45, p.distanceTo(from) / L - 1)) * ease(w.hide);
         if (lantern && side === 1) handR.copy(p);
       }
       if (r.bag) {

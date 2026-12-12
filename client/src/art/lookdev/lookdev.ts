@@ -51,10 +51,15 @@ const dust = (() => {
   for (let i = 0; i < n; i++) {
     // 손전등 원뿔 안에만 (깊이 0.8~4m, 반경 = 깊이 × 0.3)
     const zz = 0.8 + Math.random() * 3.2, a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * zz * 0.3;
-    pos[i * 3] = 0.18 + Math.cos(a) * rr; pos[i * 3 + 1] = -0.25 - zz * 0.15 + Math.sin(a) * rr; pos[i * 3 + 2] = -zz;
+    pos[i * 3] = 0.18 + Math.cos(a) * rr; pos[i * 3 + 1] = -0.15 - zz * 0.08 + Math.sin(a) * rr * 0.7;   // 바닥 가까이로는 내려가지 않게 pos[i * 3 + 2] = -zz;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color: new THREE.Color(0xdce6ff).multiplyScalar(0.9), size: 0.003, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  // 부드러운 둥근 점(r2: 1px 흰 점이 노이즈처럼 보였다): 방사 그라디언트 32px 한 장, 크기는 키우고 세기는 낮춘다
+  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+  const cx = cv.getContext('2d')!; const gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+  const m = new THREE.PointsMaterial({ color: new THREE.Color(0xdce6ff).multiplyScalar(0.9), map: new THREE.CanvasTexture(cv), size: 0.014, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
   const p = new THREE.Points(g, m); p.frustumCulled = false;
   camera.add(p);
   return p;
@@ -96,7 +101,7 @@ const VIEWS: Record<number, View> = {
   // 5 캐릭터 2종: 2-3 앞문에서 랜턴을 들어 교실을 들여다보는 교무부장님 + 사물함 앞에 숨어 입을 막은 학생
   5: { x: d23 + 4.3, z: -0.55, yaw: 1.92, pitch: -0.1,
        chaser: { x: d23 + 0.05, z: 0.9, ry: 0.15, state: 'peek' },
-       friend: { x: d23 + 2.0, z: -0.6, ry: 1.25, state: 'hide' } },
+       friend: { x: d23 + 1.7, z: -1.12, ry: 1.25, state: 'hide' } },   // 복도 북쪽 벽(창 아래 나무 패널)에 붙어 무릎 꿇고 두 손으로 입을 막는다
   // 6 화장실 안 (P-7 2): 꺾인 입구를 돌아 들어선 자리. 왼쪽 거울 간접조명·세면대, 정면 높은 가로창, 오른쪽 짙은 회색 칸. 층마다 있는 작은 '쉼표'
   6: { x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06, flash: false, chaser: { x: 50, z: 0.15, ry: -Math.PI / 2, state: 'walk', walk: true } },
 };
@@ -190,6 +195,7 @@ renderer.setAnimationLoop(() => {
   // 고품질 전용 점광 (화면 내 최대 3개: 교무부장님 랜턴, 단서 문제집). 저품질은 단서 카드 발광을 키워 대신한다
   const high = quality.tier === 'high';
   env.clueLight.visible = high;
+  env.setQuality(high);
   env.clueGlow.color.copy(env.clueGlow.userData.base as THREE.Color).multiplyScalar(high ? 0.028 : 0.04);
   dust.visible = high && art.rig.flash.visible;
   if (dust.visible) { dust.rotation.z = elapsed * 0.02; dust.position.y = Math.sin(elapsed * 0.3) * 0.05; }

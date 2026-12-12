@@ -18,7 +18,7 @@
 .keys .label { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; margin-right: 4px; }
 .keyring { width: 104px; height: 40px; overflow: visible; }
 .keyring .ring, .keyring .link { fill: none; stroke: rgba(233, 228, 216, 0.55); stroke-width: 2.4; stroke-linecap: round; }
-.keyring .piece > * { fill: rgba(255, 255, 255, 0.03); stroke: rgba(233, 228, 216, 0.35); stroke-width: 1.6; stroke-dasharray: 3 2.5; transition: fill 0.25s, stroke 0.25s; }
+.keyring .piece > * { fill: rgba(255, 255, 255, 0.06); stroke: rgba(233, 228, 216, 0.62); stroke-width: 2.1; stroke-dasharray: 3.2 2.2; transition: fill 0.25s, stroke 0.25s; }
 .keyring .piece .hole { fill: rgba(14, 22, 38, 0.9); }
 .keyring .piece.got > * { fill: var(--hud-warm); stroke: #fff1d2; stroke-dasharray: none; filter: drop-shadow(0 0 4px rgba(255, 200, 120, 0.55)); }
 .keyring .piece.got .hole { fill: rgba(14, 22, 38, 0.95); filter: none; }
