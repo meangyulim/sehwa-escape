@@ -1,14 +1,19 @@
 import * as THREE from 'three';
-import { NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
+import { CHASER, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
+import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, InteractableDef } from '@sehwa/shared/types';
 import type { fakeNet } from './fakeNet';
 import type { GameNet } from '../net';
-import { createArt, type Character } from '../art';
+import { createArt } from '../art';
+import { GameAudio } from '../audio/gameAudio';
+import { Subtitle } from '../chaser/overlay';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
 import { colors, floor, layout, ui, teamName, teamOf, label, full, type Net, type Message } from './session';
 import { dismissal } from './transition';
+import { createNight } from './night';
+import { RemoteView, type Snapshot } from './remote';
 
 function signs(scene: THREE.Scene) {
   const group = new THREE.Group();
@@ -127,6 +132,8 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     }
     return nearest;
   }
+  // Day chaser in front of the student: 'interact' with nothing else to do greets her (P-14).
+  const bowable = () => remote.dayChaserNear(player.pos.x,player.pos.z,CHASER.GREET_DIST);
   function isFull(n: number) { return n !== 0 && team() !== n && full(players,n,count()); }
   // Consume the seat action before the normal chair-push action, leaving other edges intact.
   function updateStudent(dt:number) {
@@ -144,7 +151,10 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
           if (n && n !== team()) net.send({t:'team',team:n});
         }
       }
-    } else if (edges.interact) input.pressInteract();
+    } else if (edges.interact) {
+      if (!player.prompt && !seat && bowable()) net.send({t:'greet'});
+      else input.pressInteract();
+    }
     if (seated) {
       const look = input.consumeLook();
       player.yaw += look.yaw;
@@ -160,56 +170,42 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
         Math.abs(player.yaw-spawn.yaw) > .1)) step = 1;
     const near = seated ? undefined : nearestSeat();
     const blocked = near && isFull(teamOf(near.roomId,count()));
-    const key = seated ? 'seat.stand' : near ? 'seat.sit' : player.prompt?.key;
+    const key = seated ? 'seat.stand' : near ? 'seat.sit' : player.prompt?.key ?? (bowable() ? 'greet' : undefined);
     touch.setPrompt(key && !blocked ? (ui.act as Record<string,string>)[key] ?? null : null);
     touch.sync(player.stamina,player.crouching);
     const text = blocked ? ui.teamFull : performance.now() < until ? notice : ui.hints[step] ?? '';
     if (hint.textContent !== text) hint.textContent = text;
   }
 
-  const others = new Map<number,{ ch:Character; team:number }>();
-  const chaser = art.createCharacter('chaser');
-  chaser.setCarry('folder');
-  chaser.root.visible = false;
-  scene.add(chaser.root);
-  net.on('snap', m => {
-    if (m.f !== player.floorId) return;
-    for (const {ch} of others.values()) ch.root.visible = false;
-    for (const [id,x,z,yaw,,pose] of m.p) {
-      if (id === welcome.you) continue;
-      const info = players.find(p=>p.id === id);
-      if (!info) continue;
-      let remote = others.get(id);
-      if (!remote || remote.team !== info.team) {
-        if (remote) scene.remove(remote.ch.root);
-        remote = { ch:art.createCharacter('student',{team:info.team,style:info.style}),team:info.team };
-        others.set(id,remote); scene.add(remote.ch.root);
-      }
-      const {ch} = remote;
-      ch.root.position.set(x,world.floorY,z);
-      ch.root.rotation.y = yaw;
-      ch.root.visible = Math.hypot(player.pos.x-x,player.pos.z-z) < 20;
-      ch.setState(pose === 2 ? 'crouch' : pose === 1 ? 'run' : 'idle');
-    }
-    chaser.root.visible = !!m.c;
-    if (m.c) {
-      chaser.root.position.set(m.c[0],world.floorY,m.c[1]);
-      chaser.root.rotation.y = m.c[2];
-      chaser.setState('walk');
-    }
-  });
+  const audio = new GameAudio();
+  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y);
+  const sub = new Subtitle();
+  let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
+  net.on('snap', m => { lastSnap = m; });
   const transition = dismissal(root,art,net,welcome);
+  const night = createNight({
+    root, net, welcome, art, world, player, touch, remote, sub, audio, hint,
+    hideStory: () => transition.hideStory(), players: () => players, stateOf: id => states.get(id)!
+  });
   net.on('correct', m => {
+    if (night.active) return;          // night handles its own corrections (floor changes, caught, release)
     if (m.why === 'spawn' && !transition.day) return;
     seated = undefined;
     player.teleport(m.f,{x:m.x,z:m.z});
     if (m.yaw !== null) player.yaw = m.yaw;
   });
+  // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
+  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net, player, remote, night, world, input } });
+  // The dusk fade ended and the screen is black: the server's night is already running, join it.
+  addEventListener('sehwa:B0', e => {
+    seated = undefined;
+    night.start((e as CustomEvent<{ spawn?: Message<'correct'> }>).detail.spawn);
+  });
   let prev = performance.now(), lastSent = 0, time = 0, preset = '';
   function frame(now:number) {
     const dt = Math.min(.1,(now-prev)/1000);
     prev = now;
-    if (transition.stopped) return;
+    if (transition.ended) return;
     requestAnimationFrame(frame);
     if (transition.paused) return;
     time += dt;
@@ -222,19 +218,13 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
         lastSent = now;
       }
     }
+    // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
+    const smooth = (net as Partial<Pick<GameNet,'getInterpolated'>>).getInterpolated?.(now) ?? null;
+    audio.setListener(player.pos,player.yaw);
+    night.update(dt,now,smooth?.ts ?? null);
     const room = world.roomAt(player.pos.x,player.pos.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
-    // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
-    const smooth = (net as Partial<Pick<GameNet,'getInterpolated'>>).getInterpolated?.(now);
-    if (smooth && smooth.f === player.floorId) {
-      for (const [id,x,z,yaw] of smooth.p) {
-        const r = others.get(id);
-        if (r) { r.ch.root.position.set(x,world.floorY,z); r.ch.root.rotation.y = yaw; }
-      }
-      if (smooth.c) { chaser.root.position.set(smooth.c[0],world.floorY,smooth.c[1]); chaser.root.rotation.y = smooth.c[2]; }
-    }
-    for (const {ch} of others.values()) if (ch.root.visible) ch.update(dt,0);
-    if (chaser.root.visible) chaser.update(dt,PLAYER.WALK);
+    remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY },players);
     world.update(dt,time,camera.position);
     art.frame(dt,time);
   }

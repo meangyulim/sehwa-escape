@@ -106,3 +106,99 @@ export class CaughtCut {
     this.timers.push(window.setTimeout(done, autoMs));
   }
 }
+
+export interface CocoaWaitText { lines: string[]; ready: string; leave: string }
+
+/**
+ * Night net mode caught screen (GDD 4, P-23): the same warm room as CaughtCut, but the mug empties until `releaseAt`
+ * (server clock). When it is empty the '일어나기' button (44px+) lights up and calls onLeave (C standUp).
+ * A teammate's rescue hides it from outside via hide().
+ */
+export class CocoaWait {
+  private readonly el = document.createElement('div');
+  private readonly line = document.createElement('div');
+  private readonly btn = document.createElement('button');
+  private readonly liquid: SVGRectElement;
+  private readonly surface: SVGEllipseElement;
+  private readonly secs: HTMLElement;
+  private timers: number[] = [];
+  private releaseAt = 0;
+  private total = 1;
+  private shown = false;
+  private ready = false;
+  private lockUntil = 0;
+  constructor(private readonly text: CocoaWaitText, private readonly onLeave: () => void, private readonly onChime: () => void = () => {}) {
+    injectCss();
+    this.el.className = 'cv-cut';
+    this.el.innerHTML = `<div class="warm"></div>
+<svg viewBox="0 0 120 120" aria-hidden="true">
+ <g fill="none" stroke="#FFF4E0" stroke-width="4" stroke-linecap="round">
+  <path class="cv-steam" d="M44 40 q-8 -10 0 -20"/><path class="cv-steam b" d="M60 40 q-8 -10 0 -20"/><path class="cv-steam c" d="M76 40 q-8 -10 0 -20"/>
+ </g>
+ <clipPath id="cw-body"><path d="M28 50 h64 v34 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 z"/></clipPath>
+ <path d="M28 50 h64 v34 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 z" fill="#F3F2EF"/>
+ <rect class="cw-liq" x="28" y="52" width="64" height="56" fill="#6B3E26" clip-path="url(#cw-body)"/>
+ <ellipse class="cw-surf" cx="60" cy="52" rx="32" ry="6" fill="#8A5636" clip-path="url(#cw-body)"/>
+ <path d="M28 50 h64 v34 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 z" fill="none" stroke="#0A0F1C" stroke-width="4" stroke-linejoin="round"/>
+ <path d="M92 58 h6 a12 12 0 0 1 0 24 h-8" fill="none" stroke="#0A0F1C" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<div class="cv-line cw-secs" style="min-height:1.2em;font-size:18px;opacity:.85"></div>`;
+    this.liquid = this.el.querySelector<SVGRectElement>('.cw-liq')!;
+    this.surface = this.el.querySelector<SVGEllipseElement>('.cw-surf')!;
+    this.secs = this.el.querySelector<HTMLElement>('.cw-secs')!;
+    this.line.className = 'cv-line';
+    this.btn.className = 'cv-btn'; this.btn.type = 'button'; this.btn.textContent = text.leave;
+    this.btn.onclick = () => this.leave();
+    this.el.append(this.line, this.btn);
+    document.body.append(this.el);
+  }
+  get isShown(): boolean { return this.shown; }
+
+  /** releaseAt = server ms. totalMs = full cocoa duration (RULES.SELF_RELEASE_S * 1000), only for the mug level. */
+  show(releaseAt: number, totalMs: number): void {
+    this.releaseAt = releaseAt; this.total = Math.max(1, totalMs);
+    if (this.shown) return;
+    this.shown = true; this.ready = false; this.lockUntil = 0;
+    this.btn.classList.remove('on'); this.line.textContent = '';
+    this.el.classList.add('show');
+    requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.add('in')));
+    this.timers.push(window.setTimeout(this.onChime, 700));
+    this.text.lines.slice(0, 3).forEach((t, i) => this.timers.push(window.setTimeout(() => { if (!this.ready) this.line.textContent = t; }, 1100 + i * 2200)));
+  }
+  /** The server moved releaseAt (pause) */
+  setRelease(releaseAt: number): void { this.releaseAt = releaseAt; }
+  /** Server said 'too early': keep the button off for a moment */
+  retry(ms = 800): void { this.lockUntil = performance.now() + ms; this.ready = false; this.btn.classList.remove('on'); }
+
+  /** Every frame while shown, with the estimated server time (ms) */
+  update(serverNow: number): void {
+    if (!this.shown) return;
+    const left = this.releaseAt - serverNow;
+    const frac = Math.max(0, Math.min(1, left / this.total));
+    const y = 56 + (1 - frac) * 48;
+    this.liquid.setAttribute('y', String(y));
+    this.surface.setAttribute('cy', String(y));
+    this.secs.textContent = left > 0 ? String(Math.ceil(left / 1000)) : '';
+    const ok = left <= 0 && performance.now() >= this.lockUntil;
+    if (ok && !this.ready) {
+      this.ready = true;
+      this.line.textContent = this.text.ready;
+      this.btn.classList.add('on');
+    }
+  }
+
+  private leave(): void {
+    if (!this.ready) return;
+    this.ready = false; this.btn.classList.remove('on');
+    this.lockUntil = performance.now() + 1500;
+    this.onLeave();
+  }
+
+  hide(): void {
+    if (!this.shown) return;
+    this.shown = false; this.ready = false;
+    this.timers.forEach(clearTimeout); this.timers = [];
+    this.el.classList.remove('in'); this.btn.classList.remove('on');
+    this.timers.push(window.setTimeout(() => this.el.classList.remove('show'), 500));
+  }
+}

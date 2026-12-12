@@ -251,10 +251,12 @@
   완료 기준: 외부망(휴대폰 데이터)에서 Pages 주소로 접속해 2명이 함께 쫓김. 
   ⛳ 선생님 확인: 학교 와이파이 + 학교 태블릿 3대로 접속 테스트. 막히면 대안(교실 노트북 서버) 전환.
   결과(12/13): room.ts에 세계별 교무부장님(낮 DAY·밤은 대기 방에서 시작, 빈 층이면 학생 많은 층으로 이동, 시간 따라 순찰 ×1.3까지)·잡힘(대기 방, −50, caught/releaseAt)·구출(대기 방 안 5초 hold, +30)·standUp·숨기(canHide)·일시정지 코코아 지연·snap.c·overview.c·chaserHint 1Hz·낮 dayRun/dayBow(C greet, S chaserSay). docs/DEPLOY.md + server/scripts(자동 시작·터널 A 고정/B quick tunnel이 config.json 갱신·push), Pages 워크플로는 기존 것. 테스트 176 통과(신규 15), 봇 30개 약 2분: 틱 평균 1.6~1.9ms·최대 3.8~4.8ms. **외부망 실접속은 미확인**(실제 미니PC·터널 필요 → T2-4·⛳). 클라 몫: CHASER_STATE.DAY(4)·chaserSay·greet 처리, 교사 화면 serverUrl 직접 입력(DEPLOY 5절).
-- [ ] **T2-3c 밤 게임을 서버에 연결 (클라)** · client-dev(sonnet)
+- [x] **T2-3c 밤 게임을 서버에 연결 (클라)** · client-dev(sonnet)
   읽기: CONTRACTS 1·3절(snap·caught·releaseAt·standUp·rescued·chaserSay·greet·CHASER_STATE.DAY·obj), TASKS T2-2n·T2-3 결과 줄, GDD 4절(잡힘·구출·60초)
   ① net 모드(`?fake=1` 아님)에서 밤 게임: 원격 학생은 `net.getInterpolated`로 표시(T1-0m 학생 모델, 조 색 스카프), 사물 상태는 서버 obj로, 교무부장님은 서버 snap으로(로컬 stepChaser 끔, `?mode=player` 단독 연습은 그대로) ② 상태 코드 4(DAY)는 낮 자세(서류철), `chaserSay`는 자막(14m·2초 규칙), 교무부장님 앞에서 조사하면 `greet` ③ 잡힘: 코코아 머그가 `releaseAt`까지 줄고 다 줄면 '일어나기' 버튼 → `standUp`, 조원이 5초 붙잡으면 구출 ④ 쫓기는 본인만 가장자리 조임(snap 5번째 칸).
   완료 기준: 로컬 서버(`TEACHER_PIN` 임시값) + 학생 탭 2개 + 교사 탭 1개로 낮→밤 전환, 서로 보임, 한 명이 잡히고 다른 한 명이 구출(Playwright 스크립트로 자동), 콘솔 에러 0, typecheck·test·build·lint 통과. ui/의 teacher.ts는 고치지 않는다(H-10 진행 중).
+  결과(12/13): ui/night.ts·remote.ts 신설(lobby.ts 연결), 서버 snap 보간으로 원격 학생·교무부장님(낮 DAY 서류철·합장 'pray')·잡힘 코코아 머그(CocoaWait, releaseAt)·일어나기 standUp·구하기 5초 hold 버튼·가장자리 조임·chaserSay 자막·greet. lines.json ui.act에 `rescue.hold`·`greet` 2키 추가(content-writer 확인 요청). tools/night-stage2.ts 실서버 3탭: 낮→밤, 서로 보임, 잡힘, 구출(B가 숨었다가 구출), --standup 경로, 콘솔 에러 0. typecheck·test 176·build·lint 통과. 계단 걷기가 아직 없어(T3-1) 테스트는 nav 경로를 걷는 디버그 훅(?debug=1 `__sehwa`)을 씀.
+  총괄 확인(12/13): typecheck·test 176 통과, night-stage2 캡처 확인. 잡힘 화면(코코아 머그)이 T2-6 종이·명찰 UI와 아직 안 맞음 → T5-2a 목록. 계단 실제 이동 검증은 T3-1 뒤.
 - [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
 - [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
@@ -301,6 +303,7 @@
 - [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · client-dev
 - [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
   추가 목록(12/12): docs/reviews/2026-12-12-stage1.md '5단계 아트 패스(T5-2a)로' 7건(블라인드 그림자 모아레, 나무 패널 암부, 저품질 창빛·유도등 반사, 계단참 창, 화장실 칸 문 명도, 낮 블룸·반사, 교무부장님 라펠·앞머리 외곽선).
+  추가(12/13): 잡힘 화면(코코아 머그·일어나기·구하기 버튼)을 T2-6 UI 규칙(STYLE 6절)에 맞추기.
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + Codex Astra 6.3(측정 도구)
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity

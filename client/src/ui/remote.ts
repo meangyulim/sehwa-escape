@@ -1,0 +1,97 @@
+// Remote students and the chaser, drawn from server snapshots (net.getInterpolated, or raw snap messages with the fake net).
+// Day and night share this. Everything shown comes from the server; nothing here decides a position or a state.
+import type * as THREE from 'three';
+import { CHASER } from '@sehwa/shared/constants';
+import { CHASER_STATE, STATE_CODE, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
+import type { FloorId } from '@sehwa/shared/types';
+import type { Art, Character } from '../art';
+import type { GameAudio } from '../audio/gameAudio';
+import { ChaserView } from '../chaser/view';
+
+/** Same shape as the snap message and as net.getInterpolated(). */
+export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null }
+export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number }
+export interface ChaserInfo { x: number; z: number; mode: number; target: number }
+
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean }
+
+const SHOW_DIST = 26;       // students farther than this are not drawn
+const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
+const JUMP_M = 2;           // a bigger step between frames is a teleport, not walking
+
+export class RemoteView {
+  readonly chaser: ChaserView;
+  private readonly others = new Map<number, Remote>();
+  private carry: 'folder' | 'lantern' | null = null;
+  private bowLeft = 0;
+  private info: ChaserInfo | null = null;
+  private last: Snapshot | null = null;
+
+  constructor(private readonly art: Art, private readonly scene: THREE.Scene, audio: GameAudio, floorY: (f: FloorId) => number) {
+    this.chaser = new ChaserView(art, scene, audio, floorY);
+  }
+
+  /** The chaser on the viewer's floor, from the latest snapshot (null = not here). */
+  get chaserInfo(): ChaserInfo | null { return this.info; }
+  /** Latest snapshot (the viewer's floor): who is where, with state codes. */
+  get snapshot(): Snapshot | null { return this.last; }
+
+  /** Remote students drawn right now (debug and tests). */
+  get visibleCount(): number { let n = 0; for (const r of this.others.values()) if (r.ch.root.visible) n++; return n; }
+
+  /** The day chaser is within `dist` of (x, z), so 'greet' can be sent. */
+  dayChaserNear(x: number, z: number, dist: number): boolean {
+    const c = this.info;
+    return !!c && c.mode === CHASER_STATE.DAY && Math.hypot(c.x - x, c.z - z) <= dist;
+  }
+
+  /** Server said the chaser bows (chaserSay dayBow): fold hands for a while. */
+  bow(seconds: number): void { this.bowLeft = seconds; }
+
+  update(dt: number, snap: Snapshot | null, v: Viewer, players: readonly PlayerInfo[]): void {
+    this.bowLeft = Math.max(0, this.bowLeft - dt);
+    const cur = snap && snap.f === v.floor ? snap : null;
+    this.last = cur;
+    for (const r of this.others.values()) r.seen = false;
+    if (cur) {
+      for (const [id, x, z, yaw, state, posture] of cur.p) {
+        if (id === v.self) continue;
+        const info = players.find(p => p.id === id);
+        if (!info) continue;
+        let r = this.others.get(id);
+        if (!r || r.team !== info.team) {
+          if (r) this.scene.remove(r.ch.root);
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true };
+          this.others.set(id, r);
+          this.scene.add(r.ch.root);
+        } else if (r.style !== info.style) {
+          r.style = info.style;
+          r.ch.setStyle(info.style);
+        }
+        r.seen = true;
+        const step = Math.hypot(x - r.x, z - r.z);
+        const speed = dt > 0 && step < JUMP_M ? step / dt : 0;
+        r.x = x; r.z = z;
+        const { ch } = r;
+        ch.root.position.set(x, v.floorY, z);
+        ch.root.rotation.y = yaw;
+        ch.root.visible = state !== STATE_CODE.hidden && state !== STATE_CODE.escaped && state !== STATE_CODE.asleep
+          && Math.hypot(v.x - x, v.z - z) < SHOW_DIST;
+        ch.setState(posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
+        ch.update(dt, speed);
+      }
+    }
+    for (const r of this.others.values()) if (!r.seen) r.ch.root.visible = false;
+
+    const c = cur?.c ?? null;
+    this.info = c ? { x: c[0], z: c[1], mode: c[3], target: c[4] } : null;
+    if (!cur || !c) { this.chaser.set(null); this.chaser.update(dt, v.floor); return; }
+    const carry = c[3] === CHASER_STATE.DAY ? 'folder' : 'lantern';
+    if (carry !== this.carry) { this.carry = carry; this.chaser.character.setCarry(carry); }
+    this.chaser.set({ floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null });
+    this.chaser.update(dt, v.floor);
+  }
+}
+
+/** Chaser lines are shown only when the viewer is this close. */
+export const LINE_RANGE = CHASER.SIGHT;

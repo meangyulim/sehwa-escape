@@ -31,7 +31,7 @@ export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Messag
   const ring = bell();
   const caption = root.querySelector<HTMLElement>('.caption')!;
   let phase = welcome.phase, started = false, fading = false, done = false;
-  let story = '', spawn: Message<'correct'> | undefined;
+  let story = '', spawn: Message<'correct'> | undefined, showStory = true;
   function blackout() {
     if (phase === 'ended') return;
     fading = true;
@@ -52,7 +52,7 @@ export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Messag
     if (phase === 'paused') { caption.textContent = ui.phase.paused; return; }
     if (phase !== 'playing') return;
     if (started) {
-      caption.textContent = done ? story : '';
+      caption.textContent = done && showStory ? story : '';
       if (fading && !done) blackout();
       return;
     }
@@ -75,6 +75,9 @@ export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Messag
   return {
     get day() { return phase === 'lobby'; },
     get paused() { return phase === 'paused'; },
-    get stopped() { return done || phase === 'ended'; }
+    get stopped() { return done || phase === 'ended'; },
+    get ended() { return phase === 'ended'; },
+    /** Night has begun: stop re-showing the prologue caption on later phase changes. */
+    hideStory() { showStory = false; caption.textContent = ''; }
   };
 }

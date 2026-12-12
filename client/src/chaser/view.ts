@@ -10,14 +10,14 @@ export interface ChaserPose {
   floor: FloorId; x: number; z: number;
   /** 두뇌 규칙의 yaw: atan2(dz, dx) (0 = +x) */
   yaw: number;
-  /** CHASER_STATE 코드: 0 순찰 · 1 의심 · 2 추격 · 3 수색 */
+  /** CHASER_STATE 코드: 0 순찰 · 1 의심 · 2 추격 · 3 수색 · 4 낮(서류철, 순찰 자세) */
   mode: number;
   /** 로컬 두뇌만 아는 동작(잡은 직후 'catch', 놓친 직후 'sigh'). 서버 스냅샷에는 없다 */
   pose?: CharState | null;
 }
 
-const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?' };
-const ICON_COLOR: Record<number, string> = { 0: '#FFD6A0', 1: '#FFC878', 2: '#FFBB5C', 3: '#FFC878' };
+const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?', 4: '♪' };
+const ICON_COLOR: Record<number, string> = { 0: '#FFD6A0', 1: '#FFC878', 2: '#FFBB5C', 3: '#FFC878', 4: '#FFD6A0' };
 const STRIDE_WALK = 0.55, STRIDE_RUN = 0.9;      // 캐릭터 걸음 주기와 같은 보폭(characters.ts)
 const ICON_FADE_FAR = 16;
 const DEBUG_ICON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
