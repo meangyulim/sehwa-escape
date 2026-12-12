@@ -213,6 +213,11 @@
   client/src/chaser: ♪?! 아이콘은 `?debug=1`에서만. T1-8a 자세 API를 상태에 연결. 자막은 같은 층 14m 안에서만 2초. 화면 가장자리 남색 조임은 쫓기는 본인에게만.
   완료 기준: 소리를 끈 상태 캡처 3장(순찰·의심·추격)으로 상태 구분 확인, 콘솔 에러 0, typecheck·test·build 통과.
   결과(12/12): view.ts 아이콘은 `?debug=1`만, 모드→`setAlert`(순찰/의심/추격/수색) 연결 · local.ts 자막 14m(CHASER.SIGHT)·2초·같은 상태 8초 쿨다운, 가장자리 조임은 추격 대상일 때만(0.3초 in/1초 out, 남색 · 최초 목격 펄스 삭제) · typecheck·test 85·build 통과. 캡처 3장·콘솔 에러는 브라우저에서 못 돌려 미확인(T1-8a view 12~14가 자세 구분 증거) — qa-runner 확인 필요.
+- [x] **T1-9 1단계 마감 스모크 (T1-8b 화면 확인 포함)** · qa-runner(sonnet)
+  읽기: TASKS T1-4·T1-8a·T1-8b 결과 줄, CONTRACTS art 줄(setAlert), GDD 5절 상태 표
+  ① `npm run typecheck`·`npm test`·`npm run build`·`npm run lint` ② Playwright로 `?mode=player`(추격자 켜짐)와 `?mode=world`를 열어 콘솔 에러 0 확인(요청 중단은 따로 셈) ③ 교무부장님 순찰·의심·추격 세 상태를 실제 게임 화면에서 캡처(디버그 파라미터나 스크립트로 상태를 만들 수 있으면 사용, 못 하면 그 사실과 이유를 보고) — 머리 위 아이콘이 없어야 하고 `?debug=1`에서는 보여야 한다 ④ 결과 캡처는 tools/out/smoke-stage1/.
+  완료 기준: 위 ①~④ 결과 표. 실패는 재현 절차만 보고(코드 수정 금지).
+  결과(12/12, qa-runner + 총괄 확인): typecheck·test 85·build 통과, mode=player·world 콘솔 에러 0, 순찰·의심·추격 실제 화면 캡처에서 아이콘 없이 구분(debug=1에서만 아이콘). lint 1건(art/lookdev/exterior.ts `_moonDir` 미사용)만 남음 → art-director 다음 작업 때. 재실행: `npx tsx tools/smoke-stage1.ts`.
 - [x] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
   결과(12/12): `RULES.SELF_RELEASE_S` 60, C `standUp`, S `caught.releaseAt`, `MoveWhy` release, `snap.c` 5칸(추격 대상 id·`NO_TARGET`), `BuildingDef.holdRoomId`=`3f-rights`, CONTRACTS 3절 3·4·6번. shared 테스트 3개 추가(shared·client·tools 55 통과, typecheck 통과). build·lint 실패와 chaser 테스트 4개 실패는 진행 중인 T1-6d(server/src/chaser.ts)와 lookdev/exterior.ts 쪽이라 이 작업과 무관.
   읽기: PLANNING_INBOX P-23, GDD 4절(잡힘·구출), shared/constants.ts·protocol.ts, data/lines.json `teamCaught`
