@@ -1,21 +1,27 @@
 # STATUS (자율 진행 현황)
 
-갱신: 12/12 · 총괄(Opus 메인 세션) — 이 세션은 길어져서 여기서 넘긴다.
+갱신: 12/13 · 총괄(Opus 메인 세션)
 
 ## 지금 어디까지
-- 0단계 완료. 1단계 구현 완료: T1-0 기준 장면 승인·STYLE.md, T1-0i 얼굴 캐릭터화, T1-0j 낮·노을·아침 프리셋, T1-0k 화장실·학생 얼굴, T1-1 3층 월드, T1-1a 사물 상호작용 계약, T1-1b 수도꼭지·style 비트, T1-2 조작·점프, T1-3 추격자 두뇌, T1-4 추격자 표시·소리·잡힘 컷, T1-5 추격 시뮬(봇 수정 후 시드 1~3 모두 목표 안).
-- 마지막 커밋은 `git log -1`로 확인한다. push까지 끝났다(Pages 자동 배포).
+- 1단계 완료·push(검토 지시 P-23 반영). 2단계 구현 완료: T2-1 서버 방·로비, T2-2(ui: Astra, net: server-dev), T2-3 서버 추격자·배포 스크립트, T2-3c 밤 게임 연결, T2-4 30분 부하(Astra), T2-5 Carbon 리뷰 → T2-5a 반영(틱 최대 4.09ms), T2-6 UI 아트 패스(선생님 요청), T2-7 planner 검토 → P-24.
+- 3단계 진행 중: T3-0 반층 구조, T3-1 전 층 월드, T3-1b 계단 걷기, T3-1c 계단 충돌·시야, T3-1d 전 층 화면, T3-3 미니맵(Astra) 완료.
+- 마지막 push: `43a1f7e`(T2-5a). 그 뒤 로컬 커밋은 `git log origin/main..`.
 
-## 다음 3개
-1. T1-0m 학생 멋 부리기 부품(art-director, P-22 ①).
-2. 1단계 끝 검증: Neon 화면 검수 1회(HANDOFF 새 H-번호, 캡처는 `npx tsx tools/world-capture.ts` + lookdev-day), Carbon으로 server/src/chaser.ts·shared 계약 독립 리뷰 1회, 그다음 planner(Fable) 기획 검토(지표: REVIEW_QUEUE R-1, 캡처 3장, 쌓인 Q-6 함께). 첫 planner 호출 때 Fable로 도는지 확인(P-19).
-3. 2단계 시작 전 전달함 확인 → T2-1(server-dev) ∥ T2-2 ui(Codex Astra) 등.
+## 돌고 있는 일 (12/13)
+- T3-2 층간 추격 + P-24 ② 층 이동 규칙 + 은신처 정원 적용 + dayHum (server-dev)
+- T3-4 대기 방 2f-main-office·은신처 정원 데이터 (integrator)
+- T3-6 B1 창 정리 (world-builder) → 끝나면 T3-5 교무실 조명 (art-director)
+- H-15 교사 화면 단면도 (Codex Astra)
+
+## 다음
+1. 위 작업 검증·커밋, 새 글자 있으면 `npx tsx tools/fonts.ts`.
+2. 3단계 끝 검증: Neon 화면 검수, Carbon 코드 리뷰, planner + Astra '다른 눈' 검토(AUTOPILOT 1절: 3단계 끝은 둘 다), push.
+3. 4단계(퍼즐·스토리) 시작 전 전달함 확인.
 
 ## 열린 문제
-- 태블릿 30fps 실측 전. 고품질 삼각형: 3층 월드 최대 26.8만(한계 안), 기준 장면 lookdev는 35~44만(기준 장면 전용, 게임 화면 아님).
-- 엘리베이터 다른 층 위치 선생님 확인 대기(데이터만 바꾸면 됨).
-- 월드 바닥 창빛(world/decals.ts)이 달 방향 고정 → T2-2 낮 대기실에서 해 방향으로.
-- Codex는 `%APPDATA%\npm\codex.cmd`로 부른다(COLLAB 호출 명령).
+- 외부 접속: Cloudflare 임시 터널 429 실패(R-5). 수업용은 선생님 계정의 고정 터널 필요(로그인 → 선생님).
+- 선생님 답 대기: R-2 낮 조명, R-3 소리·조 미리 정하기, R-4 UI, R-6 B1 창 실제 여부.
+- 태블릿 30fps 실측 전. 잡힘 화면(코코아 머그) UI 통일은 T5-2a.
 
 ## 사용량 메모
-- 12/12 Codex Astra: H-5·H-6 두 번(각 수 분). Antigravity: Neon·Carbon 확인 호출만, Gemini 주간 약 96% 남음. Claude 서브에이전트: art-director·integrator·client-dev·world-builder·server-dev 여러 번.
+- 12/13 Codex Astra: H-9·H-10·H-12·H-14·H-15. Antigravity: Neon H-7·H-11, Carbon H-8·H-13. planner(Fable 5.2 확인): T1-7·T2-7.
