@@ -19,7 +19,7 @@ export interface ChaserLines {
 }
 
 const TICK = 0.05;                 // 두뇌는 20Hz 로 돈다(서버와 같은 약속), 화면은 ChaserView 가 보간
-const HEAR_SUBTITLE = 18;          // 이 거리 안에서만 대사 자막
+const SAY_COOLDOWN = 8;            // 같은 상태의 대사는 8초에 한 번
 const FIRST_SIGHT_COS = Math.cos((55 * Math.PI) / 180);
 const PLAYER_ID = 0;
 
@@ -34,6 +34,7 @@ export class LocalChaser {
   private pose: 'catch' | 'sigh' | null = null;
   private poseLeft = 0;
   private humAt = 8;
+  private sayAt: Partial<Record<string, number>> = {};
   private clock = 0;
   private readonly spawnPos: Vec2; private readonly spawnFloor: FloorId;
 
@@ -79,6 +80,7 @@ export class LocalChaser {
       while (this.acc >= TICK) { this.acc -= TICK; this.step(TICK); }
       if (this.poseLeft > 0 && (this.poseLeft -= dt) <= 0) this.pose = null;
     }
+    this.edge.set(!this.frozen && !this.caught && this.state.mode === 'CHASE' && this.state.target === PLAYER_ID);
     this.view.set(this.pose3());
     this.view.update(dt, this.player.floorId);
     this.view.fadeIcon(camera.position);
@@ -107,11 +109,13 @@ export class LocalChaser {
 
   private near(): boolean {
     const s = this.state;
-    return s.floor === this.player.floorId && Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) <= HEAR_SUBTITLE;
+    return s.floor === this.player.floorId && Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) <= CHASER.SIGHT;
   }
 
   private say(key: 'suspect' | 'chaseStart' | 'lost' | 'caught'): void {
-    if (this.near()) this.sub.show(pickChaserLine(this.lines.chaser, key, Math.random()));
+    if (!this.near() || this.clock - (this.sayAt[key] ?? -99) < SAY_COOLDOWN) return;
+    this.sayAt[key] = this.clock;
+    this.sub.show(pickChaserLine(this.lines.chaser, key, Math.random()));
   }
 
   /** 순찰 중 흥얼거림: 가까울 때 12~20초마다 */
@@ -122,7 +126,7 @@ export class LocalChaser {
     if (pool.length) this.sub.show(pool[Math.floor(Math.random() * pool.length)]!);
   }
 
-  /** B1: 처음 추격자를 본 사람에게만 한 번 — 시야 안(앞쪽 ±55도, 14m, 벽·닫힌 문 없음) */
+  /** 처음 추격자를 본 사람에게만 한 번(조임은 추격 대상일 때만, update 에서) — 시야 안(앞쪽 ±55도, 14m, 벽·닫힌 문 없음) */
   private checkFirstSight(): void {
     if (this.seenOnce || !this.near()) return;
     const p = this.player, s = this.state;
@@ -133,8 +137,7 @@ export class LocalChaser {
     const walls = sightWalls(getFloor(this.layout, p.floorId), (id) => this.objs.stateOf(id));
     if (segmentsBlock(walls, p.pos, s.pos)) return;
     this.seenOnce = true;
-    this.edge.pulse();
-    this.sub.show(this.lines.firstSight[0] ?? '', { me: true, ms: 3200 });
+    this.sub.show(this.lines.firstSight[0] ?? '', { me: true });
   }
 
   private onCaught(): void {
@@ -151,7 +154,7 @@ export class LocalChaser {
     this.player.yaw = this.playerSpawn.yaw; this.player.pitch = 0;
     this.state = createChaser(this.spawnFloor, this.spawnPos, (Date.now() & 0xffff) | 1);
     this.noises = []; this.caught = false; this.frozen = false; this.pose = null; this.poseLeft = 0;
-    this.humAt = this.clock + 8;
+    this.humAt = this.clock + 8; this.sayAt = {};
     this.view.set(this.pose3(), true);
   }
 }

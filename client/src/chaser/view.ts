@@ -1,4 +1,4 @@
-// 교무부장님 표시: 캐릭터 모델(art.createCharacter('chaser')) + 머리 위 상태 아이콘 + 구두 소리.
+// 교무부장님 표시: 캐릭터 모델(art.createCharacter('chaser')) + 랜턴 높이 자세(setAlert) + 구두 소리. 머리 위 아이콘은 ?debug=1 에서만.
 // 입력은 S2C snap 의 c([x, z, yaw, 상태코드])와 같은 모양이라, 2단계에서 서버 스냅샷으로 그대로 바꿔 끼운다.
 import * as THREE from 'three';
 import type { FloorId } from '@sehwa/shared/types';
@@ -20,6 +20,8 @@ const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?' };
 const ICON_COLOR: Record<number, string> = { 0: '#FFD6A0', 1: '#FFC878', 2: '#FFBB5C', 3: '#FFC878' };
 const STRIDE_WALK = 0.55, STRIDE_RUN = 0.9;      // 캐릭터 걸음 주기와 같은 보폭(characters.ts)
 const ICON_FADE_FAR = 16;
+const DEBUG_ICON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
+const ALERT = ['patrol', 'suspect', 'chase', 'lost'] as const;   // CHASER_STATE 코드 0~3 순서
 
 function iconTexture(glyph: string, color: string): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -55,6 +57,7 @@ export class ChaserView {
     this.iconMat = new THREE.SpriteMaterial({ map: this.textures.get(0)!, transparent: true, depthWrite: false, toneMapped: false, fog: false });
     this.icon = new THREE.Sprite(this.iconMat);
     this.icon.position.y = 1.95; this.icon.scale.setScalar(0.3); this.icon.renderOrder = 5;
+    this.icon.visible = DEBUG_ICON;
     this.root.add(this.icon);
     this.root.visible = false;
     scene.add(this.root);
@@ -98,6 +101,7 @@ export class ChaserView {
     else if (this.speed <= 0.2 && (p.mode === CHASER_STATE.SUSPECT || p.mode === CHASER_STATE.SEARCH)) st = 'peek';
     if (p.pose) st = p.pose;
     this.character.setState(st);
+    this.character.setAlert(ALERT[p.mode] ?? 'patrol');
     this.character.update(dt, this.speed);
 
     // 구두 소리: 걸음 주기마다 한 번. 거리 감쇠는 audio 쪽(listener 기준)
@@ -108,7 +112,8 @@ export class ChaserView {
       if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }); }
     } else this.stepAcc = 0;
 
-    // 머리 위 아이콘: 상태가 바뀌면 톡 튀어 오른다. 멀면 흐려진다(카메라 거리는 sprite 가 안다)
+    if (!DEBUG_ICON) return;
+    // 디버그 전용 머리 위 아이콘: 상태가 바뀌면 톡 튀어 오른다. 멀면 흐려진다(카메라 거리는 sprite 가 안다)
     if (p.mode !== this.shownMode) {
       this.shownMode = p.mode;
       this.iconMat.map = this.textures.get(p.mode) ?? this.textures.get(0)!;
@@ -124,6 +129,7 @@ export class ChaserView {
   /** 카메라와의 거리로 아이콘을 흐리게(먼 곳의 점이 깜박이지 않게) */
   fadeIcon(cameraPos: THREE.Vector3): void {
     const d = Math.hypot(cameraPos.x - this.x, cameraPos.z - this.z);
+    if (!DEBUG_ICON) return;
     this.iconMat.opacity = Math.max(0, Math.min(1, (ICON_FADE_FAR - d) / 5));
   }
 }

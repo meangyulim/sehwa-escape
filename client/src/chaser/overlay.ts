@@ -5,9 +5,9 @@ const CSS = `
  background:rgba(14,22,38,.62);border:1px solid rgba(157,184,255,.18);backdrop-filter:blur(6px);color:#E9E4D8;font:600 18px/1.35 Pretendard,system-ui,"Malgun Gothic",sans-serif;
  text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
 .cv-sub.on{opacity:1}.cv-sub.me{color:#FFC878}
-.cv-edge{position:fixed;inset:0;z-index:25;pointer-events:none;opacity:0;transition:opacity .35s;
- background:radial-gradient(ellipse at center,rgba(14,22,38,0) 38%,rgba(40,70,140,.55) 82%,rgba(10,16,34,.9) 100%)}
-.cv-edge.on{opacity:1}
+.cv-edge{position:fixed;inset:0;z-index:25;pointer-events:none;opacity:0;transition:opacity 1s;
+ background:radial-gradient(ellipse at center,rgba(8,14,34,0) 36%,rgba(14,26,66,.6) 80%,rgba(6,10,26,.92) 100%)}
+.cv-edge.on{opacity:1;transition-duration:.3s}
 .cv-cut{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#FFF4E0;
  font-family:Pretendard,system-ui,"Malgun Gothic",sans-serif;background:#0A0F1C;opacity:0;transition:opacity .5s}
 .cv-cut.show{display:flex}.cv-cut.in{opacity:1}
@@ -39,15 +39,16 @@ export class Subtitle {
     this.el.classList.toggle('me', !!opts.me);
     this.el.classList.add('on');
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.el.classList.remove('on'), opts.ms ?? 2600);
+    this.timer = window.setTimeout(() => this.el.classList.remove('on'), opts.ms ?? 2000);
   }
 }
 
-/** B1: 처음 추격자를 본 순간 화면 가장자리가 차갑게 조여든다 */
+/** 쫓기는 본인에게만: 추격 대상인 동안 화면 가장자리가 어두운 남색으로 조여든다(들어올 때 0.3초, 풀릴 때 1초) */
 export class EdgeSqueeze {
   private readonly el = document.createElement('div');
   private timer = 0;
   constructor() { injectCss(); this.el.className = 'cv-edge'; document.body.append(this.el); }
+  set(on: boolean): void { clearTimeout(this.timer); this.el.classList.toggle('on', on); }
   pulse(ms = 2200): void {
     this.el.classList.add('on');
     clearTimeout(this.timer);
