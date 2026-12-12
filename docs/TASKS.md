@@ -193,22 +193,35 @@
   읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 1·2·5와 ① 판정, server/src/chaser.ts·chaser.test.ts, GDD 5절
   ① 잡기 판정에 벽·창·닫힌 문 차폐 검사(벽 너머 1.2m 잡힘 금지) ② 순찰·추격 중 교무부장님이 연 문이 영구 개방되는 문제: 지나간 뒤 닫거나 흔적 규칙(GDD 5절 '문을 열어 둔 흔적')과 맞게 ③ 숨기(hide) 판정 구멍: 시야 안에서 숨으면 들킴(GDD 4절) ④ 구출 직후 무적 학생의 소리를 듣고 따라오는 문제. 각 버그마다 실패하던 테스트를 먼저 만든다. `shared/`는 고치지 않는다(문설주 properCross는 T1-6b).
   완료 기준: 새 테스트 포함 전체 test 통과, typecheck, `npx tsx tools/sim-chase.ts --games 200 --seed 1` 지표가 목표 안(따돌림 40~60%, 봇당 잡힘 1~3, 끼임 0). 벗어나면 수치 표를 남기고 멈춘다.
-- [ ] **T1-6b 통신 계약 보강 (H-8 Carbon 리뷰 3·4·5)** · integrator(opus)
+- [x] **T1-6b 통신 계약 보강 (H-8 Carbon 리뷰 3·4·5)** · integrator(opus) — 결과: 교사 PIN(`TEACHER_PIN`)·hello로 방 생성, correct/welcome에 층·좌표·이유, POSTURE_CODE, segmentsBlock 끝점 접촉=막힘. 계약 테스트 shared/protocol.test.ts·문설주 회귀 테스트 추가. shared·client typecheck·build 통과, 기존 chaser 테스트는 properCross 변경 후에도 통과(남은 실패 10건·server typecheck 2건은 T1-6a가 먼저 써 둔 빨간 테스트)
   읽기: docs/reviews/2026-12-12-stage1-code.md '2단계 전에 고칠 것' 3·4·5와 ② 판정, shared/protocol.ts·layout.ts, docs/CONTRACTS.md 3절, GDD 4·7절
   ① 교사 권한: hello role 'teacher'와 admin 명령에 서버 환경변수 비밀값(교사 PIN) 확인 자리, 방 생성 선후 정리 ② 위치 보정·강제 이동·재접속에 층(f)과 좌표, 자세 코드 상수 ③ properCross의 문설주 꼭짓점 누수(끝점 접촉을 막힘으로). CONTRACTS와 계약 변경 기록 갱신. `server/src/chaser.ts`는 고치지 않는다(T1-6a 진행 중). properCross 변경으로 chaser 테스트가 깨지면 원인만 적는다.
   완료 기준: 계약 테스트 추가, typecheck·test·build 통과, CONTRACTS 갱신.
-- [ ] **T1-7 1단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
+- [x] **T1-7 1단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(fable)
   보고 첫 줄에 지금 쓰는 모델 이름을 적는다(Fable 확인용, P-19).
   자료: 지표 docs/REVIEW_QUEUE.md R-1(추격 균형, 시드 1~3 따돌림 약 54%·봇당 잡힘 약 2회), 캡처 3장 `tools/out/world/world-view2-high.png`(3층 교실, 밤), `tools/out/lookdev-day/view3-high.png`(낮 교실), `tools/out/lookdev-m/view10-high.png`(학생 근접 + 멀리 교무부장님), 화면 검수 docs/reviews/2026-12-12-stage1.md 요약, PLANNING_INBOX '기획실에 묻기' Q-6.
   할 일: ① Q-6 답 ② 2단계 시작 전에 반영할 지시 최대 3개(기획 관점: 재현 원칙·주제·세 기둥) ③ 결정은 PLANNING_INBOX(새 P-번호)와 해당 기획 문서에. 코드는 고치지 않는다.
+  결과(12/12, planner = Fable 5.2 확인): Q-6 답 (나) 머리 위 아이콘 없음(디버그·교사 평면도만). 지시 3개 = P-23(상태는 빛·몸·말로 / 낮 대기실 조 정하기 GDD 3-1절 / 잡힌 뒤 60초 스스로 일어남, 전멸 복귀 삭제). 추격 상수 유지. 선생님 질문 R-3.
+- [ ] **T1-8a 랜턴 높이로 상태 보이기 (P-23 ①, Q-6)** · art-director(opus)
+  읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, SPACES '교무부장님 캐릭터'
+  교무부장님 모델에 상태별 자세 API: 순찰 = 랜턴 허리 높이, 의심 = 머리 위로 들어 비춤, 추격 = 앞으로 내밀어 일렁임(낮은 서류철 자세 유지). 전환은 부드럽게. ART 3-5절에 랜턴 높이 한 줄. lookdev 캡처 3장(세 상태, 소리 없이 구분되는지).
+  완료 기준: 캡처 3장 직접 확인, typecheck·test 통과, CONTRACTS art 줄 갱신. client/src/chaser/는 고치지 않는다(T1-8b).
+- [ ] **T1-8b 머리 위 아이콘 제거, 상태를 빛·몸·말로 (P-23 ①, Q-6)** · client-dev(sonnet) — T1-8a 다음
+  읽기: PLANNING_INBOX P-23, GDD 5절 상태 표, CONTRACTS art 줄(T1-8a 자세 API)
+  client/src/chaser: ♪?! 아이콘은 `?debug=1`에서만. T1-8a 자세 API를 상태에 연결. 자막은 같은 층 14m 안에서만 2초. 화면 가장자리 남색 조임은 쫓기는 본인에게만.
+  완료 기준: 소리를 끈 상태 캡처 3장(순찰·의심·추격)으로 상태 구분 확인, 콘솔 에러 0, typecheck·test·build 통과.
+- [ ] **T1-6c 잡힌 뒤 60초 규칙 계약 반영 (P-23 ③)** · integrator(opus) — T1-6a 다음
+  읽기: PLANNING_INBOX P-23, GDD 4절(잡힘·구출), shared/constants.ts·protocol.ts, data/lines.json `teamCaught`
+  `TEAM_WIPE_RESPAWN_S` → 개인용 `SELF_RELEASE_S: 60`(코코아가 다 줄면 스스로 일어남). 추격자 상태 메시지에 추격 대상 id가 있는지 확인하고 없으면 추가(T1-8b 가장자리 조임용). 임시 대기 방 `holdRoomId`(2단계는 `3f-rights`)를 데이터 자리로. `teamCaught`의 `{room}`을 채울 방 이름 출처를 계약에 적는다. CONTRACTS·계약 변경 기록.
+  완료 기준: 계약 테스트, typecheck·test·build 통과.
 
 ## 2단계 — 멀티플레이 (미니PC 서버)
 - [ ] **T2-1 서버 방·접속·로비** · server-dev(opus)
-  읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절
+  읽기: ARCHITECTURE 4·5절, protocol.ts 전체, CONTRACTS 3·4절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   추가(P-13): 사물 상태(obj)를 서버가 갖고 방 전체에 공유, noise 이벤트 중계, 엘리베이터 호출 층별 쿨다운.
   완료 기준: 방 생성/입장/조 선택/재접속(token) / 봇 30개(tools/bots.ts)가 접속해 10분간 pose 전송 시 틱 ≤5ms, 메모리 안정 / 한 탭에서 연 문이 다른 탭에도 열림.
 - [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + Codex Astra 6.3(ui/, 예비 client-dev)
-  읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절
+  읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
   완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
 - [ ] **T2-3 서버 추격자·잡힘·구출 + 배포** · server-dev(opus)
@@ -275,4 +288,5 @@
 - 12/12 · constants `CHASER.GIVE_UP_IGNORE_S·CATCH_PAUSE_S·SUSPECT_LOOK_S·SEARCH_RADIUS·SEARCH_LOOK_S·LOOK_SPIN·SAME_SPOT·STAND_OFF·STUCK_S` 추가(모두 임시) · T1-3 추격자 두뇌 세부값. protocol 변경 없음
 
 - 12/12 · T1-1b protocol `PlayerInfo.style: number`(필수) + `STYLE_BIT`·`STYLE_MASK`, constants `LAYOUT.WC_SINK_DX·WC_SINK_DZ`, 북쪽 화장실 수도꼭지를 세면기 앞으로 · GDD 4-2 멋 부리기 자리(동작은 T4-7), 사물 위치가 화장실 부품과 어긋나서 · integrator
+- 12/12 · T1-6b protocol: C `hello`에 `pin?`·`mode?`(교사 room ''=새 방), `admin`에서 `create`·`mode` 삭제, S `welcome`에 `role`·`pos: Spot|null`, `correct`에 `f`·`yaw|null`·`why: MoveWhy`, `rescued.by: number|null`, error `badPin`, 상수 `POSTURE_CODE`·`TEACHER_ID`, 타입 `Spot`·`MoveWhy`·`RoomMode` / layout `segmentsBlock` 끝점 접촉·공선 겹침도 막힘 · H-8 리뷰 3·4·5(교사 무인증, 층 없는 강제 이동, 문설주 꼭짓점 시야 누수). 서버 환경변수 `TEACHER_PIN` (CONTRACTS 3·4절) · integrator
 - 12/12 · T1-1 `createWorld(layout, art, startFloor?)`: art를 인자로 받음(조명·재질·그림자 범위를 art 리그에 위임). World 멤버는 CONTRACTS 1절 · world-builder
