@@ -259,7 +259,7 @@
   총괄 확인(12/13): typecheck·test 176 통과, night-stage2 캡처 확인. 잡힘 화면(코코아 머그)이 T2-6 종이·명찰 UI와 아직 안 맞음 → T5-2a 목록. 계단 실제 이동 검증은 T3-1 뒤.
 - [ ] **T2-4 멀티 검증 (AUTOPILOT 3절, 2단계 ⛳ 대체)** · Codex Astra 6.3 (tools/)
   `tools/bots.ts` 30개로 30분: 틱 ≤5ms·오류 0·메모리 증가 없음. 배포된 Pages + 터널 주소로 Playwright 2탭 접속. 학교 와이파이 시험은 REVIEW_QUEUE.
-- [ ] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
+- [x] **T2-5 서버·계약 독립 리뷰** · Antigravity Carbon (docs/reviews/, 진단만) — 단계당 1회
 
 - [x] **T2-6 UI 아트 패스: 'AI 같지 않은' 인디 게임 UI (선생님 요청 12/12)** · art-director(opus)
   선생님 말씀: "로비 배경 디자인은 좋은데, 폰트 같은 디테일과 UI적인 부분을 AI 같지 않고 비슷한 스팀 인디게임 스테디셀러처럼." → 배경 일러스트는 유지, 글꼴·패널·버튼·입력칸·안내 문구·HUD를 다시 디자인한다.
@@ -269,6 +269,11 @@
   범위: 교사·학생 입장 화면, 교사 화면(조작·순위표·평면도), 낮 대기실 HUD(조 표시·안내 한 줄·정원), 종례→노을 자막, 게임 중 HUD(조·열쇠·시간)·터치 버튼. 동작·통신 코드는 건드리지 않는다(T2-2n이 ui/의 net 연결을 바꾸는 중 → session.ts·fakeNet.ts는 고치지 않고, 마크업·CSS·글꼴 파일만). 함께: lint 1건(art/lookdev/exterior.ts `_moonDir`).
   완료 기준: STYLE 6절 갱신(글꼴·색·재질·버튼 상태 규칙), 시안 캡처(teacher·lobby·class·pause·end·HUD, 태블릿 1280×800 + 폰 390×844)를 `tools/out/ui-art/`에 두고 직접 본다. `?teacher=1&fake=1`·`?mode=lobby&fake=1` 콘솔 에러 0, typecheck·test·build·lint 통과, 글꼴 용량 기록.
   결과(12/13): '학교 물건' UI(종이 회신서·테이프·명찰·도장·키캡, 밤 HUD는 판 없이 명찰·쪽지·아이콘 원판). 글꼴 Noto Serif KR(제목·숫자·자막)+Noto Sans KR(본문), OFL, 이 PC 글꼴에서 부분 글꼴로(`tools/fonts.ts`, 새 다운로드 없음) 합계 164KB. STYLE 6절·ART 6절·LICENSES 갱신, 캡처 `tools/out/ui-art` 35장(`tools/ui-capture.ts`), 콘솔 에러 0, typecheck·test 176·build·lint 통과. 동작 코드 변경 없음(teacher.ts 평면도 색·열쇠 아이콘·상태 글자의 ◆ 제거, lobby 팻말 글꼴, touchControls CSS만).
+
+- [ ] **T2-5a 2단계 리뷰 반영 (H-13 '3단계 전에 고칠 것' 5건)** · server-dev(opus) — H-12(30분 부하) 끝난 뒤
+  읽기: docs/reviews/2026-12-13-stage2-code.md 맨 위 5건과 ①~④ 판정, server/src/(hub·room·validate·index), client/src/net/index.ts, server/scripts/*.ps1, docs/DEPLOY.md
+  ① ping/pong 하트비트로 반쪽 끊김 감지 → asleep, 버리면 안 되는 메시지도 느린 소켓 상한(넘으면 끊고 재접속 유도), 끝난 방 정리(마지막 탭이 남아도 일정 시간 뒤), 재접속 지수 백오프+지터 ② 교사 PIN: IP·전역 시도 제한과 잠금(예: 5회 실패 1분), 방 개수 상한과 방 코드 생성 무한 루프 제거 ③ 밤 진행 중 늦게 들어온 학생은 인원이 가장 적은 조에 자동 배정(P-23 '시작 때 미정자 자동 배정'과 같은 원칙, 교사 setTeam도 진행 중 허용), 재접속 때 판서·점수·교사 토큰 상태 복구 ④ 강제 이동 직후 옛 pose 무시(이동 순번), 웅크림·걷기 속도 예산 분리, 벽 관통·숨기·던지기·층 전환 검증 ⑤ 터널 스크립트: pull --rebase 먼저 하고 config.json만 커밋, 충돌 시 원격 우선으로 되돌리고 로그, 중복 실행 잠금.
+  완료 기준: 각 건 테스트(실패 먼저), typecheck·test·build·lint 통과, `TEACHER_PIN=임시 npx tsx tools/bots.ts`(H-12 확장판)로 30개 10분 틱 최대 ≤5ms, DEPLOY.md 갱신.
 
 ## 3단계 — 건물 전체
 - [x] **T3-0 반층 공간·편복도 구조 (PLANNING_INBOX P-10, 설계 변경)** · integrator(opus) — T3-1 전에

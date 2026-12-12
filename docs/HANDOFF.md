@@ -113,8 +113,10 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 완료 기준: ① 결과 표(틱 평균 ≤2ms·최대 ≤5ms 목표, 오류 0, 메모리 증가 10% 이하) `tools/out/multi/`와 HANDOFF 결과에 ② 로컬에서 multi-check 통과 / typecheck·test·build·lint 통과 / 구역 밖 변경 없음.
 결과:
 
-## H-13 [Antigravity Carbon] 2단계 서버·통신 독립 리뷰 (T2-5, 진단만) — 상태: 진행 (12/13)
+## H-13 [Antigravity Carbon] 2단계 서버·통신 독립 리뷰 (T2-5, 진단만) — 상태: 완료
 읽기: docs/CONTRACTS.md 1·3·4절, docs/GDD.md 4·5절, docs/ARCHITECTURE.md 4·5·8절, shared/protocol.ts, server/src/(hub·room·validate·world·index·chaser), client/src/net/(index·interp), docs/DEPLOY.md, server/scripts/*.ps1, 직전 리뷰 docs/reviews/2026-12-12-stage1-code.md
 할 일: **명령을 실행하지 않고 코드를 고치지 않는다.** `docs/reviews/2026-12-13-stage2-code.md`에 표로: 파일:줄 | 문제 | 근거 | 재현 시나리오 한 줄 | 중요도. 특히 ① 30명 학교 와이파이에서 터질 부분(재접속 폭주, 느린 클라 백프레셔, 방 정리·메모리 누수) ② 서버 권한 구멍(위치·속도 검증, 교사 PIN 시도 제한, 남의 사물·구출 조작) ③ 잡힘·구출·스스로 일어나기·숨기 판정이 GDD 4절과 맞는지 ④ 배포 스크립트의 위험(PIN이 로그에 남는지, 자동 push가 다른 파일까지 올리는지). 맨 위에 '3단계 전에 고칠 것' 최대 5개. 1단계 리뷰에서 지적한 것이 고쳐졌는지도 한 줄씩.
 완료 기준: 리뷰 파일 1개, ①~④ 각각 판정, '고칠 것' ≤5.
-결과:
+결과: 명령 실행·코드 수정 없이 서버·클라 네트워크·배포 스크립트를 검토해 `docs/reviews/2026-12-13-stage2-code.md`에 1단계 지적 18건 반영 확인, ①~④ 항목별 판정, 상세 문제 표(18행)를 작성함(PIN 로그 노출·타 파일 오커밋은 없음 확인).
+3단계 전 고칠 것 5건: ① WS `ping`/`pong` 하트비트·`ended` 방 정리 부재 및 `attach`/`detach` 동기 `roster` 재접속 폭주(`index.ts:23`, `room.ts:148,161,376`, `hub.ts:60`) ② 교사 PIN 시도 제한·`MAX_ROOMS` 상한(`while` 무한 루프) 부재(`hub.ts:77,109`) ③ 밤 진행 중 입장/폴백 `team:0` 고착 및 재접속 `chalk`·교사 만료 토큰 처리(`hub.ts:68,98`, `room.ts:126,145`, `net/index.ts:90,125`) ④ 강제 이동 후 옛 `pose` 역덮어쓰기·무음 질주·`eatingUntil` 미검증·벽 너머 조작/은신/투척/층 전환(`room.ts:198,236,594`, `validate.ts:104,115,175`) ⑤ `start-tunnel.ps1` 선커밋-후리베이스 충돌 마비 및 숨은 창 git 대기(`start-tunnel.ps1:35-38`).
+총괄 확인(12/13): 리뷰 파일 1개, 고칠 것 5개. 코드 변경 없음. → T2-5a(server-dev).
