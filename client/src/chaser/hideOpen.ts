@@ -8,9 +8,9 @@ const CSS = `
 .ho-light{position:fixed;inset:0;z-index:19;pointer-events:none;opacity:0;overflow:hidden}
 .ho-light.on{opacity:1}
 .ho-light.off{transition:opacity .6s ease-out;opacity:0}
-.ho-light>i{position:absolute;left:0;top:0;width:100%;height:100%;display:block;transform-origin:50% 50%;transform:scaleX(.03);opacity:0;
+.ho-light>i{position:absolute;left:0;top:0;width:100%;height:100%;display:block;transform-origin:50% 50%;transform:scaleX(.035);opacity:.6;
  background:radial-gradient(ellipse at 50% 56%,rgba(255,200,120,.85) 0%,rgba(232,162,90,.78) 40%,rgba(122,74,42,.5) 78%,rgba(42,26,18,.2) 100%)}
-.ho-light.on>i{transition:transform var(--ho-ms,1500ms) cubic-bezier(.5,0,.8,.6),opacity var(--ho-ms,1500ms) cubic-bezier(.4,0,.9,.7);transform:scaleX(1);opacity:1}
+.ho-light.on>i{transition:transform var(--ho-ms,1500ms) cubic-bezier(.35,.1,.8,.5),opacity var(--ho-ms,1500ms) linear;transform:scaleX(1);opacity:1}
 `;
 
 /** 안전망: end 가 안 와도 doneAt 뒤 이만큼(서버 ms) 지나면 잠금을 푼다 */

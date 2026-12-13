@@ -36,6 +36,7 @@ export class LocalChaser {
   private humAt = 8;
   private sayAt: Partial<Record<string, number>> = {};
   private clock = 0;
+  private hideAt = 0;
   private readonly spawnPos: Vec2; private readonly spawnFloor: FloorId;
 
   constructor(
@@ -88,9 +89,10 @@ export class LocalChaser {
 
   private step(dt: number): void {
     const p = this.player;
+    if (!p.hiddenIn) this.hideAt = 0; else if (!this.hideAt) this.hideAt = this.clock;   // when the student slipped in (later = bigger)
     const res = stepChaser(this.state, {
       layout: this.layout,
-      players: [{ id: PLAYER_ID, floor: p.floorId, pos: p.pos, state: this.caught ? 'caught' : p.hiddenIn ? 'hidden' : 'free', run: p.running, crouch: p.crouching }],
+      players: [{ id: PLAYER_ID, floor: p.floorId, pos: p.pos, state: this.caught ? 'caught' : p.hiddenIn ? 'hidden' : 'free', run: p.running, crouch: p.crouching, hide: p.hiddenIn ?? undefined, hideAt: p.hiddenIn ? this.hideAt : undefined }],
       noises: this.noises,
       objs: this.objs.changed(),
       dt,
