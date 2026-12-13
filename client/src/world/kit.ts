@@ -397,3 +397,461 @@ export function anatomyModel(): P.Part[] {
     pp(at(cyl(0.05, 0.04, 0.5, 8), 0, 0.62, -0.1, 0, 0, 0.0), S, SD), pp(at(cyl(0.05, 0.04, 0.5, 8), 0, 0.62, 0.1), S, SD),   // 다리
   ];
 }
+
+// ───────────── 지하층 방별 꾸밈(T3-46c)에서 새로 만든 부품 ─────────────
+// 가구는 원점 = 바닥 가운데, 앞 = -x. 벽에 거는 것은 위 약속(원점 = 벽 면, 벽이 +x 쪽). 글자·로고·얼굴 없음.
+
+/** 철제 사물함 한 줄(줄 방향 = z, 앞 = -x). open = 문이 반쯤 열린 칸 번호(속은 어둡고 운동복이 보인다) */
+export function lockerRow(n: number, open: number[] = [], seed = 0, w = 0.42): P.Part[] {
+  const len = n * w, H = 1.86, dw = w - 0.03;
+  const tone = [0x93a0ab, 0x8794a0, 0x9aa7b2];
+  const p: P.Part[] = [
+    bx(0.5, H - 0.1, len, 0x78828d, 0, 0.1 + (H - 0.1) / 2, 0),
+    bx(0.5, 0.1, len, 0x3a4048, 0, 0.05, 0),
+    bx(0.52, 0.03, len + 0.02, 0x6a737d, 0, H + 0.015, 0),
+  ];
+  for (let i = 0; i < n; i++) {
+    const z = -len / 2 + w * (i + 0.5);
+    if (open.includes(i)) {
+      p.push(bx(0.02, 1.62, dw - 0.04, 0x15181c, -0.252, 0.97, z));                                       // 열린 칸의 어두운 속
+      p.push(bx(0.14, 0.5, dw * 0.55, [0xc4452f, 0x3a78d8, 0xe9e6dc][(i + seed) % 3]!, -0.19, 1.3, z));   // 걸린 운동복
+      const g = box(0.02, 1.66, dw); g.translate(0, 0, dw / 2);                                           // 경첩 쪽 끝이 원점
+      p.push(pp(at(g, -0.26, 0.97, z - dw / 2, -1.15), tone[(i + seed) % 3]!));
+      continue;
+    }
+    p.push(bx(0.02, 1.66, dw, tone[(i + seed) % 3]!, -0.26, 0.97, z));
+    p.push(bx(0.004, 0.12, dw - 0.1, 0x2c3238, -0.272, 1.62, z));                                         // 환기 줄
+    p.push(bx(0.024, 0.12, 0.02, 0xc9ced4, -0.28, 0.98, z + dw / 2 - 0.05));                              // 손잡이
+  }
+  return p;
+}
+
+/** 긴 벤치(길이 z 방향) */
+export function longBench(len = 3.4): P.Part[] {
+  return [
+    bx(0.38, 0.05, len, 0xb08a60, 0, 0.44, 0, 0x8c6c4a),
+    bx(0.3, 0.42, 0.05, 0x6b7078, 0, 0.21, -len / 2 + 0.25), bx(0.3, 0.42, 0.05, 0x6b7078, 0, 0.21, len / 2 - 0.25),
+    bx(0.05, 0.05, len - 0.5, 0x6b7078, 0, 0.14, 0),
+  ];
+}
+
+/** 운동 가방(길이 z 방향): 둥근 몸통 + 옆 주머니 + 손잡이 끈 + 흰 줄 */
+export function gymBag(col: number): P.Part[] {
+  const d = darker(col, 0.7);
+  return [
+    pp(at(rbox(0.3, 0.26, 0.62, 0.05), 0, 0.13, 0), col, d),
+    bx(0.04, 0.16, 0.4, d, -0.16, 0.12, 0),
+    bx(0.02, 0.02, 0.5, 0x22262c, 0, 0.27, 0),
+    bx(0.01, 0.04, 0.5, 0xe8e6e0, -0.151, 0.2, 0),
+  ];
+}
+
+/** 벤치에 걸쳐 둔 운동복(벤치 윗면 0.47 기준): 윗옷 + 앞으로 늘어진 자락 + 흰 줄 */
+export function trackSuit(col: number): P.Part[] {
+  return [
+    bx(0.46, 0.05, 0.5, col, 0, 0.495, 0, darker(col, 0.8)),
+    bx(0.04, 0.32, 0.46, col, -0.21, 0.33, 0, darker(col, 0.8)),
+    bx(0.01, 0.3, 0.04, 0xf1efe9, -0.235, 0.33, 0.1),
+    bx(0.16, 0.04, 0.12, darker(col, 0.85), 0.16, 0.52, 0.32),
+  ];
+}
+
+/** 공 바구니(바퀴 없음): 철망 통 + 가장자리 고리 + 위로 솟은 공(주황 농구공·흰 배구공) */
+export function ballBasket(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(cyl(0.34, 0.28, 0.6, 12), 0, 0.3, 0), 0x7c8792, 0x5a636c),
+    pp(at(new THREE.TorusGeometry(0.345, 0.012, 4, 16).rotateX(Math.PI / 2), 0, 0.6, 0), 0x3a4048),
+  ];
+  const balls: [number, number, number, number][] = [[0, 0.7, 0, 0xd9742a], [0.2, 0.66, 0.14, 0xd9742a], [-0.2, 0.66, 0.1, 0xeeeeea], [0.04, 0.66, -0.2, 0xd9742a], [-0.16, 0.67, -0.17, 0xeeeeea], [0.22, 0.66, -0.12, 0xf0eee6]];
+  for (const [x, y, z, c] of balls) p.push(pp(at(sphere(0.12, 8, 6), x, y, z), c, darker(c, 0.82)));
+  return p;
+}
+
+/** 바퀴 달린 공 카트: 바구니 아래 낮은 틀 + 바퀴 4 */
+export function ballCart(): P.Part[] {
+  const p: P.Part[] = [
+    bx(0.7, 0.04, 0.7, 0x5a636c, 0, 0.12, 0),
+    ...ballBasket().map((q) => ({ key: q.key, g: q.g.clone().translate(0, 0.12, 0) })),
+  ];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(bx(0.07, 0.1, 0.07, 0x22262c, sx * 0.3, 0.05, sz * 0.3));
+  return p;
+}
+
+/** 매트 더미(길이 z 방향 w, 깊이 x d): 파란 매트가 n 장, 장마다 조금씩 어긋난다 */
+export function matPile(n = 12, w = 1.9, d = 0.95): P.Part[] {
+  const p: P.Part[] = [];
+  const cols = [0x2c5fae, 0x2a56a0, 0x3a6fc0];
+  for (let k = 0; k < n; k++) p.push(bx(d, 0.052, w, cols[k % 3]!, ((k * 37) % 5 - 2) * 0.012, 0.03 + k * 0.058, ((k * 53) % 5 - 2) * 0.014, darker(cols[k % 3]!, 0.8)));
+  return p;
+}
+
+/** 주황 콘 탑(겹쳐 쌓은 콘 n 개) */
+export function coneTower(n = 9): P.Part[] {
+  const p: P.Part[] = [bx(0.32, 0.012, 0.32, 0xf2650c, 0, 0.006, 0)];
+  for (let k = 0; k < n; k++) p.push(pp(at(cyl(0.04, 0.15, 0.3, 10), 0, 0.16 + k * 0.075, 0), k % 2 ? 0xf2650c : 0xff7a1a, 0xd9560a));
+  return p;
+}
+
+/** 허들(폭 z 방향 0.9): 은색 기둥 + 발 + 붉은 윗막대 */
+export function hurdle(): P.Part[] {
+  const p: P.Part[] = [bx(0.04, 0.1, 0.9, 0xe0463c, 0, 0.76, 0), bx(0.04, 0.05, 0.9, 0xf4f2ea, 0, 0.68, 0)];
+  for (const s of [-1, 1]) { p.push(bx(0.03, 0.76, 0.03, 0xc9ced4, 0, 0.38, s * 0.42)); p.push(bx(0.5, 0.03, 0.04, 0x2a2e35, 0, 0.015, s * 0.42)); }
+  return p;
+}
+
+/** 접은 뜀틀: 나무 단 셋 + 가죽 윗면 */
+export function vaultBox(): P.Part[] {
+  return [
+    bx(0.8, 0.2, 1.2, 0xc9a27a, 0, 0.1, 0, 0xa88255), bx(0.76, 0.2, 1.12, 0xb9926a, 0, 0.3, 0, 0x9a7650), bx(0.72, 0.2, 1.04, 0xc9a27a, 0, 0.5, 0, 0xa88255),
+    pp(at(rbox(0.74, 0.14, 1.06, 0.05), 0, 0.67, 0), 0x7a3d22, 0x5e2d18),
+  ];
+}
+
+/** 벽 줄넘기 걸이(원점 = 벽 면, 가운데 높이 1.4): 나무 판 + 고리 + 색 줄넘기 */
+export function ropeBoard(): P.Part[] {
+  const p: P.Part[] = [bx(0.04, 0.7, 1.3, 0x8c6c4a, -0.02, 1.4, 0, 0x6e5238)];
+  const cols = [0xe0463c, 0x3a78d8, 0xf2d24a, 0x4ac26a, 0xf08a2c, 0xe8e6e0];
+  cols.forEach((c, k) => {
+    const z = -0.5 + k * 0.2;
+    p.push(bx(0.04, 0.03, 0.03, 0x2a2e35, -0.06, 1.68, z));
+    p.push(pp(at(new THREE.TorusGeometry(0.15, 0.012, 3, 10).rotateY(Math.PI / 2), -0.075, 1.5, z), c));
+  });
+  return p;
+}
+
+/** 분리수거 통(앞 = -x, 폭 z 0.8): 색 몸통 + 짙은 뚜껑 + 투입구 + 흰 표시 판(글자 없음) */
+export function recycleBin(col: number): P.Part[] {
+  return [
+    pp(at(rbox(0.6, 0.86, 0.8, 0.02), 0, 0.46, 0), col, darker(col, 0.8)),
+    bx(0.64, 0.05, 0.84, darker(col, 0.62), 0, 0.9, 0),
+    bx(0.01, 0.04, 0.4, 0x15181c, -0.32, 0.9, 0),
+    bx(0.01, 0.2, 0.5, 0xf2f0ea, -0.305, 0.56, 0),
+    bx(0.012, 0.1, 0.1, darker(col, 0.8), -0.311, 0.56, 0),
+  ];
+}
+
+/** 끈으로 묶은 종이 더미(원점 = 바닥 가운데). n 단 */
+export function paperBundle(n = 3): P.Part[] {
+  const p: P.Part[] = [];
+  for (let k = 0; k < n; k++) {
+    const dz = ((k * 37) % 5 - 2) * 0.015;
+    p.push(bx(0.5, 0.22, 0.4, k % 2 ? 0xe8e2d0 : 0xf0ebdc, 0, 0.11 + k * 0.225, dz, 0xd4ceba));
+    for (const s of [-0.12, 0.12]) p.push(bx(0.505, 0.224, 0.014, 0x8a6a3a, 0, 0.11 + k * 0.225, dz + s * 0.9));
+  }
+  return p;
+}
+
+/** 페트병 마대(투명한 푸른 비닐 자루) */
+export function sack(col = 0xc4d8e4): P.Part[] {
+  return [
+    pp(at(sphere(0.3, 8, 6).scale(1, 1.25, 0.9), 0, 0.37, 0), col, darker(col, 0.75)),
+    pp(at(cyl(0.05, 0.1, 0.12, 6), 0, 0.77, 0), darker(col, 0.8)),
+  ];
+}
+
+/** 스티로폼 상자 더미(뚜껑 있는 흰 상자 n 개) */
+export function styroStack(n = 3): P.Part[] {
+  const p: P.Part[] = [];
+  for (let k = 0; k < n; k++) {
+    p.push(bx(0.55, 0.3, 0.42, 0xf4f3ee, ((k * 5) % 3 - 1) * 0.02, 0.15 + k * 0.32, 0, 0xdcdad2));
+    p.push(bx(0.58, 0.03, 0.45, 0xe6e4dc, ((k * 5) % 3 - 1) * 0.02, 0.315 + k * 0.32, 0));
+  }
+  return p;
+}
+
+/** 이동식 서가 한 틀(길이 x 방향 len, 앞 = -x 끝 판): 앞 판에 손잡이 바퀴(바퀴살 셋 + 손잡이) */
+export function mobileRack(len = 4.1, h = 2.05): P.Part[] {
+  const p: P.Part[] = [
+    bx(len - 0.06, h - 0.08, 0.93, 0x9aa3ab, 0.03, 0.04 + (h - 0.08) / 2, 0, 0x7c858d),
+    bx(0.06, h, 0.95, 0x6f7f90, -len / 2, h / 2, 0, 0x586878),
+    bx(len, 0.05, 0.95, 0x7c858d, 0, h + 0.025, 0),
+    bx(len + 0.05, 0.035, 0.12, 0x2a2e35, 0, 0.018, 0),                                          // 바닥 레일
+    bx(0.01, 0.1, 0.2, 0xf1efe6, -len / 2 - 0.035, 1.72, 0),                                      // 번호 판(빈 흰 띠)
+    pp(at(cyl(0.2, 0.2, 0.03, 16).rotateZ(Math.PI / 2), -len / 2 - 0.045, 1.1, 0), 0x3a4048),    // 손잡이 바퀴 테
+    pp(at(cyl(0.16, 0.16, 0.035, 16).rotateZ(Math.PI / 2), -len / 2 - 0.047, 1.1, 0), 0x8f99a3),
+    pp(at(cyl(0.04, 0.04, 0.07, 8).rotateZ(Math.PI / 2), -len / 2 - 0.07, 1.1, 0), 0xe3b52a),   // 가운데 노란 손잡이
+  ];
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI) / 3;
+    p.push(pp(at(box(0.03, 0.34, 0.03).rotateX(a), -len / 2 - 0.06, 1.1, 0), 0x3a4048));
+  }
+  return p;
+}
+
+/** 철제 선반(폭 z 방향 w, 깊이 0.45): 기둥 4 + 판 tiers 단. 판 높이 = 0.2 + t*(H-0.3)/(tiers-1) */
+export function steelShelf(w: number, H = 2.0, tiers = 4, col = 0x6b7078): P.Part[] {
+  const p: P.Part[] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(bx(0.04, H, 0.04, col, sx * 0.2, H / 2, sz * (w / 2 - 0.02)));
+  for (let t = 0; t < tiers; t++) p.push(bx(0.44, 0.03, w, 0x9aa0a6, 0, 0.2 + t * ((H - 0.3) / (tiers - 1)), 0));
+  return p;
+}
+
+/** 아주 큰 지구본(반지름 r, 원점 = 바닥 가운데): 받침 + 기둥 + 23.5° 기울어진 바다 구 + 대륙 조각(구면 조각) + 극관 + 금속 자오환 */
+export function bigGlobe(r = 0.8): P.Part[] {
+  const cy = r + 0.6, tilt = 0.41;
+  const place = (g: THREE.BufferGeometry): THREE.BufferGeometry => { g.rotateZ(tilt); g.translate(0, cy, 0); return g; };
+  const p: P.Part[] = [
+    pp(at(cyl(r * 0.5, r * 0.6, 0.14, 18), 0, 0.07, 0), 0x2a2e35, 0x1c1f24),
+    pp(at(cyl(r * 0.5 * 0.5, r * 0.6 * 0.5, 0.06, 18), 0, 0.17, 0), 0x3a3f47),
+    pp(at(cyl(0.06, 0.09, 0.5, 10), 0, 0.42, 0), 0x3a3f47),
+    pp(place(sphere(r, 28, 18)), 0x2f64a0, 0x1f4570),
+  ];
+  const land: [number, number, number, number, number][] = [   // phiStart, phiLen, thetaStart, thetaLen, 색
+    [0.25, 1.1, 0.7, 0.9, 0x4f8a4a], [2.0, 1.3, 0.55, 0.8, 0x6a9a4a], [3.45, 1.0, 1.0, 1.15, 0xb5a064],
+    [4.6, 1.4, 0.5, 0.75, 0x4f8a4a], [5.5, 0.7, 1.7, 0.8, 0x8aa05a], [1.2, 0.8, 1.95, 0.6, 0xb5a064],
+  ];
+  for (const [ps, pl, ts, tl, c] of land) p.push(pp(place(new THREE.SphereGeometry(r * 1.006, 8, 5, ps, pl, ts, tl)), c, darker(c, 0.8)));
+  p.push(pp(place(new THREE.SphereGeometry(r * 1.008, 14, 3, 0, Math.PI * 2, 0, 0.28)), 0xeef2f4));
+  p.push(pp(place(new THREE.SphereGeometry(r * 1.008, 14, 3, 0, Math.PI * 2, Math.PI - 0.28, 0.28)), 0xeef2f4));
+  p.push(part('metal', place(new THREE.TorusGeometry(r * 1.07, 0.02, 5, 32).rotateY(Math.PI / 2))));
+  return p;
+}
+
+/** 괘도(둘둘 만 지도) 세움 틀(원점 = 바닥 가운데): 낮은 받침 + 비스듬히 선 종이 통 일곱 */
+export function rollMaps(): P.Part[] {
+  const p: P.Part[] = [pp(at(rbox(0.55, 0.08, 0.55, 0.015), 0, 0.04, 0), 0x6b7078), bx(0.04, 0.5, 0.5, 0x6b7078, 0.25, 0.33, 0)];
+  const cols = [0xe8dcc0, 0xd8c89a, 0xc7b88a, 0xa8c0d0, 0xe8dcc0, 0xd0b0a0, 0xc7b88a];
+  cols.forEach((c, k) => {
+    const a = (k / 7) * Math.PI * 2;
+    p.push(pp(at(cyl(0.045, 0.045, 1.5 - (k % 3) * 0.12, 8), Math.cos(a) * 0.14 + 0.04, 0.82 - (k % 3) * 0.06, Math.sin(a) * 0.14, 0, Math.sin(a) * 0.05, -Math.cos(a) * 0.05), c));
+    p.push(bx(0.03, 0.03, 0.03, 0x8a3a3a, Math.cos(a) * 0.14 + 0.04, 1.58 - (k % 3) * 0.12, Math.sin(a) * 0.14));   // 끈 매듭
+  });
+  return p;
+}
+
+/** 전면 거울 벽(원점 = 벽 면, 벽이 +x, 폭 z w, 아래 y0): 짙은 유리색 + 틀 + 이음선 + 위·아래 하이라이트 띠 + 문 쪽 유도등 초록 반사 띠 */
+export function mirrorWall(w: number, h = 2.1, y0 = 0.28): P.Part[] {
+  const cy = y0 + h / 2;
+  const p: P.Part[] = [
+    bx(0.04, h + 0.1, w + 0.1, 0x3a3f47, -0.02, cy, 0),
+    pp(at(box(0.012, h, w), -0.046, cy, 0), 0x3d607a, 0x1f3a4e),
+    pp(at(box(0.006, 0.02, w - 0.04), -0.054, y0 + 0.03, 0), 0x9ab8cc),
+    pp(at(box(0.006, 0.02, w - 0.04), -0.054, y0 + h - 0.03, 0), 0x9ab8cc),
+    pp(at(box(0.006, h * 0.8, 0.14), -0.053, cy, w * 0.17), 0x6f94b0),
+    pp(at(box(0.006, h * 0.8, 0.05), -0.054, cy, w * 0.17 + 0.2), 0x86aac4),
+    part('exitGlow', at(box(0.006, h * 0.45, 0.07), -0.054, cy + h * 0.12, -w * 0.3)),
+  ];
+  const n = Math.max(1, Math.round(w / 1.3));
+  for (let k = 1; k < n; k++) p.push(bx(0.016, h, 0.016, 0x3a3f47, -0.05, cy, -w / 2 + (w * k) / n));
+  return p;
+}
+
+/** 발레 바(길이 z 방향 len, 원점 = 바 아래 바닥 가운데, 벽이 +x): 나무 바 + 벽 고정대 */
+export function barre(len: number): P.Part[] {
+  const p: P.Part[] = [pp(at(cyl(0.03, 0.03, len, 8).rotateX(Math.PI / 2), 0, 1.0, 0), 0xc9a27a)];
+  const n = Math.max(2, Math.round(len / 1.6) + 1);
+  for (let k = 0; k < n; k++) {
+    const z = -len / 2 + 0.1 + (k * (len - 0.2)) / (n - 1);
+    p.push(bx(0.34, 0.035, 0.035, 0x3a3f47, 0.15, 1.0, z));
+    p.push(bx(0.035, 0.06, 0.07, 0x3a3f47, 0.32, 1.0, z));
+  }
+  return p;
+}
+
+/** 신발 한 짝(앞 = -x). 밑창·발등·코 */
+function shoe(col: number, z: number, x = 0): P.Part[] {
+  return [bx(0.26, 0.03, 0.1, 0xe8e6e0, x, 0.015, z), bx(0.17, 0.07, 0.092, col, x + 0.03, 0.065, z), bx(0.1, 0.055, 0.092, darker(col, 0.85), x - 0.07, 0.057, z)];
+}
+/** 신발 줄(원점 = 줄 가운데, 줄 방향 z): n 켤레 */
+export function shoePairs(n: number, seed = 0): P.Part[] {
+  const cols = [0xd04a3a, 0x3a78d8, 0x2a2e35, 0xe9e6dc, 0x4ac26a, 0xf2d24a];
+  const p: P.Part[] = [];
+  for (let k = 0; k < n; k++) { const c = cols[(k + seed) % cols.length]!, z = (k - (n - 1) / 2) * 0.3; p.push(...shoe(c, z - 0.065), ...shoe(c, z + 0.065, ((k * 7) % 3 - 1) * 0.02)); }
+  return p;
+}
+/** 신발장(원점 = 벽 면, 벽이 +x, 폭 z w): 낮은 3단 열린 칸에 신발 줄 */
+export function shoeRack(w = 2.4): P.Part[] {
+  const p: P.Part[] = [
+    bx(0.3, 0.84, 0.03, 0x9c7a52, -0.15, 0.42, -w / 2 + 0.015), bx(0.3, 0.84, 0.03, 0x9c7a52, -0.15, 0.42, w / 2 - 0.015),
+    bx(0.02, 0.84, w, 0x7a5c3a, -0.01, 0.42, 0),
+  ];
+  const pairs = Math.floor((w - 0.2) / 0.3), cols = [0xd04a3a, 0x3a78d8, 0x2a2e35, 0xe9e6dc, 0x4ac26a, 0xf2d24a, 0x8a58c8];
+  for (let t = 0; t < 3; t++) {
+    p.push(bx(0.3, 0.03, w, 0xb08a60, -0.15, 0.03 + t * 0.3, 0));
+    for (let k = 0; k < pairs; k++) {
+      if ((k + t * 3) % 4 === 3) continue;
+      const z = -((pairs - 1) * 0.3) / 2 + k * 0.3, c = cols[(k * 2 + t) % cols.length]!;
+      for (const q of [...shoe(c, -0.065), ...shoe(c, 0.065)]) p.push({ key: q.key, g: q.g.translate(-0.14, 0.045 + t * 0.3, z) });
+    }
+  }
+  return p;
+}
+
+/** 노란 위험 표지(원점 = 벽 면, 벽이 +x, 높이 1.55): 노란 마름모 판 + 검은 테 + 느낌표 + 아래 검정·노랑 줄 띠 */
+export function hazardSign(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(box(0.012, 0.5, 0.5), -0.006, 1.55, 0, 0, Math.PI / 4), 0x15171a),
+    pp(at(box(0.012, 0.44, 0.44), -0.013, 1.55, 0, 0, Math.PI / 4), 0xf2c200),
+    bx(0.006, 0.15, 0.04, 0x15171a, -0.021, 1.59, 0), bx(0.006, 0.04, 0.04, 0x15171a, -0.021, 1.45, 0),
+  ];
+  for (let k = 0; k < 7; k++) p.push(bx(0.012, 0.07, 0.08, k % 2 ? 0x15171a : 0xf2c200, -0.006, 1.12, (k - 3) * 0.08));
+  return p;
+}
+
+/** 학생 책상 가림판 한 칸(앞 = -x: 학생이 -x 쪽을 본다): 상판 + 양옆 다리판 + 앞 천 가림판 + 낮은 옆 가림판 */
+export function studyCarrel(): P.Part[] {
+  const FAB = 0x7d8a99;
+  return [
+    bx(0.55, 0.03, 0.95, 0xd9c9a8, 0, 0.72, 0, 0xb8a888),
+    bx(0.5, 0.7, 0.03, 0x8c8f94, 0, 0.35, -0.46), bx(0.5, 0.7, 0.03, 0x8c8f94, 0, 0.35, 0.46),
+    bx(0.03, 0.42, 0.95, FAB, -0.26, 0.93, 0, 0x5f6c7b),
+    bx(0.5, 0.3, 0.025, FAB, 0, 0.88, -0.47), bx(0.5, 0.3, 0.025, FAB, 0, 0.88, 0.47),
+  ];
+}
+
+/** 단순한 의자(앞 = -x): 좌판 + 등받이 + 다리 4. 색 지정 */
+export function simpleChair(col = 0x2f5f8f): P.Part[] {
+  const p: P.Part[] = [bx(0.4, 0.04, 0.4, col, 0, 0.44, 0, darker(col, 0.8)), bx(0.03, 0.32, 0.38, col, 0.19, 0.68, 0, darker(col, 0.8))];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(bx(0.03, 0.42, 0.03, 0x6b7078, sx * 0.17, 0.21, sz * 0.17));
+  return p;
+}
+
+/** 6인용 모둠 책상(긴 쪽 x 방향 1.9 × z 1.1): 상판 + 다리판 + 모둠 색 표지 */
+export function groupTable(accent: number): P.Part[] {
+  return [
+    bx(1.1, 0.04, 1.9, 0xd9cdb0, 0, 0.72, 0, 0xb8ac90),
+    bx(1.0, 0.04, 1.8, darker(0xd9cdb0, 0.9), 0, 0.68, 0),
+    bx(0.04, 0.68, 1.5, 0x8c8f94, 0, 0.34, 0),
+    bx(0.14, 0.2, 0.04, accent, 0, 0.84, 0),                                    // 모둠 색 표지
+  ];
+}
+
+/** 지난 시험 일정표(원점 = 벽 면, 벽이 +x, 가운데 높이 1.55): 흰 종이 + 머리띠 + 칸 선 + 색 칸(글자 없음) */
+export function examSchedule(w: number, h: number): P.Part[] {
+  const y = 1.55, cols = 6, rows = 5;
+  const p: P.Part[] = [bx(0.01, h, w, 0xf1efe6, -0.005, y, 0), bx(0.006, 0.1, w - 0.08, 0x3a5a8a, -0.012, y + h / 2 - 0.08, 0)];
+  const gw = w - 0.16, gh = h - 0.3, gx = -gw / 2, gy = y + h / 2 - 0.16;
+  for (let k = 0; k <= rows; k++) p.push(bx(0.004, 0.008, gw, 0x8a8e94, -0.011, gy - (gh * k) / rows, 0));
+  for (let k = 0; k <= cols; k++) p.push(bx(0.004, gh, 0.008, 0x8a8e94, -0.011, gy - gh / 2, gx + (gw * k) / cols));
+  const cells: [number, number, number][] = [[0, 1, 0xe9d36a], [1, 3, 0xf0a0a8], [2, 0, 0x9ad0a4], [2, 4, 0x7fb0d8], [3, 2, 0xe9d36a], [4, 5, 0xf0a0a8], [1, 5, 0x9ad0a4], [3, 3, 0x7fb0d8]];
+  for (const [r, c, col] of cells) p.push(bx(0.006, gh / rows - 0.02, gw / cols - 0.02, col, -0.013, gy - (gh * (r + 0.5)) / rows, gx + (gw * (c + 0.5)) / cols));
+  return p;
+}
+
+/** 단순 책상(길이 z 방향 len, 앞 = -x): 상판 + 양옆 다리판 */
+export function plainDesk(len = 1.2): P.Part[] {
+  return [
+    bx(0.6, 0.04, len, 0xc9a27a, 0, 0.74, 0, 0xa88255),
+    bx(0.55, 0.72, 0.04, 0x8c6c4a, 0, 0.36, -len / 2 + 0.03), bx(0.55, 0.72, 0.04, 0x8c6c4a, 0, 0.36, len / 2 - 0.03),
+    bx(0.02, 0.36, len - 0.1, 0x8c6c4a, 0.26, 0.5, 0),
+  ];
+}
+
+/** 우승기(원점 = 벽 면, 벽이 +x, 가운데 높이 1.8): 색 깃발 + 윗막대 + 흰 줄 둘 */
+export function banner(col: number): P.Part[] {
+  return [
+    bx(0.02, 0.03, 0.58, 0x3a3f47, -0.01, 2.27, 0),
+    bx(0.01, 0.9, 0.5, col, -0.005, 1.8, 0, darker(col, 0.8)),
+    bx(0.006, 0.05, 0.5, 0xf1efe9, -0.012, 1.95, 0), bx(0.006, 0.05, 0.5, 0xf1efe9, -0.012, 1.7, 0),
+  ];
+}
+
+/** 트로피 진열장(앞 = -x, 폭 z w, 높이 1.8): 나무 틀 + 유리 + 3단에 금빛 컵 */
+export function trophyShelf(w = 1.6): P.Part[] {
+  const p: P.Part[] = [
+    bx(0.4, 1.8, 0.04, 0x8a6a4a, 0, 0.9, -w / 2 + 0.02), bx(0.4, 1.8, 0.04, 0x8a6a4a, 0, 0.9, w / 2 - 0.02),
+    bx(0.02, 1.8, w, 0x6e5238, 0.19, 0.9, 0), bx(0.4, 0.04, w, 0x8a6a4a, 0, 1.78, 0), bx(0.4, 0.5, w, 0x7a5c3a, 0, 0.25, 0),
+    part('glass', at(box(0.01, 1.2, w - 0.08), -0.2, 1.15, 0)),
+  ];
+  for (let t = 0; t < 3; t++) {
+    const y = 0.56 + t * 0.4;
+    p.push(bx(0.36, 0.03, w - 0.08, 0xb08a60, 0, y, 0));
+    for (let k = 0; k < 4; k++) {
+      const z = -w / 2 + 0.2 + k * ((w - 0.4) / 3), h = 0.14 + ((k + t) % 3) * 0.04;
+      p.push(bx(0.1, 0.04, 0.1, 0x3a3f47, -0.02, y + 0.035, z));
+      p.push(pp(at(cyl(0.06, 0.035, h, 8), -0.02, y + 0.055 + h / 2, z), (k + t) % 2 ? 0xe3b94a : 0xc9ced4, 0xa88a30));
+    }
+  }
+  return p;
+}
+
+/** 걸이대(원점 = 벽 면, 벽이 +x, 높이 1.7): 가로 봉 + 옷걸이에 걸린 옷 여럿 */
+export function costumeRail(n = 4): P.Part[] {
+  const p: P.Part[] = [bx(0.2, 0.03, 0.03, 0x3a3f47, -0.1, 1.72, -0.9), bx(0.2, 0.03, 0.03, 0x3a3f47, -0.1, 1.72, 0.9), pp(at(cyl(0.015, 0.015, 1.9, 6).rotateX(Math.PI / 2), -0.2, 1.72, 0), 0xc9ced4)];
+  const cols = [0x2f6aa8, 0x8a3a5a, 0x2a2e35, 0xc9b07a, 0x4a8a6a];
+  for (let k = 0; k < n; k++) {
+    const z = -0.7 + k * (1.4 / Math.max(1, n - 1));
+    p.push(bx(0.04, 0.03, 0.34, 0x6b7078, -0.2, 1.68, z));
+    p.push(bx(0.06, 0.8 - (k % 2) * 0.2, 0.36, cols[k % cols.length]!, -0.2, 1.24 - (k % 2) * 0.1, z, darker(cols[k % cols.length]!, 0.8)));
+  }
+  return p;
+}
+
+/** 음향 카트(원점 = 바닥 가운데): 검은 몸통 + 스피커 원 둘 + 초록 켜짐 점 + 바퀴 */
+export function speakerCart(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(rbox(0.5, 0.9, 0.7, 0.02), 0, 0.5, 0), 0x2a2e35, 0x1c1f24),
+    pp(at(cyl(0.16, 0.16, 0.03, 14).rotateZ(Math.PI / 2), -0.26, 0.68, -0.17), 0x15171a), pp(at(cyl(0.16, 0.16, 0.03, 14).rotateZ(Math.PI / 2), -0.26, 0.68, 0.17), 0x15171a),
+    bx(0.52, 0.04, 0.74, 0x3a3f47, 0, 0.97, 0),
+    part('exitGlow', at(box(0.008, 0.016, 0.016), -0.262, 0.36, 0.25)),
+  ];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(bx(0.07, 0.08, 0.07, 0x22262c, sx * 0.2, 0.04, sz * 0.3));
+  return p;
+}
+
+/** 세워 둔 말린 요가·무용 매트(원점 = 바닥 가운데) */
+export function rolledMats(): P.Part[] {
+  return [0x6a4a9a, 0x2a8a8a, 0xc0508a].map((c, k) => pp(at(cyl(0.12, 0.12, 1.1, 12), (k % 2) * 0.1, 0.55, k * 0.27 - 0.27), c, darker(c, 0.8)));
+}
+
+/** 물리 시연 회로판(앞 = -x, 원점 = 바닥 가운데로 놓고 높이는 호출 쪽에서 h0 로): 세운 나무 판 + 초록 회로 + 전구 둘 + 건전지 + 색 도선 */
+export function circuitDemo(): P.Part[] {
+  const p: P.Part[] = [
+    bx(0.03, 0.5, 0.78, 0xb08a60, 0, 0.3, 0, 0x8c6c4a),
+    bx(0.012, 0.42, 0.7, 0x2a7a4a, -0.02, 0.3, 0, 0x1f5c38),
+    bx(0.3, 0.03, 0.4, 0x6b7078, 0.14, 0.04, 0),                                                   // 뒤 받침
+    bx(0.03, 0.34, 0.03, 0x6b7078, 0.08, 0.14, 0, 0),
+    bx(0.04, 0.16, 0.1, 0x2a2e35, -0.04, 0.16, -0.27), bx(0.02, 0.03, 0.08, 0xe3b52a, -0.065, 0.2, -0.27),   // 건전지 상자
+    bx(0.012, 0.012, 0.28, 0xe0463c, -0.032, 0.35, 0), bx(0.012, 0.012, 0.28, 0x15171a, -0.032, 0.25, 0),
+    bx(0.012, 0.1, 0.012, 0xe0463c, -0.032, 0.3, -0.14), bx(0.012, 0.1, 0.012, 0x15171a, -0.032, 0.3, 0.14),
+  ];
+  for (const z of [-0.12, 0.2]) {
+    p.push(pp(at(cyl(0.025, 0.025, 0.05, 8).rotateZ(Math.PI / 2), -0.052, 0.3, z), 0x8a9098));   // 소켓
+    p.push(pp(at(sphere(0.058, 10, 8), -0.1, 0.3, z), 0xdfe6ea, 0xaebcc4));                          // 전구(꺼짐, 뽀얀 유리)
+    p.push(bx(0.006, 0.03, 0.008, 0x2a2e35, -0.1, 0.3, z));                                        // 필라멘트
+  }
+  return p;
+}
+
+/** 실물화상기 카트(원점 = 바닥 가운데): 낮은 상자 + 기둥 + 카메라 팔 */
+export function docCameraCart(): P.Part[] {
+  return [
+    pp(at(rbox(0.5, 0.78, 0.66, 0.015), 0, 0.42, 0), 0x8c98a4, 0x6a7580),
+    bx(0.6, 0.03, 0.76, 0xd7dadd, 0, 0.84, 0),
+    bx(0.3, 0.02, 0.4, 0x2a2e35, -0.05, 0.87, 0),
+    bx(0.03, 0.55, 0.03, 0x3a3f47, 0.2, 1.13, 0),
+    bx(0.3, 0.04, 0.08, 0x3a3f47, 0.04, 1.4, 0),
+    bx(0.08, 0.06, 0.1, 0x15171a, -0.12, 1.38, 0),
+    ...[-1, 1].flatMap((sz) => [-1, 1].map((sx) => bx(0.07, 0.08, 0.07, 0x22262c, sx * 0.2, 0.04, sz * 0.28))),
+  ];
+}
+
+// ── 매점 부품 ──
+/** 아이스크림 냉동고(원점 = 바닥 가운데, 앞 = -x, 폭 z 1.5): 흰 몸 + 위 유리 + 안의 차가운 빛 + 아이스크림 색 줄 */
+export function chestFreezer(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(rbox(0.72, 0.8, 1.5, 0.02), 0, 0.4, 0), 0xe4e6e8, 0xc4c8cc),
+    bx(0.74, 0.04, 1.52, 0x9aa0a6, 0, 0.82, 0),
+    part('wcGlow', at(box(0.6, 0.012, 1.34), 0, 0.82, 0)),
+    part('glass', at(box(0.64, 0.012, 1.38), 0, 0.875, 0)),
+    bx(0.012, 0.06, 1.3, 0x3a78d8, -0.366, 0.56, 0),
+  ];
+  const cols = [0xe0463c, 0xf2d24a, 0x7fb0d8, 0xe8a0b8, 0x8ac08a, 0xf4f1e8];
+  for (let k = 0; k < 9; k++) p.push(bx(0.5, 0.03, 0.08, cols[k % 6]!, 0, 0.84, -0.6 + k * 0.15));
+  return p;
+}
+
+/** 계산대(원점 = 바닥 가운데, 앞 = -x 쪽이 손님, 길이 z): 나무 몸통 + 흰 상판 + 포스기 + 동전 쟁반 + 사탕 통 + 엎어 둔 팻말 */
+export function checkoutCounter(len = 2.4): P.Part[] {
+  return [
+    pp(at(rbox(0.7, 1.0, len, 0.012), 0, 0.5, 0), 0xc9a27a, 0xa88255),
+    bx(0.78, 0.05, len + 0.06, 0xe9e7e0, 0, 1.025, 0),
+    bx(0.3, 0.05, 0.36, 0x2a2e35, 0.1, 1.075, -0.6),
+    pp(at(rbox(0.03, 0.2, 0.3, 0.008), 0.0, 1.2, -0.6, 0, 0, 0.35), 0x15171a),
+    part('screen', at(box(0.006, 0.16, 0.26), -0.016, 1.2, -0.6)),
+    pp(at(cyl(0.12, 0.12, 0.02, 12), -0.1, 1.062, 0.2), 0x7a8088),
+    ...[0xe0463c, 0xf2d24a, 0x4ac26a].map((c, k) => pp(at(cyl(0.05, 0.05, 0.16, 8), 0.2, 1.13, 0.55 + k * 0.14), c)),
+    pp(at(rbox(0.03, 0.24, 0.42, 0.006), -0.02, 1.2, 0.9, 0, 0, -0.3), 0xf2eee2),                 // 엎어 둔 '준비 중' 팻말(뒷면, 글자 없음)
+    bx(0.01, 0.03, 0.42, 0xc4302b, 0.0, 1.13, 0.9),
+  ];
+}

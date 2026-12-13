@@ -10,11 +10,12 @@ import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
 import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, makeRm, type Rm, type Xf } from './furn';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { partitionGeom } from './partition';
+import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
 import { paperQuad } from '../art/paper';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
-  paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard,
+  paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -821,10 +822,17 @@ function buildLab(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.3, 6), 0x6b7078), rm.x0 + 1.4, rm.base + 1.2, rm.cz - 0.9));
     rm.b.add('props', at(paint(box(0.02, 0.9, 1.5), 0xc9c4b0), rm.x0 + 0.04, rm.base + 1.6, rm.z1 - 1.4));          // 세계지도
     blk(rm, 0.5, 0.25, 0.4, cols[0]! + 0.0, 0.95, rows[0]!, 0x8a7a62);                                                // 암석 표본 상자
-    // 창가(복도 반대편 = 먼 벽)의 굴절 망원경
-    const tz = rm.sgn > 0 ? rm.z1 - 0.7 : rm.z0 + 0.7, tx = rm.x1 - 1.4;
-    rm.b.add('props', at(paint(cyl(0.05, 0.07, 0.45, 8), 0xf4f4f0), tx, rm.base + 1.1, tz, 0, 0.0, -0.9));
-    for (let k = 0; k < 3; k++) rm.b.add('metal', at(cyl(0.012, 0.012, 1.0, 5), tx + Math.cos(k * 2.1) * 0.25, rm.base + 0.5, tz + Math.sin(k * 2.1) * 0.25, 0, Math.sin(k * 2.1) * 0.25, -Math.cos(k * 2.1) * 0.25));
+    // 먼 벽 띠창(가운데) 바로 아래의 굴절 망원경: 삼발이 + 창을 향해 든 흰 경통 — 문에서 보면 띠창의 달과 함께 읽힌다(T3-46c)
+    const tz = rm.sgn > 0 ? rm.z1 - 1.0 : rm.z0 + 1.0, tx = rm.cx + 0.4, tip = rm.sgn > 0 ? 1 : -1;
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.094 + 0.5;
+      rm.b.add('metal', at(cyl(0.014, 0.014, 1.1, 5), tx + Math.cos(a) * 0.2, rm.base + 0.55, tz + Math.sin(a) * 0.2, 0, -Math.sin(a) * 0.36, Math.cos(a) * 0.36));
+    }
+    rm.b.add('props', at(paint(box(0.2, 0.05, 0.2), 0x2a2e35), tx, rm.base + 1.1, tz));
+    rm.b.add('props', at(paint(cyl(0.055, 0.075, 0.95, 10), 0xf4f4f0, 0xd4d4cc), tx, rm.base + 1.38, tz + tip * 0.36, 0, 0.9 * tip, 0));   // 경통(창 쪽으로 기울임)
+    rm.b.add('props', at(paint(cyl(0.085, 0.085, 0.06, 10), 0x1a1d22), tx, rm.base + 1.65, tz + tip * 0.74, 0, 0.9 * tip, 0));            // 대물렌즈 덮개
+    rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.14, 6), 0x2a2e35), tx, rm.base + 1.02, tz - tip * 0.1, 0, -0.9 * tip, 0));                // 접안부
+    solid(rm, tx, tz, 0.6, 0.6, 1.2);
   } else if (id.includes('chem')) {
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { rm.b.add('glass', at(cyl(0.05, 0.06, 0.16, 8), cols[0]!, rm.base + 1.04, rows[0]! - 0.56 + k * 0.28)); rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 8), c), cols[0]!, rm.base + 0.99, rows[0]! - 0.56 + k * 0.28)); });   // 문에서 가장 가까운 앞 실험대(T3-46b)
@@ -836,6 +844,7 @@ function buildLab(rm: Rm): void {
       rm.b.add('metal', at(cyl(0.01, 0.01, 0.9, 5), rm.x0 + 0.5 + k * 0.0, rm.base + 0.45, rm.z1 - 0.5 - k * 0.18));
     }
     blk(rm, 0.4, 0.2, 0.3, cols[0]!, 0.95, rows[1]! + 0.5, 0x3a3f47);                                                   // 전원장치
+    put(rm, circuitDemo(), cols[0]! - 0.1, rows[1]! + 0.05, face(-1, -1), 0.95);                                         // 문에서 보이는 앞 실험대 위 시연 회로판(전구 둘, T3-46c)
   } else if (id.includes('bio')) {
     for (const x of cols) for (const z of rows) {
       blk(rm, 0.1, 0.28, 0.1, x - 0.1, 0.95, z + 0.3, 0x2a2e35); blk(rm, 0.12, 0.04, 0.16, x - 0.1, 0.95, z + 0.3, 0x2a2e35);   // 현미경 6대
@@ -1237,6 +1246,15 @@ function buildExit(rm: Rm): void {
   // 투명 아크릴 꽂이 진열대(홍보물·잡지) + 벤치
   for (let k = 0; k < Math.max(1, Math.floor(rm.w / 3.5)); k++) {
     const x = rm.x0 + 1.4 + k * 3.2, z = rm.z0 + 0.4;
+    // 복도 쪽(북쪽) 문을 가리면 서쪽 벽에 세로로 붙인다: 문 폭과 문 앞 1.5m 는 비운다(T3-46c)
+    const blocks = rm.r.doors.some((d) => !d.isExit && Math.abs(d.pos.z - rm.r.rect.z0) < 0.2 && Math.abs(d.pos.x - x) < 0.7 + 0.9);
+    if (blocks) {
+      const wx = rm.x0 + 0.2, wz = rm.z0 + 3.4 + k * 1.6;
+      blk(rm, 0.35, 1.4, 1.4, wx, 0, wz, 0xe0e0e4, 0xc0c0c4);
+      for (let t = 0; t < 3; t++) for (let m = 0; m < 4; m++) sq(rm, 0.01, 0.2, 0.34, wx + 0.1, 0.45 + t * 0.32, wz - 0.5 + m * 0.34, BOOKS[(k + t + m) % BOOKS.length]!);
+      solid(rm, wx, wz, 0.4, 1.4, 1.4);
+      continue;
+    }
     blk(rm, 1.4, 1.4, 0.35, x, 0, z, 0xe0e0e4, 0xc0c0c4);
     for (let t = 0; t < 3; t++) for (let m = 0; m < 4; m++) sq(rm, 0.34, 0.2, 0.01, x - 0.5 + m * 0.34, 0.45 + t * 0.32, z + 0.1, BOOKS[(k + t + m) % BOOKS.length]!);
     solid(rm, x, z, 1.4, 0.4, 1.4);
@@ -1551,13 +1569,14 @@ function extraHealth(rm: Rm): void {
 const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
   '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': buildLoungeRoom, '2f-lounge-f': buildLoungeRoom, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
   '1f-meeting': buildMeeting1F, '1f-admin': buildAdmin, '1f-counsel': buildCounsel, '1f-print': buildPrint, '1f-sci-prep': buildSciPrep, '1f-data': buildData,
+  ...B1_BUILDERS,   // 지하층(T3-46c): roomsB1.ts
 };
 /** type 별 꾸밈(교무실·도서관 등) 뒤에 id 로 덧붙이는 보완 */
 const ROOM_EXTRAS: Record<string, (rm: Rm) => void> = {
   '1f-office': extraOffice1F, '1f-library': extraLibrary, '1f-broadcast': extraBroadcast, '1f-art': extraArt, '1f-health': extraHealth,
 };
 /** type 꾸밈 함수 안에서 직접 고친 방(보완이 함수 안에 있는 방) */
-const TOUCHED_IN_TYPE = ['1f-bio', '1f-chem'];
+const TOUCHED_IN_TYPE = ['1f-bio', '1f-chem', 'b1-earth', 'b1-physics'];
 /** office 줄에서 buildOffice 가 id 로 나누는 방 */
 const OFFICE_DECOR = ['2f-g1-office', '2f-g2-office'];
 /** 방 id 별 전용 꾸밈이 있는 방 전부(roomDecor.ts 의 'done' 과 같아야 한다 — 단위 테스트) */

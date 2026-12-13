@@ -14,7 +14,7 @@
   "floors": [
     { "id": "B1", "name": "지하층", "south": [
         {"id":"b1-store","name":"매점","type":"store","w":1,"zone":"end"},
-        {"id":"b1-pine","name":"소나무방","type":"room","w":1},
+        {"id":"b1-pine","name":"소나무각","type":"room","w":1},
         {"id":"b1-ulti","name":"얼티룸","type":"room","w":1},
         {"id":"b1-edutech","name":"에듀테크실","type":"edutech","w":1.5},
         {"id":"b1-art2","name":"예능실","type":"room","w":0.8},
