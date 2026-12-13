@@ -701,6 +701,7 @@
   추가(P-25 ③): 읽기에 GDD 4절 '잡힘' 하위 2줄, SPACES office(달력·분실물 상자 자리).
   그림(H-33 완료): client/public/img/cocoa.webp(잡힘 컷), ending.webp(엔딩 컷), title.webp, note-paper.webp. 할 일 메모의 ✓ 부품 check.ts와 종이 paperSheet.ts를 결과 체크리스트가 다시 쓴다(T4-2a). 탈출 알림 글자는 서버 코드에서 data/lines.json으로 옮길 것(T4-1a 메모 — server-dev에 키 이름만 알려 주면 총괄이 넘김). 커밋은 총괄.
   결과(12/13, client-dev): ui/finale.ts·finale.css(B5 문+조 체크 ✓·엔딩 분기 low/mid/full, B6 전원 체크리스트+여백 순위·코코아 표시·시간 초과 시 ending.timeout, B7 에필로그), ui/morning.ts(아침 5초, 쪽지 3장↑ 소보로빵, 내 시점 합장), night.ts 'end' 소리·B0 타이머 가드, game.ts 연결, tools/finale-capture.ts. typecheck·build·test 430 통과. 남음: lines.json `ending.cocoaMark`("코코아") 추가 요청(없으면 ✓만), 탈출 알림 글자 이전은 server-dev 키 이름 필요, 7장 에필로그 '간식 상자 채우기' 한 컷·학생 합장 연출·art-director 컷 확인 미구현, 실서버 좌석에서 아침 컷 위치 확인은 T4-6.
+  art-director 확인(12/13 총괄 요청): tools/out/finale/·finale-solo/·style/ 사진 — B5 엔딩 그림 위 체크리스트와 자막, B6 전체 체크리스트 종이(조 머리줄 높이가 조금씩 어긋남), B7 '나도 퇴근', 아침 교실(칠판에 밤 단서 글씨가 남아 있음 — 아침엔 지울지), 대기 화면 멋 토글 3개(지금 sans 굵은 글씨 기본 버튼처럼 보임), 물티슈 닦임 사선 무늬, 거울 패널. 남은 연출: 쪽지 7장 간식 상자 채우기 컷, 아침 합장(지금은 시점 고개 숙임으로 대신) — 할지 말지 판단.
 - [x] **T4-4 콘텐츠 확장** · content-writer(12/13 규칙: Gemini는 검수만 → 쓰기는 Claude, 검수는 T4-5 Neon; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
@@ -711,9 +712,10 @@
 
 - [x] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
   결과(12/13, Neon H-32 → 총괄): 퀴즈·퍼즐·ui.puzzle 직접 교정(docs/reviews/2026-12-13-t45-korean.md (가)), 퀴즈 정답 인덱스 오류 0, 교무부장님 대사 제안 9줄 모두 채택(STORY 3절). 기획 판단 2건은 Q-16(카페 금고 답 710/722, 동시 스위치 prompt '방화문' vs 보상 '출입증'). 글꼴 다시 만듦 618.9KB.
-- [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
+- [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · qa-runner(sonnet) + server-dev(opus, 테스트 모드 정답 받기 서버 몫이 필요하면) — 12/13 규칙: Astra는 소재만
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
   추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).
+  총괄 메모(12/13): T4-3 연출은 tools/finale-solo-capture.ts(?mode=solo 실제 Room, 탈출 강제)로 B5→B6→B7→아침까지 한 번 돌았음. 이 테스트는 봇 여러 명이 실제 퍼즐을 풀어 나가는 쪽. 아침 컷은 실제 좌석 배정 자리에서 확인(T4-3 결과의 넘김).
 - [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + client-dev(대기 화면 토글 3개 — 12/13 규칙: Astra는 소재만 · 거울에서 다시 바르기·물티슈 연출, T4-3 다음) — 대사는 data/lines.json `style`.
   결과(12/13, client-dev): ui/styleUi.ts·styleUi.css(대기 토글 3개+'눈에 잘 띈다', 밤 화장실 거울 다시 바르기 2초, 잡힌 뒤 물티슈 3초 hold), remote.ts ch.setStyle·setGym, 메모 별 한 줄, 결과 체크리스트 별·'완전 범죄', lines.json ui.style 추가(tint·hood·earring·noticeable·mirror·wipe), tools/style-capture.ts(solo 실제 Room: 토글·거울 style 3→7·물티슈 →24 확인). 남음: 잡힘 연출의 캐릭터 입술 닦임 한 컷은 art 쪽, server-dev 몫은 이미 c16da20.
   결과(12/13, server-dev 몫 ✓): 새 server/src/style.ts(순수 판정)·style.test.ts 16개. C `style {style, at?}`(대기 토글 / 밤 wc 수도꼭지 거울 TINT·EARRING만, MIRROR_S 2초 묶임) · C `wipe {hold}`(누적 WIPE_S 3초, 안 하면 releaseAt에 저절로, 지우기 전 구출 거부) · 시야 SIGHT+2m×개수 · 탈출 때 개수×SCORE.STYLE 50 · `STYLE_WIPED`(16, 메모 줄 긋기용). 잡힘 대사 = lines.style.spotNight[틴트·후드·귀걸이 순 짝](켠 것 중 하나), spotDay는 서버 안 씀(낮 순찰 없음), wipe·selfWipe는 짝 없음(클라 연출이 고름). 남음: Astra 토글 UI(C style 보내기), client-dev 거울·물티슈 연출(C wipe hold, roster style로 ch.setStyle/setGym). typecheck·test 430·build 통과.
