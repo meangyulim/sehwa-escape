@@ -100,6 +100,18 @@ class Engine {
     if (this.stored.mode === 'off') return false;
     return ch !== 'common' || this.stored.mode === 'earphone';
   }
+  /** why a file of this channel cannot be heard on this device right now (null = audible); short dev token for the sound test */
+  whyMuted(ch: Channel): string | null {
+    if (this.role === 'teacher') return !this.stored.teacher ? 'speaker off' : ch === 'personal' ? 'personal: student only' : null;
+    if (this.stored.mode === 'off') return 'muted';
+    return ch === 'common' && this.stored.mode !== 'earphone' ? 'common: earphone only' : null;
+  }
+  /** play now, or load the file first and play when it arrives (for clicks on a not-yet-loaded file) */
+  playSoon(name: SampleName, o: PlayOpts = {}): void {
+    if (this.buffers.has(name)) { this.play(name, o); return; }
+    if (!this.ctx || !this.allows(o.ch ?? SAMPLES[name].ch)) return;
+    void this.fetch(name).then(() => { this.play(name, o); });
+  }
   /** the whole device is silent (muted student, teacher speaker off) */
   get silent(): boolean { return this.role === 'teacher' ? !this.stored.teacher : this.stored.mode === 'off'; }
   onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }

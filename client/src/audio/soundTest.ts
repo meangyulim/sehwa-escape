@@ -13,6 +13,7 @@ h1{font-size:18px;margin:6px 0}h2{font-size:14px;margin:18px 0 6px;color:#ffc878
 button{min-height:44px;min-width:44px;padding:0 14px;border:2px solid #f3eee2aa;border-radius:10px;background:#1c2a44;color:#f3eee2;font:inherit;touch-action:manipulation}
 button.on{background:#ffc878;color:#10182a;border-color:#ffc878}
 button.dim{opacity:.45}
+button small{display:block;font-size:10px;color:#ffc878}
 .meta{font-size:12px;color:#c9c3b3}
 #log{position:fixed;right:8px;bottom:8px;background:#0008;padding:6px 10px;border-radius:8px;font:12px/1.4 ui-monospace,monospace}
 `;
@@ -58,6 +59,8 @@ export async function seamReport(names: SampleName[] = SAMPLE_NAMES.filter(n => 
 }
 
 export function soundTest() {
+  // the test page starts on the widest setting so nothing is silent by default (overwrites the saved choice: dev page)
+  engine.setMode('earphone');
   (window as unknown as { __seam?: typeof seamReport }).__seam = seamReport;
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
   const root = document.createElement('main'); document.body.append(root);
@@ -103,13 +106,20 @@ export function soundTest() {
     const row = section(root, g);
     for (const n of names) {
       const def = SAMPLES[n];
-      row.append(btn(`${n} ${def.sec.toFixed(1)}s`, b => {
+      const nb = btn(`${n} ${def.sec.toFixed(1)}s`, b => {
         if (def.loop || def.bus !== 'sfx') {
           const on = !b.classList.contains('on'); b.classList.toggle('on', on);
           engine.setLoop(`test:${n}`, on ? { name: n, once: !def.loop, fade: .3 } : null);
-        } else engine.play(n);
-      }, engine.has(n) ? '' : 'dim'));
+        } else engine.playSoon(n);
+      }, ''); nb.dataset.n = n; row.append(nb);
     }
   }
-  setInterval(() => { root.querySelectorAll('button.dim').forEach(b => { const n = (b.textContent ?? '').split(' ')[0] as SampleName; if (engine.has(n)) b.classList.remove('dim'); }); }, 800);
+  // dim a button that is not audible on the current device setting, with the reason underneath
+  const mark = () => root.querySelectorAll<HTMLButtonElement>('button[data-n]').forEach(b => {
+    const why = engine.whyMuted(SAMPLES[b.dataset.n as SampleName].ch);
+    b.classList.toggle('dim', !!why);
+    let small = b.querySelector('small');
+    if (why) { if (!small) small = b.appendChild(document.createElement('small')); small.textContent = why; } else small?.remove();
+  });
+  mark(); engine.onChange(mark); setInterval(mark, 800);
 }
