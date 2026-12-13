@@ -48,7 +48,8 @@ cloudflared tunnel route dns sehwa game.<도메인>
 - 주소를 손으로 한 번만 올리기: `powershell -File server\scripts\start-tunnel.ps1 -SetUrl wss://<주소>`
 - 미니PC의 git이 push할 수 있어야 한다(GitHub 로그인 또는 이 저장소 전용 토큰을 git 자격 증명 관리자에 저장 — 토큰을 파일에 쓰지 않는다).
 - 수업 직전에 미니PC를 재시작했다면 Pages 배포가 끝났는지(Actions 탭 초록색) 확인하고 들어간다.
-- push 없이 시험만: `powershell -File server\scripts\start-tunnel.ps1 -NoPush`
+- push 없이 시험만: `powershell -File server\scripts\start-tunnel.ps1 -NoPush [-Minutes 30]` — 시험 복사본은 진짜 관리 프로그램과 다른 뮤텍스·pid·로그(`*-test`)를 써서 상시 터널을 막지 않고, cloudflared를 다시 띄우지 않으며 `-Minutes`(기본 30분) 뒤 스스로 끝난다(T3-15).
+- 올릴 때 비교 대상은 작업 트리가 아니라 원격(`@{u}` = origin/main)의 config.json이다. commit이 실패하면(user.email 없음 등) config.json을 HEAD로 되돌리고 `-SetUrl`은 종료 코드 1로 끝난다 → 다음 시도·watchdog이 다시 올린다. 이미 하나가 돌고 있어 나갈 때는 쥔 프로세스(pid·명령줄)를 로그에 남긴다.
 
 ## 4. 확인 순서 (⛳ 선생님)
 1. 미니PC `logs/server-*.log`에 `listening 8787`, `logs/tunnel-*.log`에 터널 주소.
