@@ -173,7 +173,7 @@ export function createNight(c: NightCtx) {
   const edge = new EdgeSqueeze();
   // T3-70: the heartbeat (own device only) and the opening hide spot (STORY B1a)
   const heart = new Heart(vol => c.audio.play('heartBeat', undefined, { level: vol }));
-  const hideFx = new HideOpenFx({ latch: () => c.audio.sample('lock-open', undefined, { db: -2 }) });
+  const hideFx = new HideOpenFx({ latch: () => c.audio.sample('hide-latch') });
   let foundAt = -99;     // clock time the hide spot finished opening on me: the caught cut waits a beat so the line and the light read
   const cocoa = new CocoaWait(
     { lines: lines.caughtSelf, ready: ui.selfRelease[0] ?? '', leave: ui.cocoaLeave },

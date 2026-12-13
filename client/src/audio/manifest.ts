@@ -63,6 +63,9 @@ export const SAMPLES = {
   'lock-open': S('sfx', 'personal', -4, 1, .4),
   'wipe': S('sfx', 'personal', -2, 2, .6),
   'mic-click': S('sfx', 'personal', -2, 1, .3),
+  // T3-70b (H-31, CC0): heart beat (one thump pair, looped by the game at 60..120 bpm) and the hide-spot latch the chaser opens
+  'heart-beat': S('sfx', 'personal', -4, 1, .4),
+  'hide-latch': S('sfx', 'personal', -4, 1, .52),
   'kettle': S('amb', 'personal', -12, 3, 3, { range: 4, loop: true }),
   'fluor': S('amb', 'personal', -18, 3, 3, { range: 5, loop: true }),
   // bells and pen

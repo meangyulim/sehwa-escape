@@ -93,9 +93,9 @@ export class GameAudio {
       return;
     }
     if (name === 'heartBeat') {
-      // 파일이 생기면 'heart-beat' 표본(SOUND_ASSETS 후보)을 먼저 쓰고, 없으면 낮은 두 박(쿵-쿵)을 합성한다
+      // 'heart-beat' 표본(H-31)을 쓰고, 파일이 아직 안 받아졌을 때만 낮은 두 박(쿵-쿵)을 합성한다
       const lv = Math.max(0, Math.min(1, o.level ?? 1));
-      if (engine.has('heart-beat' as SampleName)) engine.play('heart-beat' as SampleName, { level: lv });
+      if (engine.has('heart-beat')) engine.play('heart-beat', { level: lv });
       else if (engine.running_ && engine.allows('personal')) this.heartSynth(lv);
       return;
     }
