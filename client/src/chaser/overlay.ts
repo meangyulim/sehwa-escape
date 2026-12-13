@@ -43,7 +43,7 @@ const CSS = `
  background:var(--grain),var(--amber);box-shadow:0 4px 0 var(--amber-deep);font:800 16px var(--sans);pointer-events:auto}
 .cv-cut.cw .cv-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--amber-deep);background:var(--grain),var(--amber)}
 .cv-cut.cw .cv-btn.on{display:block}
-@media (max-width:775px){.cv-cut.cw{left:max(16px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 132px);width:min(230px,60vw)}}
+@media (max-width:775px),(max-height:460px){.cv-cut.cw{left:max(16px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 132px);width:min(230px,60vw)}}
 `;
 
 function injectCss(): void {

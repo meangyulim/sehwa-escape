@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes debug globals on window */
 // 멋 부리기 캡처 (T4-7 client): ?mode=solo 실제 Room 에서 대기 토글 / 화장실 거울 / 잡힌 뒤 물티슈를 찍는다.
-//   npx tsx tools/style-capture.ts [--out tools/out/style]
+//   npx tsx tools/style-capture.ts [--out tools/out/style] [--size 844x390]  (폭 900 이하면 터치 기기로 연다)
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -21,7 +21,9 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const errors: string[] = [];
 const solo = (code: string) => `(() => { const room = window.__solo.room; const p = [...room.players.values()][0]; ${code} })()`;
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const [vw, vh] = arg('size', '1280x800').split('x').map(Number) as [number, number];
+  const touch = vw <= 900;
+  const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch });
   // 1) waiting screen toggles
   let page = await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));

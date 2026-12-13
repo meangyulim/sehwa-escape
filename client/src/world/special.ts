@@ -12,7 +12,6 @@ import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { partitionGeom } from './partition';
 import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
-import { paperQuad } from '../art/paper';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
@@ -689,13 +688,8 @@ function buildHoldOffice(room: Rm): void {
     skirting(rm, 'x', rm.x0, rm.x1, rm.z0, 1, corr);
     skirting(rm, 'z', rm.z0, rm.r.rect.z1 - (T + 0.1) / 2, rm.x0, 1);
   }
-  // 서쪽 벽: 열쇠함(퍼즐) · 큰 달력(단서)
+  // 서쪽 벽: 열쇠함(퍼즐). 큰 달력(단서)은 대기석 쪽 벽(SPACES office: '달력은 대기석 쪽 벽, 지금 게시판 자리')으로 — 아래 탕비 선반 위
   P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
-  const cal = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({
-    map: textTexture([{ text: '12월', x: 128, y: 44, size: 50, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((cc) => ({ text: String(r * 7 + cc + 1 > 31 ? '' : r * 7 + cc + 1), x: 22 + cc * 34, y: 100 + r * 44, size: 24, color: cc === 0 ? '#c4452f' : '#2a2e35' })))], 256, 300, '#f4f0e4'), roughness: 0.9, color: 0xbab6aa,
-  }));
-  cal.position.set(rm.x0 + 0.03, rm.base + 1.6, rm.cz + 1.6); cal.rotation.y = Math.PI / 2;
-  rm.ch.innerGroup.add(cal);
 
   // ---- 동쪽: 대기석(소파 3 + 보조 의자 2) · 낮은 탁자 · 러그 · 스탠드 · 탕비 선반 ----
   const SOFA_C = 0x7a4636, CUSH = 0x95604a;            // 짙은 밤색 가죽: 호박빛 아래 가장 아늑하게 읽힌다
@@ -760,11 +754,30 @@ function buildHoldOffice(room: Rm): void {
     rm.b.add('props', at(paint(cyl(0.012, 0.02, 0.07, 6).rotateZ(0.9), 0xe8e6e0), kx - 0.11, rm.base + 1.08, kz - 0.35));   // 주둥이
     sq(rm, 0.22, 0.02, 0.22, kx, 0.9, kz - 0.35, 0x3a3f47);
     rm.b.add('ledRed', at(box(0.012, 0.02, 0.03), kx - 0.1, rm.base + 0.93, kz - 0.35));
-    // 게시판(탕비 선반 위): 코르크 판 + 일정표·안내문 몇 장
-    blk(rm, 0.04, 0.82, 1.3, rm.x1 - 0.03, 1.25, kz + 0.05, 0x9a7048, 0x7a5636);
-    blk(rm, 0.03, 0.88, 1.36, rm.x1 - 0.012, 1.22, kz + 0.05, 0xc9c4b6);
-    for (const [pi, dz, dy, w, h] of [[1, -0.38, 0.12, 0.3, 0.4], [3, 0.0, 0.18, 0.28, 0.36], [6, 0.38, 0.1, 0.3, 0.4], [4, -0.16, -0.24, 0.24, 0.3], [1, 0.26, -0.22, 0.22, 0.28]] as const) {
-      rm.b.add('paper', at(paint(paperQuad(pi, w, h).rotateY(Math.PI).rotateX((rm.rnd() - 0.5) * 0.06), 0xf3ecdc), rm.x1 - 0.056, rm.base + 1.66 + dy, kz + 0.05 + dz));
+    // 큰 달력(탕비 선반 위, 열쇠함 단서 T4-2-2 · SPACES office): 대기석 8자리 어디서나 동그라미 두 날짜가 읽히는 크기(0.9×1.2m, 3m에서 숫자 약 18px).
+    // 잡힌 학생의 단서 = 그 날짜에 빨간 동그라미(rm.ctx.calendar). 기본 그림은 복사해 두고 지울 때 되돌린다
+    {
+      const S = 2;   // 512×600 캔버스(동그라미·숫자가 흐려지지 않게)
+      const calTex = textTexture([{ text: '12월', x: 128 * S, y: 44 * S, size: 50 * S, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((cc) => ({ text: String(r * 7 + cc + 1 > 31 ? '' : r * 7 + cc + 1), x: (22 + cc * 34) * S, y: (100 + r * 44) * S, size: 24 * S, color: cc === 0 ? '#c4452f' : '#2a2e35' })))], 256 * S, 300 * S, '#f4f0e4');
+      calTex.anisotropy = 4;
+      const cal = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({ map: calTex, roughness: 0.9, color: 0xbab6aa }));
+      cal.position.set(rm.x1 - 0.035, rm.base + 1.56, kz + 0.05); cal.rotation.y = -Math.PI / 2;
+      rm.ch.innerGroup.add(cal);
+      blk(rm, 0.02, 0.05, 0.12, rm.x1 - 0.02, 2.17, kz + 0.05, 0x3a3f47);                                      // 거는 고리
+      const cv = calTex.image as HTMLCanvasElement, g = cv.getContext('2d')!;
+      const plain = g.getImageData(0, 0, cv.width, cv.height);
+      rm.ctx.calendar = {
+        set(days) {
+          g.putImageData(plain, 0, 0);
+          g.strokeStyle = '#c4452f'; g.lineWidth = 4 * S; g.lineCap = 'round';
+          for (const d of days) {
+            if (d < 1 || d > 31) continue;
+            const r = Math.floor((d - 1) / 7), cc = (d - 1) % 7;
+            g.beginPath(); g.ellipse((22 + cc * 34) * S, (100 + r * 44) * S, 17 * S, 15 * S, -0.15, 0.2, Math.PI * 2.08); g.stroke();   // 펜으로 한 번에 그린 동그라미(끝이 살짝 겹침)
+          }
+          calTex.needsUpdate = true;
+        },
+      };
     }
     sq(rm, 0.22, 0.17, 0.3, kx, 0.9, kz + 0.1, 0x7a4a2a);
     sq(rm, 0.23, 0.05, 0.31, kx, 1.07, kz + 0.1, 0xc4452f);
