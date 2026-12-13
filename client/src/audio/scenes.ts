@@ -15,7 +15,9 @@ export function waitMusic(on: boolean): void {
 
 /** 방송 차임: 330→440→550 Hz, 0.45초 간격 (SOUND.md). 같은 종 표본의 음높이만 바꾼다. */
 export function broadcastChime(personal = false): void {
-  [.75, 1, 1.25].forEach((rate, i) => engine.play('bell', { rate, delay: i * .45, length: .9, ch: personal ? 'both' : undefined }));
+  // a lure broadcast opens with the mic pop (N10), then the chime
+  if (personal) engine.play('mic-click');
+  [.75, 1, 1.25].forEach((rate, i) => engine.play('bell', { rate, delay: (personal ? .3 : 0) + i * .45, length: .9, ch: personal ? 'both' : undefined }));
 }
 
 /** 낮 한 컷(A0, 20초). elapsed = 컷이 시작된 지 몇 초 지났나(늦게 들어오면 지난 소리는 틀지 않는다). 돌려주는 함수가 컷을 끝낸다. */

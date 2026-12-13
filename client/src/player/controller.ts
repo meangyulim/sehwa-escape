@@ -19,6 +19,10 @@ export interface PlayerHooks {
   /** 사물 요청 결과 (cooldown·notAllowed 등 안내용) */
   onResult?(def: InteractableDef, action: ObjAction, r: RequestResult): void;
   onLoot?(kind: 'chalk' | 'stamina'): void;
+  /** 점프로 바닥을 찼다(소리용) */
+  onJump?(): void;
+  /** 잠긴 문을 열어 보려 했다(소리용) */
+  onLocked?(def: InteractableDef): void;
   /** 계단실에서 층이 바뀌었다(world.setFloor·art.setFloorY 로 화면을 바꾸고, pose 의 f 는 getPose 가 알아서 바뀐다) */
   onFloorChange?(id: FloorId): void;
 }
@@ -44,6 +48,7 @@ export class PlayerController {
   running = false;
   hiddenIn: string | null = null;
   hasChalk = false;
+  private lastLockedAt = -9;
   prompt: Prompt | null = null;
 
   private terrain: Terrain | null = null;
@@ -189,6 +194,7 @@ export class PlayerController {
     if (this.clock - this.lastJumpAt < PLAYER.JUMP_MIN_S) return;
     this.lastJumpAt = this.clock;
     this.vy = Math.sqrt(2 * FEEL.GRAVITY * PLAYER.JUMP_H);
+    this.hooks.onJump?.();
   }
 
   private integrateJump(dt: number): void {
@@ -234,6 +240,7 @@ export class PlayerController {
 
   private interact(): void {
     const p = this.prompt;
+    if (p && !p.action && p.def.kind === 'door' && this.clock - this.lastLockedAt > .6) { this.lastLockedAt = this.clock; this.hooks.onLocked?.(p.def); }
     if (!p || !p.action) return;
     if (p.action === 'hide') { this.enterHide(p.def); return; }
     if (p.action === 'unhide') return;

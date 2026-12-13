@@ -175,3 +175,8 @@ N5·N6은 4단계 시작 때 필요하다. N2·N9는 선택(없어도 게임은 
 ## 11. T3-40a 결과 (12/13)
 
 9건 중 8건 연결, 정수기 drink 1건 보류(정수기 사물 없음). 코드: audio/ambience.ts(새 파일: 켜진 방 전등음·수도 거리), engine.setPaused, scenes.pauseSound, chaser/view.ts(lantern, 계단 건너 −9 dB), ui/night.ts(웅크리기 천·스스로 일어남 mug), ui/game.ts(smartBoard 딸깍, ambience 호출 0.25초). 시험장 `?mode=sound`에서 일시정지 마스터 0.001, 재개 0.8, lantern·mug·fabric·roomhum played 3·dropped 0 확인.
+
+## 12. T3-40b 결과 (12/13)
+H-28 소재 10개(WAV→mp3 모노 24 kHz 64 kbps, +약 32 KB, 첫 로딩 번들 무관: 첫 입력 뒤에 받음) 연결. 피크(dBFS): door-locked −11.7, jump-off −9.0, chalk-pickup −6.8, chalk-throw −14.9, dial-tick-1/2/3 −6.1/−5.8/−5.8, lock-open −9.2, wipe −14.2, mic-click −12.6.
+- 연결: N1 잠긴 문(controller onLocked, 0.6초 쿨다운, 문 위치 4 m) · N2 점프(onJump) · N3 분필 줍기(onLoot) · N10 방송 신호(broadcastChime(true) 앞에 mic-click, 차임은 0.3초 뒤).
+- manifest·시험장만: N4 chalk-throw(클라에 던지기 동작·신호 없음), N5 dial-tick-1~3, N6 lock-open, N9 wipe(4단계 신호가 생기면 연결).

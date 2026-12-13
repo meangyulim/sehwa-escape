@@ -52,6 +52,17 @@ export const SAMPLES = {
   'paper': S('sfx', 'personal', -8, 2, 1.4, { early: true }),
   'key': S('sfx', 'both', -4, 1, .39),
   'mug': S('sfx', 'personal', -4, 1, .56),
+  // T3-40b (H-28, CC0): own-action one-shots. chalk-throw, dial-tick-1..3, lock-open and wipe wait for the stage-4 signals (sound-test page only)
+  'door-locked': S('sfx', 'personal', -4, 1, .5, { range: 4 }),
+  'jump-off': S('sfx', 'personal', -4, 2, .15),
+  'chalk-pickup': S('sfx', 'personal', -4, 2, .25),
+  'chalk-throw': S('sfx', 'personal', 0, 1, .3),
+  'dial-tick-1': S('sfx', 'personal', -4, 2, .1),
+  'dial-tick-2': S('sfx', 'personal', -4, 2, .1),
+  'dial-tick-3': S('sfx', 'personal', -4, 2, .1),
+  'lock-open': S('sfx', 'personal', -4, 1, .4),
+  'wipe': S('sfx', 'personal', -2, 2, .6),
+  'mic-click': S('sfx', 'personal', -2, 1, .3),
   'kettle': S('amb', 'personal', -12, 3, 3, { range: 4, loop: true }),
   'fluor': S('amb', 'personal', -18, 3, 3, { range: 5, loop: true }),
   // bells and pen
