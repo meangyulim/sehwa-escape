@@ -24,7 +24,15 @@ const at0 = (p: P.Part, x: number, y: number, z: number): P.Part => ({ key: p.ke
 function band(rm: Rm, h: number, color: number, key = 'props', bottom?: number): void {
   const t = 0.03;
   const add = (w: number, d: number, x: number, z: number) => rm.b.add(key, at(paint(box(w, h, d), color, bottom), x, rm.base + h / 2, z));
-  add(rm.w, t, rm.cx, rm.z0 + t / 2); add(rm.w, t, rm.cx, rm.z1 - t / 2);
+  add(rm.w, t, rm.cx, rm.z0 + t / 2);
+  // 문 쪽 벽(z1): 문 구멍은 비운다. 전에는 띠가 문 앞을 가슴 높이까지 막아 문 안쪽 아래가 벽처럼 보였다(T3-56)
+  const gaps = rm.r.doors.map((d) => d.pos.x).sort((a, b) => a - b);
+  let cur = rm.x0;
+  for (const gx of [...gaps, Infinity]) {
+    const end = Math.min(rm.x1, gx - 0.55);
+    if (end - cur > 0.02) add(end - cur, t, (cur + end) / 2, rm.z1 - t / 2);
+    cur = Math.max(cur, gx + 0.55);
+  }
   add(t, rm.d, rm.x0 + t / 2, rm.cz); add(t, rm.d, rm.x1 - t / 2, rm.cz);
 }
 
