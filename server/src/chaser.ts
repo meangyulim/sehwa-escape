@@ -89,6 +89,7 @@ export interface ChaserState {
   sayAt: number;                                         // DAY: 마지막 dayRun 시각(t) / helper: 마지막 call 시각
   lvl: number;                                           // 발 높이(층 바닥 기준, NavNode.dy). 계단실에서 위·아래 층참처럼 평면이 겹치는 자리를 가른다(T3-10)
   tune: DifficultyTune;                                  // 판의 난이도 값(T3-28, constants DIFFICULTY): 추격 속도·시야·청각·포기·잡기 거리·판 끝 가속. 만들 때 정하고 바꾸지 않는다
+  spot: { id: number; left: number } | null;             // 들킨 순간 멈칫(T3-29, tune.SPOT_PAUSE_S > 0): 학생 id 쪽을 보며 left 초 더 서 있다가 쫓는다. 그동안 mode SUSPECT
 }
 export interface ChaserStep { state: ChaserState; events: ChaserEvent[] }
 
@@ -102,7 +103,7 @@ export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode:
   return {
     t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
     target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
-    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune,
+    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune, spot: null,
   };
 }
 
@@ -309,8 +310,12 @@ function noticeTraces(s: ChaserState, v: View): void {
 // ───────────── 상태 전환 ─────────────
 
 function enterPatrol(s: ChaserState): void {
-  s.mode = 'PATROL'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.suspectAt = null; s.tasks = [];
+  s.mode = 'PATROL'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.suspectAt = null; s.tasks = []; s.spot = null;
 }
+
+const faceTo = (s: ChaserState, p: ChaserPlayer): void => {
+  if (p.floor === s.floor && dist(s.pos, p.pos) > EPS) s.yaw = Math.atan2(p.pos.z - s.pos.z, p.pos.x - s.pos.x);
+};
 
 const go = (to: PathPoint, fast: boolean, ifIn?: string): Extract<ChaserTask, { k: 'go' }> =>
   ({ k: 'go', to: { floor: to.floor, pos: { ...to.pos }, ...(to.dy !== undefined ? { dy: to.dy } : {}) }, fast, path: null, ...(ifIn !== undefined ? { ifIn } : {}) });
@@ -654,6 +659,7 @@ function cloneState(p: ChaserState): ChaserState {
     tasks: p.tasks.map((t): ChaserTask => (t.k === 'go' ? { ...t, to: pp(t.to), path: t.path ? t.path.map(pp) : null } : { ...t })),
     door: p.door ? { ...p.door } : null, lastSeen: p.lastSeen ? pp(p.lastSeen) : null, lure: p.lure ? { ...p.lure } : null,
     lastOn: { ...p.lastOn }, suspectAt: p.suspectAt ? pp(p.suspectAt) : null, traces, ignore: { ...p.ignore }, own: [...p.own], ownStuck: [...p.ownStuck],
+    spot: p.spot ? { ...p.spot } : null,
   };
 }
 
@@ -692,6 +698,16 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const v = makeView(inp.layout, s.floor, objs);
   const startPos = { ...s.pos };
 
+  // 0.5) 들킨 순간 멈칫(T3-29): 본 학생 쪽을 보며 서 있다(듣기·층 옮기기·계획·문 열기 멈춤, 방송은 받아 둔다).
+  //      끝나면 그 학생을 쫓는 CHASE 로 넘겨 아래 1)이 판정한다 — 그새 사라졌으면 마지막 본 곳으로 수색(lost)
+  if (s.spot) {
+    const p = inp.players.find((q) => q.id === s.spot!.id);
+    if (p && targetable(s, p) && sees(s, p, v, true)) { s.lastSeen = { floor: p.floor, pos: { ...p.pos } }; faceTo(s, p); }
+    s.spot.left -= dt;
+    if (s.spot.left > EPS) { s.stuckS = 0; return { state: s, events: ev }; }
+    s.mode = 'CHASE'; s.target = s.spot.id; s.spot = null; s.lure = null; s.searchLeft = null; s.suspectAt = null;
+  }
+
   // 1) 시야: 쫓던 대상이 보이면 계속, 아니면 보이는 가장 가까운 대상
   let seen: ChaserPlayer | null = null;
   if (s.mode === 'CHASE' && s.target !== null) {
@@ -710,6 +726,15 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   if (seen) {
     if (s.mode !== 'CHASE') ev.push({ t: 'say', key: 'chaseStart' });
     if (seen.id !== s.target) s.chaseS = 0;
+    // 처음 보고 추격으로 넘어갈 때만 멈칫. 놓친 대상을 수색 중 다시 본 것(SEARCH·같은 대상)은 이미 들킨 것이라 바로 쫓는다 —
+    // 모퉁이에서 시야가 끊겼다 이어질 때마다 멈추면 들락날락으로 끝없이 묶어 둘 수 있다
+    if (s.mode !== 'CHASE' && s.tune.SPOT_PAUSE_S > EPS && !(s.mode === 'SEARCH' && s.target === seen.id)) {
+      s.mode = 'SUSPECT'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null; s.lure = null; s.tasks = [];
+      s.lastSeen = { floor: seen.floor, pos: { ...seen.pos } };
+      s.spot = { id: seen.id, left: s.tune.SPOT_PAUSE_S };
+      faceTo(s, seen); s.stuckS = 0;
+      return { state: s, events: ev };
+    }
     s.mode = 'CHASE'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null; s.lure = null;
     s.lastSeen = { floor: seen.floor, pos: { ...seen.pos } };
     s.chaseS += dt;

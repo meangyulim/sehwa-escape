@@ -156,7 +156,8 @@ describe('chaser — 난이도 (T3-28, ChaserState.tune)', () => {
     const pl = [P(9, 21, 0)];
     const x0 = 15;
     let gaveUpAt = -1, moved = 0;
-    run(easy(x0), 200, {
+    const noSpot = createChaser(F, { x: x0, z: 0 }, 1, 0, 'PATROL', 'main', { ...DIFFICULTY.easy, SPOT_PAUSE_S: 0 });   // 멈칫은 아래 T3-29 에서
+    run(noSpot, 200, {
       players: pl,
       onTick: (q) => {
         if (gaveUpAt < 0 && q.mode !== 'CHASE') gaveUpAt = q.t;
@@ -166,6 +167,73 @@ describe('chaser — 난이도 (T3-28, ChaserState.tune)', () => {
     expect(gaveUpAt).toBeCloseTo(DIFFICULTY.easy.MAX_CHASE_SAME_S, 0);
     expect(moved / gaveUpAt).toBeLessThanOrEqual(DIFFICULTY.easy.CHASE + 1e-6);
     expect(moved / gaveUpAt).toBeGreaterThan(DIFFICULTY.easy.CHASE * 0.8);
+  });
+});
+
+describe('chaser — 들킨 순간 멈칫 (T3-29, tune.SPOT_PAUSE_S)', () => {
+  const easy = (x: number, yaw = 0) => createChaser(F, { x, z: 0 }, 1, yaw, 'PATROL', 'main', DIFFICULTY.easy);
+  const pauseTicks = Math.round(DIFFICULTY.easy.SPOT_PAUSE_S / DT);
+  it('값: 쉬움 1.0초, 보통·어려움 0', () => {
+    expect(DIFFICULTY.easy.SPOT_PAUSE_S).toBe(1.0);
+    expect(DIFFICULTY.normal.SPOT_PAUSE_S).toBe(0);
+    expect(DIFFICULTY.hard.SPOT_PAUSE_S).toBe(0);
+  });
+  it('보통은 보자마자 CHASE 로 다가간다', () => {
+    const r = step1(createChaser(F, { x: 40, z: 0 }, 1, 0), { players: [P(7, 46, 0.5)] });
+    expect(r.state.mode).toBe('CHASE');
+    expect(r.state.pos.x).toBeGreaterThan(40);
+  });
+  it('쉬움은 처음 본 학생 쪽을 보며 SUSPECT 로 SPOT_PAUSE_S 서 있다가 CHASE (chaseStart 는 본 순간 한 번)', () => {
+    const pl = [P(7, 46, 0.8)];
+    const r = step1(easy(40), { players: pl });
+    expect(r.state.mode).toBe('SUSPECT');
+    expect(r.events).toContainEqual({ t: 'say', key: 'chaseStart' });
+    expect(r.state.yaw).toBeCloseTo(Math.atan2(0.8, 6), 5);
+    const modes: string[] = [];
+    let says = 0;
+    const { s } = run(r.state, pauseTicks + 3, { players: pl, onTick: (q, ev) => {
+      modes.push(q.mode); says += ev.filter((e) => e.t === 'say' && e.key === 'chaseStart').length;
+    } });
+    expect(modes.slice(0, pauseTicks - 1).every((m) => m === 'SUSPECT')).toBe(true);
+    expect(modes.indexOf('CHASE')).toBe(pauseTicks - 1);                    // 본 틱 + 나머지 = SPOT_PAUSE_S
+    expect(says).toBe(0);
+    expect(s.target).toBe(7);
+    expect(s.pos.x).toBeGreaterThan(40);
+  });
+  it('멈칫 동안은 움직이지도 잡지도 않고 소리도 듣지 않는다(코앞의 학생도)', () => {
+    const pl = [P(7, 40.8, 0), P(8, 35, 0, { run: true })];                // 7: 잡기 거리 안, 8: 등 뒤에서 달림
+    let s = step1(easy(40), { players: pl }).state;
+    expect(s.mode).toBe('SUSPECT');
+    const caughtAt: number[] = [];
+    for (let i = 0; i < pauseTicks - 1; i++) {
+      const r = step1(s, { players: pl });
+      s = r.state;
+      if (r.events.some((e) => e.t === 'caught')) caughtAt.push(i);
+      expect(s.pos).toEqual({ x: 40, z: 0 });
+      expect(s.spot?.id).toBe(7);
+    }
+    expect(caughtAt).toEqual([]);
+    expect(step1(s, { players: pl }).events).toContainEqual({ t: 'caught', id: 7 });   // 멈칫이 끝나면 잡는다
+  });
+  it('멈칫 동안 시야에서 사라지면 마지막 본 곳으로 수색(lost)', () => {
+    const pl = [P(7, 46, 0)];
+    let s = step1(easy(40), { players: pl }).state;
+    pl[0] = P(7, 48, 0, { floor: '4F' });
+    const evs: ChaserEvent[] = [];
+    for (let i = 0; i < pauseTicks; i++) { const r = step1(s, { players: pl }); s = r.state; evs.push(...r.events); }
+    expect(s.mode).toBe('SEARCH');
+    expect(s.target).toBe(7);
+    expect(s.lastSeen?.pos).toEqual({ x: 46, z: 0 });
+    expect(evs).toContainEqual({ t: 'say', key: 'lost' });
+  });
+  it('수색 중 놓친 그 학생을 다시 보면 멈칫 없이 바로 CHASE, 다른 학생이면 멈칫', () => {
+    const s0: ChaserState = { ...easy(40), mode: 'SEARCH', target: 7, lostAt: 0, lastSeen: { floor: F, pos: { x: 46, z: 0 } } };
+    const same = step1(s0, { players: [P(7, 46, 0)] });
+    expect(same.state.mode).toBe('CHASE');
+    expect(same.state.spot).toBeNull();
+    const other = step1(s0, { players: [P(8, 46, 0)] });
+    expect(other.state.mode).toBe('SUSPECT');
+    expect(other.state.spot?.id).toBe(8);
   });
 });
 
