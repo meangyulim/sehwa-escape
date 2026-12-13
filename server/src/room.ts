@@ -8,7 +8,7 @@ import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, annexEdge, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, segmentsBlock, stairZone, type PathPoint } from '@sehwa/shared/layout';
 import {
   CLOSE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID,
-  type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus,
+  type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus, type WatchTarget,
 } from '@sehwa/shared/protocol';
 import type { FloorId, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { canHide, chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
@@ -53,6 +53,9 @@ export interface Player {
   hint: string; hintAt: number;                          // 마지막으로 보낸 chaserHint(층|near, '' = 아직)와 그 시각
   soloAt: number;                                        // 혼자인 층의 snap 을 마지막으로 보낸 틱(아니면 -Infinity)
 }
+
+/** 교사 관전(T3-16): 따라가는 대상과 지금 그 대상의 세계·층(틱마다 갱신) */
+export interface Watch { target: WatchTarget; wk: number; f: FloorId }
 
 /** 이 틱에 난 소리. T2-3 추격자 청각 입력(ChaserNoise)으로 넘긴다. */
 export interface RoomNoise { world: number; floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }
@@ -121,6 +124,8 @@ export class Room {
   readonly worlds = new Map<number, ObjWorld>([[0, createWorld()]]);
   /** 세계별 교무부장님. 낮은 0 하나(DAY), 밤은 shared 0 / separate 조 번호 */
   readonly chasers = new Map<number, ChaserState>();
+  /** 관전 중인 교사 연결(T3-16). 연결 단위 — 교사가 다시 접속하면 watch 를 다시 보내야 한다 */
+  readonly watches = new Map<Session, Watch>();
   noises: RoomNoise[] = [];
   private greets: number[] = [];
   /** 세계별 마지막 방송 시각(ms, RULES.BROADCAST_COOLDOWN_S) / 이번 틱 방송이 부른 층 / 보조 순찰자가 부른 지점(다음 틱 교무부장님에게) */
@@ -199,7 +204,7 @@ export class Room {
 
   /** 연결이 끊겼다. 플레이어는 그 자리에서 '졸음'(잡히지 않음), 판이 끝날 때까지 상태를 보존한다. */
   detach(sess: Session, now: number): void {
-    if (sess.pid === TEACHER_ID) { this.teachers.delete(sess); }
+    if (sess.pid === TEACHER_ID) { this.teachers.delete(sess); this.watches.delete(sess); }
     else if (sess.pid !== null) {
       const p = this.players.get(sess.pid);
       if (p && p.sess === sess) {
@@ -219,12 +224,13 @@ export class Room {
     if (sess.pid === TEACHER_ID) {
       if (m.t === 'admin') this.admin(sess, m.cmd, m.arg, now);
       else if (m.t === 'setTeam') this.setTeam(sess, m.id, m.team, now);
+      else if (m.t === 'watch') this.onWatch(sess, m.target);
       return;
     }
     const p = sess.pid !== null ? this.players.get(sess.pid) : undefined;
     if (!p) return;
     switch (m.t) {
-      case 'admin': case 'setTeam': return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
+      case 'admin': case 'setTeam': case 'watch': return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
       case 'pose': return this.onPose(p, m, now);
       case 'team': return this.onTeam(p, m.team);
       case 'interact': return this.onInteract(p, m.id, m.action, now);
@@ -446,6 +452,47 @@ export class Room {
     this.broadcastRoster();
   }
 
+  /** 교사 관전 시작·바꾸기·그만두기(T3-16). 없는 대상·끝난 판은 error notAllowed. 시작·바꿀 때 watching + 그 세계 objs */
+  private onWatch(sess: Session, target: WatchTarget | null): void {
+    if (target === null) {
+      this.watches.delete(sess);
+      return this.send(sess, { t: 'watching', target: null, world: null });
+    }
+    const at = this.phase === 'ended' ? null : this.locate(target);
+    if (!at) return this.error(sess, 'notAllowed', '지금은 따라갈 수 없어요');
+    this.watches.set(sess, { target, wk: at.wk, f: at.f });
+    this.send(sess, { t: 'watching', target, world: at.wk });
+    this.send(sess, { t: 'objs', s: diffs(this.world(at.wk)) });
+  }
+
+  /** 관전 대상이 지금 있는 세계·층. 없으면 null(강퇴된 학생, 사라진 세계의 교무부장님). 끊긴(졸음) 학생은 몸이 남아 있어 계속 따라간다 */
+  private locate(target: WatchTarget): { wk: number; f: FloorId } | null {
+    if ('p' in target) {
+      const p = this.players.get(target.p);
+      return p ? { wk: this.worldKey(p), f: p.f } : null;
+    }
+    const c = this.chasers.get(target.c);
+    return c ? { wk: target.c, f: c.floor } : null;
+  }
+
+  /** 틱마다 관전 대상의 세계·층을 다시 본다: 세계가 바뀌면 watching + objs, 대상이 사라지면 watching null(gone) */
+  private updateWatches(): void {
+    for (const [sess, w] of this.watches) {
+      const at = this.locate(w.target);
+      if (!at) {
+        this.watches.delete(sess);
+        this.send(sess, { t: 'watching', target: null, world: null, gone: true });
+        continue;
+      }
+      w.f = at.f;
+      if (at.wk !== w.wk) {
+        w.wk = at.wk;
+        this.send(sess, { t: 'watching', target: w.target, world: at.wk });
+        this.send(sess, { t: 'objs', s: diffs(this.world(at.wk)) });
+      }
+    }
+  }
+
   /** 일시정지 동안 개인 시계(코코아·무적·구출·간식)는 흐르지 않는다. 잡힌 사람의 늦춘 releaseAt 은 caught 로 다시 알린다 */
   private shiftTimers(ms: number): void {
     for (const [wk, t] of this.broadcastAt) this.broadcastAt.set(wk, t + ms);
@@ -513,7 +560,7 @@ export class Room {
   closeAll(code: number): void {
     const all: Session[] = [...this.teachers];
     for (const p of this.players.values()) if (p.sess) { all.push(p.sess); p.sess = null; }
-    this.teachers.clear();
+    this.teachers.clear(); this.watches.clear();
     for (const s of all) { s.room = null; s.pid = null; try { s.conn.close(code); } catch { /* 끊김 */ } }
   }
 
@@ -560,6 +607,7 @@ export class Room {
     this.greets = [];
     if (this.phase === 'playing' && this.endsAt !== null && now >= this.endsAt) this.end(now);
     if (this.phase === 'ended') { this.noises = []; return; }
+    if (this.watches.size) this.updateWatches();
     this.broadcastSnaps(now);
     if (this.ticks % TEAM_EVERY === 0) { this.broadcastTeams(); this.broadcastOverview(now); }
     if (this.active()) this.broadcastHints(now);
@@ -677,28 +725,38 @@ export class Room {
     }
   }
 
-  /** snap 10Hz(같은 세계·층). 그 층에 나 혼자이고 교무부장님도 안 보이면 SRV.SOLO_SNAP_EVERY 틱에 한 번(시계 맞춤용, T3-10 ⑤) */
+  /** snap 10Hz(같은 세계·층). 그 층에 나 혼자이고 교무부장님도 안 보이면 SRV.SOLO_SNAP_EVERY 틱에 한 번(시계 맞춤용, T3-10 ⑤).
+   *  관전 중인 교사(T3-16)는 대상의 세계·층 snap 을 같은 문자열로 함께 받는다 — 혼자 줄이기는 학생 본인에게만(교사에게는 그 한 명이 볼거리) */
   private broadcastSnaps(now: number): void {
-    const groups = new Map<string, { f: FloorId; p: PoseTuple[]; to: Session[]; who: Player[] }>();
+    const groups = new Map<string, { f: FloorId; p: PoseTuple[]; to: Session[]; who: Player[]; watch: Session[] }>();
     for (const p of this.players.values()) {
       const key = `${this.worldKey(p)}|${p.f}`;
       let g = groups.get(key);
-      if (!g) { g = { f: p.f, p: [], to: [], who: [] }; groups.set(key, g); }
+      if (!g) { g = { f: p.f, p: [], to: [], who: [], watch: [] }; groups.set(key, g); }
       const posture = p.crouch ? POSTURE_CODE.CROUCH : p.run ? POSTURE_CODE.RUN : POSTURE_CODE.STAND;
       g.p.push([p.id, r2(p.x), r2(p.z), r2(p.yaw), STATE_CODE[p.state], posture]);
       if (p.sess) { g.to.push(p.sess); g.who.push(p); }
     }
+    for (const [sess, w] of this.watches) {   // 학생이 없는 층의 교무부장님을 따라가면 p 가 빈 snap
+      const key = `${w.wk}|${w.f}`;
+      let g = groups.get(key);
+      if (!g) { g = { f: w.f, p: [], to: [], who: [], watch: [] }; groups.set(key, g); }
+      g.watch.push(sess);
+    }
     for (const [key, g] of groups) {
-      if (g.to.length === 0) continue;
+      if (g.to.length === 0 && g.watch.length === 0) continue;
       const ch = this.chasers.get(Number(key.slice(0, key.indexOf('|'))));
       const c = ch && (ch.floor === g.f || onStairsFrom(ch, g.f)) ? chaserTuple(ch) : null;
-      if (g.p.length === 1 && !c) {
+      let to = g.to;
+      if (g.p.length === 1 && !c && g.who.length === 1) {
         const me = g.who[0]!;
-        if (this.ticks - me.soloAt < SRV.SOLO_SNAP_EVERY) continue;
-        me.soloAt = this.ticks;
+        if (this.ticks - me.soloAt < SRV.SOLO_SNAP_EVERY) to = [];
+        else me.soloAt = this.ticks;
       } else for (const q of g.who) q.soloAt = -Infinity;
+      if (g.watch.length) to = to.length ? [...to, ...g.watch] : g.watch;
+      if (to.length === 0) continue;
       const msg: S2C = c && ch!.floor !== g.f ? { t: 'snap', f: g.f, ts: now, p: g.p, c, cf: FLOOR_INDEX[ch!.floor] - FLOOR_INDEX[g.f] } : { t: 'snap', f: g.f, ts: now, p: g.p, c };
-      this.sendRaw(g.to, JSON.stringify(msg), true);
+      this.sendRaw(to, JSON.stringify(msg), true);
     }
   }
 
@@ -808,9 +866,11 @@ export class Room {
     return sightWalls(fl, (id) => (id === except ? 'open' : w.states.get(id)));
   }
 
+  /** 그 세계의 플레이어 + 그 세계를 관전 중인 교사(T3-16) */
   private toWorld(wk: number, msg: S2C): void {
     const to: Session[] = [];
     for (const p of this.players.values()) if (p.sess && this.worldKey(p) === wk) to.push(p.sess);
+    for (const [sess, w] of this.watches) if (w.wk === wk) to.push(sess);
     if (to.length) this.sendRaw(to, JSON.stringify(msg));
   }
   /** 플레이어 전원 + 교사 (roster·phase·board·announce·end) */

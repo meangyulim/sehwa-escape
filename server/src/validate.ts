@@ -61,6 +61,16 @@ export function parseC2S(raw: unknown): C2S | null {
       return isNum(m.x) && isNum(m.z) ? { t: 'throw', x: m.x, z: m.z } : null;
     case 'land': return { t: 'land' };
     case 'greet': return { t: 'greet' };
+    case 'watch': {
+      const w = m.target;
+      if (w === null) return { t: 'watch', target: null };
+      if (typeof w !== 'object' || w === undefined || Array.isArray(w)) return null;
+      const o = w as Obj, keys = Object.keys(o);
+      if (keys.length !== 1) return null;
+      if (keys[0] === 'p' && isInt(o.p)) return { t: 'watch', target: { p: o.p } };
+      if (keys[0] === 'c' && isInt(o.c)) return { t: 'watch', target: { c: o.c } };
+      return null;
+    }
     case 'setTeam':
       return isInt(m.id) && isInt(m.team) ? { t: 'setTeam', id: m.id, team: m.team } : null;
     case 'admin': {

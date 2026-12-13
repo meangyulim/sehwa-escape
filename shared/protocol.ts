@@ -18,6 +18,8 @@ export interface Spot { f: FloorId; x: number; z: number; yaw: number }
 /** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=로비 입장·밤 시작(5층), caught=잡혀서 대기 방(BuildingDef.holdRoomId),
  *  release=풀려남(구출 또는 코코아 다 마시고 standUp) — 대기 방 문 앞, 이후 CHASER.RESCUE_GRACE_S 무적 */
 export type MoveWhy = 'speed' | 'spawn' | 'caught' | 'release';
+/** 교사 관전(T3-16) 대상: { p: 플레이어 id } 또는 { c: 세계 } (그 세계의 교무부장님. 0 = 공용, separate 모드 밤은 조 번호) */
+export type WatchTarget = { p: number } | { c: number };
 
 // ---------- 클라 -> 서버 ----------
 // 교사(T1-6b): hello role 'teacher' 는 pin 이 서버 환경변수 TEACHER_PIN 과 같아야 한다(없거나 다르면 error badPin 후 연결 종료,
@@ -41,6 +43,7 @@ export type C2S =
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
   | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick'; arg?: string | number }                    // kick 의 arg = 플레이어 id
   | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
+  | { t: 'watch'; target: WatchTarget | null }                                     // 교사 관전 시작·바꾸기(target), 그만두기(null). 교사 아니면 error notAllowed (T3-16)
   | { t: 'greet' };                                                                // 낮(lobby)에 교무부장님 앞에서 '조사' → 같은 층·CHASER.GREET_DIST 안이면 멈춰 합장 인사(S chaserSay dayBow). 그 밖은 무시
 
 // ---------- 서버 -> 클라 ----------
@@ -58,6 +61,9 @@ export type S2C =
   | { t: 'team'; mates: [number, FloorId, number, number, number][] }              // [id, 층, x, z, state코드]
   | { t: 'chaserHint'; floor: FloorId; near: boolean }                             // 추격자가 있는 층, 가까움 여부(소리용). 바뀔 때만(층은 바로, near 는 HINT_GAP_MS 에 한 번까지) + 접속 직후 한 번(T3-10)
   | { t: 'overview'; ts: number; p: OverviewPlayer[]; c: OverviewChaser[] }        // 교사에게만, NET.TEAM_HZ: 모든 층의 플레이어 전원 + 추격자 전부(교사 평면도)
+  // 교사 관전 상태(T3-16): watch 받을 때, 따라가는 학생의 세계가 바뀔 때(world 새 값), 대상이 사라질 때(target null, gone true — 강퇴, 그 세계 교무부장님이 없어짐).
+  //  관전 중에는 대상의 세계·층 snap(그 층 학생과 같은 빈도, 층 바뀌면 따라감)과 그 세계의 objs(시작·세계 바뀔 때)·obj 를 받는다
+  | { t: 'watching'; target: WatchTarget | null; world: number | null; gone?: true }
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
   // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
   | { t: 'caught'; id: number; line: string; releaseAt: number }

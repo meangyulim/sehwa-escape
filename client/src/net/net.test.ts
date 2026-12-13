@@ -159,6 +159,36 @@ describe('net (CONTRACTS 1)', () => {
     net.send({ t: 'hello', room: '1234', name: '가', role: 'student' });
     expect(last().sent.at(-1)).toEqual({ t: 'hello', room: '1234', name: '가', role: 'student', token: undefined });
   });
+  it('teacher watch/unwatch: sends watch, snaps feed getInterpolated, resent after reconnect, gone clears it (T3-16)', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999' });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    net.watch({ p: 3 });
+    expect(last().sent.at(-1)).toEqual({ t: 'watch', target: { p: 3 } });
+    expect(net.watching).toBeNull();
+    last().push({ t: 'watching', target: { p: 3 }, world: 0 });
+    expect(net.watching).toEqual({ p: 3 });
+    clock = 0;
+    last().push({ t: 'snap', f: '2F', ts: 10_000, p: [[3, 5, 0, 0, 0, 0]], c: null });
+    last().push({ t: 'snap', f: '2F', ts: 10_100, p: [[3, 6, 0, 0, 0, 0]], c: null });
+    expect(net.getInterpolated(100 + NET.INTERP_MS)!.f).toBe('2F');
+    // reconnect: the server forgot the watch, the net layer asks again after welcome
+    last().drop(1006); advance(RETRY_MS); last().open();
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    expect(last().sent.at(-1)).toEqual({ t: 'watch', target: { p: 3 } });
+    // switching target clears the buffer of the old view
+    last().push({ t: 'snap', f: '2F', ts: 20_000, p: [[3, 6, 0, 0, 0, 0]], c: null });
+    last().push({ t: 'watching', target: { c: 0 }, world: 0 });
+    expect(net.getInterpolated()).toBeNull();
+    // target gone: nothing to resend any more
+    last().push({ t: 'watching', target: null, world: null, gone: true });
+    expect(net.watching).toBeNull();
+    last().drop(1006); advance(RETRY_MS); last().open();
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    expect(last().sent.some((m) => (m as { t: string }).t === 'watch')).toBe(false);
+    net.watch({ c: 2 }); net.unwatch();
+    expect(last().sent.at(-1)).toEqual({ t: 'watch', target: null });
+  });
   it('close() stops reconnecting', async () => {
     await join();
     net.close();

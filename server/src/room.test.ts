@@ -855,3 +855,116 @@ describe('3단계 리뷰(T3-10)', () => {
     expect(a!.c.of('snap').length - n).toBe(4);
   });
 });
+
+describe('teacher spectating (T3-16)', () => {
+  const snapsOf = (c: FakeConn) => c.of('snap');
+  it('watch a student: watching + objs, then that floor every tick (even alone); teacher is never in p', () => {
+    const { t, ss: [a] } = started(1);
+    chaserAway(t.room);
+    ticks(1);
+    send(t.s, { t: 'watch', target: { p: a!.id } });
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: { p: a!.id }, world: 0 });
+    expect(t.c.last('objs')).toBeDefined();
+    const n = snapsOf(t.c).length, na = snapsOf(a!.c).length;
+    ticks(SRV.SOLO_SNAP_EVERY * 2);
+    expect(snapsOf(t.c).length - n).toBe(SRV.SOLO_SNAP_EVERY * 2);   // 교사에게는 그 한 명이 볼거리 → 10Hz
+    expect(snapsOf(a!.c).length - na).toBe(2);                        // 학생 본인의 혼자 줄이기는 그대로
+    const s = t.c.last('snap')!;
+    expect(s.f).toBe(SRV.NIGHT_FLOOR);
+    expect(s.p.map((q) => q[0])).toEqual([a!.id]);
+    expect(t.room.players.size).toBe(1);
+  });
+  it('follows the target to another floor; switching to the chaser on an empty floor; unwatch stops snaps', () => {
+    const { t, ss: [a, b] } = started(2);
+    chaserAway(t.room);
+    send(t.s, { t: 'watch', target: { p: a!.id } });
+    ticks(1);
+    expect(t.c.last('snap')!.f).toBe(SRV.NIGHT_FLOOR);
+    t.room.place(player(t.room, a!.id), t.room.spawnSpot('2F', a!.id), 'spawn', now);
+    ticks(1);
+    expect(t.c.last('snap')).toMatchObject({ f: '2F' });
+    expect(t.c.last('snap')!.p.map((q) => q[0])).toEqual([a!.id]);
+    send(t.s, { t: 'watch', target: { c: 0 } });
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: { c: 0 }, world: 0 });
+    ticks(1);
+    const s = t.c.last('snap')!;
+    expect(s.f).toBe('B1');
+    expect(s.p).toEqual([]);
+    expect(s.c).not.toBeNull();
+    expect(b!.c.of('watching')).toHaveLength(0);
+    send(t.s, { t: 'watch', target: null });
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: null, world: null });
+    const n = snapsOf(t.c).length;
+    ticks(5);
+    expect(snapsOf(t.c).length).toBe(n);
+  });
+  it('students cannot watch; unknown targets and malformed messages are refused', () => {
+    const { t, ss: [a] } = started(1);
+    send(a!.s, { t: 'watch', target: { c: 0 } });
+    expect(a!.c.last('error')).toMatchObject({ code: 'notAllowed' });
+    send(t.s, { t: 'watch', target: { p: 99 } });
+    expect(t.c.last('error')).toMatchObject({ code: 'notAllowed' });
+    send(t.s, { t: 'watch', target: { c: 5 } });
+    expect(t.c.of('error')).toHaveLength(2);
+    send(t.s, { t: 'watch', target: { p: a!.id, c: 0 } });   // 모양이 틀리면 조용히 버린다(parseC2S)
+    send(t.s, { t: 'watch', target: 'chaser' });
+    expect(t.c.of('watching')).toHaveLength(0);
+    expect(t.c.of('error')).toHaveLength(2);
+  });
+  it('an asleep target is still followed; a kicked target ends the watch (gone)', () => {
+    const { t, ss: [a] } = started(1);
+    send(t.s, { t: 'watch', target: { p: a!.id } });
+    hub.close(a!.s, now);
+    ticks(1);
+    expect(player(t.room, a!.id).state).toBe('asleep');
+    expect(t.c.last('snap')!.p.map((q) => q[0])).toEqual([a!.id]);
+    send(t.s, { t: 'admin', cmd: 'kick', arg: a!.id });
+    ticks(1);
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: null, world: null, gone: true });
+    const n = snapsOf(t.c).length;
+    ticks(3);
+    expect(snapsOf(t.c).length).toBe(n);
+  });
+  it('separate: snaps and obj of the watched world only; moving the student to another team switches world (watching + objs)', () => {
+    const t = teacher('separate');
+    const a = student(t.code, '갑'), b = student(t.code, '을');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 });
+    send(t.s, { t: 'watch', target: { c: 0 } });               // 낮의 교무부장님(세계 0)
+    send(t.s, { t: 'admin', cmd: 'start' });
+    ticks(1);
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: null, world: null, gone: true });   // separate 밤에는 세계 0 이 없다
+    for (const q of [a, b]) t.room.place(player(t.room, q.id), t.room.spawnSpot(SRV.NIGHT_FLOOR, q.id), 'spawn', now);
+    chaserAway(t.room, 1); chaserAway(t.room, 2);
+    send(t.s, { t: 'watch', target: { p: a.id } });
+    expect(t.c.last('watching')).toMatchObject({ world: 1 });
+    ticks(1);
+    expect(t.c.last('snap')!.p.map((q) => q[0])).toEqual([a.id]);   // 같은 층이지만 2조 세계의 을은 없다
+    const night = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'door' && e.def.state === 'closed')!;
+    const pb = player(t.room, b.id), nb = { x: night.def.pos.x, z: Math.sign(night.def.pos.z) * 0.6 };
+    walk(b.s, t.room, b.id, { x: nb.x, z: pb.z }); walk(b.s, t.room, b.id, nb);
+    const before = t.c.of('obj').length;
+    send(b.s, { t: 'interact', id: night.def.id, action: 'open' });
+    expect(b.c.last('obj')).toMatchObject({ id: night.def.id, state: 'open' });
+    expect(t.c.of('obj')).toHaveLength(before);                      // 2조 세계의 사물은 안 받는다
+    send(t.s, { t: 'setTeam', id: a.id, team: 2 });
+    ticks(1);
+    expect(t.c.last('watching')).toEqual({ t: 'watching', target: { p: a.id }, world: 2 });
+    expect(t.c.last('objs')!.s).toContainEqual([night.def.id, 'open']);
+    expect(t.c.last('snap')!.p.map((q) => q[0]).sort()).toEqual([a.id, b.id].sort());
+    send(t.s, { t: 'watch', target: { c: 1 } });
+    expect(t.c.last('watching')).toMatchObject({ target: { c: 1 }, world: 1 });
+    ticks(1);
+    expect(t.c.last('snap')).toMatchObject({ f: 'B1', p: [] });
+  });
+  it('watch is per connection: a teacher token reconnect starts without it', () => {
+    const { t, ss: [a] } = started(1);
+    send(t.s, { t: 'watch', target: { p: a!.id } });
+    hub.close(t.s, now);
+    expect(t.room.watches.size).toBe(0);
+    const t2 = connect();
+    send(t2.s, { t: 'hello', room: t.code, name: '', role: 'teacher', token: t.c.last('welcome')!.token });
+    expect(t2.c.last('welcome')).toBeDefined();
+    ticks(2);
+    expect(t2.c.of('snap')).toHaveLength(0);
+  });
+});

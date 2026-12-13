@@ -1,6 +1,7 @@
 // T3-9 stage 3 automatic check. Writes tools/out/stage3-check/{results.json,report.md}.
 // TEACHER_PIN is generated here per run and passed to the child server through the environment only (never printed).
-// npx tsx tools/stage3-check.ts [--steps walk,chase,load] [--minutes 15] [--port 18787] [--vite-port 15173] [--out DIR]
+// npx tsx tools/stage3-check.ts [--steps walk,chase,load] [--minutes 15] [--port 18787] [--vite-port 15173] [--out DIR] [--watch]
+//   --watch: during load a second teacher connection spectates (C watch, T3-16), switching target every 20 s
 //   walk  : (1) 5F -> B1 on foot with the real PlayerController (demo mode, no server), stuck = 0
 //   chase : (2) local server, two browser students, chaser follows a fleeing student across floors via stairs
 //   load  : (3) 30 bots + 2 browser students for N minutes of night, tick avg/max from the server's own stats lines
@@ -20,7 +21,7 @@ import type { BuildingDef, FloorId } from '../shared/types.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const { values: args } = parseArgs({ options: {
-  steps: { type: 'string' }, minutes: { type: 'string' }, port: { type: 'string' }, 'vite-port': { type: 'string' }, out: { type: 'string' },
+  watch: { type: 'boolean' }, steps: { type: 'string' }, minutes: { type: 'string' }, port: { type: 'string' }, 'vite-port': { type: 'string' }, out: { type: 'string' },
 } });
 const steps = (args.steps ?? 'walk,chase,load').split(',');
 const minutes = Number(args.minutes ?? 15);
@@ -422,6 +423,35 @@ async function stepLoad(): Promise<void> {
     const nightAt = await startNight(st, A, B);
     const nightEnd = nightAt + minutes * 60_000;
     notes.push(`night at ${new Date(nightAt).toISOString()}, window ${minutes} min, load average before ${cpuBefore.toFixed(2)}`);
+    // T3-16: one spectating teacher (second teacher connection on the same room), new target every 20 s
+    let watchStop = () => {};
+    if (args.watch) {
+      const { default: WebSocket } = await import('ws');
+      const tw = new WebSocket(`ws://127.0.0.1:${port}`);
+      const w = { snaps: 0, watching: 0, gone: 0, errors: 0, switches: 0, floors: new Set<string>() };
+      let ids: number[] = [];
+      tw.on('open', () => tw.send(JSON.stringify({ t: 'hello', room: st!.room, name: '', role: 'teacher', pin })));
+      tw.on('message', (d) => {
+        const m = JSON.parse(String(d)) as S2C;
+        if (m.t === 'snap') { w.snaps++; w.floors.add(m.f); }
+        else if (m.t === 'watching') { w.watching++; if (m.gone) w.gone++; }
+        else if (m.t === 'error') w.errors++;
+        else if (m.t === 'overview') ids = m.p.map(q => q[0]);
+      });
+      const pick = () => {
+        if (tw.readyState !== WebSocket.OPEN || ids.length === 0) return;
+        w.switches++;
+        tw.send(JSON.stringify({ t: 'watch', target: w.switches % 5 === 0 ? { c: 0 } : { p: ids[Math.floor(Math.random() * ids.length)]! } }));
+      };
+      const t0 = Date.now();
+      setTimeout(pick, 2000);
+      const iv = setInterval(pick, 20_000);
+      watchStop = () => {
+        clearInterval(iv); tw.close();
+        const sec = (Date.now() - t0) / 1000;
+        notes.push(`watch: ${w.snaps} snaps in ${sec.toFixed(0)} s (${(w.snaps / sec).toFixed(1)}/s), floors ${[...w.floors].join(',')}, switches ${w.switches}, watching ${w.watching}, gone ${w.gone}, errors ${w.errors}`);
+      };
+    }
     // activity for both tabs
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
     const activity = async (p: Page, name: string) => {
@@ -442,6 +472,7 @@ async function stepLoad(): Promise<void> {
       return { name, caught, moves };
     };
     const acts = await Promise.all([activity(A, 'A'), activity(B, 'B')]);
+    watchStop();
     const fr = await Promise.all([A, B].map(p => p.evaluate(() => {
       const f = (window as unknown as { __fr: { n: number; max: number; slow: number; t0: number } }).__fr;
       return { avgFps: +(f.n / ((performance.now() - f.t0) / 1000)).toFixed(1), maxFrameGapMs: Math.round(f.max), gapsOver1s: f.slow };

@@ -2,7 +2,7 @@
 // snapshot buffer + interpolation for remote players, and automatic token reconnect.
 // The server is the source of truth: this module never changes positions on its own, it only reports them.
 import { NET, RULES } from '@sehwa/shared/constants';
-import { CLOSE, type C2S, type S2C } from '@sehwa/shared/protocol';
+import { CLOSE, type C2S, type S2C, type WatchTarget } from '@sehwa/shared/protocol';
 import { interpolate, nextOffset, pushSnap, type Interpolated, type Snap } from './interp';
 
 export type { Interpolated } from './interp';
@@ -47,6 +47,14 @@ export interface GameNet {
   readonly count: number;
   /** Teacher: move a student to a team in the lobby (C setTeam). */
   move(id: number, team: number): void;
+  /** Teacher spectating (T3-16): follow a student `{p: id}` or the chaser of a world `{c: world}` (C watch). While watching, the
+   *  target's floor snaps arrive like a student's, so getInterpolated() is the spectator view, and objs/obj keep the world in sync.
+   *  Remembered and sent again after a token reconnect (the server forgets it per connection). Switching target clears the snap buffer. */
+  watch(target: WatchTarget): void;
+  /** Teacher: stop spectating (C watch null). */
+  unwatch(): void;
+  /** Current spectating target as last confirmed by the server (S watching), null when not watching or the target is gone. */
+  readonly watching: WatchTarget | null;
   /** True while a welcomed session is open. */
   readonly connected: boolean;
   /** Close for good (no reconnect). */
@@ -74,6 +82,8 @@ export function createNet(deps: NetDeps): GameNet {
   let teams: number = RULES.MAX_TEAMS;
   let offset: number | null = null;
   const snaps: Snap[] = [];
+  let watchWant: WatchTarget | null = null;   // what this tab asked to watch (resent after reconnect)
+  let watching: WatchTarget | null = null;    // what the server confirmed
 
   function load(): Saved | null {
     try {
@@ -92,6 +102,14 @@ export function createNet(deps: NetDeps): GameNet {
         snaps.length = 0; offset = null;
         if (hello) hello = { t: 'hello', room: m.room, name: hello.name, role: m.role, token: m.token };
         save({ room: m.room, role: m.role, token: m.token });
+        watching = null;
+        if (m.role === 'teacher' && watchWant && ws && ws.readyState === OPEN) ws.send(JSON.stringify({ t: 'watch', target: watchWant } satisfies C2S));
+        break;
+      case 'watching':
+        // new target or new world: the buffered snaps belong to another view
+        snaps.length = 0;
+        watching = m.target;
+        watchWant = m.target;   // the server's latest word wins (a 'gone' for the old target is followed by the answer to a newer watch)
         break;
       case 'error':
         // A reconnect into a room that is gone (server restart, room cleaned up): forget the dead token so the next hello is fresh.
@@ -142,7 +160,7 @@ export function createNet(deps: NetDeps): GameNet {
 
   const api: GameNet = {
     connect(u: string) {
-      url = u; stopped = false;
+      url = u; stopped = false; watchWant = null; watching = null;
       if (timer !== null) { deps.cancel(timer); timer = null; }
       if (ws) { const old = ws; ws = null; old.close(); }
       return new Promise<void>((resolve, reject) => open(resolve, reject));
@@ -167,6 +185,9 @@ export function createNet(deps: NetDeps): GameNet {
     },
     get count() { return teams; },
     move(id: number, team: number) { api.send({ t: 'setTeam', id, team }); },
+    watch(target: WatchTarget) { watchWant = target; api.send({ t: 'watch', target }); },
+    unwatch() { watchWant = null; api.send({ t: 'watch', target: null }); },
+    get watching() { return watching; },
     get connected() { return welcomed && ws !== null; },
     close() {
       stopped = true;

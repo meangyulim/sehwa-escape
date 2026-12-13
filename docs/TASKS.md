@@ -352,6 +352,8 @@
   완료 기준(①): 테스트(관전 시작·층 이동 따라감·대상 바꿈·그만둠·학생이 watch 보내면 거부·separate 세계), typecheck·test·build·lint, 교사 1명이 관전해도 stage3-check load 틱이 지금보다 눈에 띄게 늘지 않음(짧게 5분이면 됨). 이 PC의 8787은 상시 서버(`C:\Users\LIM\sehwa-server`, 예약 작업)가 쓰므로 시험은 다른 PORT로, 상시 서버·터널은 건드리지 않는다.
   ② (Codex H-20, ① 뒤) 교사 화면에서 점·이름을 누르면 3D 관전 화면, 지도로 돌아가기. 세부는 HANDOFF H-20.
   기본값(총괄): 관전 화면에는 학생의 퍼즐 종이·HUD를 띄우지 않고 3D 세계만 보인다(교실 TV에 띄워도 다른 조에 답이 새지 않게). GDD 반영은 다음 planner 호출 때 함께.
+  결과 ①(12/13, server-dev): C `watch {target: {p}|{c}|null}` → S `watching {target, world, gone?}` + objs, 대상 세계·층 snap(학생과 같은 문자열·틱, 교사에게는 혼자 층 2Hz 줄이기 없음)·obj, 졸음 대상은 계속·강퇴/세계 소멸은 gone, 연결 단위(net이 재접속 뒤 다시 보냄). net `watch()`·`unwatch()`·`watching`. 테스트 +7(서버 6·net 1), typecheck·test 265·build·lint 통과. load 5분(PORT 18787, `--watch` 추가): 관전 없음 틱 평균 1.95·최대 4.64ms / 관전 1명 2.02·4.67ms(관전 snap 9.3/s, 대상 16번 바꿈). 첫 관전 회차는 중간 4샘플 최대 6.4~7.4ms였으나 재측정에서 재현 안 됨(기계 잡음으로 봄).
+  총괄 확인 ①(12/13): 변경은 server·shared·net·CONTRACTS·TASKS·tools/stage3-check.ts(--watch)뿐, typecheck·test 265·lint 다시 돌려 통과.
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
@@ -442,3 +444,4 @@
 - 12/13 · T2-5a protocol 주석만(타입 변경 없음): C `setTeam` 판이 끝나기 전까지(밤에도), `CLOSE.TIMEOUT` = hello 없음 + 끝난 방 정리 / CONTRACTS 1절 net(재접속 지터, 죽은 token 지움)·3절 1(다음 틱 roster, 재접속 loot·board, 밤 늦은 입장 자동 배정, 하트비트, PIN 시도 제한·방 20개)·3(강제 이동 뒤 옛 pose 버림, 서버가 보는 자세)·4(은신 벽·1인·이동 3m)·4절(벽 너머 조작·투척 금지, 간식 무방비, 층 전환, greet) · server-dev
 - 12/13 · T3-5 art(CONTRACTS 1절): `CharState`에 `'sit'`, `Carry`에 `'mug'`·`'none'`(학생용, 시간대 API는 교무부장님만 바꿈), `Character.setLowTier`(art 내부) / world `LampSpot{k,kOut,range,warm}`·`FloorCtx.warmSpill`, `world/hold.ts`(대기 방 id·대기석·탁자 방향) / dev `?mode=world`에 `hold`·`seatcam`·`eye`·`open`·`tod`, world-tour 8번째 칸 = 덧붙일 쿼리 · P-24 ① · art-director
 - 12/13 · T3-4 types `HideSpot.capacity`(필수)·`BuildingDef.holdSeats?: {u,v}[]`·`BuildingDef.hideCapacity?: Partial<Record<RoomType, number>>` / layout `HIDE_CAPACITY_DEFAULT`(1)·`holdSeats(layout, def)`·`hideCapacity(floor, spot)` / building.json `holdRoomId` 3f-rights → `2f-main-office`, `holdSeats` 8자리, `hideCapacity {wc:2, hall:4}` / CONTRACTS 3절 4번(은신처 하나에 한 사람 → 정원, 조 무관, `ui.hideFull`)·6번(대기 방·대기석) · P-24 ①, Q-8 · integrator
+- 12/13 · T3-16 protocol: 타입 `WatchTarget`(`{p: id}`|`{c: 세계}`), C `watch {target: WatchTarget|null}`(교사만), S `watching {target, world, gone?}` / CONTRACTS 3절 1번 '교사 관전'(snap·objs·obj 받음, 졸음 대상은 계속, 강퇴·세계 소멸은 gone, 연결 단위) + 1절 net `watch()`·`unwatch()`·`watching`
