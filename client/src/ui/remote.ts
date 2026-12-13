@@ -1,7 +1,7 @@
 // Remote students and the chaser, drawn from server snapshots (net.getInterpolated, or raw snap messages with the fake net).
 // Day and night share this. Everything shown comes from the server; nothing here decides a position or a state.
 import type * as THREE from 'three';
-import { CHASER } from '@sehwa/shared/constants';
+import { CHASER, STYLE } from '@sehwa/shared/constants';
 import { CHASER_STATE, STATE_CODE, STYLE_GYM, STYLE_MASK, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
@@ -18,7 +18,7 @@ export interface Viewer { floor: FloorId; x: number; z: number; self: number; fl
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number }
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipeT: number }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
@@ -133,7 +133,7 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipeT: 0 };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
@@ -173,6 +173,12 @@ export class RemoteView {
           r.acc += step;
           if (r.acc >= RUN_STRIDE) { r.acc -= RUN_STRIDE; this.audio.play('step', { x, z }, { surface: surfaceAt(v.floor, x, z), self: false }); }
         } else r.acc = 0;
+        // 물티슈(T5-5): 서버는 누르는 중인지 싣지 않는다. 잡힌 학생에게 지울 멋이 남아 있는 동안은 닦고 있다고 보고,
+        // 잡힌 뒤 지난 시간으로 닦은 정도를 추정한다(WIPE_S 가 차도 서버가 지우기 전엔 0.95에서 멈춤). 멋이 지워지면(roster) 0.
+        if (state === STATE_CODE.caught && (info.style & STYLE_MASK) !== 0 && ch.root.visible) {
+          r.wipeT += dt;
+          ch.setWipe(Math.max(0.05, Math.min(0.95, r.wipeT / STYLE.WIPE_S)));
+        } else if (r.wipeT > 0) { r.wipeT = 0; ch.setWipe(0); }
         ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
         ch.update(dt, seat ? 0 : speed);
       }
