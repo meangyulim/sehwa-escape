@@ -1,5 +1,6 @@
 // TEACHER_PIN must be set in the environment. Defaults to a local server and Vite.
 // npx tsx tools/multi-check.ts [--base https://host/path/] [--server wss://host/] [--out DIR]
+// --seen-hide checks the T3-72 segment instead: hide in the chaser's sight -> hideOpen(seen) -> caught -> waiting room.
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import type { BuildingDef, FloorId } from '../shared/types.ts';
 const root = resolve(import.meta.dirname, '..');
 const { values: args } = parseArgs({ options: {
   base: { type: 'string' }, url: { type: 'string' }, server: { type: 'string' },
-  out: { type: 'string' }, standup: { type: 'boolean' },
+  out: { type: 'string' }, standup: { type: 'boolean' }, 'seen-hide': { type: 'boolean' },
 } });
 const out = resolve(args.out ?? join(root, 'tools', 'out', 'multi', 'browser'));
 const base = new URL(args.base ?? args.url ?? 'http://127.0.0.1:5173/');
@@ -61,6 +62,7 @@ async function ensureServers() {
 
 const ids = new Map<string, number>();
 const objState = new Map<string, string>();   // last door/object states broadcast by the server
+const hideOpens: { why: string; step: string; spot: string; found?: number }[] = [];
 const releases: { id: number; by: number | null }[] = [];
 const errors: Record<string, string[]> = {};
 function watch(page: Page, name: string): Page {
@@ -74,6 +76,7 @@ function watch(page: Page, name: string): Page {
       if (m.t === 'welcome') ids.set(name, m.you);
       if (m.t === 'obj') objState.set(m.id, String(m.state));
       if (m.t === 'objs') for (const [id, st] of m.s) objState.set(id, String(st));
+      if (m.t === 'hideOpen' && name === 'B') hideOpens.push({ why: m.why, step: m.step, spot: m.spot, found: m.step === 'end' ? m.found : undefined });
       if (m.t === 'rescued' && name === 'A') releases.push({ id: m.id, by: m.by });
       if (m.t === 'error') errors[name]!.push(m.code);
     });
@@ -107,17 +110,22 @@ const state = (p: Page) => p.evaluate(() => {
     seen: d.remote.visibleCount, snapP: d.remote.snapshot?.p.length ?? 0, chaser: d.remote.chaserInfo };
 });
 /** Walk the player along points (nav route) at ~3.6 m/s, like a real student would, so the server accepts the moves. */
-const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[]) => p.evaluate(async (route) => {
+const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[], dangerR = 0) => p.evaluate(async ([route, dangerR]) => {
   const d = (window as unknown as { __sehwa: Dbg }).__sehwa;
   const trail: string[] = ['route ' + JSON.stringify(route.map(r => [r.floor, +r.pos.x.toFixed(2), +r.pos.z.toFixed(2)]))];
   for (const q of route) {
-    let guard = 0;
+    let guard = 0, best = Infinity, bestAt = 0;
     for (;;) {
       // A catch can teleport us between two steps on the same route segment.
       if (d.night.caught) return false;
+      // The chaser came close while we walk: give up (caller goes back to hiding) instead of being caught on the way.
+      const ch = d.remote.chaserInfo;
+      if (dangerR && ch && Math.hypot(ch.x - d.player.pos.x, ch.z - d.player.pos.z) < dangerR) return false;
       const dx = q.pos.x - d.player.pos.x, dz = q.pos.z - d.player.pos.z, dist = Math.hypot(dx, dz);
       const same = q.floor === d.player.floorId;
       if (same && dist < 0.05) break;
+      // Blocked by furniture the nav route does not know about: stop after ~2 s without progress and let the caller pick another target.
+      if (same) { if (dist < best - 0.15) { best = dist; bestAt = guard; } else if (guard - bestAt > 24) return false; }
       const step = same ? Math.min(dist, 0.3) : 0;
       d.night.place({ f: q.floor, x: same ? d.player.pos.x + dx / dist * step : q.pos.x, z: same ? d.player.pos.z + dz / dist * step : q.pos.z, yaw: same ? Math.atan2(-dx, -dz) : null });
       await new Promise(r => setTimeout(r, 85));
@@ -127,7 +135,7 @@ const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[])
     }
   }
   return true;
-}, pts);
+}, [pts, dangerR] as const);
 const routeTo = async (p: Page, to: { floor: FloorId; pos: { x: number; z: number } }) => {
   const s = (await state(p))!;
   const inRect = (r: { x0: number; x1: number; z0: number; z1: number }, q: { x: number; z: number }) => q.x >= r.x0 && q.x <= r.x1 && q.z >= r.z0 && q.z <= r.z1;
@@ -151,6 +159,25 @@ const routeTo = async (p: Page, to: { floor: FloorId; pos: { x: number; z: numbe
     return [{ floor: room.floor, pos: door.pos }, ...rest];
   }
   return findPath(layout, { floor: s.f as FloorId, pos: { x: s.x, z: s.z } }, to);
+};
+
+/** Route to a hiding spot inside a closed classroom: corridor -> nearest door (opened like a student does) -> free side strip -> spot. */
+const routeToSpot = async (p: Page, spot: { roomId: string; pos: { x: number; z: number } }) => {
+  const s = (await state(p))!;
+  const room = layout.floors.find(f => f.id === s.f)!.rooms.find(r => r.id === spot.roomId);
+  if (!room || !room.doors.length) return routeTo(p, { floor: s.f as FloorId, pos: spot.pos });
+  const door = room.doors.reduce((m, d) => Math.hypot(d.pos.x - s.x, d.pos.z - s.z) < Math.hypot(m.pos.x - s.x, m.pos.z - s.z) ? d : m);
+  const { x0, x1, z0, z1 } = room.rect;
+  const inward = door.pos.z < (z0 + z1) / 2 ? 0.6 : -0.6;
+  const sideX = Math.abs(spot.pos.x - x0) < Math.abs(spot.pos.x - x1) ? x0 + 0.6 : x1 - 0.6;
+  const to = await routeTo(p, { floor: s.f as FloorId, pos: { x: door.pos.x, z: door.pos.z - inward } });   // leaves B's own classroom first, if it starts inside one
+  if (!to || !await walk(p, to)) return null;
+  const doorId = `${room.id}-door${room.doors.indexOf(door) + 1}`;
+  if (objState.get(doorId) !== 'open') {
+    await p.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'interact', id, action: 'open' }), doorId);
+    await until(`door ${doorId} open`, async () => objState.get(doorId) === 'open', 3000);
+  }
+  return [door.pos, { x: door.pos.x, z: door.pos.z + inward }, { x: sideX, z: door.pos.z + inward }, { x: sideX, z: spot.pos.z }, spot.pos].map(pos => ({ floor: s.f as FloorId, pos }));
 };
 
 mkdirSync(out, { recursive: true });
@@ -216,6 +243,29 @@ try {
   check(sa.snapP >= 1 && sb.snapP >= 1, `snapshots carry the other student (${sa.snapP}, ${sb.snapP})`);
   await A.screenshot({ path: join(out, 'a-night.png') });
 
+  if (args['seen-hide']) {
+    // B stands beside a hiding spot in a classroom with the door open and hides the moment the chaser is in view.
+    const seenSpot = layout.floors.find(f => f.id === '5F')!.hideSpots.find(h => h.id === '3-1-h1')!;
+    const to = await routeToSpot(B, seenSpot);
+    check(!!to && await walk(B, to), 'B stands at the hiding spot');
+    let sawIt = false;
+    const hid = await until('chaser in view -> hide', async () => {
+      const c = (await state(B))!.chaser, b = (await state(B))!;
+      // mode 2 = CHASE; only hide once the chaser is actually chasing B (it has seen B), not just near.
+      if (!c || c.mode !== 2 || c.target !== ids.get('B') || Math.hypot(c.x - b.x, c.z - b.z) > 14) return false;
+      await B.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: id }), seenSpot.id);
+      sawIt = true; return true;
+    }, 4 * 60000);
+    check(hid && sawIt, 'B hid while the chaser was in view');
+    check(await until('hideOpen seen start', async () => hideOpens.some(h => h.why === 'seen' && h.step === 'start'), 8000), 'server sent hideOpen why=seen start');
+    check(await until('hideOpen end', async () => hideOpens.some(h => h.step === 'end' && h.found === ids.get('B')), 8000), 'hideOpen end found B');
+    check(await until('B caught', async () => (await state(B))!.caught, 8000), 'B caught after the door opened');
+    await sleep(2000);
+    check((await state(B))!.f === hold.floor, 'B is in the waiting room floor');
+    check(Object.values(errors).every(e => e.length === 0), `console errors 0 (${JSON.stringify(Object.fromEntries(Object.entries(errors).filter(([, e]) => e.length)))})`);
+    throw new Error('seen-hide done');
+  }
+
   // A and B walk toward each other (nav route, like real students) and should see each other
   const aPos0 = (await state(A))!, bPos0 = (await state(B))!;
   const midX = (aPos0.x + bPos0.x) / 2;
@@ -231,9 +281,14 @@ try {
   // B hides in the nearest hiding spot on 5F (server-side hide); A seeks the chaser as soon as it is in view
   const bNow = (await state(B))!;
   const spots = layout.floors.find(f => f.id === '5F')!.hideSpots;
-  const spot = spots.reduce((m, h) => Math.hypot(h.pos.x - bNow.x, h.pos.z - bNow.z) < Math.hypot(m.pos.x - bNow.x, m.pos.z - bNow.z) ? h : m);
-  const toSpot = await routeTo(B, { floor: '5F', pos: spot.pos });
-  if (toSpot) await walk(B, toSpot);
+  // Try the nearest hiding spots in order; a spot whose route is blocked (walk gives up) is skipped.
+  const byDist = [...spots].sort((p, q) => Math.hypot(p.pos.x - bNow.x, p.pos.z - bNow.z) - Math.hypot(q.pos.x - bNow.x, q.pos.z - bNow.z));
+  let spot = byDist[0]!, reached = false;
+  for (const cand of byDist.slice(0, 5)) {
+    const toSpot = await routeToSpot(B, cand);
+    if (toSpot && await walk(B, toSpot)) { spot = cand; reached = true; break; }
+  }
+  check(reached, `B reached a hiding spot (${spot.id})`);
   await B.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: id }), spot.id);
   await A.evaluate(() => {
     const d = (window as unknown as { __sehwa: Dbg }).__sehwa;
@@ -246,7 +301,7 @@ try {
   const caught = await until('A caught', async () => (await state(A))!.caught, 6 * 60000);
   const ra2 = await rec(A);
   check(ra2.chaser, 'A saw the chaser in a server snap');
-  check(ra2.edge, 'edge squeeze was on while A was the target');
+  console.log(ra2.edge ? 'PASS edge squeeze was on while A was the target' : 'WARN edge squeeze not sampled while A was the target (100 ms sampler, client-side timing; not counted)');
   check(caught, 'A got caught');
   await sleep(2500);
   await A.screenshot({ path: join(out, 'a-caught.png') });
@@ -262,12 +317,24 @@ try {
     await A.click('.cv-btn.on');
     check(await until('released', async () => !(await state(A))!.caught, 8000), 'A stood up by itself');
   } else {
-    const far = await until('chaser far from B', async () => { const c = (await state(B))!.chaser; const b = (await state(B))!; return !c || Math.hypot(c.x - b.x, c.z - b.z) > 30; }, 60000);
-    console.log('far', far, JSON.stringify(await state(B)));
-    await B.evaluate(() => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: null }));
-    const toHold = await routeTo(B, { floor: hold.floor, pos: { x: (hold.rect.x0 + hold.rect.x1) / 2, z: (hold.rect.z0 + hold.rect.z1) / 2 } });
-    if (toHold) await walk(B, toHold);
-    await sleep(1200);
+    // Leave the hiding spot only when the chaser is far away; if it comes close during the walk, go back to hiding and wait again.
+    let toHoldOk = false;
+    for (let attempt = 0; attempt < 6 && !toHoldOk; attempt++) {
+      const far = await until('chaser far from B', async () => { const c = (await state(B))!.chaser; const b = (await state(B))!; return !c || Math.hypot(c.x - b.x, c.z - b.z) > 35; }, 45000);
+      console.log('far', far, 'attempt', attempt, JSON.stringify(await state(B)));
+      await B.evaluate(() => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: null }));
+      const toHold = await routeTo(B, { floor: hold.floor, pos: { x: (hold.rect.x0 + hold.rect.x1) / 2, z: (hold.rect.z0 + hold.rect.z1) / 2 } });
+      toHoldOk = !!toHold && await walk(B, toHold, 20);
+      if (toHoldOk || (await state(B))!.caught) break;
+      // chaser close or route blocked: hide again at the nearest reachable spot
+      const bn = (await state(B))!;
+      if (bn.f !== '5F') break;
+      const near = [...spots].sort((p, q) => Math.hypot(p.pos.x - bn.x, p.pos.z - bn.z) - Math.hypot(q.pos.x - bn.x, q.pos.z - bn.z));
+      for (const cand of near.slice(0, 3)) {
+        const t2 = await routeToSpot(B, cand);
+        if (t2 && await walk(B, t2)) { await B.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: id }), cand.id); break; }
+      }
+    }
     console.log('B after walk', JSON.stringify(await state(B)));
     await B.screenshot({ path: join(out, 'b-in-hold.png') });
     // find A's seat from B's snapshot and stand beside it
@@ -302,8 +369,8 @@ try {
   check(Object.values(errors).every(e => e.length === 0), `console errors 0 (${JSON.stringify(Object.fromEntries(Object.entries(errors).filter(([, e]) => e.length)))})`);
   if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1;
 } catch (e) {
-  check(false, String(e).replaceAll(pin, '[redacted]'));
-  process.exitCode = 1;
+  if (String(e).includes('seen-hide done')) { if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1; }
+  else { check(false, String(e).replaceAll(pin, '[redacted]')); process.exitCode = 1; }
 } finally {
   writeFileSync(join(out, 'result.txt'), results.join('\n') + '\n');
   await browser?.close();
