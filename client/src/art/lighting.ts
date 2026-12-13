@@ -1,5 +1,5 @@
 // 조명 리그: 환경광(반구) + 해·달(방향광 하나, 그림자) + 손전등 + 방 단위 프리셋(lightPresets.json) + 안개.
-// 시간대(ART_SIGNATURE 2-1절): night(기본) · day(낮 대기실) · morning(아침 한 컷). 낮→밤 전환은 playDusk(10초).
+// 시간대(ART_SIGNATURE 2-1절): night(기본) · day(시작 컷 낮) · morning(아침 한 컷). 낮→밤 전환은 playDusk(8초, 시작 컷 12~20초).
 // 같은 건물·같은 재질에 프리셋만 바꾼다. 광원 수는 시간대와 무관하게 고정(셰이더 재컴파일 없음): 끌 때는 세기 0.
 import * as THREE from 'three';
 import presetsJson from './lightPresets.json';
@@ -68,6 +68,11 @@ function patchShadowChunk(): void {
   const src = c.shadowmap_pars_fragment ?? '';
   // 2D 그림자(PCF)만 바꾼다. 점광 그림자는 쓰지 않는다.
   c.shadowmap_pars_fragment = src.replace(/(float getShadow\([^)]*\) \{\s*float shadow = )1\.0;/g, '$10.0;');
+}
+
+/** 층 → 막(ART 3-2절 컬러 스크립트): 6F·5F·4F = 1, 3F·2F = 2, 1F·B1 = 3 */
+export function actOf(floor: string): Act {
+  return floor === '3F' || floor === '2F' ? 2 : floor === '1F' || floor === 'B1' ? 3 : 1;
 }
 
 /** 전환 타임라인: day → duskA(주황) → duskB(보라) → 밤. 시각은 전체 길이의 비율 */
@@ -244,7 +249,7 @@ export class LightRig {
     if (instant) { this.current = copyPreset(this.target); this.apply(this.current); }
   }
 
-  /** 층이 바뀌면 막을 바꾼다. 환경값은 약 2초에 걸쳐 보간된다(ART 3-2절) */
+  /** 층이 바뀌면 막을 바꾼다(actOf(층)). 환경값은 약 2초에 걸쳐 보간된다(ART 3-2절) */
   setAct(a: Act, instant = false): void { this.act = a; this.applyRoomPreset(this.room, instant); }
 
   /** 시간대 바꾸기(약 2초 보간, instant면 즉시). 전환 중이면 전환을 멈춘다 */
@@ -255,9 +260,10 @@ export class LightRig {
     this.applyRoomPreset(this.room, instant);
   }
 
-  /** 낮 → 밤 타임랩스(ART_SIGNATURE 2-1절, 기본 10초): 하늘 주황 → 보라 → 남색, 창틀 그림자가 길어지다 사라지고 형광등이 하나씩 꺼진다.
+  /** 낮 → 밤 타임랩스(ART_SIGNATURE 2-1절, 기본 8초 = 시작 컷 12~20초): 하늘 주황 → 보라 → 남색, 창틀 그림자가 길어지다 사라지고 형광등이 하나씩 꺼진다.
+   *  끝 값 = 지금 막·방의 밤 프리셋(시작 컷은 setAct(1) 뒤에 부른다). 손전등은 전환 내내 0이고 끝나는 순간(암전 안) 밤 값으로 켜진다.
    *  끝나면 시간대 = night, onDone 호출 */
-  playDusk(duration = 10, onDone?: () => void): void {
+  playDusk(duration = 8, onDone?: () => void): void {
     this.tod = 'day';
     this.dusk = { t: 0, dur: Math.max(0.1, duration), keys: this.duskKeys(), room: this.room, act: this.act, done: onDone };
   }
@@ -284,12 +290,14 @@ export class LightRig {
     const u = (s - k0) / (k1 - k0);
     const e = u * u * (3 - 2 * u);
     blend(this.current, d.keys[i]!, d.keys[i + 1]!, e, e);
+    this.current.flashInt = 0;   // 앉아 있는 컷에서 손전등 원이 책상에 떠오르지 않게(T3-21)
     const lo = (s - LAMP_OFF[0]) / (LAMP_OFF[1] - LAMP_OFF[0]);
     SURFACE_UNIFORMS.uLampOff.value = Math.min(1, Math.max(0, lo));
     if (s >= 1 && !frozen) {
       const done = d.done;
       this.dusk = null; this.tod = 'night';
       this.target = getPreset(this.room, this.act, 'night');
+      this.current = copyPreset(this.target);   // 끝 = 밤 프리셋 그대로(손전등 포함, 암전 뒤 B0에서 색이 튀지 않게)
       SURFACE_UNIFORMS.uLampOff.value = 0;
       done?.();
     }

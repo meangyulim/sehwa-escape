@@ -1,6 +1,6 @@
 // 기준 장면 진입점. URL: ?q=high|low  ?view=1..5(고정 시점, 캡처용)  ?shot=1(통계 숨김)  ?stats=1
 //   ?style=0~7 (보이는 학생의 멋 부리기 비트, T1-0m: 1 틴트 2 후드 4 귀걸이)  ?tint=0~1 (틴트 닦기 정도)
-//   ?tod=night|day|morning|dusk (시간대, T1-0j. dusk = 낮 3초 → 10초 전환 → 밤 4초 반복)  ?dusk=0~1 (전환의 한 순간에 멈춤, 캡처용)
+//   ?tod=night|day|morning|dusk (시간대, T1-0j. dusk = 낮 3초 → 8초 전환 → 밤 4초 반복)  ?dusk=0~1 (전환의 한 순간에 멈춤, 캡처용)
 // 키: WASD 이동, Shift 달리기, C 웅크리기, F 손전등, Q 품질 전환, T 시간대(밤→낮→아침→전환), ` 통계
 import * as THREE from 'three';
 import { CHASER } from '@sehwa/shared/constants';
@@ -54,7 +54,7 @@ const duskFreeze = params.has('dusk') ? Math.min(1, Math.max(0, Number(params.ge
 let duskLoop = todParam === 'dusk';
 function startDuskLoop(): void {
   art.setTimeOfDay('day', true);
-  setTimeout(() => art.playDusk(10, () => setTimeout(() => { if (duskLoop) startDuskLoop(); }, 4000)), 3000);
+  setTimeout(() => art.playDusk(8, () => setTimeout(() => { if (duskLoop) startDuskLoop(); }, 4000)), 3000);
 }
 if (duskFreeze >= 0) { art.setTimeOfDay('day', true); art.rig.freezeDusk(duskFreeze); duskLoop = false; }
 else if (duskLoop) startDuskLoop();

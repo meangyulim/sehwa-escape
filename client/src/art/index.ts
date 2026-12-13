@@ -13,12 +13,13 @@ export interface Art {
   readonly rig: LightRig;
   readonly tier: Tier;
   applyRoomPreset(roomType: string): void;
-  /** 층이 바뀔 때: 1 = 5F~4F, 2 = 3F~2F, 3 = 1F~B1 (ART 3-2절 컬러 스크립트, 2초 보간) */
-  setAct(act: Act): void;
-  /** 시간대(ART_SIGNATURE 2-1절): 'day' 낮 대기실 · 'morning' 아침 한 컷 · 'night' 본 게임. 약 2초 보간(instant면 즉시).
+  /** 층이 바뀔 때: 1 = 6F~4F, 2 = 3F~2F, 3 = 1F~B1 — `actOf(floorId)` (ART 3-2절 컬러 스크립트, 2초 보간, instant면 즉시).
+   *  시작 컷(5F)은 setTimeOfDay('day', true) 전에 setAct(1, true) */
+  setAct(act: Act, instant?: boolean): void;
+  /** 시간대(ART_SIGNATURE 2-1절): 'day' 시작 컷의 낮 · 'morning' 아침 한 컷 · 'night' 본 게임. 약 2초 보간(instant면 즉시).
    *  낮·아침에는 교무부장님이 랜턴 대신 서류철을 든다(createCharacter로 만든 캐릭터 전부) */
   setTimeOfDay(tod: TimeOfDay, instant?: boolean): void;
-  /** 낮 → 밤 10초 타임랩스(교사 '시작' 후). 끝나면 night가 되고 onDone 호출. 교무부장님은 끝날 때 랜턴으로 바뀐다 */
+  /** 낮 → 밤 타임랩스(기본 8초 = 시작 컷 12~20초, STYLE 1-1절). 끝 = 지금 막·방의 밤 프리셋 그대로, onDone 호출. 교무부장님은 끝날 때 랜턴으로 바뀐다 */
   playDusk(duration?: number, onDone?: () => void): void;
   createCharacter(kind: CharKind, opts?: CharOpts): Character;
   /** 현재 층 바닥 높이 (재질의 접지 어둠 기준) */
@@ -57,12 +58,12 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     materials, rig,
     get tier() { return quality.tier; },
     applyRoomPreset(type) { rig.applyRoomPreset(type); },
-    setAct(a) { rig.setAct(a); },
+    setAct(a, instant = false) { rig.setAct(a, instant); },
     setTimeOfDay(tod, instant = false) {
       rig.setTimeOfDay(tod, instant);
       for (const c of chars) if (c.kind === 'chaser') c.setCarry(tod === 'night' ? 'lantern' : 'folder');
     },
-    playDusk(duration = 10, onDone) {
+    playDusk(duration = 8, onDone) {
       const chs = chars.filter((c) => c.kind === 'chaser');
       for (const c of chs) c.setCarry('folder');
       rig.playDusk(duration, () => { for (const c of chs) c.setCarry('lantern'); onDone?.(); });
@@ -101,3 +102,4 @@ export { quality } from './quality';
 export type { Tier } from './quality';
 export type { Character, CharKind, CharState, ChaserExpr, Carry } from './characters';
 export type { Act, TimeOfDay, Preset } from './lighting';
+export { actOf } from './lighting';

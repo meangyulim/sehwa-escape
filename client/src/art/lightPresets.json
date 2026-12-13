@@ -1,5 +1,5 @@
 {
-  "_note": "방 단위 조명 프리셋 (ART 4절, STYLE 1절). 밤: default ← act{1,2,3} ← 방 종류. 낮·아침·전환: 그 위에 다시 {tod} ← {tod}_{방 종류}를 덮어쓴다(ART_SIGNATURE 2-1절). 전환(dusk)은 day → duskA(주황) → duskB(보라) → 밤 순서로 10초. low_* 는 저품질 값. 색은 16진 문자열. moonColor·moonInt·lightDir는 '해 또는 달'(방향광 하나).",
+  "_note": "방 단위 조명 프리셋 (ART 4절, STYLE 1절). 밤: default ← act{1,2,3} ← 방 종류. 낮·아침·전환: 그 위에 다시 {tod} ← {tod}_{방 종류}를 덮어쓴다(ART_SIGNATURE 2-1절). 전환(dusk)은 day → duskA(주황) → duskB(보라) → 밤 순서로 8초(시작 컷 12~20초, 끝 = 그 막·방의 밤 값). low_* 는 저품질 값. 색은 16진 문자열. moonColor·moonInt·lightDir는 '해 또는 달'(방향광 하나).",
   "default": {
     "exposure": 1.1,
     "hemiSky": "#3a5280",
@@ -167,7 +167,10 @@
     "warmK": 0
   },
   "day_classroom": {
-    "hemiInt": 1.15
+    "hemiInt": 0.95,
+    "hemiSky": "#CFDCEE",
+    "moonInt": 6.4,
+    "exposure": 1.04
   },
   "day_corridor": {
     "hemiInt": 1.55,
@@ -199,7 +202,7 @@
     "grain": 0.01,
     "low_hemiInt": 2.0,
     "low_moonInt": 0,
-    "low_patch": 0.5,
+    "low_patch": 0.36,
     "fillColor": "#B08A80",
     "fillHigh": 0.4,
     "fillLow": 0.7,
