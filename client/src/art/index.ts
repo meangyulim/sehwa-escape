@@ -1,7 +1,7 @@
 // art 모듈의 바깥 창구 (CONTRACTS 1절). world·client는 이것만 쓴다:
 //   art.applyRoomPreset(roomType), art.materials, art.createCharacter(kind)
 import * as THREE from 'three';
-import { createMaterials, type Materials } from './materials';
+import { createMaterials, texturesReady, type Materials } from './materials';
 import { LightRig, type Act, type TimeOfDay } from './lighting';
 import { Post } from './post';
 import { quality, type Tier } from './quality';
@@ -27,6 +27,9 @@ export interface Art {
   setTier(t: Tier): void;
   resize(w: number, h: number): void;
   frame(dt: number, time: number): void;
+  /** 장면의 모든 셰이더를 병렬로 미리 컴파일한다(T3-21d). 준비 전 그리면 메인 스레드가 수 초 멈추므로 첫 화면 전에 기다린다.
+   *  끝나면 화면에 안 보이게 한 번 그려 후처리·그림자 셰이더도 만든다(이것은 짧게 멈춘다: 검은 화면 동안 부를 것) */
+  compile(): Promise<void>;
 }
 
 /** 품질별 캐릭터 조정. 랜턴 점광은 위험 신호라 저품질에서도 켠다. 림은 얼굴만 또렷하게(몸은 약하게), 저품질은 조금 키운다 */
@@ -88,6 +91,22 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘
       materials.moonGlow.color.copy(rig.current.winGlow).multiplyScalar(rig.current.winGlowK);
       post.render(rig.current, time);
+    },
+    async compile() {
+      // 타일 텍스처가 늦게 오면 그때 셰이더가 다시 만들어진다(컷 도중 멈춤) → 받을 때까지(최대 5초) 기다린다
+      await Promise.race([texturesReady, new Promise((r) => setTimeout(r, 5000))]);
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(post.sceneTarget);   // 프로그램 키(출력 색공간·톤매핑)는 지금 대상에서 정해진다
+      // 후처리 재질은 전체 화면 삼각형(위치·uv만, 법선 없음)과 같은 속성의 판으로 컴파일해야 키가 같다
+      const passes = new THREE.Scene(), quad = new THREE.BufferGeometry();
+      quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
+      quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
+      for (const m of post.passMaterials) passes.add(new THREE.Mesh(quad, m));
+      const ready = Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(passes, camera)]);
+      renderer.setRenderTarget(prev);
+      await ready;
+      quad.dispose();
+      if (!renderer.getContext().isContextLost()) post.render(rig.current, 0);   // 남은 것(그림자 깊이·화면 출력 셰이더 2개)은 여기서 짧게 만든다
     },
   };
   quality.onChange((t) => {

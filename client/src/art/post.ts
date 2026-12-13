@@ -57,6 +57,19 @@ export class Post {
 
   setTier(t: Tier): void { this.tier = t; }
 
+  /** 장면을 그리는 대상(셰이더 미리 컴파일용): 고품질 = 합성기 버퍼(선형·톤매핑 없음), 저품질 = 화면(null). 셰이더 키가 대상마다 다르다 */
+  get sceneTarget(): THREE.WebGLRenderTarget | null { return this.tier === 'low' ? null : this.composer.renderTarget1; }
+
+  /** 후처리 패스들이 쓰는 재질(미리 컴파일용, 저품질은 없음). 패스 안 재질을 찾아 모은다(블룸 내부 재질 이름에 기대지 않게) */
+  get passMaterials(): THREE.Material[] {
+    if (this.tier === 'low') return [];
+    const out = new Set<THREE.Material>();
+    for (const p of this.composer.passes) {
+      for (const v of Object.values(p) as unknown[]) for (const m of Array.isArray(v) ? v : [v]) if (m instanceof THREE.Material) out.add(m);
+    }
+    return [...out];
+  }
+
   setSize(w: number, h: number): void {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);

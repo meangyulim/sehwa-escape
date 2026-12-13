@@ -4,7 +4,7 @@ import { PLAYER } from '@sehwa/shared/constants';
 import { getFloor } from '@sehwa/shared/layout';
 import { nextState, OBJ, sightWalls, type NoiseKind } from '@sehwa/shared/interactables';
 import type { FloorId, InteractableDef, Layout, ObjAction, Segment, Vec2, FloorLayout } from '@sehwa/shared/types';
-import { deskSegments, moveCircle } from './physics';
+import { deskSegments, escapeOverlap, moveCircle } from './physics';
 import type { InputState } from './input';
 import type { ObjectSync, RequestResult } from './objects';
 import { FEEL } from './tuning';
@@ -109,6 +109,8 @@ export class PlayerController {
   private rebuildColliders(): void {
     this.colliders = [...sightWalls(this.floor, (id) => this.sync.stateOf(id)), ...this.desks];
     this.seenVersion = this.sync.version ?? 0;
+    // 안전장치(T3-21d): 시작·순간이동·문 닫힘 뒤 충돌체와 겹쳐 있으면 가장 가까운 빈 자리로 (겹친 채로는 사방이 막힌다)
+    if (!this.hiddenIn) this.pos = escapeOverlap(this.pos, PLAYER.RADIUS, this.colliders);
   }
 
   update(dtRaw: number): void {

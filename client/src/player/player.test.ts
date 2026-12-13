@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../../../data/building.json';
 import { PLAYER } from '@sehwa/shared/constants';
-import { buildLayout, getFloor } from '@sehwa/shared/layout';
+import { buildLayout, classroomSeats, getFloor } from '@sehwa/shared/layout';
 import { sightWalls } from '@sehwa/shared/interactables';
 import type { BuildingDef, InteractableDef, Segment, Vec2 } from '@sehwa/shared/types';
 import { PlayerController } from './controller';
@@ -52,6 +52,24 @@ describe('player movement', () => {
       for (const s of segs) {
         const c = closestOnSegment(pc.pos, s);
         if (Math.hypot(pc.pos.x - c.x, pc.pos.z - c.z) < PLAYER.RADIUS - 1e-3) throw new Error(`stuck in wall at step ${i}`);
+      }
+    }
+  });
+
+  it('night start in a seat (chair spot overlaps the desk box) is not stuck: walks out in every direction (T3-21d)', () => {
+    const f5 = getFloor(layout, '5F');
+    const room = f5.rooms.find((r) => r.id === '3-1')!;
+    const desks = deskSegments(f5);
+    const inside = (p: Vec2) => desks.some((s) => { const c = closestOnSegment(p, s); return Math.hypot(p.x - c.x, p.z - c.z) < PLAYER.RADIUS - 1e-3; });
+    for (const seat of [classroomSeats(room.rect)[0]!, classroomSeats(room.rect)[5]!]) {
+      expect(inside(seat.chair)).toBe(true);   // the server's seat spot (CONTRACTS: chair spot) starts inside the desk collider
+      for (const [kx, ky] of [[0, 1], [-1, 0], [0, -1], [1, 0]] as const) {
+        const objs = new LocalObjects(layout.floors), input = new InputState();
+        const pc = new PlayerController(layout, cam, input, objs, { floor: '5F', pos: seat.chair, yaw: Math.PI / 2 });
+        input.kbX = kx; input.kbY = ky; run(pc, objs, 1.5);
+        expect(inside(pc.pos)).toBe(false);
+        // stepped out into the aisle (z); along the aisle (forward to the board / back) the way is open
+        expect(Math.hypot(pc.pos.x - seat.chair.x, pc.pos.z - seat.chair.z)).toBeGreaterThan(ky ? 1.5 : 0.5);
       }
     }
   });

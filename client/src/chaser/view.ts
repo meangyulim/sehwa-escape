@@ -79,8 +79,28 @@ export class ChaserView {
     this.icon.position.y = 1.95; this.icon.scale.setScalar(0.3); this.icon.renderOrder = 5;
     this.icon.visible = DEBUG_ICON;
     this.root.add(this.icon);
+    this.lightHome = this.character.warmLight?.parent ?? null;
+    this.lightPark.position.y = -1000;
+    scene.add(this.lightPark);
     this.root.visible = false;
     scene.add(this.root);
+    this.hide();
+  }
+
+  // T3-21d: the lantern PointLight must stay in the scene's light list while the chaser is hidden. three.js puts the light count in
+  //  every lit shader, so hiding it with root.visible changed the count and recompiled every material (3~6 s freeze when the chaser
+  //  left the start-cut door, and each time she enters or leaves the viewer's floor at night). Hidden = light parked far below, off.
+  private readonly lightPark = new THREE.Group();
+  private readonly lightHome: THREE.Object3D | null;
+  private hide(): void {
+    this.root.visible = false;
+    const l = this.character.warmLight;
+    if (l && l.parent !== this.lightPark) { this.lightPark.add(l); l.intensity = 0; }
+  }
+  private show(): void {
+    this.root.visible = true;
+    const l = this.character.warmLight;
+    if (l && this.lightHome && l.parent !== this.lightHome) this.lightHome.add(l);   // intensity comes back on the next character.update
   }
 
   get pos(): { x: number; z: number } { return { x: this.x, z: this.z }; }
@@ -91,7 +111,7 @@ export class ChaserView {
   /** 새 상태를 받는다(로컬 두뇌 틱 또는 서버 snap). 순간이동처럼 큰 변화는 보간 없이 바로 놓는다 */
   set(p: ChaserPose | null, snap = false): void {
     this.target = p;
-    if (!p) { this.root.visible = false; this.placed = false; return; }
+    if (!p) { this.hide(); this.placed = false; return; }
     if (!this.placed || snap || p.floor !== this.floor || Math.hypot(p.x - this.x, p.z - this.z) > 6) {
       this.x = p.x; this.z = p.z; this.ry = Math.PI / 2 - p.yaw; this.placed = true; this.speed = 0; this.y = NaN;
     }
@@ -101,8 +121,8 @@ export class ChaserView {
   /** 듣는 사람이 있는 층에서만 보이고 들린다 */
   update(dt: number, viewerFloor: FloorId): void {
     const p = this.target;
-    if (!p || p.floor !== viewerFloor) { this.root.visible = false; return; }
-    this.root.visible = true;
+    if (!p || p.floor !== viewerFloor) { this.hide(); return; }
+    this.show();
     const k = 1 - Math.exp(-dt * 14);
     const px = this.x, pz = this.z;
     this.x += (p.x - this.x) * k; this.z += (p.z - this.z) * k;

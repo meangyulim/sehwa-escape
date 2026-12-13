@@ -30,6 +30,7 @@ const A0 = {
   lineS: 2.4,
 } as const;
 const EYE_SEATED = 1.12, STOP_DX = 0.25;
+const LINE_MIN_MS = 1200;   // a line shown late (after a stall) stays at least this long before the next queued one
 const START_FLOOR: FloorId = '5F';
 
 const ease = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
@@ -100,6 +101,8 @@ export function startFlow(c: FlowCtx) {
   let geo = null as ReturnType<typeof prepare> | null;
   let lineUntil = 0, stepsDone = 0, nextStep = 0, belled = false, opened = false, cover = c.cover;
   const saidKeys = new Set<string>();
+  const lineQueue: string[] = [];
+  let lineFrom = 0;
   const late = c.welcome.late === true;
   // ?debug=1&introLate=SECONDS lets a slow dev machine (software GL) still play the cut; real play always uses the shared rule.
   const q = new URLSearchParams(location.search);
@@ -108,7 +111,8 @@ export function startFlow(c: FlowCtx) {
   function dropCover() { cover?.remove(); cover = undefined; }
   function say(text: string, ms = A0.lineS * 1000) {
     caption.textContent = text;
-    lineUntil = performance.now() + ms;
+    lineFrom = performance.now();
+    lineUntil = lineFrom + ms;
   }
 
   /** Everything the cut needs from the seat: the board, the front door, the window wall, the corridor. */
@@ -180,21 +184,24 @@ export function startFlow(c: FlowCtx) {
     const t = (now - t0) / 1000;
     const s = seat ?? (c.welcome.pos ? { x: c.welcome.pos.x, z: c.welcome.pos.z } : { x: 0, z: 0 });
     if (!belled && t < 1) { belled = true; ring(); }
-    if (t < A0.open) { if (!caption.textContent) say(ui.dismissal, (A0.open - t) * 1000); }
+    if (t < A0.open) { if (!caption.textContent) say(ui.dismissal, (A0.open - t) * 1000); saidKeys.add('dismissal'); }
     else if (!opened) {
       opened = true;
-      caption.textContent = '';
+      if (saidKeys.has('dismissal')) caption.textContent = '';
       fade.style.transitionDuration = '1.1s';
       root.classList.remove('blackout');
     }
     if (caption.textContent && t >= A0.open && now > lineUntil) caption.textContent = '';
+    // T3-21d: a line is never dropped. If the device stalled past its second, it still shows (in order, each at least LINE_MIN_MS).
     const quote = (key: string, at: number, text: string | undefined) => {
-      if (t >= at && !saidKeys.has(key)) { saidKeys.add(key); if (t < at + A0.lineS) say(text ?? ''); }
+      if (t >= at && !saidKeys.has(key)) { saidKeys.add(key); lineQueue.push(text ?? ''); }
     };
+    quote('dismissal', 0, ui.dismissal);
     quote('hum0', A0.say.hum0, lines.chaser.dayHum[0]);
     quote('hum1', A0.say.hum1, lines.chaser.dayHum[1]);
     quote('run', A0.say.run, lines.chaser.dayRun[0]);
     quote('hum2', A0.say.hum2, lines.chaser.dayHum[2]);
+    if (lineQueue.length && (!caption.textContent || now - lineFrom >= LINE_MIN_MS)) say(lineQueue.shift()!);
 
     // camera: board -> front door -> window -> desk, a little breathing on top
     let yaw = geo.board.yaw, pitch = geo.board.pitch;

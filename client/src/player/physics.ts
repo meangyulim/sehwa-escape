@@ -46,6 +46,34 @@ export function moveCircle(pos: Vec2, delta: Vec2, r: number, segs: readonly Seg
   return p;
 }
 
+/** 원 (p, r) 이 어떤 선분에라도 파고들어 있나(맞닿음은 아님) */
+export function overlaps(p: Vec2, r: number, segs: readonly Segment[]): boolean {
+  for (const s of segs) {
+    const c = closestOnSegment(p, s);
+    if (Math.hypot(p.x - c.x, p.z - c.z) < r - 1e-3) return true;
+  }
+  return false;
+}
+
+/** 겹친 충돌체 안에서 시작했을 때(서버 좌석 자리 = 의자 자리가 책상 상자 안, 닫힌 문이 몸 위로 등) 가장 가까운 빈 자리.
+ *  resolveCircle 은 상자 안의 원을 가장 가까운 변 '안쪽'으로 밀어 갇히게 하므로 따로 찾는다. 겹치지 않았거나 못 찾으면 그대로. */
+export function escapeOverlap(pos: Vec2, r: number, segs: readonly Segment[], maxR = 1.5): Vec2 {
+  const near = segs.filter((s) => {
+    const c = closestOnSegment(pos, s);
+    return Math.hypot(pos.x - c.x, pos.z - c.z) < maxR + r;
+  });
+  if (!overlaps(pos, r, near)) return pos;
+  const N = 32;
+  for (let d = 0.05; d <= maxR + 1e-9; d += 0.05) {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const p = { x: pos.x + Math.cos(a) * d, z: pos.z + Math.sin(a) * d };
+      if (!overlaps(p, r, near)) return p;
+    }
+  }
+  return pos;
+}
+
 export function rectSegments(r: Rect): Segment[] {
   const a = { x: r.x0, z: r.z0 }, b = { x: r.x1, z: r.z0 }, c = { x: r.x1, z: r.z1 }, d = { x: r.x0, z: r.z1 };
   return [{ a, b }, { a: b, b: c }, { a: c, b: d }, { a: d, b: a }];

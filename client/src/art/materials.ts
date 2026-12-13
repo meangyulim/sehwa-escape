@@ -4,6 +4,9 @@ import { PAL } from './palette';
 import { applySurface, SURFACE_UNIFORMS, type SurfaceOpts } from './surface';
 import { paperAtlas } from './paper';
 
+/** 타일 텍스처를 다 받았거나 실패했을 때(T3-21d). map 이 생기면 셰이더가 바뀌므로 미리 컴파일은 이것을 기다린 뒤에 한다 */
+export let texturesReady: Promise<void> = Promise.resolve();
+
 function std(color: number, rough: number, s: SurfaceOpts, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   return applySurface(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }), s);
 }
@@ -61,16 +64,19 @@ export function createMaterials() {
     ['wainscot', 'tex-wood-panel.webp', 1.0],
   ];
   const loader = new THREE.TextureLoader();
+  const loads: Promise<void>[] = [];
   for (const [key, file, tile] of TEX) {
     const mat = m[key] as THREE.MeshStandardMaterial;
     mat.userData.tile = tile;
-    loader.load(`${import.meta.env.BASE_URL}img/${file}`, (t) => {
+    loads.push(new Promise((done) => loader.load(`${import.meta.env.BASE_URL}img/${file}`, (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       mat.map = t; mat.needsUpdate = true;
       const u = mat.userData.surface as { uPatMix: { value: number } } | undefined;
       if (u) u.uPatMix.value = 0.25;
-    }, undefined, () => { /* 아직 없음: 셰이더 무늬로 대신 */ });
+      done();
+    }, undefined, () => done() /* 아직 없음: 셰이더 무늬로 대신 */)));
   }
+  texturesReady = Promise.all(loads).then(() => undefined);
   return m;
 }
 export type Materials = ReturnType<typeof createMaterials>;

@@ -142,10 +142,15 @@ try {
   const waitSec = async (sec: number) => { const d = at + sec * 1000 - Date.now(); if (d > 0) await sleep(d); };
 
   // four scenes (STYLE 1-1: board / front door with the chaser / dusk window / desk). Only tab A is captured so B measures fps undisturbed.
-  const scenes: [string, number][] = [['1-board', 3.2], ['2-door-chaser', 7.4], ['3-dusk-window', 13], ['4-desk', 18.3]];
+  // T3-21d: the screen is black until the shaders are compiled (~3.3s here), so the board is taken at 3.9 (the camera leaves it at 4.2).
+  //  flow.seek pins the cut clock to the scene's second right before the shot (a screenshot stalls the GPU process and the clock drifts).
+  const scenes: [string, number][] = [['1-board', 3.9], ['2-door-chaser', 7.4], ['3-dusk-window', 13], ['4-desk', 18.3]];
   for (const [name, sec] of scenes) {
     await waitSec(sec);
-    if (shots) await A.screenshot({ path: join(out, `${name}.png`) });
+    if (!shots) continue;
+    await A.evaluate(s => (window as unknown as { __sehwa: { flow: { seek(s: number): void } } }).__sehwa.flow.seek(s), sec);
+    await sleep(150);
+    await A.screenshot({ path: join(out, `${name}.png`) });
   }
   // Wait for night (phase playing) and the first hint.
   await waitSec(RULES.INTRO_S);

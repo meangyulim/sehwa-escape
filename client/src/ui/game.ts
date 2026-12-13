@@ -130,6 +130,16 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
   if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow } });
 
+  // T3-21d: compile every shader now, in parallel (KHR_parallel_shader_compile), while the 2D cover / black screen is in front.
+  //  Drawing a material whose shader is not ready blocks the main thread until it is (3~4 s on the first cut frame), so nothing is
+  //  drawn and the cut clock does not show a frame until then (the cut keeps its own clock: it resumes at the right second, black
+  //  until then, and late lines are still shown). art.compile also waits for the tile textures (a late map recompiles the floors).
+  //  Capped so a bad driver or a slow network cannot hold the screen black.
+  let warm = false;
+  const warmed = () => { warm = true; };
+  art.compile().then(warmed,warmed);
+  setTimeout(warmed,10000);
+
   let prev = performance.now(), time = 0, preset = '';
   function frame(now:number) {
     const dt = Math.min(.1,(now-prev)/1000);
@@ -137,6 +147,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     if (signal.aborted || flow.ended) return;
     requestAnimationFrame(frame);
     if (flow.paused || (flow.waiting && !night.active)) return;   // waiting: the 2D screen is in front, draw nothing
+    if (!warm) return;
     time += dt;
     if (flow.cutting) flow.tick(dt,now);
     // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
