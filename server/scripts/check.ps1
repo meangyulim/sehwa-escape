@@ -75,6 +75,6 @@ if ($slog) {
   if ($last -match '"conns":(\d+)') { $conns = $Matches[1] }
 }
 
-if ($problems.Count -eq 0) { Write-Output "OK — 서버·터널·Pages 주소가 같고 학생 입장 응답까지 정상 (지금 연결 $conns개)"; exit 0 }
+if ($problems.Count -eq 0) { Write-Output "OK — 서버·터널·Pages 주소가 같고 학생 입장 응답까지 정상 (지금 연결 $($conns)개)"; exit 0 }
 Write-Output ("문제 — " + ($problems -join '; '))
 exit 1
