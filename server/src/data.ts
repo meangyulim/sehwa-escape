@@ -1,10 +1,11 @@
 // 서버가 시작할 때 한 번 읽는 데이터: 건물 레이아웃(buildLayout + 가구 발자국), 대사(data/lines.json), 사물 색인.
 import { buildLayout } from '@sehwa/shared/layout';
-import type { BuildingDef, FloorId, FloorLayout, InteractableDef, Layout, PuzzleDef } from '@sehwa/shared/types';
+import type { BuildingDef, FloorId, FloorLayout, InteractableDef, Layout, PuzzleDef, QuizItem } from '@sehwa/shared/types';
 import building from '../../data/building.json' with { type: 'json' };
 import linesJson from '../../data/lines.json' with { type: 'json' };
 import puzzlesJson from '../../data/puzzles.json' with { type: 'json' };
 import footprintsJson from '../../data/footprints.json' with { type: 'json' };
+import quizJson from '../../data/quiz.json' with { type: 'json' };
 import { loadFootprints } from './furniture';
 
 export const BUILDING = building as unknown as BuildingDef;
@@ -31,5 +32,7 @@ export interface SpecialDef { id: string; kind: string; roomId: string; requires
 export const SPECIALS: SpecialDef[] = ((puzzlesJson as unknown as { specials?: SpecialDef[] }).specials ?? []);
 /** puzzles.json puzzles. T3-20은 시작 교실 사물함(roomId '@start')의 조별 clue 만 쓴다(variant.ts startClue). 판정은 T4-1 */
 export const PUZZLES: PuzzleDef[] = ((puzzlesJson as unknown as { puzzles?: PuzzleDef[] }).puzzles ?? []);
+/** quiz.json items: 퀴즈 퍼즐 문제은행(T4-1). 서버만 싣는다 — 클라는 S puzzle.quiz 로 문제·보기만 받는다(정답 없음) */
+export const QUIZ: QuizItem[] = ((quizJson as unknown as { items?: QuizItem[] }).items ?? []);
 /** puzzles.json startRooms: n조 시작 교실 방 id(roomId '@start' 퍼즐의 방, CONTRACTS 4절) */
 export const START_ROOMS: string[] = ((puzzlesJson as unknown as { startRooms?: string[] }).startRooms ?? []);

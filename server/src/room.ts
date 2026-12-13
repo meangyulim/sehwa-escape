@@ -14,8 +14,8 @@ import {
 import type { FloorId, PuzzleDef, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { memoSkeleton } from '@sehwa/shared/memo';
 import { chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
-import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, SPECIALS, START_ROOMS } from './data';
-import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, openVerdict, pickVariant, puzzleRoomId, puzzleScore, type TeamProg } from './puzzles';
+import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, QUIZ, SPECIALS, START_ROOMS } from './data';
+import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, type SyncState, type TeamProg } from './puzzles';
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
@@ -189,6 +189,8 @@ export class Room {
   readonly progress = new Map<number, TeamProg>();
   /** '조|퍼즐 id' → 틀린 횟수(RULES.QUIZ_FAILS_TO_NOISE 번째마다 실패음) */
   private readonly fails = new Map<string, number>();
+  /** '조|퍼즐 id' → sync 퍼즐 누름 상태(SRV.SYNC_WINDOW_MS 안의 누름, T4-1) */
+  private readonly syncs = new Map<string, SyncState>();
   private lures = new Map<number, FloorId>();
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
@@ -318,8 +320,9 @@ export class Room {
       case 'broadcast': return this.onBroadcast(p, m.floor, now);
       case 'puzzleOpen': return this.onPuzzleOpen(p, m.id, now);
       case 'puzzleTry': return this.onPuzzleTry(p, m.id, m.answer, now);
+      case 'syncPress': return this.onSyncPress(p, m.id, m.roomId, m.down, now);
       case 'useExit': return this.onUseExit(p, now);
-      default: return;   // greet(T3-20부터 무시)·syncPress(T4-1)
+      default: return;   // greet(T3-20부터 무시)
     }
   }
 
@@ -472,51 +475,91 @@ export class Room {
     this.release(p, null, now);
   }
 
-  // ---------------- 퍼즐·탈출 (T4-1a) ----------------
-  /** 퍼즐 열기(CONTRACTS 3절 5번·4절): S puzzle(그 조 변형의 prompt·options). clue 는 단서 방(clueRoomId, 없으면 퍼즐 방) 안일 때만 */
+  // ---------------- 퍼즐·탈출 (T4-1a, T4-1) ----------------
+  /** 퍼즐 열기(CONTRACTS 3절 5번·4절): S puzzle. 퍼즐 방(sync 는 두 방 중 하나) 또는 단서 방 안에서.
+   *  clue 는 단서 방(clueRoomId, 없으면 퍼즐 방) 안일 때만, options·quiz(문제·보기, 정답 없음)는 퍼즐 방 안일 때만 */
   private onPuzzleOpen(p: Player, id: string, now: number): void {
     if (!p.sess) return;
-    const q = this.puzzleAt(p, id, now);
+    const q = this.puzzleAt(p, id, now, 'open');
     if (!q) return;
     const v = pickVariant(q, this.code, p.team);
     const cr = getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
-    this.send(p.sess, { t: 'puzzle', id, prompt: q.prompt, ...(v && cr && inRoom(p, cr) ? { clue: v.clue } : {}), ...(q.options ? { options: q.options } : {}) });
+    const atPuzzle = this.inPuzzleRoom(p, q);
+    const quiz = atPuzzle && q.kind === 'quiz' ? pickQuiz(q, QUIZ, this.code, p.team).map((x) => ({ q: x.q, choices: [...x.choices] })) : undefined;
+    this.send(p.sess, {
+      t: 'puzzle', id, prompt: q.prompt,
+      ...(v && cr && inRoom(p, cr) ? { clue: v.clue } : {}),
+      ...(atPuzzle && q.options ? { options: q.options } : {}),
+      ...(quiz ? { quiz } : {}),
+    });
   }
 
-  /** 퍼즐 조작 공통 검사: 밤·free·먹는 중 아님·조 있음·그 퍼즐 방 안(여유 없음 — 벽 너머 금지), 조가 아직 안 풀었고 requires 를 다 풀었고 엔진이 있는 종류.
+  private inPuzzleRoom(p: Player, q: PuzzleDef): boolean {
+    return puzzleRooms(q, p.team, START_ROOMS).some((r) => { const room = getRoom(LAYOUT, r); return !!room && inRoom(p, room); });
+  }
+
+  /** 퍼즐 조작 공통 검사: 밤·free·먹는 중 아님·조 있음·방 안(여유 없음 — 벽 너머 금지), 조가 아직 안 풀었고 requires 를 다 풀었음.
+   *  방: open = 퍼즐 방(들) 또는 단서 방 / try = 퍼즐 방(sync 는 puzzleTry 거부) / sync = syncRoomIds 중 roomId 그 방.
    *  통과하면 퍼즐, 아니면 error notAllowed 를 보내고 undefined */
-  private puzzleAt(p: Player, id: string, now: number): PuzzleDef | undefined {
+  private puzzleAt(p: Player, id: string, now: number, how: 'open' | 'try' | 'sync', syncRoom?: string): PuzzleDef | undefined {
     const sess = p.sess!;
     const q = PUZZLES.find((x) => x.id === id);
-    const room = q && p.team >= 1 ? getRoom(LAYOUT, puzzleRoomId(q, p.team, START_ROOMS) ?? '') : undefined;
-    if (p.state !== 'free' || now < p.eatingUntil || !q || !room || !inRoom(p, room)) { this.error(sess, 'notAllowed', '여기서는 할 수 없어요'); return undefined; }
+    let here = false;
+    if (q && p.team >= 1 && p.state === 'free' && now >= p.eatingUntil) {
+      if (how === 'sync') {
+        const room = q.kind === 'sync' && syncRoom && puzzleRooms(q, p.team, START_ROOMS).includes(syncRoom) ? getRoom(LAYOUT, syncRoom) : undefined;
+        here = !!room && inRoom(p, room);
+      } else if (how === 'try') {
+        here = q.kind !== 'sync' && this.inPuzzleRoom(p, q);
+      } else {
+        const cr = getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
+        here = this.inPuzzleRoom(p, q) || (!!cr && inRoom(p, cr));
+      }
+    }
+    if (!q || !here) { this.error(sess, 'notAllowed', '여기서는 할 수 없어요'); return undefined; }
     const v = openVerdict(q, this.prog(p.team));
     if (v !== 'ok') { this.error(sess, 'notAllowed', v === 'solved' ? '이미 풀었어요' : v === 'locked' ? '아직 잠겨 있어요' : '아직 열 수 없어요'); return undefined; }
     return q;
   }
 
-  /** 답 내기: SRV.PUZZLE_TRY_MS 에 한 번(번호 찍기 막기, 더 잦으면 error cooldown). 틀리면 본인에게 ok:false, 조의 그 퍼즐 틀린 횟수가
+  /** 답 내기(code·sequence·quiz): SRV.PUZZLE_TRY_MS 에 한 번(번호 찍기 막기, 더 잦으면 error cooldown). 틀리면 본인에게 ok:false, 조의 그 퍼즐 틀린 횟수가
    *  RULES.QUIZ_FAILS_TO_NOISE 번째마다 그 자리에서 noise puzzleFail. 맞으면 solve */
   private onPuzzleTry(p: Player, id: string, answer: unknown, now: number): void {
     if (!p.sess) return;
     if (now - p.tryAt < SRV.PUZZLE_TRY_MS) return this.error(p.sess, 'cooldown', '잠시 뒤에 다시 해 보세요');
-    const q = this.puzzleAt(p, id, now);
+    const q = this.puzzleAt(p, id, now, 'try');
     if (!q) return;
     p.tryAt = now;
-    if (judge(q, pickVariant(q, this.code, p.team), answer)) return this.solve(p, q);
+    const quiz = q.kind === 'quiz' ? pickQuiz(q, QUIZ, this.code, p.team) : [];
+    if (judge(q, pickVariant(q, this.code, p.team), answer, quiz)) return this.solve(p, q);
     const k = `${p.team}|${id}`, n = (this.fails.get(k) ?? 0) + 1;
     this.fails.set(k, n);
     this.send(p.sess, { t: 'puzzleResult', id, ok: false });
     if (failNoise(n)) this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'puzzleFail', p.id);
   }
 
-  /** 조가 풀었다(조 공동 보상, T4-0 ⑦⑧): 진행·점수 → 푼 본인 puzzleResult(보상 종이 + lead) → 조원 모두 teamStatus → 열쇠면 바로 board(아니면 다음 틱) */
-  private solve(p: Player, q: PuzzleDef): void {
+  /** sync 퍼즐 스위치(ARCHITECTURE 7절): syncRoomIds 중 그 방 안에서 누름. 같은 조의 다른 학생이 다른 방 스위치를 SRV.SYNC_WINDOW_MS 안에 누르면 풀림.
+   *  down:false(손 뗌)는 무시 — 누름은 누른 순간부터 유효. 안 풀린 누름에는 답이 없고, 풀리면 마지막에 누른 학생이 solve, 함께 누른 학생에게도 같은 puzzleResult */
+  private onSyncPress(p: Player, id: string, roomId: string, down: boolean, now: number): void {
+    if (!p.sess) return;
+    const q = this.puzzleAt(p, id, now, 'sync', roomId);
+    if (!q || !down) return;
+    const k = `${p.team}|${id}`;
+    const r = syncStep(this.syncs.get(k) ?? {}, puzzleRooms(q, p.team, START_ROOMS), roomId, p.id, now, SRV.SYNC_WINDOW_MS);
+    this.syncs.set(k, r.state);
+    if (!r.done) return;
+    const partners = r.done.slice(1).map((pid) => this.players.get(pid)).filter((x): x is Player => !!x && x.team === p.team);
+    this.solve(p, q, partners);
+  }
+
+  /** 조가 풀었다(조 공동 보상, T4-0 ⑦⑧): 진행·점수 → 푼 본인(sync 는 함께 누른 학생도) puzzleResult(보상 종이 + lead) → 조원 모두 teamStatus → 열쇠면 바로 board(아니면 다음 틱) */
+  private solve(p: Player, q: PuzzleDef, partners: readonly Player[] = []): void {
     const team = p.team, r = q.reward;
     this.progress.set(team, applySolve(this.prog(team), q));
     this.addScore(team, puzzleScore(q));
+    this.syncs.delete(`${team}|${q.id}`);
     const reward = { ...(r.key ? { key: r.key } : {}), ...(r.item ? { item: r.item } : {}), ...(r.noteId ? { note: r.noteId } : {}), ...(q.lead ? { lead: q.lead } : {}) };
-    this.send(p.sess, { t: 'puzzleResult', id: q.id, ok: true, reward });
+    for (const x of [p, ...partners]) this.send(x.sess, { t: 'puzzleResult', id: q.id, ok: true, reward });
     this.toTeam(team, { t: 'teamStatus', status: this.statusOf(team) });
     if (r.key) this.toAll({ t: 'board', teams: this.teamStatus() }); else this.boardDue = true;
   }
@@ -759,7 +802,7 @@ export class Room {
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
-    this.progress.clear(); this.fails.clear();
+    this.progress.clear(); this.fails.clear(); this.syncs.clear();
     // 4) 낮 한 컷 시작: 타이머는 아직
     this.phase = 'intro'; this.endsAt = null;
     this.introAt = now; this.nightAt = now + RULES.INTRO_S * 1000;

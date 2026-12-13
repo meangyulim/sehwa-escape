@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RULES, SCORE } from '@sehwa/shared/constants';
 import type { PuzzleDef } from '@sehwa/shared/types';
-import { PUZZLES, START_ROOMS } from './data';
+import type { QuizItem } from '@sehwa/shared/types';
+import { PUZZLES, QUIZ, START_ROOMS } from './data';
 import {
-  applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, judgeCode, keyCount, openVerdict, pickVariant, puzzleRoomId, puzzleScore,
+  applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, judgeCode, judgeQuiz, judgeSequence, keyCount, openVerdict, pickQuiz, pickVariant,
+  puzzleRoomId, puzzleRooms, puzzleScore, syncStep,
 } from './puzzles';
 import { startClue } from './variant';
 
@@ -32,13 +34,16 @@ describe('puzzles (T4-1a)', () => {
     expect(judgeCode(['0723'], v)).toBe(false);
     expect(judgeCode(723, v)).toBe(false);
     expect(judgeCode('0723', undefined)).toBe(false);
-    expect(judge(byId('p-4f-piano'), { answer: ['미'], clue: '' }, ['미'])).toBe(false);   // sequence 엔진은 T4-1
+    expect(judge(byId('p-4f-piano'), { answer: ['미'], clue: '' }, '미')).toBe(false);      // sequence 에 문자열
   });
 
-  it('open verdict: solved / engine missing / requires', () => {
+  it('open verdict: solved / requires (all four kinds have an engine, T4-1)', () => {
     const g = freshProg();
     expect(openVerdict(LOCKER, g)).toBe('ok');
-    expect(openVerdict(byId('p-4f-piano'), g)).toBe('engine');
+    expect(openVerdict(byId('p-4f-piano'), g)).toBe('locked');
+    expect(openVerdict(byId('p-1f-indicator'), g)).toBe('ok');
+    expect(openVerdict(byId('p-b1-circuit'), g)).toBe('ok');
+    expect(openVerdict(byId('p-3f-switch'), { ...g, solved: [LOCKER.id] })).toBe('ok');
     expect(openVerdict(byId('p-2f-keybox'), g)).toBe('locked');
     expect(openVerdict(byId('p-2f-keybox'), { ...g, solved: ['p-2f-pc'] })).toBe('ok');
     expect(openVerdict(LOCKER, applySolve(g, LOCKER))).toBe('solved');
@@ -84,5 +89,86 @@ describe('puzzles (T4-1a)', () => {
     for (const p of PUZZLES.filter((q): q is PuzzleDef => q.kind === 'code')) {
       for (const v of p.variants ?? []) expect(judge(p, v, v.answer)).toBe(true);
     }
+  });
+});
+
+describe('puzzle engines (T4-1)', () => {
+  const PIANO = byId('p-4f-piano'), PC = byId('p-2f-pc'), EARTH = byId('p-b1-earth'), SWITCH = byId('p-3f-switch');
+
+  it('sequence judge: same length, order and labels (spaces trimmed); wrong types refused', () => {
+    const v = { answer: ['미', '도', '레', '솔'], clue: '' };
+    expect(judgeSequence(['미', '도', '레', '솔'], v)).toBe(true);
+    expect(judgeSequence([' 미', '도 ', '레', '솔'], v)).toBe(true);
+    expect(judgeSequence(['도', '미', '레', '솔'], v)).toBe(false);
+    expect(judgeSequence(['미', '도', '레'], v)).toBe(false);
+    expect(judgeSequence(['미', '도', '레', '솔', '솔'], v)).toBe(false);
+    expect(judgeSequence([1, 2, 3, 4], v)).toBe(false);
+    expect(judgeSequence('미도레솔', v)).toBe(false);
+    expect(judgeSequence(['미', '도', '레', '솔'], { answer: '1234', clue: '' })).toBe(false);
+    expect(judge(PIANO, v, ['미', '도', '레', '솔'])).toBe(true);
+  });
+
+  it('every sequence answer uses only its options and passes its own judge (data sanity)', () => {
+    for (const p of PUZZLES.filter((q) => q.kind === 'sequence')) {
+      for (const v of p.variants ?? []) {
+        expect((v.answer as string[]).every((a) => p.options!.includes(a))).toBe(true);
+        expect(judge(p, v, v.answer)).toBe(true);
+      }
+    }
+  });
+
+  it('quiz pick: tag filter, quizCount, deterministic per (room, team, puzzle), differs between teams', () => {
+    const a = pickQuiz(PC, QUIZ, '1234', 1);
+    expect(a).toHaveLength(PC.quizCount!);
+    expect(pickQuiz(PC, QUIZ, '1234', 1)).toEqual(a);
+    expect(new Set(a.map((q) => q.id)).size).toBe(a.length);
+    const e = pickQuiz(EARTH, QUIZ, '1234', 2);
+    expect(e.every((q) => q.tags.includes('earth'))).toBe(true);
+    const sets = new Set([1, 2, 3, 4, 5, 6].map((t) => pickQuiz(PC, QUIZ, '1234', t).map((q) => q.id).join()));
+    expect(sets.size).toBeGreaterThan(1);
+    expect(pickQuiz({ ...PC, quizCount: 9999 }, QUIZ, '1', 1)).toHaveLength(QUIZ.filter((q) => q.tags.includes('mixed')).length);
+    expect(pickQuiz(PC, QUIZ, '1', 1).length).toBeLessThanOrEqual(QUIZ.length);
+    expect(QUIZ.every((q) => q.answer >= 0 && q.answer < q.choices.length)).toBe(true);
+  });
+
+  it('quiz judge: every chosen index right, same count; no questions → never solved', () => {
+    const items: QuizItem[] = [
+      { id: 'x', tags: [], q: '', choices: ['a', 'b'], answer: 1 },
+      { id: 'y', tags: [], q: '', choices: ['a', 'b', 'c'], answer: 2 },
+    ];
+    expect(judgeQuiz([1, 2], items)).toBe(true);
+    expect(judgeQuiz([1, 1], items)).toBe(false);
+    expect(judgeQuiz([1], items)).toBe(false);
+    expect(judgeQuiz(['1', '2'], items)).toBe(false);
+    expect(judgeQuiz('12', items)).toBe(false);
+    expect(judgeQuiz([], [])).toBe(false);
+    expect(judge(PC, undefined, [1, 2], items)).toBe(true);
+    expect(judge(PC, undefined, [1, 2])).toBe(false);
+  });
+
+  it('sync: rooms = syncRoomIds; two different students in both rooms within the window', () => {
+    const rooms = puzzleRooms(SWITCH, 1, START_ROOMS);
+    expect(rooms).toEqual(['2-3', '1-5']);
+    expect(puzzleRooms(LOCKER, 2, START_ROOMS)).toEqual(['3-2']);
+    expect(judge(SWITCH, undefined, 'anything')).toBe(false);                 // puzzleTry 로는 못 품
+    const W = 3000;
+    let r = syncStep({}, rooms, '2-3', 7, 1000, W);
+    expect(r.done).toBeNull();
+    r = syncStep(r.state, rooms, '1-5', 7, 1500, W);                             // 같은 학생은 안 됨
+    expect(r.done).toBeNull();
+    r = syncStep(r.state, rooms, '1-5', 8, 1000 + W, W);                         // 창 끝(포함)
+    expect(r.done).toEqual([8, 7]);
+    expect(r.state).toEqual({});
+    // 창이 지나면 처음부터
+    r = syncStep({}, rooms, '2-3', 7, 0, W);
+    r = syncStep(r.state, rooms, '1-5', 8, W + 1, W);
+    expect(r.done).toBeNull();
+    expect(Object.keys(r.state)).toEqual(['1-5']);
+    // 다시 누르면 시각이 새로
+    r = syncStep(r.state, rooms, '2-3', 7, W + 2, W);
+    expect(r.done).toEqual([7, 8]);
+    // 다른 방 id 는 무시
+    const s0 = { '2-3': { pid: 1, at: 0 } };
+    expect(syncStep(s0, rooms, '3-1', 2, 10, W)).toEqual({ state: s0, done: null });
   });
 });

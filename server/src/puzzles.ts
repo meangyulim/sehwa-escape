@@ -1,21 +1,27 @@
 // 퍼즐 판정·조 진행(ARCHITECTURE 7절, CONTRACTS 3절 5번·4절). 입출력이 분명한 순수 함수만 둔다 — 방(room.ts)이 상태를 들고 부른다.
 // T4-1a(첫 5분 한 바퀴): code 형 엔진 + 조 공동 보상(열쇠·아이템·쪽지·점수) + 열쇠 조각 3개·현관 과반 판정의 최소형.
-// sequence·quiz·sync 엔진은 T4-1 — 그 전에는 열기를 거부한다(ENGINES).
+// T4-1: sequence·quiz·sync 엔진, 퍼즐 방(sync 는 두 방)·단서 방 열기.
 import { RULES, SCORE } from '@sehwa/shared/constants';
-import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant } from '@sehwa/shared/types';
-import { variantIndex } from './variant';
+import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant, QuizItem } from '@sehwa/shared/types';
+import { hash32, variantIndex } from './variant';
 
 /** 조 하나의 진행(TeamStatus 의 keys·solved·items·notes·escapedRank 원본). 점수는 방이 따로 센다 */
 export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null }
 
 export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], escapedRank: null }; }
 
-/** 지금 판정할 수 있는 퍼즐 종류. 나머지는 T4-1 */
-export const ENGINES: ReadonlySet<PuzzleKind> = new Set<PuzzleKind>(['code']);
+/** 판정할 수 있는 퍼즐 종류(ARCHITECTURE 7절 네 가지 모두, T4-1). 여기 없는 종류는 열기 거부 */
+export const ENGINES: ReadonlySet<PuzzleKind> = new Set<PuzzleKind>(['code', 'sequence', 'quiz', 'sync']);
 
 /** 퍼즐이 놓인 방 id. '@start' = 그 조의 시작 교실(puzzles.json startRooms[team−1], CONTRACTS 4절) */
 export function puzzleRoomId(p: PuzzleDef, team: number, startRooms: readonly string[]): string | undefined {
   return p.roomId === '@start' ? startRooms[team - 1] : p.roomId;
+}
+/** 답을 낼 수 있는 방들: sync 는 syncRoomIds 두 방(어느 쪽에서나 열고 그 방 스위치를 누름), 나머지는 퍼즐 방 하나 */
+export function puzzleRooms(p: PuzzleDef, team: number, startRooms: readonly string[]): string[] {
+  if (p.kind === 'sync' && p.syncRoomIds) return [...p.syncRoomIds];
+  const r = puzzleRoomId(p, team, startRooms);
+  return r ? [r] : [];
 }
 /** 단서가 놓인 방 id(clueRoomId, 없으면 퍼즐 방) */
 export function clueRoomId(p: PuzzleDef, team: number, startRooms: readonly string[]): string | undefined {
@@ -44,12 +50,57 @@ export function judgeCode(answer: unknown, v: PuzzleVariant | undefined): boolea
   return answer.replace(/\s+/g, '') === v.answer;
 }
 
-/** 종류별 판정. 엔진이 없는 종류는 늘 틀림 */
-export function judge(p: PuzzleDef, v: PuzzleVariant | undefined, answer: unknown): boolean {
+/** sequence 형: 문자열 배열, 변형 answer 와 길이·순서·글자(앞뒤 공백 무시)가 모두 같으면 정답 */
+export function judgeSequence(answer: unknown, v: PuzzleVariant | undefined): boolean {
+  if (!v || !Array.isArray(v.answer) || !Array.isArray(answer) || answer.length !== v.answer.length) return false;
+  return answer.every((a, i) => typeof a === 'string' && a.trim() === v.answer[i]);
+}
+
+/** 그 판·그 조·그 퍼즐의 퀴즈 문제(GDD 7절 '조별 무작위 출제'): quizTags 중 하나라도 가진 문항(태그가 없으면 전부)을
+ *  seed = hash(roomCode, team, puzzleId)로 섞어 앞에서 quizCount(기본 3)개. 같은 입력이면 늘 같은 문제·같은 순서(다시 열어도, 재접속해도) */
+export function pickQuiz(p: PuzzleDef, bank: readonly QuizItem[], roomCode: string, team: number): QuizItem[] {
+  const tags = p.quizTags ?? [];
+  const pool = bank.filter((q) => tags.length === 0 || q.tags.some((t) => tags.includes(t)));
+  let s = hash32(`${roomCode}|${team}|${p.id}|quiz`) || 1;
+  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 0x100000000; };   // xorshift32
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  }
+  return pool.slice(0, Math.max(0, p.quizCount ?? 3));
+}
+
+/** quiz 형: 고른 보기 번호(0부터) 배열, 문제 수와 같은 길이로 모두 맞아야 정답(부분 점수 없음). 문제가 없으면 틀림 */
+export function judgeQuiz(answer: unknown, items: readonly QuizItem[]): boolean {
+  if (items.length === 0 || !Array.isArray(answer) || answer.length !== items.length) return false;
+  return answer.every((a, i) => a === items[i]!.answer);
+}
+
+/** 종류별 판정(puzzleTry). quiz 는 pickQuiz 결과를 넘긴다. sync 는 puzzleTry 로 풀 수 없다(syncStep) */
+export function judge(p: PuzzleDef, v: PuzzleVariant | undefined, answer: unknown, quiz: readonly QuizItem[] = []): boolean {
   switch (p.kind) {
     case 'code': return judgeCode(answer, v);
+    case 'sequence': return judgeSequence(answer, v);
+    case 'quiz': return judgeQuiz(answer, quiz);
     default: return false;
   }
+}
+
+/** sync 형 누름 하나: 방 id → 누른 학생·서버 시각 */
+export interface SyncPress { pid: number; at: number }
+export type SyncState = Readonly<Record<string, SyncPress>>;
+/** sync 형(ARCHITECTURE 7절): 조의 누름 상태 s 에 roomId 방 스위치를 pid 학생이 now 에 눌렀다 → 새 상태와 풀렸으면 함께 누른 학생 id 들.
+ *  누름은 누른 순간부터 windowMs 동안 유효(손을 떼도 — 탭으로 충분), 지난 누름은 버린다. rooms 의 모든 방에 windowMs 안의 누름이 있고
+ *  누른 학생이 서로 다르면 풀림(done = [이번 학생, 나머지 방 학생…], 상태는 비움). roomId 가 rooms 에 없으면 그대로 */
+export function syncStep(s: SyncState, rooms: readonly string[], roomId: string, pid: number, now: number, windowMs: number): { state: SyncState; done: number[] | null } {
+  if (!rooms.includes(roomId)) return { state: s, done: null };
+  const next: Record<string, SyncPress> = {};
+  for (const r of rooms) { const e = s[r]; if (e && now - e.at <= windowMs) next[r] = e; }
+  next[roomId] = { pid, at: now };
+  const others = rooms.filter((r) => r !== roomId).map((r) => next[r]);
+  const pids = [pid, ...others.map((e) => e?.pid ?? -1)];
+  if (others.every((e) => e !== undefined) && new Set(pids).size === pids.length) return { state: {}, done: pids };
+  return { state: next, done: null };
 }
 
 /** 푼 점수: 퍼즐마다 SCORE.PUZZLE(GDD 4절 '푼 퍼즐 수') + reward.score(보너스, 없으면 0) */
