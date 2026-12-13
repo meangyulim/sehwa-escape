@@ -156,6 +156,45 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const ch = chunkAt((s.x0 + s.x1) / 2), cxs = (s.x0 + s.x1) / 2;
     const info = makeStairInfo(s, hasStairAt(nb.up, cxs), hasStairAt(nb.down, cxs), mezzAt(floor, cxs), !mezzAt(nb.down, cxs));
     buildShaft(ctx, ch, info, label, FLOOR_ORDER[fi + 1] ?? '옥상', FLOOR_ORDER[fi - 1] ?? '', mezzAt(floor, cxs));
+    // T3-56: 아래층에 반층 방(급식실·강당)이 붙은 계단은 아래 층참을 아래층 월드가 맡는다 — 그 전까지 이 층 월드에서는 뒷벽이 민짜라
+    // 내려가는 동안 문이 없다가 층 전환 때 갑자기 나타났다. 같은 자리에 닫힌 문(틀·문짝·유리 뒤 어둠)을 미리 붙여 둔다.
+    if (info.hasDown && nb.down && mezzAt(nb.down, cxs)) {
+      const by = FY - info.dy, zw = info.z0;
+      for (const q of nb.down.rooms) for (const d of q.doors) {
+        if (q.dy === undefined || d.pos.x <= s.x0 || d.pos.x >= s.x1) continue;
+        ch.batch.add('props', at(paint(rbox(1.12, 0.08, T + 0.04, 0.01), 0xd9d4c8), d.pos.x, by + DOOR_H + 0.04, zw));
+        for (const e of [-1, 1]) ch.batch.add('props', at(paint(rbox(0.06, DOOR_H, T + 0.04, 0.01), 0xd9d4c8), d.pos.x + e * 0.53, by + DOOR_H / 2, zw));
+        ch.batch.add('props', at(paint(box(0.8, 0.86, 0.01), 0x16224a), d.pos.x, by + 1.53, zw + T / 2 + 0.012));   // 유리 뒤: 어두운 방
+        P.place(ch.batch, P.slidingDoor(), d.pos.x, by, zw + T / 2 + 0.03);
+      }
+    }
+  }
+  // ---- 세로 벽의 문(T3-56): 별동·막다른 방(자기주도학습실)의 복도 끝 문, 별동 방 사이 문, 홀→계단 문, 잠긴 서쪽 연결문 ----
+  // 가로 벽 문은 아래 복도 창 단계에서 문짝을 달았지만 세로 벽 문은 구멍만 뚫려 있었고(문 위 보도 없어 천장까지 뚫림) 문짝이 없었다.
+  {
+    const seenV = new Set<string>();
+    const partDoor = (x: number, z: number) => floor.rooms.some((q) => q.partition && Math.abs(q.partition.x - x) < EPS && Math.abs(q.partition.doorZ - z) < EPS);
+    const vDoor = (id: string, x: number, z: number, inX: 1 | -1, gap: boolean) => {
+      const ch = chunkAt(x);
+      ch.batch.add('props', at(paint(rbox(T + 0.04, 0.08, 1.08, 0.01), PAL.frame), x, Y(DOOR_H) + 0.04, z));
+      if (gap) {
+        const H = hOf(ceilAt(x - 0.4, z), ceilAt(x + 0.4, z));
+        if (H - DOOR_H > 0.02) ch.batch.add('wall', at(box(T, H - DOOR_H, WORLD.DOOR_W), x, Y((DOOR_H + H) / 2), z));
+      }
+      ctx.doorLeaves.push({ id, x: x + inX * (T / 2 + 0.03), z, slide: inX > 0 ? -0.92 : 0.92, ry: inX > 0 ? Math.PI / 2 : -Math.PI / 2 });
+    };
+    for (const r of floor.rooms) {
+      if (r.dy !== undefined || r.type === 'exit' || r.type === 'elevator') continue;
+      r.doors.filter((d) => !d.isExit).forEach((d, i) => {
+        const key = `${d.pos.x.toFixed(3)}|${d.pos.z.toFixed(3)}`;
+        const first = !seenV.has(key);
+        seenV.add(key);
+        const west = Math.abs(d.pos.x - r.rect.x0) < EPS, east = Math.abs(d.pos.x - r.rect.x1) < EPS;
+        if (!first || (!west && !east) || d.pos.z <= r.rect.z0 + EPS || d.pos.z >= r.rect.z1 - EPS || partDoor(d.pos.x, d.pos.z)) return;
+        vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true);
+      });
+    }
+    for (const o of floor.objects) if (o.kind === 'door' && o.id.endsWith('-westlink')) vDoor(o.id, o.pos.x, o.pos.z, o.dir.x > 0 ? 1 : -1, false);
   }
 
   // ---- 복도 바닥·천장·형광등·유도등 ----
