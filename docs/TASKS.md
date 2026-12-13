@@ -706,7 +706,8 @@
   순서(총괄 12/13): T4-1(server-dev)이 data/puzzles.json을 읽고 고칠 수 있으므로 **quiz.json 120문항과 lines 배열 먼저**, puzzles.json 변형 6개씩은 T4-1 결과 줄이 생긴 뒤. 글자가 늘면 `npx tsx tools/fonts.ts` 다시(T3-64). 커밋은 총괄.
   결과(12/13, content-writer): quiz 120문항(과목별 13~14), lines.chaser 5개 배열 9줄(기존 앞 3줄 유지), puzzles 변형 6개씩(locker·piano·keybox·library·indicator·circuit). 퀴즈·동시 스위치는 변형 없음(조별 고정 무작위·두 방 3초). 카페 금고는 답이 장수+종료시로 고정이라 1개 유지. style 대사는 T4-7에서. fonts.ts 재생성, validate-data 통과. ⛳ 선생님 플레이 확인 남음.
 
-- [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
+- [x] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
+  결과(12/13, Neon H-32 → 총괄): 퀴즈·퍼즐·ui.puzzle 직접 교정(docs/reviews/2026-12-13-t45-korean.md (가)), 퀴즈 정답 인덱스 오류 0, 교무부장님 대사 제안 9줄 모두 채택(STORY 3절). 기획 판단 2건은 Q-16(카페 금고 답 710/722, 동시 스위치 prompt '방화문' vs 보상 '출입증'). 글꼴 다시 만듦 618.9KB.
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
   추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).

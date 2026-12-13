@@ -288,12 +288,14 @@ Q-15(보는 앞 숨기 → 교무부장님이 은신처를 연다)로 새 소리
 할 일: 소리마다 후보 2~3개를 직접 듣고 하나 고르기(밤 학교·따뜻한 반전 톤).
 완료 기준: SOUND_ASSETS.md 표(이름 → 고른 파일·출처 URL·라이선스·길이·고른 이유, 버린 후보), LICENSES 줄, `sehwa-sound-src\h31\trial\`에 WAV 2개. 저장소 안 변경은 문서 두 개뿐.
 
-## H-32 [Antigravity Neon] 4단계 한국어 문장 검수 (T4-5) — 상태: 진행
+## H-32 [Antigravity Neon] 4단계 한국어 문장 검수 (T4-5) — 상태: 완료(총괄: 대사 제안 9줄 모두 채택 — STORY 3절 '노골적으로 착한 말 금지'·이중 해석 근거가 맞음)
 명령은 실행하지 않는다. 파일 읽기·쓰기만.
 읽기: `docs/COLLAB.md` 4-2절(검수 기준), `docs/STORY.md` 3절(교무부장님 말투·따뜻한 반전), `docs/GDD.md` 7절 '첫 5분'.
 검수 대상: ① `data/quiz.json` 120문항(문제·보기 문장, 정답이 하나뿐인지, 고등학생 수준) ② `data/puzzles.json` 각 퍼즐의 prompt·clue 문장(변형 6개씩 — 단서와 답이 맞는지도) ③ `data/lines.json`의 `ui.puzzle` 블록(퍼즐 종이 버튼·안내, client-dev가 새로 씀)과 `ui.memo` ④ `data/lines.json`의 `chaser` 5개 배열(patrolHum·suspect·chaseStart·lost·caught) 4~9번째 줄(새로 쓴 대사 30줄).
 구역: ①②③은 **직접 고친다**(id·answer·choices 순서·키 이름은 바꾸지 않는다 — 정답 인덱스가 틀렸으면 고치지 말고 표에 적는다). ④ 교무부장님 대사는 **고치지 말고 제안 표만**. 결과 파일 `docs/reviews/2026-12-13-t45-korean.md` 하나.
 완료 기준: 결과 파일에 (가) 직접 고친 것 표(파일·id·전→후·이유) (나) 정답이 의심되는 퀴즈 표 (다) 대사 제안 표(배열·번호·지금→제안·이유) (라) 문제 없음 개수. JSON이 깨지지 않게 쉼표·따옴표 주의.
+결과: 명령 실행 없이 4개 대상(총 222항목)을 검수해 `data/quiz.json`(21문항)·`data/puzzles.json`(3문장)·`data/lines.json` `ui.puzzle`(3문구, 새 한글 글자 없음)만 직접 수정하고, `docs/reviews/2026-12-13-t45-korean.md`에 (가)~(라) 표를 작성함(문제 없음 186항목, 퀴즈 정답 인덱스 오류 0건).
+교무부장님 신규 대사 30줄은 미수정 상태로 9줄 제안(특히 `caught` 4·5·6·8의 노골적 선의 표현 및 `patrolHum` 7·`suspect` 8·`chaseStart` 9 부자연스러움), 퍼즐 `p-1f-indicator` v3·`p-6f-cafe` `710` vs `22:00`·`p-3f-switch` 서술 불일치 참고 메모 포함.
 
 ## H-33 [Codex Astra 6.3] 잡힘 컷 cocoa.webp·엔딩 컷 ending.webp (T5-0 앞당김, T4-3 전) — 상태: 완료(총괄 확인: 두 장 직접 봄, 얼굴 없음·글자 없음)
 Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).

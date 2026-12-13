@@ -40,7 +40,7 @@
       "requires": ["p-3f-switch"], "reward": { "item": "safeHint", "score": 50 } },
 
     { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함", "goal": "교무실 열쇠함 — 번호는 달력에", "memoLine": "B",
-      "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. 번호판이 꺼져 있으면 실습실 컴퓨터가 켜 준다. (교무실 문은 잠겨 있지 않다)",
+      "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. 번호판이 꺼져 있으면 실습실 컴퓨터에서 켤 수 있다. (교무실 문은 잠겨 있지 않다)",
       "variants": [
         { "answer": "0917", "clue": "교무실 달력: 9일과 17일에 동그라미 (작은 수부터, 두 자리씩)" },
         { "answer": "0321", "clue": "교무실 달력: 3일과 21일에 동그라미 (작은 수부터, 두 자리씩)" },
@@ -78,7 +78,7 @@
       "reward": { "key": "C" } },
 
     { "id": "p-b1-circuit", "kind": "sequence", "roomId": "b1-physics", "title": "전구 두 개", "goal": "물리실 회로판", "memoLine": "spare",
-      "prompt": "전지 1개, 전구 2개, 스위치 3개(S1·S2·S3)가 연결된 회로판. 그림: S1은 전지 바로 옆 간선, S2와 S3는 각 전구가 있는 병렬 가지.",
+      "prompt": "전지 1개, 전구 2개, 스위치 3개(S1·S2·S3)가 연결된 회로판. 그림: S1은 전지 바로 옆 전체 선(간선), S2(위쪽)와 S3(아래쪽)는 각 전구가 있는 병렬 가지.",
       "options": ["S1", "S2", "S3"],
       "variants": [
         { "answer": ["S2", "S3", "S1"], "clue": "칠판: '가지 스위치를 위에서부터 먼저 닫고, 마지막에 전체 스위치를 닫아 두 전구를 동시에 켜라'" },
@@ -98,7 +98,7 @@
 
     { "id": "p-6f-cafe", "kind": "code", "roomId": "6f-cafe", "title": "카페의 작은 금고", "goal": "카페 금고", "memoLine": "extra",
       "prompt": "커피 머신 옆 작은 금고. '체크리스트는 모두 몇 장?' 그리고 '오늘 야자 종료 시각은?' (세 자리)",
-      "variants": [ { "answer": "710", "clue": "금고 옆 낙서: '장수 + 종료 시(時)'" } ],
+      "variants": [ { "answer": "710", "clue": "금고 옆 낙서: '장 수 + 종료 시(時, 12시간제)'" } ],
       "reward": { "noteId": "n7", "score": 300 } }
   ],
   "specials": [
