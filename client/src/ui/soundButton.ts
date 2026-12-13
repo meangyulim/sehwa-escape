@@ -1,6 +1,6 @@
 // Sound control on every screen (SOUND.md "교실에서 누가 무엇을 듣나"): a 44px button beside the fullscreen one.
 //   student: speaker -> earphone -> off (earphone = also plays the synced copy of the classroom music), kept on this device
-//   teacher: classroom speaker on / off (off until the teacher turns it on before the class)
+//   teacher: classroom speaker on / off (optional extra: every device already plays everything; off by default)
 // Also here: the paper sound for every button marked data-sfx="paper" (one delegated listener, no per-screen wiring).
 import { engine, type Mode } from '../audio/engine';
 import { ui } from './session';
@@ -11,7 +11,7 @@ const ICON = {
   off: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
 } as const;
 const svg = (body: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const sound = ui.sound as { speaker: string; earphone: string; off: string; teacherOn: string; teacherOff: string };
+const sound = ui.sound as { speaker: string; earphone: string; off: string; teacherOn: string; teacherOff: string; speakerHint: string };
 
 const css = `
 .snd-btn { position:fixed; z-index:60; top:max(8px,env(safe-area-inset-top)); left:calc(50% + 40px);
@@ -21,6 +21,16 @@ const css = `
   transition:opacity .15s,transform .08s }
 .snd-btn svg { width:22px; height:22px; flex:none }
 .snd-btn.off { opacity:.5 }
+/* Teacher desk (R-3: every device plays everything, so the classroom speaker is an optional extra and off is normal):
+   a calm icon toggle, words only in title/aria-label. On = amber icon, the one hint that the room speaker is playing too.
+   The header keeps stamp + clock left and start/pause/end right, so the free strip is LEFT of the centred fullscreen
+   button: the toggle sits there at every width and never reaches the keys. */
+.snd-btn.teacher { left:auto; right:calc(50% + 30px) }
+.snd-btn.teacher.on { opacity:.9; color:#ffc878; border-color:rgba(255,200,120,.85) }
+.snd-hint { position:fixed; z-index:61; top:calc(max(8px,env(safe-area-inset-top)) + 52px); left:calc(50% + 40px); max-width:min(320px,calc(50vw - 48px));
+  padding:9px 12px; border-radius:12px; background:rgba(14,22,38,.92); color:#f3eee2; border:1px solid rgba(243,238,226,.4);
+  font:13px/1.4 system-ui,"Malgun Gothic",sans-serif; pointer-events:none; opacity:0; transition:opacity .2s }
+.snd-hint.show { opacity:1 }
 @media (hover:hover) { .snd-btn:hover { opacity:.95 } }
 .snd-btn:active { opacity:1; transform:translateY(2px) }
 .snd-btn:focus-visible { outline:3px solid #ffc878; outline-offset:2px; opacity:1 }
@@ -38,16 +48,26 @@ export function mountSoundButton(): void {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'snd-btn';
+  const hint = document.createElement('div');
+  hint.className = 'snd-hint'; hint.setAttribute('role', 'status');
   document.head.append(style);
-  document.body.append(button);
+  document.body.append(button, hint);
+  let hintTimer = 0;
+  const showHint = (text: string) => {
+    hint.textContent = text; hint.classList.add('show');
+    clearTimeout(hintTimer); hintTimer = window.setTimeout(() => hint.classList.remove('show'), 5000);
+  };
   const next: Record<Mode, Mode> = { speaker: 'earphone', earphone: 'off', off: 'speaker' };
   function sync() {
     let icon: keyof typeof ICON, text: string, off: boolean;
     if (engine.role === 'teacher') {
       off = !engine.teacherOn; icon = off ? 'off' : 'speaker'; text = off ? sound.teacherOff : sound.teacherOn;
     } else { icon = engine.mode; off = icon === 'off'; text = sound[icon]; }
+    const teacher = engine.role === 'teacher';
     button.innerHTML = svg(ICON[icon]);
     button.classList.toggle('off', off);
+    button.classList.toggle('teacher', teacher);
+    button.classList.toggle('on', teacher && !off);
     button.setAttribute('aria-label', text);
     button.title = text;
   }
@@ -57,8 +77,14 @@ export function mountSoundButton(): void {
     engine.unlock();
     if (engine.role === 'teacher') engine.setTeacherOn(!engine.teacherOn);
     else engine.setMode(next[engine.mode]);
-    // a short answer so the student hears what this setting sounds like (nothing when it is now off)
-    if (!engine.silent) engine.play('paper', { length: .3, delay: .05 });
+    // a short answer that is audible on THIS setting (nothing when it is now off): teacher = the bell, student = a personal sound
+    hint.classList.remove('show');
+    if (engine.silent) return;
+    if (engine.role === 'teacher') engine.playSoon('bell', { level: .6 });
+    else {
+      engine.playSoon('paper', { length: .3, delay: .05 });
+      if (engine.mode === 'speaker') showHint(sound.speakerHint);
+    }
   };
 }
 
