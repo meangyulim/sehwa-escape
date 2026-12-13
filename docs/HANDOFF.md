@@ -315,3 +315,9 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 결과: `docs/reviews/2026-12-13-stage4-screens.md` 하나 — 표(사진 파일·어디·문제·제안·중요도 상/중/하). 고치지 말고 표만.
 결과(12/13, Neon): 명령 실행 없이 36장 전수 검수(`puzzle/phone-calendar.png` 미존재, `finale-art/b7-lit.png` 문제 없음)를 마쳐 `docs/reviews/2026-12-13-stage4-screens.md`에 총 26건(상 9·중 10·하 7) 표를 작성함.
 주요 `상` 지적: `puzzle/*-lostbox·tablet-calendar` 코코아 초 숫자 노출 및 갈색 둥근 카드(`phone-lostbox` 미니맵 겹침), `morning-seat` 교무부장님 머리 위 `♪` 아이콘, `memo/*-keys` 첫 줄 말줄임표 잘림 및 `쪽지 4/7` 버튼 소형화, `finale-art/phone/b6-sheet` 상단 HUD 버튼 겹침, `style2/wipe` `담요까/지?` 단어 중간 줄바꿈 및 메모 띠 `번...` 잘림.
+
+## H-35 [Antigravity Neon] 교사용 운영 안내 1쪽 (T5-4) — 상태: 진행
+명령은 실행하지 않는다. 파일 읽기와 `docs/TEACHER_GUIDE.md` 쓰기만.
+읽기: `docs/GDD.md` 3-1·3-2절(시작 흐름)·5절(난이도)·8절(교사 화면·소리), `docs/STATUS.md` '선생님 답 대기'의 R-5 줄(집 서버·터널), `server/scripts/check.ps1`의 맨 위 설명 주석(수업 전 점검이 무엇을 보는지).
+쓸 것: A4 한 장 분량. ① 수업 전날·10분 전 할 일(점검 명령 한 줄 실행 후 'OK — …' 확인) ② 접속 주소 2개(학생 `https://meangyulim.github.io/sehwa-escape/?mode=lobby`, 교사 `?teacher=1`) — PIN·서버 주소·터널 주소는 절대 적지 않는다(PIN은 '선생님이 정한 6자리') ③ 진행 순서(조 정하기 → 난이도 → 시작 → 낮 20초 → 밤 27분 → 결과 체크리스트) ④ 교사 화면 버튼 설명(시작·일시정지·종료·전체화면·교실 스피커·관전) ⑤ 문제가 생기면(학생이 못 들어옴 / 화면이 멈춤 / 서버 OK가 안 나옴) 각각 한두 줄 ⑥ 학생에게 미리 할 말 세 줄(이어폰·밝기·새로고침).
+완료 기준: 표·목록 위주, 한 장. 실명·사진·서버 주소·토큰 없음.
