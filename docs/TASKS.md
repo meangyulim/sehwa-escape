@@ -788,10 +788,18 @@
   ② 아침 컷(morning.ts)은 지금 소리가 없다: 결과 화면의 귀뚜라미를 걷고, 아침 학교 소리(`school` 고리, 작게, 1.5초 페이드 인)만. 대사·음악 없음. 컷이 끝나면 끈다. remote.ts·서버·protocol은 통합 담당이 고치는 중이니 건드리지 말 것.
   결과(12/14, client-dev): night.ts 잡힌 동안 body.caught(조이스틱·달리기·웅크리기 숨김, 앉기 전엔 조사도 숨김, 앉은 뒤 조사=분실물 상자는 종이 쪽지 버튼) + 물티슈·구하기 버튼을 종이 재료로(memo.css·styleUi.css). 아침 컷: scenes.ts morningOpen/End(귀뚜라미 걷고 school 0.35 1.5초 페이드 인, 컷 끝에 끔), morning.ts 연결. typecheck 통과, 폰·태블릿 캡처 미촬영(2탭 실행 필요).
 
-- [ ] **T5-7 5단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(Fable) — 읽기: 아래 지표, 캡처 3장, `docs/reviews/2026-12-14-stage5-plan-astra.md`(Astra 다른 눈, 지시안 3·Q-17 의견), PLANNING_INBOX 미처리(Q-17, R-8)
+- [x] **T5-7 5단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(Fable) — 읽기: 아래 지표, 캡처 3장, `docs/reviews/2026-12-14-stage5-plan-astra.md`(Astra 다른 눈, 지시안 3·Q-17 의견), PLANNING_INBOX 미처리(Q-17, R-8)
   지표(12/14 6d9f236 배포): 테스트 445 통과, fullrun 막힘 0, sim 1인당 잡힘 쉬움 1.13·보통 1.98·어려움 2.22·긴장 공백 중앙값 86초, escape-times(걷기만·6조x5명·쉬움·20판) 첫 조 중앙값 3.7분(퍼즐 0초)·9.9분(퍼즐당 60초)·퍼즐당 120초면 3판에서 6조 미탈출, 봇 30명 30분 틱 평균 0.25ms·끊김 0, 저사양 저화질 최저 36fps, 새로고침·잠자기 자동 재접속, 빌드 4.2MB.
   캡처: tools/out/t52b/morning2/low-arrive.png(저화질 아침 — Astra 지시 ③이 본 검수 요약은 2차 손질 전 것, 2차에서 백화·노랑 번짐 고침), tools/out/t56/phone/wipe-hold.png(잡힌 학생 폰), tools/out/finale-art/b6-sheet.png(귀가 명단 17명 예시).
   산출: Astra 지시안 채택 여부 + 리허설 전 반영할 지시 최대 3개 + Q-17 답 + R-8 처리 표시.
+  결과(12/14, planner P-28): Astra 지시안 1 고쳐 채택·2 채택·3 불채택(2차 캡처 통과). 지시 ① 교사의 두 마디 → T5-10 ② 귀가 명단 30명 한 장 → T5-8 ③ 같은 별명 = 같은 자리 → T5-9. Q-17 = 그대로 리허설(실측 첫 조 8분 전 또는 모든 조 15분 전이면 다음 수업부터 보통). R-8 기획 확인, R-9 리허설에서 적을 숫자 셋.
+
+- [ ] **T5-8 귀가 명단 30명 한 장** · client-dev(sonnet) — 읽기: PLANNING_INBOX P-28 지시 2, STORY 5절 B6, `tools/finale-capture.ts`
+  6조×5명, 두 조 미탈출 판으로 B6를 띄워 태블릿 1280×800·폰 844×390 모두 스크롤 없이 제목→30명 이름·✓(코코아 ✓ 포함)→마지막 줄까지 한 장. 넘치면 종이 전체를 줄인다(이름 빼거나 접지 않음, 폰 이름 글씨 12px 아래면 6조 한 줄 6칸). 순번은 나간 네 조만. 최대 길이 별명도 한 번(코코아 ✓와 겹치지 않게, 넘치면 별명 말줄임). 캡처 2장 직접 열어 보기.
+- [ ] **T5-9 같은 별명 = 같은 자리** · server-dev(opus) — 읽기: PLANNING_INBOX P-28 지시 3, GDD 3-2절, CONTRACTS 3절 hello, T5-3 결과 줄(savedSession)
+  탭을 닫았다 새로 열거나 기기를 바꿔 같은 수업에 같은 별명을 넣으면, 그 별명 자리가 끊겨 있을 때 그 자리(조·순번·잡힘·멋·위치)로 돌아간다. 접속 중이면 지금처럼 거절. 끊긴 채 끝난 학생도 B6에 한 줄. 완료 = 밤 도중 탭 닫고 새 탭에서 같은 별명 → 같은 조·같은 자리, B6에 그 이름 한 줄, `ui.afterEscape`의 n·현관 과반 모수에 유령 자리 없음. 이미 그렇게 되면 테스트만 더하고 끝. `tools/reconnect-check.ts`에 '탭 닫고 같은 별명' 한 줄 추가. CONTRACTS 고치면 기록.
+- [ ] **T5-10 교사 안내에 두 마디** · content-writer(sonnet) — 읽기: PLANNING_INBOX P-28 지시 1, `docs/TEACHER_GUIDE.md`, T5-9 결과 줄
+  6절 맨 위 시작 전 한마디, 3절 5번 첫 조가 나갔을 때 한마디, 6절 '말하지 않는 것' 한 줄(P-28 문장 그대로). 5절에 T5-9 결과대로 '탭을 닫았어도 같은 별명으로 다시 들어오면 같은 자리' 한 구절. 비밀값·주소 하드코딩 금지. 한 장 분량 유지.
 
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [x] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
