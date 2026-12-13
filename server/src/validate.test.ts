@@ -31,7 +31,7 @@ describe('parseC2S', () => {
 
 describe('cleanName', () => {
   it('strips spaces and enforces 1..8 chars', () => {
-    expect(cleanName(' 김 세화 ')).toBe('김세화');
+    expect(cleanName(' 김 세하 ')).toBe('김세하');
     expect(cleanName('가나다라마바사아')).toBe('가나다라마바사아');
     expect(cleanName('가나다라마바사아자')).toBeNull();
     expect(cleanName('   ')).toBeNull();

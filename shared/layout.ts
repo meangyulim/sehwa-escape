@@ -399,7 +399,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   for (const r of mezzRooms) hideSpots.push(...hideSpotsFor(r, false, def.hideCapacity));   // 반층 방(강당 커튼, T3-10 ④)
 
   const objects = placeObjects(rooms, hideSpots);
-  // 서쪽 끝 잠긴 연결문(세화고 쪽): 복도 서쪽 끝 벽, 서쪽 끝이 방이면 그 방의 서쪽 벽. 벽은 막힌 채로 둔다
+  // 서쪽 끝 잠긴 연결문(세하고 쪽): 복도 서쪽 끝 벽, 서쪽 끝이 방이면 그 방의 서쪽 벽. 벽은 막힌 채로 둔다
   if (def.westLink?.floors.includes(fd.id)) {
     const west = A > 0 ? southRooms.find((r) => Math.abs(r.rect.x0) < EPS) : undefined;
     const z = west ? clamp(0, west.rect.z0 + dw, west.rect.z1 - dw) : 0;

@@ -1,6 +1,6 @@
 // 창밖 풍경 (SPACES '외부', 선생님 확인 12/12). 안개 영향 없음, 조명 없이 밤 색을 미리 칠한 MeshBasic.
 // - 교실 창(남쪽) 밖: 학교 인조잔디 운동장(흰 라인, 가장자리 펜스), 녹색 계단식 스탠드, 소나무, 벽돌 별동.
-// - 복도 창(북쪽) 밖: 도로(가로등) 건너편 반포중학교(4~5층 크림색, 큰 유리창, 펜스)와
+// - 복도 창(북쪽) 밖: 도로(가로등) 건너편 중학교(4~5층 크림색, 큰 유리창, 펜스)와
 //   재건축 고층 아파트 단지(30층 넘는 가는 타워, 짙은 회색·검정 외벽 + 구리·청동색 가로 발코니 띠, 평평한 옥상, 높이 들쭉날쭉).
 //   단지명·브랜드 로고·학교 간판 글자는 넣지 않는다.
 // 드로콜: 하늘 1 + 정적 묶음 1 + 타워 몸통 1 + 발코니 띠 1 + 불 켜진 창 1 + 가로등 머리 1 + 가로등 번짐 1
@@ -128,7 +128,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
   // 건너편 붉은 벽돌 별동
   add(at(box(12, 16, 40), -14, 8, 28), new THREE.Color(PAL.brick).multiplyScalar(0.12).getHex(), undefined, 0xa85a44);
 
-  // ==================== 북쪽: 주차장 + 도로 + 반포중학교 + 아파트 ====================
+  // ==================== 북쪽: 주차장 + 도로 + 건너편 중학교 + 아파트 ====================
   // 건물 바로 앞 주차장(PLANNING P-10): 아스팔트 + 흰 주차선 + 세워 둔 차 몇 대(어두운 실루엣) + 가장자리 둥근 소나무(가까운 층)
   add(at(new THREE.PlaneGeometry(160, 6).rotateX(-Math.PI / 2), 30, 0.005, -11), 0x10141b, undefined, 0x55585c);
   for (let x = -40; x <= 100; x += 2.5) add(at(box(0.1, 0.02, 4.6), x, 0.02, -11.2), 0x4a5260, undefined, 0xd8d8d0);
@@ -159,7 +159,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     lampHeads.push(new THREE.Vector3(x, 7.9, RZ.s - 0.9));
     add(at(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), x, 0.015, RZ.s - 3), 0x1b222c, 0x1b222c, 0x4a4d52);
   }
-  // 반포중학교: 4~5층 낮은 크림색 건물, 층마다 큰 유리창 띠, 앞 펜스. 밤이라 크림색이 회청색으로 가라앉는다
+  // 건너편 중학교: 4~5층 낮은 크림색 건물, 층마다 큰 유리창 띠, 앞 펜스. 밤이라 크림색이 회청색으로 가라앉는다
   const MS = { x0: -46, x1: 22, z: -60, d: 16, floors: 5, fh: 3.4 };
   const msH = MS.floors * MS.fh;
   const msCx = (MS.x0 + MS.x1) / 2, msW = MS.x1 - MS.x0;

@@ -30,7 +30,7 @@
   - 계단실(T3-1c): 안쪽 구역은 `stairGeom(rect)`(layout.ts)가 원본이고 치수는 `LAYOUT.STAIR_ENTRY_D·STAIR_STEPS·STAIR_TREAD`(월드 stairs.ts·dims.ts도 이 값을 쓴다). 복도 쪽 입구 구역 → 계단 구역(중앙 벽 x=cx, 서쪽 `xUp` 올라가는 계단·동쪽 `xDown` 내려가는 계단) → 층참 구역. 중앙 벽은 `FloorLayout.walls`에 있어 서버 이동 검증·시야·길찾기·클라 충돌이 모두 막힌다(난간은 벽에 붙어 선분 없음). nav: 층마다 out·S(입구), 두 층 f·f+1 사이에 U(f, 올라가는 계단)·L(층참)·D(f+1, 내려가는 계단). L의 floor = 반층 방이 붙었으면 f, 아니면 f+1 — 월드 `stairLink`가 층을 바꾸는 자리와 같다(client/src/world/stairs.test.ts).
   - 편복도: 복도 북쪽 벽(z=−1.5) 중 북쪽 방·계단실이 붙지 않은 구간은 창이 있는 외벽이다(창은 월드가 단다). 북쪽 방은 data의 x 위치에만 돌출.
   - 방-방 유리 칸막이 문(T3-42): `RoomDef.partition {to, v}`가 있는 남쪽 줄 방(주인)의 동쪽 벽 = 바로 동쪽 이웃 `to`의 서쪽 벽. 그 벽에 문 하나(`RoomLayout.partition {x,to,doorZ}`, v = 복도 쪽 벽에서 방 깊이 비율)를 두 방 `doors`에 같은 자리로 넣고(복도 쪽 문 뒤라 `doors[0]`은 늘 복도 문), 벽은 그 자리를 비운다. 사물은 문 하나(id `<주인 방>-door<n>`, 길찾기·시야·열고 닫기는 별동 방-방 문과 같은 규칙, nav는 sideDoors로 이어진다). 칸막이는 시야 판정에서 일반 벽처럼 막는다(유리지만 서버 단순화). 2층 교무실(`2f-main-office`)-교감실(`2f-vice`)이 쓴다.
-  - 서쪽 연결문(세화고 쪽): 사물 `<층 소문자>-westlink`(door, state `locked`, 동작 없음)이 서쪽 벽 x=0에 있고 벽은 막혀 있다. `roomId`는 서쪽 끝 방 id, 서쪽 끝이 복도면 `'corridor'`.
+  - 서쪽 연결문(세하고 쪽): 사물 `<층 소문자>-westlink`(door, state `locked`, 동작 없음)이 서쪽 벽 x=0에 있고 벽은 막혀 있다. `roomId`는 서쪽 끝 방 id, 서쪽 끝이 복도면 `'corridor'`.
   - 가구 발자국(T3-52): `Layout.furniture?: Partial<Record<FloorId, Footprint[]>>`, `Footprint {x0,z0,x1,z1,h}` = 월드 `colliders()` 중 몸 높이(그 방 바닥 + 0.2~1.5m)에 걸치는 상자의 바닥 사각형, h = 그 방 바닥(반층 방은 + dy)에서 잰 윗면. `buildLayout`은 채우지 않고 서버 `data.ts`가 `data/footprints.json`을 붙인다(`server/src/furniture.ts` `loadFootprints`). 없으면 가구 없음으로 본다(옛 테스트 레이아웃 그대로).
 
 ## 3. 메시지 흐름 요약

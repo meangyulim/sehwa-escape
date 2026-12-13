@@ -273,7 +273,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     });
   }
 
-  // (3) 복도 북쪽 바깥 벽: 북쪽 방·계단 뒤가 아닌 구간은 창 줄(창밖 = 도로 건너 아파트·반포중). 긴 구간 한 곳에 게시판
+  // (3) 복도 북쪽 바깥 벽: 북쪽 방·계단 뒤가 아닌 구간은 창 줄(창밖 = 도로 건너 아파트·건너편 중). 긴 구간 한 곳에 게시판
   const northLine = hLines.get(zKey(-WORLD.CORRIDOR_HALF)) ?? [];
   const northBacked: Iv[] = mergeIntervals([...northRooms.map((r) => [r.rect.x0, r.rect.x1] as Iv), ...floor.stairs.map((s) => [s.x0, s.x1] as Iv)]);
   const exteriorN = subtractIv(northLine, northBacked);

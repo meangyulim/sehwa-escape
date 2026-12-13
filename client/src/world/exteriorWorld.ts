@@ -1,5 +1,5 @@
 // 창밖 풍경: 기준 장면의 exterior()를 그대로 쓰고(지도 기준 북·남 풍경, T1-0g ④), 기준 장면이 덮지 못한
-// 건물 동쪽 끝(x 84~150)의 운동장·주차장·가로수와 세화여중(T3-26)을 같은 색으로 이어 붙인다. 새 화풍 없음.
+// 건물 동쪽 끝(x 84~150)의 운동장·주차장·가로수와 세하여중(T3-26)을 같은 색으로 이어 붙인다. 새 화풍 없음.
 // 동쪽 이음도 기준 장면처럼 밤 색·낮 색을 함께 칠해 uDay로 섞는다(dayNightBasic). 드로콜 +1, 그림자 없음.
 import * as THREE from 'three';
 import { Batch, box, rbox, cyl, sphere, paint, at } from '../art/geo';
@@ -34,7 +34,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     col.needsUpdate = true; if (colD) colD.needsUpdate = true;
   });
 
-  // 본관 북쪽 별도 건물(급식실·강당, x 0~31 · z -27.5~-7.5)과 세화여중 체육관(동쪽 북측) 자리: 기준 장면의 주차장 차·가로수·가로등이
+  // 본관 북쪽 별도 건물(급식실·강당, x 0~31 · z -27.5~-7.5)과 세하여중 체육관(동쪽 북측) 자리: 기준 장면의 주차장 차·가로수·가로등이
   // 건물 안에 비쳐 보이므로 치운다. 작은 물체(꼭짓점이 모두 이 구역 안)는 땅 밑으로 내리고, 가로로 긴 바닥판(도로·보도)은 그대로 둔다.
   const GYM = { x0: extent + 4, x1: extent + 42, z0: -27, z1: -7 };
   const inBox = (x: number, y: number, z: number) => y > -1 && ((x > -0.3 && x < 31.5 && z > -28 && z < -7.3) || (x > GYM.x0 - 2 && x < GYM.x1 + 2 && z > GYM.z0 - 2 && z < GYM.z1 + 1.5));
@@ -78,7 +78,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     b.add('x', paint(geo, c, bottom));
     bd.add('x', paint(day, d ?? c, dBottom ?? (d === undefined ? bottom : d)));
   };
-  const X0 = 84, X1 = extent + 6;   // 운동장 동쪽 끝 = 세화여중 건물 앞(T3-26)
+  const X0 = 84, X1 = extent + 6;   // 운동장 동쪽 끝 = 세하여중 건물 앞(T3-26)
 
   // ---- 남쪽: 운동장 동쪽 이음(줄무늬 잔디 + 바깥 선 + 펜스) ----
   const F = { z0: 22, z1: 76 };
@@ -136,7 +136,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     for (let k = 0; k < 2; k++) { const bl = sphere(R - k * 0.6, 8, 6); bl.scale(1.15, 0.9, 1.1); add(at(bl, tx + (k - 0.5) * 0.4, H + R * 0.5 + k * 1.3, z), new THREE.Color(0x0b1713).lerp(new THREE.Color(0x1a2a2c), k * 0.4).getHex(), 0x08100d, hz(new THREE.Color(0x3c6c3a).lerp(new THREE.Color(0x5a8a4a), k * 0.4).getHex(), 0.12), 0x2c4a2a); }
   }
 
-  // ==================== 세화여중 (T3-26, SPACES 대지·외부): 본관 동쪽 끝 너머 ====================
+  // ==================== 세하여중 (T3-26, SPACES 대지·외부): 본관 동쪽 끝 너머 ====================
   // 덩어리 + 층 창 띠 + 창살 + 밤에 몇 칸 불빛만. 간판 글자·로고 없음. 본관(붉은 벽돌)과 구별되게 바랜 크림색 콘크리트 + 회색 지붕 체육관.
   const LIT_W = 0x9a7440, LIT_C = 0x6a7890;                 // 당직실 전구색 / 복도 LED (exterior.ts 아파트 창과 같은 결)
   const GLASS_N = 0x0e1522, GLASS_D = 0x6e8296;

@@ -60,7 +60,7 @@ function floorSvg(f: FloorLayout, title: string): string {
   }
   for (const ob of f.objects) if (ob.id.endsWith('-westlink')) {
     o.push(`<rect x="${X(ob.pos.x) - 3}" y="${Z(ob.pos.z) - 6}" width="6" height="12" fill="#555"/>`);
-    o.push(`<text x="${X(ob.pos.x) + 5}" y="${Z(ob.pos.z) - 8}" font-size="8" fill="#555">잠긴 연결문(세화고)</text>`);
+    o.push(`<text x="${X(ob.pos.x) + 5}" y="${Z(ob.pos.z) - 8}" font-size="8" fill="#555">잠긴 연결문(세하고)</text>`);
   }
   for (const h of f.hideSpots) o.push(`<circle cx="${X(h.pos.x)}" cy="${Z(h.pos.z)}" r="2.5" fill="#60a"/>`);
   o.push(`<text x="${PAD}" y="${H - 5}" font-size="9" fill="#666">빨강 점=문, 초록 큰 점=탈출구, 보라 점=숨기 지점, 노랑=계단실, 진한 회색=서쪽 별동(회색 건물, 복도 없음), 주황=엘리베이터(못 탐), 갈색 점선=반층 방(계단참에서 북쪽), 검은 막대=잠긴 연결문, 작은 숫자=방 서쪽 끝 x(m)</text>`);
@@ -75,5 +75,5 @@ for (const f of layout.floors) {
   writeFileSync(join(outDir, `floor-${f.id}.svg`), svg);
   parts.push(`<div style="margin:0 0 24px;overflow-x:auto">${svg}</div>`);
 }
-writeFileSync(join(outDir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>세화여고 평면도</title><body style="margin:12px;background:#fff">${parts.join('\n')}</body>`);
+writeFileSync(join(outDir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>세하여고 평면도</title><body style="margin:12px;background:#fff">${parts.join('\n')}</body>`);
 console.log(`wrote ${layout.floors.length} floors to ${outDir}`);

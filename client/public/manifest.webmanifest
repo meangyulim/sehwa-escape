@@ -1,6 +1,6 @@
 {
-  "name": "세화여고 탈출하기",
-  "short_name": "세화 탈출",
+  "name": "세하여고 탈출하기",
+  "short_name": "세하 탈출",
   "start_url": "./?mode=lobby",
   "scope": "./",
   "display": "fullscreen",

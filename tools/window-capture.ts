@@ -18,7 +18,7 @@ const tiers = arg('tiers', 'high,low').split(',');
 const SHOTS: Record<string, string> = {
   corrN: 'x=108&z=0.9&yaw=0&pitch=-0.04',        // 복도 북쪽 창 정면: 주차장 → 도로 → 아파트
   corrNE: 'x=112&z=0.9&yaw=-0.75&pitch=-0.04',    // 복도 북쪽 창 동쪽 끝: 여중 체육관
-  classSE: 'x=122.5&z=4.5&yaw=-2.3&pitch=-0.04',   // 동쪽 끝 교실 남쪽 창 왼쪽: 세화여중
+  classSE: 'x=122.5&z=4.5&yaw=-2.3&pitch=-0.04',   // 동쪽 끝 교실 남쪽 창 왼쪽: 세하여중
 };
 const only = arg('shots', Object.keys(SHOTS).join(',')).split(',');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

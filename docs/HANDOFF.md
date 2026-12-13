@@ -237,7 +237,7 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 할 일:
 ① 전체화면 켜기: '입장하기'(학생)·'교사 입장'을 누를 때 같은 손짓으로 전체화면을 시도한다(`requestFullscreen`, iPad는 `webkitRequestFullscreen`). 실패하거나 지원하지 않으면 조용히 그냥 진행. 안드로이드는 전체화면이 된 뒤 가로 고정 시도(`screen.orientation.lock('landscape')`, 실패 무시).
 ② 전체화면 버튼: 입장·대기·밤 HUD·교사 화면 구석에 작은 토글 버튼(STYLE에 맞는 아이콘, 누르기 쉬운 크기 44px 이상, 다른 HUD 버튼·미니맵과 겹치지 않게). `fullscreenchange`로 아이콘 상태를 맞춘다. 이미 홈 화면 앱(standalone)으로 열렸으면 숨긴다.
-③ 웹 페이지 전체화면을 못 하는 기기(아이폰 사파리 등): 버튼을 누르면 "공유 → 홈 화면에 추가로 열면 주소창 없이 볼 수 있어요" 안내 쪽지. 이를 위해 `manifest.webmanifest`(display fullscreen, 가로, 짧은 이름 '세화 탈출', 배경·테마색은 STYLE 밤색)와 index.html meta(`apple-mobile-web-app-capable`, `viewport-fit=cover`, theme-color, manifest 링크)를 넣는다. GitHub Pages 하위 경로(/sehwa-escape/)에서 start_url·scope가 맞아야 한다.
+③ 웹 페이지 전체화면을 못 하는 기기(아이폰 사파리 등): 버튼을 누르면 "공유 → 홈 화면에 추가로 열면 주소창 없이 볼 수 있어요" 안내 쪽지. 이를 위해 `manifest.webmanifest`(display fullscreen, 가로, 짧은 이름 '세하 탈출', 배경·테마색은 STYLE 밤색)와 index.html meta(`apple-mobile-web-app-capable`, `viewport-fit=cover`, theme-color, manifest 링크)를 넣는다. GitHub Pages 하위 경로(/sehwa-escape/)에서 start_url·scope가 맞아야 한다.
 ④ 주소창에 잘리는 배치 고치기: 화면 높이를 `100vh`로 잡은 곳을 `100dvh`(미지원 시 visualViewport 높이)로 바꾸고, 노치·홈바 안전 영역(`env(safe-area-inset-*)`) 안에 HUD 버튼을 둔다. 3D 캔버스 크기는 `visualViewport` resize·회전 때 다시 맞춘다(game.ts, spectatorScene.ts).
 ⑤ 문구는 lines.json `ui.fullscreen`·`ui.exitFullscreen`·`ui.addToHome`에.
 완료 기준: playwright 모바일 흉내(안드로이드 가로 812×375, 아이패드 1024×768, 아이폰 가로)로 입장·밤 HUD·교사 화면 캡처 — 아래쪽 버튼이 잘리지 않고 전체화면 버튼이 보임, 아이폰 흉내에서는 안내 쪽지가 뜸. 콘솔 오류 0, typecheck·test·build·lint 통과, 첫 로딩 증가량 적기.

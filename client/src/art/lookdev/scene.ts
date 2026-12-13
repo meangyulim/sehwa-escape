@@ -133,7 +133,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   ];
   for (const g of holedWall('x', X_MIN, xEnd, -1.5, 0, CEIL_CORR, T, northHoles)) arch.add('wall', g.translate(0, FY, 0));
   wainscot(arch, 'x', X_MIN, xEnd, -1.5, [1], [stOpen, [wcDoorX - 0.5, wcDoorX + 0.5], [ELEV.cx - ELEV.w / 2, ELEV.cx + ELEV.w / 2]], FY);
-  // 바깥 창: 투명 유리 미닫이(창밖 = 도로 건너 반포중·고층 아파트, T1-0d) + 창턱
+  // 바깥 창: 투명 유리 미닫이(창밖 = 도로 건너 중학교·고층 아파트, T1-0d) + 창턱
   for (const [a0, a1] of nwins) {
     const ww = a1 - a0, cx = (a0 + a1) / 2;
     P.place(fur, slidingWindow(ww, NW.y1 - NW.y0, 0), cx, Y(NW.y0), -1.5);
@@ -259,7 +259,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   corridorSpill();
   exitGlows(exits);
 
-  // ---------- 바깥 (하늘·달 / 남: 인조잔디 운동장 / 북: 도로·반포중·고층 아파트) ----------
+  // ---------- 바깥 (하늘·달 / 남: 인조잔디 운동장 / 북: 도로·건너편 중·고층 아파트) ----------
   group.add(exterior(FY));
 
   // ---------- 이야기 소품 단서 발광 ----------
