@@ -687,6 +687,9 @@
   추가(P-25 ①): 읽기에 GDD 7절 마지막 묶음. 퍼즐·쪽지 종이를 펴도 게임은 멈추지 않음 — 가로 62%·세로 84% 이하, 뒤를 덮지 않음, 그리는 순서 월드 < 종이 < 자막·남색 조임·잡힘 연출, 같은 층 9m 안 교무부장님이면 가까운 쪽 가장자리 호박색(9m 0 → 5m 최대, 아이콘·글자·깜빡임 없음), 조이스틱·종이 밖 누르면 0.2초 안에 내려가고 적던 답·틀린 횟수 유지. 낮 칠판 사물함 단서·시작 칠판 `lines.startBoard`·보상 종이 `lead` 한 줄. 대기석에서 달력이 읽히고 분실물 상자를 앉은 채 조사.
   추가(Q-15 ⓔ): 던지기와 함께 **웅크려 가리기** — 웅크린 학생은 0.6~1.2m 가구 너머에서 안 보이고 3m★ 안에서는 보인다(server-dev 시야 판정 + 시뮬, CONTRACTS 79행 고침). 4단계가 밀리면 이것을 가장 먼저 뺀다(GDD 4-3절).
   추가(총괄 12/13, T4-1 결과): 동시 스위치는 한쪽만 누르면 지금 아무 응답이 없다 → 같은 조에게 '다른 방 스위치를 3초 안에' 기다림 신호가 필요하다(총괄 결정, DECISIONS). T4-2 시작 때 server-dev에 계약 한 줄(조원에게만, 누른 방·마감 시각) 요청 후 화면에 남은 시간 표시.
+  계약 요청(client-dev, 12/13, server-dev 몫): 동시 스위치 기다림 = S `syncWait {puzzle: string, room: string, until: number}` — 누른 학생의 **같은 조 학생에게만**(누른 본인 포함), `room` = 누른 방 id(`syncRoomIds` 중 하나), `until` = 서버 시각 ms(누른 시각 + 3초★). 시간 안에 다른 방이 눌려 풀리면 평소 `puzzleResult`·`teamStatus`가 가고, 마감이 지나면 서버가 `syncWait {puzzle, room: '', until: 0}`(취소)를 같은 조에 한 번 보낸다. 클라는 `until`까지 남은 시간만 그리고 판정은 하지 않는다. (shared/protocol.ts S2C에 한 줄 + CONTRACTS 3절 5번)
+  나눔(총괄 12/13, client-dev 제안 채택): **T4-2-1** 퍼즐 UI 4종 + 쪽지 뷰어(paperSheet.ts) + 보상 종이·lead + nightHints[1] 칠판 문장 복귀 → **T4-2-2** 소품 상호작용 + 대기석 달력·분실물 상자 + 호박색 가장자리. 같은 client-dev가 차례로.
+- [ ] **T4-1b 동시 스위치 기다림 신호 syncWait** · server-dev — T4-2 요청(위 줄). 계약: `S syncWait {puzzle, room, until}` — 누른 학생의 같은 조에만, until = 누른 시각 + 3초, 마감이 지나면 `room:''`·`until:0` 취소 한 번. shared/protocol.ts + CONTRACTS 3절 5번 + TASKS 계약 변경 기록 + server(room.ts·puzzles.ts). 완료 기준: 테스트(같은 조만 받음, 다른 조 안 받음, 3초 뒤 취소, 두 번째 누름이면 풀림과 함께 대기 끝), typecheck·test·lint. 커밋은 총괄.
 - [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · Codex Astra 6.3(결과 화면 등 ui/) + client-dev(sonnet, 연출) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
   추가(P-14): 에필로그 뒤 아침 5초 컷(T1-0j 아침 프리셋, 쪽지 3장 이상이면 책상마다 소보로빵, 합장 인사, 대사 없음 — STORY 4-1절).
   추가(P-25 ③): 읽기에 GDD 4절 '잡힘' 하위 2줄, SPACES office(달력·분실물 상자 자리).

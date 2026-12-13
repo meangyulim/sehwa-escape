@@ -74,8 +74,8 @@ try {
       var r = function (q) { var e = document.querySelector(q); return e && e.getBoundingClientRect(); };
       var hit = function (a, b) { return !!a && !!b && b.width > 0 && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top); };
       var parts = ['.tc-base', '.tc-btn', '.night-clock', '.minimap', '.fs-btn'];
-      var band = r('.memo-band'), sheet = r('.memo-sheet');
-      return { band: parts.filter(function (q) { return hit(band, r(q)); }), sheet: parts.filter(function (q) { return hit(sheet, r(q)); }), sheetBox: sheet && { w: Math.round(sheet.width), h: Math.round(sheet.height) } };
+      var band = r('.memo-band'), sheet = r('.memo-sheet'), jump = r('.tc-btn.jump') || r('.tc-btn');
+      return { band: parts.filter(function (q) { return hit(band, r(q)); }), sheet: parts.filter(function (q) { return hit(sheet, r(q)); }), rows: document.querySelectorAll('.memo-sheet .mrow').length, sheetBottom: sheet && Math.round(sheet.bottom), sheetRight: sheet && Math.round(sheet.right), btns: Array.prototype.map.call(document.querySelectorAll('.tc-btn'), function (b) { return Math.round(b.getBoundingClientRect().left); }), sheetBox: sheet && { w: Math.round(sheet.width), h: Math.round(sheet.height) } };
     })()`);
     console.log(size, JSON.stringify(report));
     const t0 = Date.now();
