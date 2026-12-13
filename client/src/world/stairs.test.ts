@@ -67,4 +67,14 @@ describe('stair nav nodes match the world stairLink (T3-1c)', () => {
     }
     expect(checked).toBeGreaterThan(20);
   });
+
+  it('top-floor stair (no up flight) never raises or drops the player on the closed west side (T3-51)', () => {
+    const top = makeStairInfo({ x0: 10, x1: 13, z0: -7.5, z1: -1.5 }, false, true, false, true);
+    const { cx, zE0, zE1 } = top;
+    for (let z = zE0 - 0.05; z > top.z0; z -= 0.1) expect(stairGroundRel(top, cx - 0.7, z, 0), `west z=${z}`).toBe(0);
+    expect(stairGroundRel(top, cx - 0.7, zE1 - 0.5, 0)).toBe(0);                 // 층참 서쪽도 구덩이로 떨어지지 않는다
+    expect(stairGroundRel(top, cx + 0.7, zE1 + 0.1)).toBeLessThan(-1);            // 동쪽(내려가는 계단) 끝은 정상
+    expect(stairLinkRel(top, cx - 0.7, zE1 - 0.5, 0)).toBeNull();                 // 위로 가는 층 전환 없음
+    expect(stairLinkRel(top, cx - 0.7, zE1 - 0.5, 5)).toBeNull();
+  });
 });

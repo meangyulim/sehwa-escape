@@ -54,6 +54,8 @@ export function stairGroundRel(s: StairInfo, x: number, z: number, rel = NaN): n
     return s.upSelf && s.hasUp && rel > 0.5 * dy ? dy : s.hasDown ? -h : 0;
   }
   // 층참 구역
+  // 맨 위층(올라가는 계단 없음): 서쪽 반쪽 입구는 벽으로 막혀 있지만, 혹시 층 바닥 높이로 들어와도 구덩이로 떨어지지 않게 한다(T3-51)
+  if (!s.hasUp && s.hasDown && x < s.cx && rel > -0.5 * dy) return 0;
   if (s.hasUp && s.hasDown) return Number.isNaN(rel) || Math.abs(rel - dy) <= Math.abs(rel + dy) ? dy : -dy;
   return s.hasUp ? dy : s.hasDown ? -dy : 0;
 }
@@ -123,7 +125,9 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     thinFlight(xE, 2 * dy, -1);                                                                                         // E(F): 위층 입구(+3.6)로 내려가는 쪽
     b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY + 2 * dy - 0.05, (zS + zE0) / 2));                       // 위층 입구 바닥
   } else {
-    b.add('floorCorr', at(box(wTread, 0.1, zE0 - zN), xW, FY - 0.05, (zE0 + zN) / 2));                                  // 올라가는 계단 없음: 평평
+    // 올라가는 계단 없음(맨 위층, T3-51): 서쪽 반쪽 입구를 천장까지 벽으로 막는다 — 밟고 들어가 떨어지는 길도, 위로 가는 계단도 없다
+    b.add('wall', at(box(cx - x0, Y(CEIL_SHAFT) + 0.06 - FY, T), (x0 + cx) / 2, (FY + Y(CEIL_SHAFT) + 0.06) / 2, zE0 - T / 2));
+    ctx.extraWalls.push({ a: { x: x0 - 0.1, z: zE0 - T / 2 }, b: { x: cx, z: zE0 - T / 2 } });
   }
   // 내려가는 동쪽 E(F-1)
   if (info.hasDown) {
@@ -192,7 +196,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   }
 
   // 층 표시판(복도 쪽 벽면)
-  const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: `↑ ${up}   ↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
+  const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: info.hasUp ? `↑ ${up}   ↓ ${down}` : `↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0x74726c, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));
   plate.position.set(cx + 1.0 + 0.35, Y(1.6), zS + T / 2 + 0.01);
   ch.group.add(plate);
