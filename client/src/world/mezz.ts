@@ -221,7 +221,7 @@ function cafeSign(ctx: FloorCtx, r: RoomLayout, base: number): void {
   g.font = `800 ${Math.round(py * 0.62)}px ${fam}`; g.fillText(num, px * 0.74, py * 0.46);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   // 밤 층참은 어둡다: 손전등 없이도 글자 윤곽이 남게 아주 약한 자체 발광(유도등보다 훨씬 약하게)
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.05 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, color: 0xe6e3dc });   // T5-2a r2: 자체광을 뺐다(스티커·발광판처럼 떴다, Neon H-36)
   const wz = r.rect.z1 + T / 2, z = wz + 0.026, y = base + DOOR_H + 0.42;   // 판(0.02) 앞면 = 벽 + 0.02, 글자 면은 그보다 6mm 앞
   const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
   face.position.set(cx, y, z);

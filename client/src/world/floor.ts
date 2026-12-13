@@ -474,7 +474,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   }
 
   // ---- 병합: 청크 묶음 ----
-  const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal'];
+  const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal', 'stall', 'lacquer'];
   for (const c of chunks) {
     const mats = Object.assign(Object.create(M) as Record<string, THREE.Material>, { propsNS: M.props });   // propsNS = 그림자 없는 소품(블라인드 살). 펼치기 대신 프로토타입: 재질 묶음이 Proxy여도(tools/footprints) 키를 잃지 않게
     const g = c.batch.build(mats, { cast });

@@ -323,7 +323,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     const neckline = new THREE.TorusGeometry(0.068, 0.012, 5, 12, Math.PI); neckline.rotateX(Math.PI / 2 + 0.25); neckline.rotateY(Math.PI);
     tp.push(C(at(neckline, 0, 0.47, 0.03), 0xc4c0b7));                                              // 라운드넥 테두리
     for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.06, 0.27, 0.022, 0.011), sx * 0.086, 0.345, 0.163, 0, -0.18, sx * 0.25), JK_D));   // T5-2a: 가운데서 겹쳐 넥타이처럼 뭉쳤다 → 벌려서 흰 이너·진주가 V 안에 보이게
+      tp.push(C(at(rbox(0.06, 0.27, 0.022, 0.011), sx * 0.086, 0.345, 0.163, 0, -0.18, sx * 0.25), new THREE.Color(JK).multiplyScalar(1.25).getHex(), JK_D));   // 위가 밝은 그라데이션: 접힌 깃이 빛을 받아 평면 판으로 안 보이게(Neon H-36)   // T5-2a: 가운데서 겹쳐 넥타이처럼 뭉쳤다 → 벌려서 흰 이너·진주가 V 안에 보이게
       tp.push(C(at(rbox(0.06, 0.05, 0.02, 0.01), sx * 0.1, 0.475, 0.12, 0, -0.5, sx * -0.5), JK_D));   // 윗깃(노치)
     }
     // 진주 목걸이: 이너 위 목둘레를 따라 작은 진주 한 줄
@@ -523,7 +523,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   }
   head.add(partMesh([{ key: 'c', g: skin }], faceMat));
   const chaserFace = chaser ? buildChaserFace(head, skin, cy) : null;
-  const hp: Part[] = [];
+  const hp: Part[] = [], hpNoOutline: Part[] = [];   // hpNoOutline: 앞머리 가닥처럼 가는 관 — 외곽선(뒤집힌 껍질)을 붙이면 검은 빗금 두 줄로 떴다(T5-2a, Neon H-36)
   const hairCol = chaser ? 0x94705a : [0x3c3842, 0x4c3c36, 0x34313d][o.hair ?? 0]!;   // T3-58: 푸른 밤빛에서 갈색은 검게 죽는다 → 차가운 흑회색 쪽으로 한 톤 올림(묶음만 흑갈색)
   const hairDark = chaser ? 0x5c4334 : dark(hairCol);   // 밤의 푸른 빛에서 갈색이 검게 죽어 실제보다 밝게(12/12)
   if (chaser) {
@@ -546,7 +546,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       };
       for (const [c1, c2, u0, u1] of [[0.7, 0.6, -0.8, 0.7], [0.95, 0.3, -0.4, 1.0]] as const) {
         const pts = Array.from({ length: 7 }, (_, k) => onSweep(u0 + ((u1 - u0) * k) / 6, c1, c2));
-        hp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0052, 4, false), 0x9a755e));
+        hpNoOutline.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0052, 4, false), 0x9a755e));
       }
     }
     // 가르마 쪽 볼륨: 정수리 왼쪽이 살짝 솟아 윤곽이 비대칭이 된다(상투처럼 위로 뾰족하지 않게 넓고 낮게)
@@ -613,6 +613,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   }
   // 학생 머리카락만 달빛 림을 조금 더(T3-58): 어두운 머리가 등 뒤에서 윤곽 없이 검은 공이 되던 것. 머리는 원래 따로 그리는 메시라 드로콜 그대로
   head.add(partMesh(hp, chaser ? mat : characterMaterial(PAL.moon, 0.15, 2.4)));
+  if (hpNoOutline.length) head.add(partMesh(hpNoOutline, chaser ? mat : characterMaterial(PAL.moon, 0.15, 2.4), false));
 
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
   // 교무부장님의 눈·눈썹·입·홍조는 얼굴 앞면에 감긴 평면 그림(buildChaserFace). 학생은 점 눈 + 입

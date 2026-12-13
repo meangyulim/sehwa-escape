@@ -76,6 +76,7 @@
   "corridor": {
     "exposure": 1.3,
     "hemiInt": 2.3,
+    "low_hemiInt": 3.2,
     "fogNear": 6,
     "fogFar": 30
   },
@@ -116,8 +117,8 @@
   },
   "music": {
     "exposure": 1.15,
-    "hemiInt": 1.45,
-    "low_hemiInt": 2.3,
+    "hemiInt": 1.75,
+    "low_hemiInt": 2.6,
     "moonInt": 4.2,
     "fogNear": 7,
     "fogFar": 28
@@ -455,7 +456,7 @@
     "bloomThreshold": 1.5,
     "vignette": 0.18,
     "grain": 0.008,
-    "low_hemiInt": 1.9,
+    "low_hemiInt": 2.0,
     "low_moonInt": 0,
     "low_patch": 0.34,
     "fillColor": "#E4EAF0",

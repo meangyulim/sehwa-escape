@@ -239,7 +239,7 @@ export function buildDecals(ctx: FloorCtx): Decals {
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, vertexShader: VERT,
         uniforms: { uColor: { value: new THREE.Color(PAL.moon) }, uInt: { value: 0.16 } },
-        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0,0.35,vUv.x)*smoothstep(1.0,0.65,vUv.x); float v = pow(clamp(vUv.y,0.0,1.0),1.3); gl_FragColor = vec4(uColor*uInt*sx*v, 1.0); }',
+        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0,0.35,vUv.x)*smoothstep(1.0,0.65,vUv.x); float v = pow(clamp(vUv.y,0.0,1.0),1.3) * smoothstep(1.0,0.78,vUv.y); gl_FragColor = vec4(uColor*uInt*sx*v, 1.0); }',
       });
       add(new THREE.Mesh(g, mat), 3);
     }

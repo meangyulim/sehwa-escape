@@ -16,13 +16,14 @@ const MAX_WIN = 6;
 /** 창살(STYLE 창: windowFrame 2칸 + 가로대 0.62) 폭. 그림자는 조금 더 굵게 읽힌다(틀 깊이 8cm) */
 const BAR = 0.06;
 
-export function sunPatchMaterial(wins: SunWindow[], color: THREE.ColorRepresentation, intensity: number): THREE.ShaderMaterial {
+/** mode 'mul' = 바탕 × (1 + 빛)(고품질: 진짜 해와 그림자 위에 얹는다), 'add' = 바탕 + 빛(저품질 바닥: 곱하면 주황 나무가 과포화됐다, Neon H-36 — 더하면 옅은 흰빛이라 채도가 오르지 않는다) */
+export function sunPatchMaterial(wins: SunWindow[], color: THREE.ColorRepresentation, intensity: number, mode: 'mul' | 'add' = 'mul'): THREE.ShaderMaterial {
   const w = wins.slice(0, MAX_WIN);
   const uWin = Array.from({ length: MAX_WIN }, (_, i) => { const v = w[i]; return v ? new THREE.Vector4(v.x0, v.x1, v.y0, v.y1) : new THREE.Vector4(0, -1, 0, -1); });
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
     // 결과 = 바탕 × (1 + 빛): 빛이 바탕 색(나무·연두·흰 상판)에 곱해져 밝아진다. 그냥 더하면 나무 바닥이 흰 안개처럼 바랬다
-    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: mode === 'mul' ? THREE.DstColorFactor : THREE.OneFactor, blendDst: THREE.OneFactor,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     uniforms: {
       uLightDir: SURFACE_UNIFORMS.uLightDir, uWin: { value: uWin }, uWz: { value: w[0]?.z ?? 0 },
@@ -56,7 +57,7 @@ export function sunPatchMaterial(wins: SunWindow[], color: THREE.ColorRepresenta
 }
 
 /** 수평 판 여러 장을 한 메시로(드로콜 1) */
-export function sunPatchMesh(wins: SunWindow[], planes: SunPlane[], color: THREE.ColorRepresentation, intensity: number): THREE.Mesh {
+export function sunPatchMesh(wins: SunWindow[], planes: SunPlane[], color: THREE.ColorRepresentation, intensity: number, mode: 'mul' | 'add' = 'mul'): THREE.Mesh {
   const pos: number[] = [], idx: number[] = [];
   for (const p of planes) {
     const b = pos.length / 3;
@@ -67,7 +68,7 @@ export function sunPatchMesh(wins: SunWindow[], planes: SunPlane[], color: THREE
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, sunPatchMaterial(wins, color, intensity));
+  const m = new THREE.Mesh(g, sunPatchMaterial(wins, color, intensity, mode));
   m.renderOrder = 2; m.frustumCulled = false; m.name = 'sunPatch';
   return m;
 }

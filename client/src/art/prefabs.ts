@@ -122,7 +122,7 @@ export interface StallDoor { spot: number; x: number; z: number; ajar: number; p
 function stallDoorParts(ceil: number): Part[] {
   const W = STALL_DOOR.W, y0 = STALL_DOOR.GAP_LOW, y1 = ceil - 0.04, h = y1 - y0, cy = (y0 + y1) / 2;
   const p: Part[] = [];
-  p.push(P('props', at(paint(box(0.04, h, W), 0x8f959f, 0x737982), 0, cy, -W / 2)));   // T5-2a: 밤에 문틈 윤곽이 묻혀 한 단 밝게(Neon 1단계)
+  p.push(P('stall', at(paint(box(0.04, h, W), 0x8f959f, 0x737982), 0, cy, -W / 2)));   // T5-2a: 밤에 문틈 윤곽이 묻혀 한 단 밝게(Neon 1단계)
   const fx = -0.021;   // 바깥(방 쪽) 면
   for (const y of [0.4, 1.05, ceil - 0.3]) p.push(P('props', at(paint(box(0.006, 0.012, W - 0.05), 0x4a4f57), fx, y, -W / 2)));
   p.push(P('props', at(paint(box(0.006, 0.16, W - 0.05), 0x9aa0a8, 0x888e96), fx, y0 + 0.1, -W / 2)));
@@ -235,7 +235,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   p.push(P('props', at(paint(box(0.02, 1.2, 3.0), 0x2a2826), ix0 + 0.04, my, ccz)));          // 거울 받침(줄무늬 타일 앞으로 띄움)
   p.push(P('wcGlow', at(box(0.01, 1.25, 3.05), ix0 + 0.055, my, ccz)));
   p.push(P('mirror', at(paint(box(0.02, 1.2, 3.0), 0xc8d0da, 0x5c6674), ix0 + 0.075, my, ccz)));   // 위가 밝은 반사 그라디언트(r2: 무광 단색 판)
-  for (const [dz, wd] of [[-0.75, 0.16], [-0.46, 0.05]] as const) p.push(P('mirror', at(paint(box(0.004, 1.05, wd), 0xb4bfcc, 0x6a7584), ix0 + 0.087, my, ccz + dz, 0, 0.45, 0)));   // 사선으로 스친 반사 띠 두 줄(T5-2a: 더 옅고 가늘게 — 흰 막대 두 개처럼 도형적으로 읽혔다)
+  for (const [dz, wd] of [[-0.75, 0.09], [-0.5, 0.03]] as const) p.push(P('mirror', at(paint(box(0.004, 1.05, wd), 0xb4bfcc, 0x6a7584), ix0 + 0.087, my, ccz + dz, 0, 0.45, 0)));   // 사선으로 스친 반사 띠 두 줄(T5-2a: 더 옅고 가늘게 — 흰 막대 두 개처럼 도형적으로 읽혔다)
   // 거울에 비친 방(T1-0k, 가짜 반사): 맞은편 칸 문 윗부분(어두운 회색 판 + 짙은 틈) · 천장 매입등 번짐 · 위쪽 밝은 천장 띠. 판은 거울면(+x 0.085) 바로 앞 2mm
   {
     const rx = ix0 + 0.0865, zlo = ccz - 1.5, zhi = ccz + 1.5;
@@ -282,10 +282,10 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   for (let i = 0; i < n; i++) {
     const za = s0 - sL * i, zb = za - sL, zc = (za + zb) / 2, dw = 0.78;
     // 문 양옆 앞판
-    p.push(P('props', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x6a7078), xs, ceil / 2, za - (sL - dw) / 4)));
-    p.push(P('props', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x6a7078), xs, ceil / 2, zb + (sL - dw) / 4)));
+    p.push(P('stall', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x6a7078), xs, ceil / 2, za - (sL - dw) / 4)));
+    p.push(P('stall', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x6a7078), xs, ceil / 2, zb + (sL - dw) / 4)));
     // 문 양옆 알루미늄 몰딩(T5-2a): 밤에 짙은 회색 앞판·문·문틈이 한 덩어리로 묻혀 칸 윤곽이 안 읽혔다(Neon 1단계) → 밝은 세로 선 두 줄
-    for (const ez of [zc + dw / 2 + 0.008, zc - dw / 2 - 0.008]) p.push(P('props', at(paint(box(0.056, ceil - 0.06, 0.016), 0xc3c7cc, 0x9ea3aa), xs, ceil / 2 - 0.01, ez)));
+    for (const ez of [zc + dw / 2 + 0.008, zc - dw / 2 - 0.008]) p.push(P('stall', at(paint(box(0.06, ceil - 0.06, 0.03), 0xd4d8dc, 0xa8adb3), xs, ceil / 2 - 0.01, ez)));
     const open = i >= 1;   // 둘째·셋째 칸 문이 조금 열림(숨기 지점 2곳 = shared/layout.ts hideSpotsFor wc). 이 문은 따로 움직인다(T3-62)
     const dcy = ceil / 2 - 0.01;
     if (open) {
@@ -304,7 +304,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
       const hz = dw / 2 - 0.2;
       dd.push(paint(cyl(0.009, 0.009, 0.16, 8), 0xc8cdd2, 0x9aa0a6).translate(fx - 0.025, rel(1.05), hz));
       for (const dy of [-0.06, 0.06]) dd.push(paint(cyl(0.005, 0.005, 0.03, 6).rotateZ(Math.PI / 2), 0x9aa0a6).translate(fx - 0.01, rel(1.05) + dy, hz));
-      p.push(P('props', at(door, xs, dcy, zc)));
+      p.push(P('stall', at(door, xs, dcy, zc)));
       for (const g of dd) p.push(P('props', at(g, xs, dcy, zc)));
       for (const e of [-1, 1]) p.push(P('props', at(paint(box(0.054, ceil - 0.06, 0.01), 0x24272c), xs, ceil / 2 - 0.01, zc + e * (dw / 2 - 0.005))));   // 문틈(r2: 경계 없는 판)
       p.push(P('props', at(paint(rbox(0.03, 0.03, 0.08, 0.008), 0xa8adb3), xs - 0.035, 1.0, zc + dw / 2 - 0.1)));     // 잠금 표시

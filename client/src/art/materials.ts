@@ -33,6 +33,11 @@ export function createMaterials() {
     board: std(PAL.board, 0.95, { noise: 0.14, noiseScale: 2.2, contact: 0 }),
     /** 버텍스 컬러 가구·소품 (색은 geo.paint로 칠함) */
     props: std(0xffffff, 0.6, { pattern: 'none', noise: 0.08, noiseScale: 2.5, rough: 0.35, contact: 0.35 }, { vertexColors: true }),
+    /** 화장실 칸 앞판·문(T5-2a, Neon H-36 상): 칸 쪽 매입등은 꺼 두어 점광이 닿지 않아 검은 덩어리였다.
+     *  세면대 쪽 빛이 칸막이 면에 되비친 것처럼 아주 옅은 차가운 자체광을 얹는다(색은 그대로 버텍스 컬러) */
+    stall: std(0xffffff, 0.5, { pattern: 'none', noise: 0.06, noiseScale: 2.5, rough: 0.3, contact: 0.3 }, { vertexColors: true, emissive: 0x1d2129 }),
+    /** 피아노 검은 칠(T5-2a, Neon H-36 상): 무광 props 로는 검은 덩어리였다 → 낮은 거칠기라 달빛·랜턴이 긴 하이라이트로 미끄러진다 */
+    lacquer: std(0xffffff, 0.16, { pattern: 'none', noise: 0.03, noiseScale: 3, rough: 0.08, contact: 0.2 }, { vertexColors: true }),
     /** 금속 다리·손잡이 */
     metal: std(PAL.metal, 0.4, { noise: 0.06, noiseScale: 4, contact: 0.2 }, { metalness: 0.6 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.14, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),

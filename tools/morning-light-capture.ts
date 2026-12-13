@@ -44,6 +44,8 @@ try {
       }, 600);
     }, buns);
     await page.waitForFunction(() => (window as any).__sehwa.morning.active === true, null, { timeout: 10000 });
+    // ♪ 머리 위 상태 아이콘은 debug=1 전용 표시(학생 화면에는 없다) — 검수 캡처에서도 숨긴다(Neon H-36)
+    await page.evaluate(() => { let o: any = (window as any).__sehwa.world.root; while (o.parent) o = o.parent; o.traverse((x: any) => { if (x.isSprite && x.renderOrder === 5) { x.material.visible = false; } }); });
     await sleep(2500);
     await page.screenshot({ path: join(out, `${q}-arrive.png`) });
     stats[q] = await page.evaluate(() => (window as any).__stats ?? null);

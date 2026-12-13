@@ -858,7 +858,11 @@ function buildLab(rm: Rm): void {
     at0(pp(box(0.3, 0.12, 0.4), 0x9aa4ac), 0, 0.92, 0.5),                       // 싱크
     at0(pp(cyl(0.012, 0.012, 0.3, 6), 0xd4d8dc), -0.15, 1.05, 0.5),
     at0(pp(cyl(0.012, 0.012, 0.18, 6).rotateZ(Math.PI / 2), 0xd4d8dc), -0.06, 1.2, 0.5),   // 구부러진 수도꼭지
-    at0(pp(rbox(0.16, 0.16, 0.16, 0.02), 0x3a78d8), 0.1, 0.99, -0.55),           // 파란 교반기
+    // 파란 교반기(T5-2a: 원색 정육면체 → 흰 몸통 + 파란 윗판 + 다이얼 두 개, Neon H-36)
+    at0(pp(rbox(0.17, 0.07, 0.2, 0.015), 0xe4e6e8, 0xc4c8cc), 0.1, 0.96, -0.55),
+    at0(pp(rbox(0.15, 0.012, 0.15, 0.004), 0x3a78d8), 0.1, 1.0, -0.57),
+    at0(pp(cyl(0.014, 0.014, 0.012, 8).rotateZ(Math.PI / 2), 0x2a2e35), 0.19, 0.95, -0.5),
+    at0(pp(cyl(0.014, 0.014, 0.012, 8).rotateZ(Math.PI / 2), 0x2a2e35), 0.19, 0.95, -0.6),
     // T5-2a 표면: 흰 상판 아래 회색 띠(상판 두께가 읽히게) + 양 긴 면의 수납장 문 홈 2줄·손잡이(흰 덩어리 상자로만 보였다)
     at0(pp(box(0.94, 0.025, 1.54), 0x9aa1aa), 0, 0.865, 0),
     ...[-1, 1].flatMap((sx) => [-0.27, 0.27].map((dz) => at0(pp(box(0.006, 0.66, 0.012), 0x8d949c), sx * 0.452, 0.45, dz))),
@@ -892,7 +896,14 @@ function buildLab(rm: Rm): void {
     const g = sphere(0.3, 16, 12); rm.b.add('props', at(paint(g, 0x3a78a8, 0x2a5a80), rm.x0 + 1.4, rm.base + 1.5, rm.cz - 0.9));
     rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.4, 6), 0x6b7078), rm.x0 + 1.4, rm.base + 1.15, rm.cz - 0.9));   // 지구본 받침 기둥: 교사 실험대 윗면(0.95)에서 시작(T3-65)
     rm.b.add('props', at(paint(box(0.02, 0.9, 1.5), 0xc9c4b0), rm.x0 + 0.04, rm.base + 1.6, rm.z1 - 1.4));          // 세계지도
-    blk(rm, 0.5, 0.25, 0.4, cols[0]! + 0.0, 0.95, rows[0]!, 0x8a7a62);                                                // 암석 표본 상자
+    // 암석 표본 상자(T5-2a: 닫힌 단색 상자 → 칸 나뉜 얕은 나무 쟁반 + 돌 12개, 색·크기가 조금씩 다르다)
+    sq(rm, 0.5, 0.05, 0.4, cols[0]!, 0.95, rows[0]!, 0x9a7650);
+    sq(rm, 0.46, 0.01, 0.36, cols[0]!, 1.0, rows[0]!, 0xe8e0cc);
+    for (let i = 0; i < 12; i++) {
+      const gx = cols[0]! - 0.19 + (i % 4) * 0.127, gz = rows[0]! - 0.12 + Math.floor(i / 4) * 0.12;
+      rm.b.add('props', at(paint(sphere(0.026 + (i % 3) * 0.006, 6, 5), [0x6a6e74, 0xa89a88, 0x3c3f44, 0xc8c0b0, 0x8a5a48, 0x58606a][i % 6]!), gx, rm.base + 1.025, gz, i));
+    }
+    for (let k = 1; k < 4; k++) sq(rm, 0.008, 0.03, 0.36, cols[0]! - 0.25 + k * 0.127, 1.0, rows[0]!, 0x7a5a3a);
     // 먼 벽 띠창(가운데) 바로 아래의 굴절 망원경: 삼발이 + 창을 향해 든 흰 경통 — 문에서 보면 띠창의 달과 함께 읽힌다(T3-46c)
     const tz = rm.sgn > 0 ? rm.z1 - 1.0 : rm.z0 + 1.0, tx = rm.cx + 0.4, tip = rm.sgn > 0 ? 1 : -1;
     for (let k = 0; k < 3; k++) {
@@ -907,7 +918,7 @@ function buildLab(rm: Rm): void {
   } else if (id.includes('chem')) {
     rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
-    cs.forEach((c, k) => { rm.b.add('glass', at(cyl(0.05, 0.06, 0.16, 8), cols[0]!, rm.base + 1.04, rows[0]! - 0.56 + k * 0.28)); rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 8), c), cols[0]!, rm.base + 0.99, rows[0]! - 0.56 + k * 0.28)); });   // 문에서 가장 가까운 앞 실험대(T3-46b)
+    cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
     blk(rm, 0.45, 1.9, 1.3, rm.x1 - 0.3, 0, rm.cz - 1.6, 0xc9c4b8, 0xa9a496); solid(rm, rm.x1 - 0.3, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장
     blk(rm, 0.03, 1.6, 1.1, rm.x1 - 0.54, 0.2, rm.cz - 1.6, 0x9fb4d8, undefined, 0, 'glass');
   } else if (id.includes('physics')) {
@@ -916,7 +927,11 @@ function buildLab(rm: Rm): void {
       sq(rm, 0.3, 0.02, 0.4, cols[0]!, 0.95, rows[k % 3]! - 0.6 + (k > 2 ? 0.8 : 0), 0x2a7a4a);                       // 회로판
       rm.b.add('metal', at(cyl(0.01, 0.01, 0.9, 5), rm.x0 + 0.5 + k * 0.0, rm.base + 0.45, rm.z1 - 0.5 - k * 0.18));
     }
-    blk(rm, 0.4, 0.2, 0.3, cols[0]!, 0.95, rows[1]! + 0.5, 0x3a3f47);                                                   // 전원장치
+    blk(rm, 0.4, 0.2, 0.3, cols[0]!, 0.95, rows[1]! + 0.5, 0x4a5058, 0x30343a);                                                   // 전원장치
+    // 앞판(T5-2a): 다이얼 둘 + 빨강·검정 단자 + 초록 전원 점(B1 = 차가운 빛만). 앞 = 교사 쪽(−x)
+    for (const dz of [-0.07, 0.03]) rm.b.add('props', at(paint(cyl(0.025, 0.025, 0.015, 10).rotateZ(Math.PI / 2), 0xd8dadc, 0x9a9ea4), cols[0]! - 0.205, rm.base + 1.08, rows[1]! + 0.5 + dz));
+    for (const [dz, c] of [[0.1, 0xc83a32], [0.125, 0x1a1c20]] as const) rm.b.add('props', at(paint(cyl(0.008, 0.008, 0.02, 6).rotateZ(Math.PI / 2), c), cols[0]! - 0.207, rm.base + 1.01, rows[1]! + 0.5 + dz));
+    rm.b.add('moonGlow', at(box(0.004, 0.008, 0.008), cols[0]! - 0.202, rm.base + 1.11, rows[1]! + 0.5 + 0.12));
     put(rm, circuitDemo(), cols[0]! - 0.1, rows[1]! + 0.05, face(-1, -1), 0.95);                                         // 문에서 보이는 앞 실험대 위 시연 회로판(전구 둘, T3-46c)
   } else if (id.includes('bio')) {
     for (const x of cols) for (const z of rows) {
@@ -941,10 +956,12 @@ function buildMusic(rm: Rm): void {
   // 그랜드피아노(퍼즐 대상): 검은 몸통 + 열린 뚜껑 + 다리 3 + 건반 + 의자
   const px = rm.x0 + 3.4, pz = bz;
   rm.ctx.puzzleSpots.set(`p-4f-piano|${rm.r.id}`, { x: px, z: pz, r: 2.7 });
-  blk(rm, 1.4, 0.2, 2.1, px, 0.72, pz, 0x15171a, 0x0a0b0d);
+  blk(rm, 1.4, 0.2, 2.1, px, 0.72, pz, 0x2c2f37, 0x15171a, 0, 'lacquer');   // T5-2a: 칠 재질 + 한 단 밝은 검정(순흑은 형태가 안 읽힌다)
+  rm.b.add('props', at(paint(box(1.3, 0.012, 2.0), 0x8a6a48), px, rm.base + 0.925, pz));   // 열린 몸통 안 나무 향판(밝은 면 하나로 '열린 그랜드피아노'가 읽힌다)
+  for (let k = 0; k < 7; k++) rm.b.add('metal', at(box(1.1, 0.004, 0.006), px + 0.05, rm.base + 0.935, pz - 0.6 + k * 0.2));   // 현
   // 열린 뚜껑: 오른쪽(+x) 긴 변 경첩에서 43도로 들려 올라가고 지지대가 몸통 위에서 받친다(T3-37: 허공에 뜨지 않게)
   const lidA = 0.75, lidL = 1.4, hx = px + 0.7, hy = rm.base + 0.92;
-  rm.b.add('props', at(paint(box(lidL, 0.03, 1.9), 0x23272f), hx - (lidL / 2) * Math.cos(lidA), hy + (lidL / 2) * Math.sin(lidA) + 0.015, pz, 0, 0, -lidA));
+  rm.b.add('lacquer', at(paint(box(lidL, 0.03, 1.9), 0x30343c, 0x1e2127), hx - (lidL / 2) * Math.cos(lidA), hy + (lidL / 2) * Math.sin(lidA) + 0.015, pz, 0, 0, -lidA));
   // 뚜껑 윗면을 따라 긴 달빛 반사 띠(한 가지, T3-46d): 뚜껑과 같이 기울어진 얇은 발광 띠 둘
   for (const [zo, len, wd] of [[-0.42, 1.25, 0.09], [0.3, 1.1, 0.05], [-0.93, 1.3, 0.02]] as const) {   // 띠 폭 키움 + 북쪽(문 쪽) 긴 모서리 세 번째 띠(T3-65 ③)
     const ca = Math.cos(lidA), sa = Math.sin(lidA);
@@ -952,7 +969,7 @@ function buildMusic(rm: Rm): void {
   }
   rm.b.add('props', at(paint(box(0.03, 0.62, 0.03), 0x3a3f47), px - 0.05, hy + 0.31, pz));
   rm.b.add('props', at(paint(box(0.05, 0.05, 1.9), 0x2a2d33), hx, hy + 0.02, pz));
-  for (const [dx, dz] of [[-0.55, -0.9], [-0.55, 0.9], [0.5, 0]] as const) rm.b.add('props', at(paint(cyl(0.04, 0.03, 0.72, 6), 0x15171a), px + dx, rm.base + 0.36, pz + dz));
+  for (const [dx, dz] of [[-0.55, -0.9], [-0.55, 0.9], [0.5, 0]] as const) rm.b.add('lacquer', at(paint(cyl(0.04, 0.03, 0.72, 6), 0x2c2f37, 0x15171a), px + dx, rm.base + 0.36, pz + dz));
   sq(rm, 0.22, 0.03, 1.1, px - 0.8, 0.75, pz, 0xf4f1e8);
   for (let k = 0; k < 9; k++) sq(rm, 0.1, 0.03, 0.04, px - 0.84, 0.78, pz - 0.5 + k * 0.12, 0x15171a);
   blk(rm, 0.4, 0.06, 0.8, px - 1.4, 0.45, pz, 0x15171a);
@@ -986,7 +1003,7 @@ function buildMusic(rm: Rm): void {
     if (row === 1) stands.push({ x: x - 0.7, y: rm.base, z, ry: face(1, 0) });
   }
   inst(rm, [at0(pp(rbox(0.4, 0.03, 0.4, 0.01), 0x2a2e35), 0, 0.45, 0), at0(pp(rbox(0.03, 0.4, 0.38, 0.01), 0x2a2e35), 0.18, 0.66, 0), at0(pp(cyl(0.01, 0.01, 0.44, 5), 0x8a9098), 0.15, 0.22, 0.17), at0(pp(cyl(0.01, 0.01, 0.44, 5), 0x8a9098), 0.15, 0.22, -0.17)], chairs);
-  inst(rm, [at0(pp(cyl(0.012, 0.012, 1.1, 5), 0x2a2e35), 0, 0.55, 0), at0(pp(box(0.02, 0.28, 0.46), 0x2a2e35), 0, 1.15, 0)], stands);
+  inst(rm, [at0(pp(cyl(0.012, 0.012, 1.1, 5), 0x2a2e35), 0, 0.55, 0), at0(pp(box(0.02, 0.28, 0.46), 0x2a2e35), 0, 1.15, 0), at0(pp(box(0.006, 0.26, 0.19), 0xeeeadf, 0xd8d2c2), 0.014, 1.16, -0.1), at0(pp(box(0.006, 0.25, 0.19), 0xe6e1d4, 0xcfc8b6), 0.016, 1.155, 0.11)], stands);   // 펼친 악보 두 장(T5-2a: 흰 종이가 달빛을 받아 어두운 보면대 줄이 읽힌다)
   lights(rm, Math.max(2, Math.floor(rm.w / 3.5)), 2, CEIL_CLASS, 2);
 }
 
