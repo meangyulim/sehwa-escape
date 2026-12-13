@@ -9,3 +9,15 @@ describe('여러 층 시뮬(T3-2) — 짧은 판', () => {
     expect(r.gaps.length).toBeGreaterThan(0);
   });
 });
+
+describe('퍼즐 앞 서 있기(T4-6) — 짧은 판', () => {
+  it('standS 20: 봇이 퍼즐 방에 서 있고, 끼임 0', () => {
+    const r = simulate(1, { bots: 30, minutes: 5, standS: 20 });
+    expect(r.stands).toBeGreaterThan(0);
+    expect(r.stuckSeconds).toBe(0);
+    expect(r.standCatchesPerBot).toBeLessThanOrEqual(r.catchesPerBot);
+  });
+  it('standS 0(기본)이면 서 있기 없음', () => {
+    expect(simulate(1, { bots: 10, minutes: 2 }).stands).toBe(0);
+  });
+});
