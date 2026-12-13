@@ -1,6 +1,6 @@
 // 접속 관리: hello(입장·교사 PIN·token 재접속), 지금 수업 방(T3-17: 서버에 하나, 방 코드 없음)·새 판, 메시지 속도 제한, 하트비트, 방 정리.
 // ws 를 직접 모른다 — index.ts 가 Conn 으로 감싸 넘긴다(테스트는 가짜 Conn).
-import { RULES } from '@sehwa/shared/constants';
+import { RULES, type Difficulty } from '@sehwa/shared/constants';
 import { CLOSE, TEACHER_ID, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
 import { Room, type Conn, type Session } from './room';
 import { SRV } from './tuning';
@@ -161,16 +161,17 @@ export class Hub {
   private newGame(s: Link, room: Room, arg: string | number | undefined, now: number): void {
     if (room !== this.current || room.phase !== 'ended') return this.reply(s, { t: 'error', code: 'notAllowed', msg: '판이 끝난 뒤에 새 판을 열 수 있어요' });
     const teams = typeof arg === 'number' && Number.isInteger(arg) ? arg : room.teams;
-    if (!this.openClass(room.mode, teams, now)) this.reply(s, { t: 'error', code: 'full', msg: '지금은 새 판을 열 수 없어요' });
+    if (!this.openClass(room.mode, teams, now, room.difficulty)) this.reply(s, { t: 'error', code: 'full', msg: '지금은 새 판을 열 수 없어요' });
   }
 
   /** 지금 수업을 돌려준다. 없거나 끝난 판이면 새 방을 열고, 끝난 판에 붙어 있던 연결(교사·학생)은 새 방으로 옮긴다.
    *  옛 방은 바로 지운다 — 끊겨 있던 학생의 옛 token 은 사라져 다음 hello 때 새로 들어온다 */
-  private openClass(mode: RoomMode, teams: number, now: number): Room | null {
+  private openClass(mode: RoomMode, teams: number, now: number, difficulty?: Difficulty): Room | null {
     const old = this.current;
     if (old && old.phase !== 'ended') return old;
     const room = this.createRoom(mode, teams, now);
     if (!room) return null;
+    if (difficulty) room.difficulty = difficulty;   // 새 판(admin new)은 난이도 그대로(T3-28). 새 수업은 DIFFICULTY_DEFAULT
     this.current = room;
     if (!old) return room;
     const teachers = [...old.teachers];

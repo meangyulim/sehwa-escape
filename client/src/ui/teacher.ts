@@ -1,4 +1,4 @@
-import { RULES } from '@sehwa/shared/constants';
+import { DIFFICULTIES, RULES } from '@sehwa/shared/constants';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
@@ -16,7 +16,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   let players = welcome.players;
   let { phase, endsAt } = welcome;
   let board: TeamStatus[] = [];
-  let count = welcome.teams, mode = welcome.mode ?? 'shared';
+  let count = welcome.teams, mode = welcome.mode ?? 'shared', difficulty = welcome.difficulty ?? 'normal';
   const teams = () => Array.from({ length: count }, (_, i) => i+1);
   root.innerHTML = `<div class="desk">
     <header><strong class="stamp"></strong><time></time>
@@ -26,7 +26,8 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     <section class="paper tape two lobbyboard" hidden>
       <h2><span class="attendance"></span><span class="unassigned"></span><span role="alert"></span></h2>
       <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend>${[4,5,6].map(n => `<button type="button" class="key" data-teams="${n}">${label(ui.teamName,n)}</button>`).join('')}</fieldset>
-      <fieldset class="mode"><legend>${ui.mode}</legend>${(['shared','separate'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset></div>
+      <fieldset class="mode"><legend>${ui.mode}</legend>${(['shared','separate'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset>
+      <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}</fieldset></div>
       <div class="lobby-board"></div>
     </section>
     <section class="paper tape two map">
@@ -86,6 +87,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     root.querySelectorAll('.unassigned').forEach(e => e.textContent = unset);
     root.querySelectorAll<HTMLButtonElement>('[data-teams]').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.teams! === count)); b.disabled = phase !== 'lobby'; });
     root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); b.disabled = phase !== 'lobby'; });
+    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.difficulty === difficulty)); b.disabled = phase !== 'lobby'; });
     if (lobby) renderBoard(get('.lobby-board'), { count, players, pickPlayer: student, ignoreLimit: true });
     const rows = teams().map(team => board.find(t => t.team === team) ??
       { team, score:0, keys:[], solved:[], escapedRank:null });
@@ -135,7 +137,8 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   if (phase !== 'lobby') ensureMap();
   root.querySelectorAll<HTMLElement>('[data-teams]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'teams', arg:+b.dataset.teams! }));
   root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'mode', arg:b.dataset.mode! }));
-  net.on('setup', m => { count = m.teams; mode = m.mode; render(); });
+  root.querySelectorAll<HTMLElement>('[data-difficulty]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'difficulty', arg:b.dataset.difficulty! }));
+  net.on('setup', m => { count = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; render(); });
   net.on('overview', m => ensureMap().update(m));
   // Only fakeNet sends single-floor snapshots to a teacher.
   if (new URLSearchParams(location.search).get('fake') === '1') {

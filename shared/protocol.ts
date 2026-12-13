@@ -1,6 +1,9 @@
 // 클라이언트 <-> 서버 메시지. 모든 메시지는 JSON 객체이고 t 필드로 구분한다.
 import type { FloorId, ObjAction, ObjState } from './types';
 import type { LootKind, NoiseKind } from './interactables';
+import type { Difficulty } from './constants';
+
+export type { Difficulty } from './constants';
 
 export type Role = 'student' | 'teacher';
 export type PState = 'free' | 'hidden' | 'caught' | 'escaped' | 'asleep';
@@ -50,9 +53,11 @@ export type C2S =
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
   // teams·mode(T3-20) = 대기(lobby) 중에만: teams arg = 조 수(4~RULES.MAX_TEAMS, 범위 밖은 가까운 값) — 없어진 조의 학생은 미정(0)으로,
   //   mode arg = 'shared'|'separate'. 바뀌면 모두에게 S setup + roster. lobby 밖이거나 arg 가 틀리면 error notAllowed.
+  // difficulty(T3-28) = 대기(lobby) 중에만: arg = 'easy'|'normal'|'hard'(constants DIFFICULTY). 바뀌면 모두에게 S setup. 일시정지 중에도 안 된다
+  //   (판 도중에 교무부장님·체력 값이 바뀌면 공정하지 않다). lobby 밖이거나 arg 가 틀리면 error notAllowed. 새 수업은 DIFFICULTY_DEFAULT, 새 판(new)은 그대로.
   // kick 의 arg = 플레이어 id. new = 끝난 판 다음 새 판(T3-17): 판이 ended 일 때만(아니면 error notAllowed). arg = 새 판 조 수(없으면 지금과 같게), mode 는 그대로.
   //   새 수업 방을 열고 지금 연결된 교사·학생을 모두 옮긴다(각자 새 token 의 welcome, phase lobby, 학생 조는 미정 0). 끊겨 있던 학생은 옛 token 이 사라져 다음 hello 때 새로 들어온다
-  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode'; arg?: string | number }
+  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode' | 'difficulty'; arg?: string | number }
   | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 정원 무시(T3-20 — 실제 수업의 조에 맞추는 용도)
   | { t: 'watch'; target: WatchTarget | null }                                     // 교사 관전 시작·바꾸기(target), 그만두기(null). 교사 아니면 error notAllowed (T3-16)
   | { t: 'greet' };                                                                // 옛 낮 대기실의 합장 인사. T3-20부터 낮 순찰 교무부장님이 없어 서버는 무시한다(옛 클라 호환으로 타입만 남김)
@@ -65,11 +70,12 @@ export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
   // lobby 의 학생 pos 는 자리 표시일 뿐 의미 없다(대기 화면은 3D 를 그리지 않는다, T3-20). late: 밤(playing·paused)에 처음 들어온 학생 — 컷·B0 없이 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, 클라는 lines.lateJoin
+  // difficulty: 이 판의 난이도(T3-28). 서버는 늘 싣는다(없으면 옛 서버 = 'normal'). 학생 클라는 DIFFICULTY[difficulty] 의 STAMINA_S·STAMINA_REGEN_S 를 체력에 쓴다
   // clue: 밤(playing·paused) 학생 welcome 에 늘 — 자기 조 주번 clue(S intro.clue 와 같은 값, T3-21b). 컷을 못 본 late·새로고침 재접속용. 없으면 생략
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; late?: true; clue?: string }
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
-  | { t: 'setup'; teams: number; mode: RoomMode }                                   // 대기 중 교사가 조 수·모드를 바꿨을 때 모두에게(T3-20)
+  | { t: 'setup'; teams: number; mode: RoomMode; difficulty: Difficulty }           // 대기 중 교사가 조 수·모드·난이도를 바꿨을 때 모두에게(T3-20, T3-28)
   // 낮 한 컷 시작 신호(T3-20, P-26). 시작 때 모두에게, 컷 도중 들어오거나 다시 붙은 사람에게는 welcome 다음에. ts = 이 메시지를 보낸 서버 시각(ms, 대기 중에는 snap 이 없어 시계 맞춤용),
   //  at = 컷 시작 서버 시각, nightAt = at + RULES.INTRO_S×1000 = 밤 시계 0초(그때 S phase playing + announce story). clue = 그 조의 시작 교실 사물함 퍼즐 clue 한 줄(학생만, 칠판 구석 주번 — 컷 첫 2초).
   //  클라: 받은 순간 ts − at 가 RULES.INTRO_LATE_S 를 넘으면 컷을 틀지 않고 대기 화면 그대로 있다가 밤부터(GDD 3-2)

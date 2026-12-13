@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import building from '../../data/building.json';
-import { CHASER, LAYOUT as LAYOUT_K, WORLD } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, LAYOUT as LAYOUT_K, WORLD } from '@sehwa/shared/constants';
 const CHASER_MEZZ = LAYOUT_K.MEZZ_DY;
 import { panelSegment } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, buildLayout, findPath, getFloor, getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
@@ -136,6 +136,36 @@ describe('chaser — 공정성', () => {
     expect(gaveUpAt).toBeCloseTo(CHASER.MAX_CHASE_SAME_S, 0);
     expect(s.ignore[9]).toBeGreaterThan(s.t);
     expect(s.mode).not.toBe('CHASE');
+  });
+});
+
+describe('chaser — 난이도 (T3-28, ChaserState.tune)', () => {
+  const easy = (x: number, yaw = 0) => createChaser(F, { x, z: 0 }, 1, yaw, 'PATROL', 'main', DIFFICULTY.easy);
+  it('기본은 보통(CHASER 값), 쉬움은 시야·청각이 좁다', () => {
+    expect(createChaser(F, { x: 60, z: 0 }).tune).toEqual(DIFFICULTY.normal);
+    const far = 60 + DIFFICULTY.easy.SIGHT + 1;                              // 쉬움 시야 밖, 보통 시야 안
+    expect(far - 60).toBeLessThan(CHASER.SIGHT);
+    expect(chaserSees(layout, createChaser(F, { x: 60, z: 0 }, 1, 0), P(1, far, 0))).toBe(true);
+    expect(chaserSees(layout, easy(60), P(1, far, 0))).toBe(false);
+    const behind = 60 - DIFFICULTY.easy.HEAR_RUN - 1;                        // 달리기 소리: 쉬움 반경 밖, 보통 반경 안
+    expect(step1(createChaser(F, { x: 60, z: 0 }, 1, 0), { players: [P(1, behind, 0, { run: true })] }).state.mode).toBe('SUSPECT');
+    expect(step1(easy(60), { players: [P(1, behind, 0, { run: true })] }).state.mode).toBe('PATROL');
+    expect(step1(easy(60), { noises: [{ floor: F, pos: { x: behind, z: 0 }, kind: 'run' }] }).state.mode).toBe('PATROL');
+  });
+  it('쉬움: 추격 속도 CHASE·같은 대상 MAX_CHASE_SAME_S 뒤 포기', () => {
+    const pl = [P(9, 21, 0)];
+    const x0 = 15;
+    let gaveUpAt = -1, moved = 0;
+    run(easy(x0), 200, {
+      players: pl,
+      onTick: (q) => {
+        if (gaveUpAt < 0 && q.mode !== 'CHASE') gaveUpAt = q.t;
+        if (gaveUpAt < 0) { moved = q.pos.x - x0; pl[0] = P(9, Math.min(125, q.pos.x + 6), 0); }
+      },
+    });
+    expect(gaveUpAt).toBeCloseTo(DIFFICULTY.easy.MAX_CHASE_SAME_S, 0);
+    expect(moved / gaveUpAt).toBeLessThanOrEqual(DIFFICULTY.easy.CHASE + 1e-6);
+    expect(moved / gaveUpAt).toBeGreaterThan(DIFFICULTY.easy.CHASE * 0.8);
   });
 });
 

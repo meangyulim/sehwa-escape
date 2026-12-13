@@ -37,6 +37,9 @@ export class PlayerController {
   yaw = 0; pitch = 0;
   floor: FloorLayout;
   stamina = 1;                 // 0..1
+  /** 체력 다 쓰는 데·다 차는 데 걸리는 초. 판의 난이도 값(T3-28, DIFFICULTY[welcome.difficulty])으로 바꾼다. 기본 보통 */
+  staminaS: number = PLAYER.STAMINA_S;
+  staminaRegenS: number = PLAYER.STAMINA_REGEN_S;
   crouching = false;
   running = false;
   hiddenIn: string | null = null;
@@ -162,10 +165,10 @@ export class PlayerController {
     if (this.exhausted && this.stamina >= FEEL.STAMINA_RESUME) this.exhausted = false;
     this.running = moving && this.input.wantsRun && !this.crouching && !this.exhausted && this.stamina > 0;
     if (this.running) {
-      this.stamina = Math.max(0, this.stamina - dt / PLAYER.STAMINA_S);
+      this.stamina = Math.max(0, this.stamina - dt / this.staminaS);
       if (this.stamina === 0) { this.exhausted = true; this.running = false; this.input.runLatched = false; }
     } else {
-      this.stamina = Math.min(1, this.stamina + dt / PLAYER.STAMINA_REGEN_S);
+      this.stamina = Math.min(1, this.stamina + dt / this.staminaRegenS);
     }
     if (this.running && this.clock >= this.runNoiseAt) {
       this.runNoiseAt = this.clock + FEEL.RUN_NOISE_S;

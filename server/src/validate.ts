@@ -9,7 +9,7 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode', 'difficulty'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;

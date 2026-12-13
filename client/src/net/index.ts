@@ -1,7 +1,7 @@
 // Client network layer (CONTRACTS 1·3). One WebSocket per tab: JSON messages from shared/protocol.ts,
 // snapshot buffer + interpolation for remote players, and automatic token reconnect.
 // The server is the source of truth: this module never changes positions on its own, it only reports them.
-import { NET, RULES } from '@sehwa/shared/constants';
+import { NET, RULES, type Difficulty } from '@sehwa/shared/constants';
 import { CLOSE, type C2S, type S2C, type WatchTarget } from '@sehwa/shared/protocol';
 import { interpolate, nextOffset, pushSnap, type Interpolated, type Snap } from './interp';
 
@@ -50,6 +50,8 @@ export interface GameNet {
   serverTime(now?: number): number | null;
   /** Team count of the room (welcome.teams, then S setup while waiting — T3-20). RULES.MAX_TEAMS until welcome. */
   readonly count: number;
+  /** Difficulty of the room (welcome.difficulty, then S setup while waiting — T3-28). 'normal' until welcome or from an old server. */
+  readonly difficulty: Difficulty;
   /** Teacher: move a student to a team in the lobby (C setTeam). */
   move(id: number, team: number): void;
   /** Teacher spectating (T3-16): follow a student `{p: id}` or the chaser of a world `{c: world}` (C watch). While watching, the
@@ -90,6 +92,7 @@ export function createNet(deps: NetDeps): GameNet {
   let waitingClass = false;
   let room: string | null = null;     // welcome.room of the current game (changes on a new game, admin new)
   let teams: number = RULES.MAX_TEAMS;
+  let difficulty: Difficulty = 'normal';
   let offset: number | null = null;
   const snaps: Snap[] = [];
   let watchWant: WatchTarget | null = null;   // what this tab asked to watch (resent after reconnect)
@@ -108,7 +111,7 @@ export function createNet(deps: NetDeps): GameNet {
   function dispatch(m: S2C) {
     switch (m.t) {
       case 'welcome':
-        welcomed = true; tries = 0; teams = m.teams;
+        welcomed = true; tries = 0; teams = m.teams; difficulty = m.difficulty ?? 'normal';
         waitingClass = false;
         if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
         snaps.length = 0; offset = null;
@@ -141,8 +144,8 @@ export function createNet(deps: NetDeps): GameNet {
           }, CLASS_RETRY_MS);
         }
         break;
-      case 'setup':   // teacher changed the team count / mode while waiting (T3-20)
-        teams = m.teams;
+      case 'setup':   // teacher changed the team count / mode / difficulty while waiting (T3-20, T3-28)
+        teams = m.teams; difficulty = m.difficulty ?? difficulty;
         break;
       case 'intro':   // day cut start signal: its ts sets the clock even before any snap (T3-20)
         offset = nextOffset(offset, m.ts - deps.now());
@@ -219,6 +222,7 @@ export function createNet(deps: NetDeps): GameNet {
     },
     serverTime(now = deps.now()) { return offset === null ? null : now + offset; },
     get count() { return teams; },
+    get difficulty() { return difficulty; },
     move(id: number, team: number) { api.send({ t: 'setTeam', id, team }); },
     watch(target: WatchTarget) { watchWant = target; api.send({ t: 'watch', target }); },
     unwatch() { watchWant = null; api.send({ t: 'watch', target: null }); },

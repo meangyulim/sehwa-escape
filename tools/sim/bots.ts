@@ -48,9 +48,9 @@ function randomRoom(random: () => number, from?: Vec2) {
   return options[Math.floor(random() * options.length)]!;
 }
 
-export function spawn(id: number, random: () => number): Bot {
+export function spawn(id: number, random: () => number, staminaS: number = PLAYER.STAMINA_S): Bot {
   return { id, floor: floor.id, pos: randomRoom(random), state: 'free', run: false, route: [],
-    fleeing: false, until: 0, grace: 0, stamina: PLAYER.STAMINA_S, catches: 0 };
+    fleeing: false, until: 0, grace: 0, stamina: staminaS, catches: 0 };
 }
 
 export function caught(bot: Bot, time: number) {
@@ -79,10 +79,10 @@ function toward(from: Vec2, to: Vec2, threat: Vec2) {
 
 // Compare travel times, including detours around walls. A straight line is a
 // lower bound on the chaser's path, so only close races need a second route.
-function arrivesFirst(b: Bot, threat: Vec2, goal: Vec2, length: number) {
+function arrivesFirst(b: Bot, threat: Vec2, goal: Vec2, length: number, chase: number) {
   // Count only the sprint time already available when choosing an exit.
   const sprint = Math.min(length, Math.max(0, b.stamina) * PLAYER.RUN);
-  const limit = (sprint / PLAYER.RUN + (length - sprint) / PLAYER.WALK) * CHASER.CHASE;
+  const limit = (sprint / PLAYER.RUN + (length - sprint) / PLAYER.WALK) * chase;
   return distance(threat, goal) > limit || pathLength(threat, route(threat, goal)) > limit;
 }
 
@@ -93,7 +93,7 @@ function pick(options: Escape[], random: () => number) {
   return options[options.length > 1 && random() < 0.1 ? 1 : 0];
 }
 
-function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
+function escapeRoute(b: Bot, threat: Vec2, random: () => number, chase: number) {
   const p = b.pos;
   const options: Escape[] = [];
   for (const h of floor.hideSpots) {
@@ -101,7 +101,7 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
     const path = route(p, h.pos);
     const length = pathLength(p, path);
     const first = path.find(q => distance(p, q) > 1e-8);
-    if (length <= HIDE_RANGE && (!first || !toward(p, first, threat)) && arrivesFirst(b, threat, h.pos, length)) {
+    if (length <= HIDE_RANGE && (!first || !toward(p, first, threat)) && arrivesFirst(b, threat, h.pos, length, chase)) {
       options.push({ path, length, hide: h.id });
     }
   }
@@ -117,7 +117,7 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
     const near = side(-sign), far = side(sign);
     if (toward(p, near, threat) || segmentsBlock(floor.walls, p, near)) continue;
     const length = distance(p, near) + distance(near, d.pos);
-    if (!arrivesFirst(b, threat, d.pos, length)) continue;
+    if (!arrivesFirst(b, threat, d.pos, length, chase)) continue;
     const dx = WORLD.DOOR_W / 2 + PLAYER.RADIUS;
     const turn = { x: far.x + (far.x < threat.x ? -dx : dx), z: far.z };
     const path = [near, far];
@@ -131,7 +131,7 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
         const corner = { x, z };
         const d = distance(p, corner);
         if (d <= PLAYER.RADIUS || toward(p, corner, threat) || segmentsBlock(floor.walls, p, corner)) continue;
-        if (arrivesFirst(b, threat, corner, d)) options.push({ path: [corner], length: d });
+        if (arrivesFirst(b, threat, corner, d, chase)) options.push({ path: [corner], length: d });
       }
     }
   }
@@ -139,7 +139,7 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number) {
 }
 
 function visible(w: World, p: Vec2) {
-  return distance(p, w.chaser.pos) <= CHASER.SIGHT && !segmentsBlock(floor.walls, p, w.chaser.pos) &&
+  return distance(p, w.chaser.pos) <= w.chaser.tune.SIGHT && !segmentsBlock(floor.walls, p, w.chaser.pos) &&
     !doors.some(d => (w.objs.get(d.id) ?? d.state) !== 'open' && segmentsBlock([d.panel], p, w.chaser.pos));
 }
 
@@ -149,7 +149,7 @@ function unsafeWalk(b: Bot, w: World, path: Vec2[]) {
   if (!next) return false;
   if (toward(b.pos, next, threat)) return true;
   // Check the next waypoint too: the room center may be behind a wall.
-  return [next, path.at(-1)!].some(pos => distance(pos, threat) <= CHASER.SIGHT &&
+  return [next, path.at(-1)!].some(pos => distance(pos, threat) <= w.chaser.tune.SIGHT &&
     chaserSees(layout, w.chaser, { ...b, pos, immune: false }, w.objs));
 }
 
@@ -201,12 +201,12 @@ export function advance(b: Bot, w: World) {
   if (s.t + 1e-8 < b.until) return;
   if (b.state === 'caught') {
     // Model a rescue so a bot can be caught more than once in the same game.
-    Object.assign(b, spawn(b.id, w.random), { catches: b.catches, grace: s.t + CHASER.RESCUE_GRACE_S });
+    Object.assign(b, spawn(b.id, w.random, s.tune.STAMINA_S), { catches: b.catches, grace: s.t + CHASER.RESCUE_GRACE_S });
   }
   b.state = 'free';
   b.immune = s.t < b.grace;
   const range = distance(b.pos, s.pos);
-  const seen = !b.immune && range <= CHASER.SIGHT && chaserSees(layout, s, b, w.objs);
+  const seen = !b.immune && range <= s.tune.SIGHT && chaserSees(layout, s, b, w.objs);
   const heard = (s.mode === 'CHASE' && range <= NOISE_RADIUS.run) || (s.door !== null && range <= NOISE_RADIUS.door);
   const aware = seen || heard || visible(w, b.pos);
   if (!seen) b.rejected = undefined;
@@ -225,7 +225,7 @@ export function advance(b: Bot, w: World) {
   }
   if (!b.route.length && !seen) b.fleeing = false;
   if (b.fleeing && aware && !b.hideAt) {
-    const choice = escapeRoute(b, s.pos, w.random);
+    const choice = escapeRoute(b, s.pos, w.random, s.tune.CHASE);
     if (choice) {
       b.route = choice.path;
       b.lastDoor = choice.door;
@@ -234,7 +234,7 @@ export function advance(b: Bot, w: World) {
   }
   if (!b.fleeing && !b.route.length) b.route = walkRoute(b, w, aware);
   b.run = b.fleeing && b.route.length > 0 && b.stamina + 1e-8 >= DT;
-  b.stamina = b.run ? b.stamina - DT : Math.min(PLAYER.STAMINA_S, b.stamina + DT * PLAYER.STAMINA_S / PLAYER.STAMINA_REGEN_S);
+  b.stamina = b.run ? b.stamina - DT : Math.min(s.tune.STAMINA_S, b.stamina + DT * s.tune.STAMINA_S / s.tune.STAMINA_REGEN_S);
   move(b, w);
   if (b.hideAt && !b.route.length) {
     if (s.mode === 'CHASE' && s.target === b.id && chaserSees(layout, s, b, w.objs)) {

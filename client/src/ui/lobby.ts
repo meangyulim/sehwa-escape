@@ -9,6 +9,7 @@ import { waitMusic } from '../audio/scenes';
 export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
   const { signal } = net;
   let players = welcome.players, phase = welcome.phase, teams = welcome.teams, note = '', noteTimer = 0;
+  let difficulty = welcome.difficulty;   // T3-28: the latest S setup wins; the game reads its stamina values
   const count = () => net.live?.count ?? demo?.count ?? teams;
   const mine = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const cover = document.createElement('div');
@@ -41,7 +42,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   }
   render();
   net.on('roster', m => { players = m.players; render(); });
-  net.on('setup', m => { teams = m.teams; render(); });
+  net.on('setup', m => { teams = m.teams; difficulty = m.difficulty ?? difficulty; render(); });
   net.on('error', m => { if (m.code === 'full') say(ui.teamFull); });
 
   // ---------- hand-over: the class started ----------
@@ -56,7 +57,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const firstSeen = performance.now();
     const game = await loading;
     if (signal.aborted) return;
-    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story };
+    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty };
     game.startGame(root, net, welcome, start);
   }
   net.on('phase', m => { phase = m.phase; render(); void begin(); });

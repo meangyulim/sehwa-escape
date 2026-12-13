@@ -1,12 +1,12 @@
 // A single demo room per origin. Teacher controls also work across two preview tabs.
 // Only simulated state crosses the channel. Never forward hello, PIN or tokens.
-import { NET, RULES, WORLD } from '@sehwa/shared/constants';
+import { DIFFICULTIES, DIFFICULTY_DEFAULT, NET, RULES, WORLD, type Difficulty } from '@sehwa/shared/constants';
 import { nextState } from '@sehwa/shared/interactables';
 import lines from '../../../data/lines.json';
 import type { C2S, PlayerInfo, PoseTuple, S2C, TeamStatus } from '@sehwa/shared/protocol';
 import { duration, floor, full, label, members, ui, type Message, type Net, type Phase } from './session';
 
-type DemoEvent = Message<'phase' | 'roster' | 'intro'> | { t: 'count'; count: number } |
+type DemoEvent = Message<'phase' | 'roster' | 'intro'> | { t: 'count'; count: number; difficulty: Difficulty } |
   { t: 'position'; point: PoseTuple } | { t: 'sync' } | { t: 'new'; room: string };
 const door = floor.rooms.find(r => r.id === '2-1')!.doors[0]!.pos;
 const spawn = { f: floor.id, x: door.x - .68, z: -.65, yaw: -2.83 };
@@ -19,6 +19,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   let players = sample();
   let phase: Phase = 'lobby', endsAt: number | null = null, remaining = duration * 1000;
   let teacher = false, mode: 'shared' | 'separate' = 'shared', introTimer = 0;
+  let difficulty: Difficulty = DIFFICULTY_DEFAULT;
   let room = '3026';
   let point: PoseTuple = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
   const objects = new Map(floor.objects.map(o => [o.id, { ...o }]));
@@ -32,15 +33,16 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
       team: i+1, keys: [], solved: [], score: 0, escapedRank: null
     }));
   }
+  const setup = (): Message<'setup'> => ({ t: 'setup', teams: net.count, mode, difficulty });
   function sync() {
-    post({ t: 'count', count: net.count });
+    post({ t: 'count', count: net.count, difficulty });
     post({ t: 'roster', players });
     post({ t: 'phase', phase, endsAt });
   }
   function finish() { emit({ t: 'end', teams: board() }); }
   function welcome() {
     emit({ t: 'welcome', players, role: teacher ? 'teacher' : 'student', room, token: '', phase, endsAt,
-      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count });
+      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count, mode, difficulty });
     emit({ t: 'board', teams: board() });
   }
   function newRound(next: string) {
@@ -58,7 +60,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     if (m.t === 'sync') { if (teacher) sync(); }
     else if (m.t === 'new') newRound(m.room);
     else if (m.t === 'position') point = m.point;
-    else if (m.t === 'count') { net.count = m.count; emit({ t: 'setup', teams: m.count, mode }); }
+    else if (m.t === 'count') { net.count = m.count; difficulty = m.difficulty; emit(setup()); }
     else if (m.t === 'intro') emit(m);
     else if (m.t === 'roster') { players = m.players; emit(m); }
     else {
@@ -88,14 +90,20 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     if (cmd === 'teams' && phase === 'lobby') {
       net.count = Math.min(RULES.MAX_TEAMS, Math.max(4, Number(arg) || RULES.MAX_TEAMS));
       players = players.map(p => p.team > net.count ? { ...p, team: 0 } : p);
-      post({ t: 'count', count: net.count });
-      emit({ t: 'setup', teams: net.count, mode });
+      post({ t: 'count', count: net.count, difficulty });
+      emit(setup());
       publish({ t: 'roster', players });
       return;
     }
     if (cmd === 'mode' && phase === 'lobby') {
       mode = arg === 'separate' ? 'separate' : 'shared';
-      emit({ t: 'setup', teams: net.count, mode });
+      emit(setup());
+      return;
+    }
+    if (cmd === 'difficulty' && phase === 'lobby' && (DIFFICULTIES as readonly unknown[]).includes(arg)) {   // T3-28
+      difficulty = arg as Difficulty;
+      post({ t: 'count', count: net.count, difficulty });
+      emit(setup());
       return;
     }
     if (cmd === 'start' && phase === 'lobby') {

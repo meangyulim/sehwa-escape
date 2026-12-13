@@ -2,7 +2,7 @@
 // 목표: 학생 1인당 잡힘 1~3회, 긴장 공백(교무부장님이 내 층에 없는 연속 시간) 중앙값 ≤ 240초, 끼임 0.
 // 순수 함수 — 서버 방 루프 없이 두뇌(stepChaser)만 돌린다. 실행: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1
 // 봇 단순화: 문은 통과한다(교무부장님만 문을 연다), 퍼즐 대신 방에서 10~40초 머문다, 구출 없이 60초 뒤 스스로 일어난다.
-import { CHASER, NET, PLAYER, RULES } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, NET, PLAYER, RULES, type Difficulty } from '@sehwa/shared/constants';
 import { FLOOR_INDEX, findPath, getRoom, roomCenter, type PathPoint } from '@sehwa/shared/layout';
 import type { FloorId, ObjState, Vec2 } from '@sehwa/shared/types';
 import { createChaser, stepChaser, type ChaserNoise, type ChaserPlayer, type ChaserState } from './chaser';
@@ -15,7 +15,7 @@ const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 /** 같은 문을 이 시간 안에 이만큼 다시 열면 왕복 끼임으로 본다(순찰·수색으로 가끔 다시 여는 것은 넘지 않는다) */
 const LOOP_WINDOW_S = 60, LOOP_OPENS = 4;
 
-export interface SimOptions { bots?: number; minutes?: number }
+export interface SimOptions { bots?: number; minutes?: number; difficulty?: Difficulty }   // difficulty 기본 'normal'(T3-28)
 export interface SimResult {
   seed: number; bots: number; seconds: number;
   catchesPerBot: number;          // 학생 1인당 잡힘
@@ -80,13 +80,14 @@ function move(b: Bot, speed: number): void {
 export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const rnd = mulberry(seed);
   const n = opts.bots ?? 30, seconds = (opts.minutes ?? RULES.GAME_MIN) * 60;
+  const tune = DIFFICULTY[opts.difficulty ?? 'normal'];
   const bots: Bot[] = Array.from({ length: n }, (_, i) => {
     const r = getRoom(LAYOUT, SRV.NIGHT_ROOMS[i % SRV.NIGHT_ROOMS.length]!)!;
     const c = roomCenter(r);
     return { id: i + 1, floor: r.floor, pos: { x: c.x, z: c.z + (rnd() - 0.5) * 3 }, state: 'free', route: [], wait: rnd() * 20, fleeing: false,
-      stamina: PLAYER.STAMINA_S, releaseAt: 0, immuneUntil: 0, catches: 0, gapStart: null };
+      stamina: tune.STAMINA_S, releaseAt: 0, immuneUntil: 0, catches: 0, gapStart: null };
   });
-  let c = createChaser(HOLD_ROOM.floor, roomCenter(HOLD_ROOM), seed);
+  let c = createChaser(HOLD_ROOM.floor, roomCenter(HOLD_ROOM), seed, 0, 'PATROL', 'main', tune);
   const objs = new Map<string, ObjState>();
   const gaps: number[] = [];
   const floorTime: Partial<Record<FloorId, number>> = {};
@@ -109,7 +110,7 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
       if (chased && !b.fleeing) { if (b.state === 'hidden') b.state = 'free'; flee(b, c, rnd); }
       if (b.fleeing && !chased && c.mode !== 'SEARCH') b.fleeing = false;
       const running = b.fleeing && b.stamina > 0 && b.route.length > 0;
-      b.stamina = running ? b.stamina - DT : Math.min(PLAYER.STAMINA_S, b.stamina + (DT * PLAYER.STAMINA_S) / PLAYER.STAMINA_REGEN_S);
+      b.stamina = running ? b.stamina - DT : Math.min(tune.STAMINA_S, b.stamina + (DT * tune.STAMINA_S) / tune.STAMINA_REGEN_S);
       b.run = running;
       if (b.route.length) { if (b.state === 'hidden') b.state = 'free'; move(b, running ? PLAYER.RUN : PLAYER.WALK); continue; }
       if (b.fleeing) { b.fleeing = false; if (rnd() < 0.5) b.state = 'hidden'; b.wait = 8 + rnd() * 10; continue; }
@@ -120,7 +121,7 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
     const players: ChaserPlayer[] = bots.map((b) => ({ id: b.id, floor: b.floor, pos: b.pos, state: b.state, run: b.run, immune: t < b.immuneUntil }));
     const elapsed = t / (RULES.GAME_MIN * 60);
     const prevPos = c.pos, prevTask = c.tasks[0]?.k, prevMode = c.mode;
-    const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, speedMul: 1 + CHASER.SPEEDUP_MAX * Math.min(1, elapsed),
+    const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, speedMul: 1 + tune.SPEEDUP_MAX * Math.min(1, elapsed),
       avoid: t < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined });
     c = r.state;
     for (const e of r.events) {

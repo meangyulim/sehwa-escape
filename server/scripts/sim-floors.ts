@@ -1,20 +1,24 @@
-// 여러 층 추격 시뮬(T3-2). 저장소 루트에서: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1 [--bots 30] [--minutes 27]
+// 여러 층 추격 시뮬(T3-2). 저장소 루트에서: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1 [--bots 30] [--minutes 27] [--difficulty easy|normal|hard]
 import { parseArgs } from 'node:util';
+import { DIFFICULTIES, type Difficulty } from '@sehwa/shared/constants';
 import { simulate } from '../src/simFloors';
 
 const { values } = parseArgs({ options: {
   games: { type: 'string', default: '5' }, seed: { type: 'string', default: '1' }, bots: { type: 'string', default: '30' }, minutes: { type: 'string', default: '27' },
+  difficulty: { type: 'string', default: 'normal' },
 } });
 const games = Number(values.games), seed = Number(values.seed), bots = Number(values.bots), minutes = Number(values.minutes);
+const difficulty = values.difficulty as Difficulty;
+if (!DIFFICULTIES.includes(difficulty)) throw new Error(`--difficulty: ${DIFFICULTIES.join('|')}`);
 const t0 = Date.now();
-const rs = Array.from({ length: games }, (_, i) => simulate(seed + i, { bots, minutes }));
+const rs = Array.from({ length: games }, (_, i) => simulate(seed + i, { bots, minutes, difficulty }));
 const gaps = rs.flatMap((r) => r.gaps).sort((a, b) => a - b);
 const med = gaps.length ? gaps[Math.floor(gaps.length / 2)]! : 0;
 const cpb = rs.reduce((s, r) => s + r.catchesPerBot, 0) / rs.length;
 const stuck = rs.reduce((s, r) => s + r.stuckSeconds, 0);
 const floorTime: Record<string, number> = {};
 for (const r of rs) for (const [f, v] of Object.entries(r.floorTime)) floorTime[f] = (floorTime[f] ?? 0) + (v ?? 0) / rs.length;
-console.log(`봇 ${bots}명 · ${minutes}분 · ${games}판 · 시드 ${seed} · ${((Date.now() - t0) / 1000).toFixed(1)}초`);
+console.log(`난이도 ${difficulty} · 봇 ${bots}명 · ${minutes}분 · ${games}판 · 시드 ${seed} · ${((Date.now() - t0) / 1000).toFixed(1)}초`);
 console.table([
   { 지표: '1인당 잡힘', 측정값: cpb.toFixed(2), 목표: '1~3' },
   { 지표: '긴장 공백 중앙값(초)', 측정값: med.toFixed(1), 목표: '≤ 240' },

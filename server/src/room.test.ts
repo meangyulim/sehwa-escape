@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CHASER, RULES, SCORE } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, RULES, SCORE } from '@sehwa/shared/constants';
 import { getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
@@ -1204,12 +1204,12 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     send(a.s, { t: 'team', team: 6 }); send(b.s, { t: 'team', team: 2 });
     send(t.s, { t: 'admin', cmd: 'teams', arg: 4 });
     expect(t.room.teams).toBe(4);
-    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 4, mode: 'shared' });
+    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 4, mode: 'shared', difficulty: 'easy' });
     expect(a.c.last('roster')!.players.map((p) => p.team)).toEqual([0, 2]);
     send(t.s, { t: 'admin', cmd: 'teams', arg: 99 });                // 범위 밖은 가까운 값
     expect(t.room.teams).toBe(RULES.MAX_TEAMS);
     send(t.s, { t: 'admin', cmd: 'mode', arg: 'separate' });
-    expect(b.c.last('setup')).toEqual({ t: 'setup', teams: RULES.MAX_TEAMS, mode: 'separate' });
+    expect(b.c.last('setup')).toEqual({ t: 'setup', teams: RULES.MAX_TEAMS, mode: 'separate', difficulty: 'easy' });
     send(t.s, { t: 'admin', cmd: 'mode', arg: 'both' });
     expect(t.c.last('error')?.code).toBe('notAllowed');
     send(a.s, { t: 'admin', cmd: 'teams', arg: 4 });
@@ -1221,6 +1221,32 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     send(t.s, { t: 'admin', cmd: 'mode', arg: 'shared' });
     expect(t.c.of('error')).toHaveLength(n + 2);
     expect(t.room).toMatchObject({ teams: RULES.MAX_TEAMS, mode: 'separate' });
+  });
+  it('difficulty (T3-28): default easy, teacher changes it while waiting (setup + welcome), the night chaser uses it, fixed after start, kept on admin new', () => {
+    const t = teacher('shared', 6);
+    const a = student(t.code, '가');
+    expect(t.room.difficulty).toBe('easy');
+    expect(t.c.last('welcome')).toMatchObject({ difficulty: 'easy' });
+    expect(a.w).toMatchObject({ difficulty: 'easy' });
+    send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'hard' });
+    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 6, mode: 'shared', difficulty: 'hard' });
+    send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'insane' });
+    expect(t.c.last('error')?.code).toBe('notAllowed');
+    send(a.s, { t: 'admin', cmd: 'difficulty', arg: 'easy' });
+    expect(a.c.last('error')?.code).toBe('notAllowed');                // 학생은 안 됨
+    expect(student(t.code, '나').w).toMatchObject({ difficulty: 'hard' });   // 늦게 온 학생도 같은 값
+    begin(t.s);
+    expect(t.room.chasers.get(0)!.tune).toEqual(DIFFICULTY.hard);
+    const n = t.c.of('error').length;
+    send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'normal' });       // 밤에는 안 됨
+    send(t.s, { t: 'admin', cmd: 'pause' });
+    send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'normal' });       // 일시정지 중에도 안 됨
+    expect(t.c.of('error')).toHaveLength(n + 2);
+    expect(t.room.difficulty).toBe('hard');
+    send(t.s, { t: 'admin', cmd: 'end' });
+    send(t.s, { t: 'admin', cmd: 'new' });
+    expect(hub.current!.difficulty).toBe('hard');                      // 새 판은 그대로
+    expect(t.c.last('welcome')).toMatchObject({ phase: 'lobby', difficulty: 'hard' });
   });
   it('end during the cut: the night never starts', () => {
     const t = teacher();

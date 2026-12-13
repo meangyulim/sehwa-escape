@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import building from '../../../data/building.json';
-import { PLAYER } from '@sehwa/shared/constants';
+import { DIFFICULTY, PLAYER } from '@sehwa/shared/constants';
 import { buildLayout, classroomSeats, getFloor } from '@sehwa/shared/layout';
 import { sightWalls } from '@sehwa/shared/interactables';
 import type { BuildingDef, InteractableDef, Segment, Vec2 } from '@sehwa/shared/types';
@@ -81,6 +81,15 @@ describe('player movement', () => {
     run(pc, objs, 1); expect(pc.running).toBe(true); expect(pc.stamina).toBeLessThan(0.9);
     run(pc, objs, PLAYER.STAMINA_S);
     expect(pc.stamina).toBeLessThan(0.3); expect(pc.running).toBe(false);
+  });
+
+  it('uses the difficulty stamina values (T3-28): easy runs longer than normal', () => {
+    const { door, out } = classDoor();
+    const { pc, objs, input } = make(out, yawFacing({ x: -door.dir.x, z: -door.dir.z }));
+    pc.staminaS = DIFFICULTY.easy.STAMINA_S; pc.staminaRegenS = DIFFICULTY.easy.STAMINA_REGEN_S;
+    input.kbY = 1; input.runHeld = true;
+    run(pc, objs, 1);
+    expect(pc.running).toBe(true); expect(pc.stamina).toBeCloseTo(1 - 1 / DIFFICULTY.easy.STAMINA_S, 2);
   });
 });
 

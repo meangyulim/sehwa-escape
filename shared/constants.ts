@@ -80,6 +80,26 @@ export const CHASER = {
   HELPER_CALL_GAP_S: 8,                // 보조 순찰자: 학생을 보고 교무부장님을 부르는 최소 간격 (임시)
   HELPER_CALL_S: 1.5,                  // 보조 순찰자: 부르는 동안 멈춰 서 있는 시간 (임시)
 } as const;
+// 난이도(T3-28, 선생님 결정 12/13): 대기 중 교사 화면에서 고른다(admin difficulty). 교무부장님 두뇌(ChaserState.tune)와 학생 체력이 이 줄을 읽는다.
+//  normal = 위 CHASER·PLAYER 값 그대로. 여기 없는 값은 모든 난이도에서 CHASER·PLAYER 값. 연출용 거리(대사 들리는 범위·chaserHint near)는 CHASER.SIGHT 그대로.
+export interface DifficultyTune {
+  CHASE: number; SIGHT: number; FOV_DEG: number; HEAR_RUN: number; MAX_CHASE_SAME_S: number; SPEEDUP_MAX: number; CATCH_DIST: number;
+  STAMINA_S: number; STAMINA_REGEN_S: number;
+}
+const NORMAL_TUNE: DifficultyTune = {
+  CHASE: CHASER.CHASE, SIGHT: CHASER.SIGHT, FOV_DEG: CHASER.FOV_DEG, HEAR_RUN: CHASER.HEAR_RUN, MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S,
+  SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S,
+};
+export const DIFFICULTY = {
+  // ★ 쉬움: 추격 3.9 = 학생 달리기 4.2의 0.93배(들켜도 달아날 수 있게), 시야·청각 좁게, 같은 대상 12초면 포기, 체력 9초·7초에 다 참
+  easy: { CHASE: 3.9, SIGHT: 10, FOV_DEG: 60, HEAR_RUN: 9, MAX_CHASE_SAME_S: 12, SPEEDUP_MAX: 0.15, CATCH_DIST: 1.0, STAMINA_S: 9, STAMINA_REGEN_S: 7 },
+  normal: NORMAL_TUNE,
+  // ★ 어려움: 추격 4.6·시야 16·시야각 80·체력 5초, 나머지 보통
+  hard: { ...NORMAL_TUNE, CHASE: 4.6, SIGHT: 16, FOV_DEG: 80, STAMINA_S: 5 },
+} as const satisfies Record<string, DifficultyTune>;
+export type Difficulty = keyof typeof DIFFICULTY;
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
+export const DIFFICULTY_DEFAULT: Difficulty = 'easy';   // ★ 새 수업의 난이도(선생님 결정: 기본 쉬움)
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,
   INTRO_S: 20,                         // 낮 한 컷(T3-20, P-26): 시작 신호부터 밤 시계 0초까지 ★. 이동안 입력 무시·타이머 정지·교무부장님 교무실 정지

@@ -1,6 +1,7 @@
 // The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). Built when the class starts, never while waiting
 // (GDD 3-1: the waiting screen is 2D and draws nothing). lobby.ts hands over here with what it already saw.
 import * as THREE from 'three';
+import { DIFFICULTY, type Difficulty } from '@sehwa/shared/constants';
 import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
@@ -32,6 +33,8 @@ export interface GameStart {
   intro?: Message<'intro'>;
   seat?: Message<'correct'>;
   story?: string;
+  /** the room's difficulty as of the hand-over (S setup while waiting, else welcome.difficulty) — T3-28 */
+  difficulty?: Difficulty;
 }
 
 export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart) {
@@ -150,6 +153,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); stopTaps(); }
   });
   player.setTerrain(world);
+  // T3-28: stamina follows the room's difficulty (fixed once the class starts); a missing value = an old server = normal
+  const tune = DIFFICULTY[start.difficulty ?? welcome.difficulty ?? 'normal'];
+  player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
 
   const audio = new GameAudio();
   const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y,(x,z,nearY) => world.groundAt(x,z,nearY));

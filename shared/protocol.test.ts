@@ -1,7 +1,7 @@
 // T1-6b 통신 계약 테스트. 타입 검사(tsc -p shared)도 이 파일을 본다: @ts-expect-error 줄은 계약이 느슨해지면 typecheck 가 깨진다.
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
-import { RULES } from './constants';
+import { CHASER, DIFFICULTIES, DIFFICULTY, DIFFICULTY_DEFAULT, PLAYER, RULES } from './constants';
 import { buildLayout } from './layout';
 import {
   CHASER_STATE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID, type C2S, type ChaserTuple, type PoseTuple, type S2C,
@@ -95,7 +95,7 @@ describe('start flow contract (T3-20, P-26)', () => {
     const at = 5000;
     const intro: S2C = { t: 'intro', ts: at + 4000, at, nightAt: at + RULES.INTRO_S * 1000, clue: "칠판 구석: '오늘 주번 12번, 15번'" };
     const teacherIntro: S2C = { t: 'intro', ts: at, at, nightAt: at + RULES.INTRO_S * 1000 };
-    const setup: S2C = { t: 'setup', teams: 4, mode: 'separate' };
+    const setup: S2C = { t: 'setup', teams: 4, mode: 'separate', difficulty: 'easy' };
     const cmds: C2S[] = [{ t: 'admin', cmd: 'teams', arg: 4 }, { t: 'admin', cmd: 'mode', arg: 'shared' }];
     const late: S2C = { t: 'welcome', you: 9, role: 'student', token: 't', room: '1234', phase: 'playing', players: [], endsAt: 1, pos: { f: '5F', x: 1, z: 1, yaw: 0 }, teams: 6, mode: 'shared', late: true };
     expect([ph.t, intro.t, teacherIntro.t, setup.t, cmds.length, late.t]).toEqual(['phase', 'intro', 'intro', 'setup', 2, 'welcome']);
@@ -104,5 +104,25 @@ describe('start flow contract (T3-20, P-26)', () => {
     // @ts-expect-error 판 단계는 정해진 다섯 가지뿐
     const badPhase: S2C = { t: 'phase', phase: 'day', endsAt: null };
     expect([noNight, badPhase]).toHaveLength(2);
+  });
+});
+
+describe('difficulty contract (T3-28)', () => {
+  it('admin difficulty, setup/welcome carry it, DIFFICULTY normal = current CHASER·PLAYER, default easy', () => {
+    const cmd: C2S = { t: 'admin', cmd: 'difficulty', arg: 'hard' };
+    const w: S2C = { t: 'welcome', you: 1, role: 'student', token: 't', room: '1', phase: 'lobby', players: [], endsAt: null, pos: null, teams: 6, difficulty: 'normal' };
+    expect([cmd.t, w.t]).toEqual(['admin', 'welcome']);
+    expect(DIFFICULTY_DEFAULT).toBe('easy');
+    expect(DIFFICULTIES).toEqual(['easy', 'normal', 'hard']);
+    expect(DIFFICULTY.normal).toMatchObject({ CHASE: CHASER.CHASE, SIGHT: CHASER.SIGHT, FOV_DEG: CHASER.FOV_DEG, HEAR_RUN: CHASER.HEAR_RUN,
+      MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S, SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S });
+    // 쉬움은 들켜도 달아날 수 있다: 추격이 학생 달리기보다 느리다. 어려움은 더 빠르다
+    expect(DIFFICULTY.easy.CHASE).toBeLessThan(PLAYER.RUN);
+    expect(DIFFICULTY.hard.CHASE).toBeGreaterThan(DIFFICULTY.normal.CHASE);
+    // @ts-expect-error setup 에는 난이도가 반드시 있다
+    const noDiff: S2C = { t: 'setup', teams: 4, mode: 'shared' };
+    // @ts-expect-error 난이도는 정해진 세 가지뿐
+    const badDiff: S2C = { t: 'setup', teams: 4, mode: 'shared', difficulty: 'insane' };
+    expect([noDiff, badDiff]).toHaveLength(2);
   });
 });

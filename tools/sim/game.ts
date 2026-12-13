@@ -1,4 +1,4 @@
-import { CHASER, NET, PLAYER } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, NET, PLAYER, type Difficulty } from '@sehwa/shared/constants';
 import type { Vec2 } from '@sehwa/shared/types';
 import { createChaser, stepChaser, type ChaserState } from '../../server/src/chaser';
 import { advance, barriers, caught, distance, DT, floor, layout, spawn, type World } from './bots';
@@ -80,13 +80,14 @@ export function escapeRate(escaped: number, captures: number) {
   return escaped + captures ? escaped / (escaped + captures) : null;
 }
 
-export function play(seed: number) {
+export function play(seed: number, difficulty: Difficulty = 'normal') {
   const random = randomSource(seed);
+  const tune = DIFFICULTY[difficulty];
   const corridor = layout.nav.filter(n => n.pos.z === 0);
   const start = corridor[Math.floor(random() * corridor.length)]!;
   const w: World = { random, objs: new Map(), noises: [],
-    chaser: createChaser(floor.id, start.pos, seed, random() < 0.5 ? 0 : Math.PI) };
-  const bots = Array.from({ length: BOT_COUNT }, (_, i) => spawn(i + 1, random));
+    chaser: createChaser(floor.id, start.pos, seed, random() < 0.5 ? 0 : Math.PI, 'PATROL', 'main', tune) };
+  const bots = Array.from({ length: BOT_COUNT }, (_, i) => spawn(i + 1, random, tune.STAMINA_S));
   const pursuits = new Pursuits(), stalls = new Stalls();
   for (let tick = 0; tick < GAME_S * NET.TICK_HZ; tick++) {
     w.noises.length = 0;

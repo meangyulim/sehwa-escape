@@ -248,8 +248,10 @@ describe('net (CONTRACTS 1)', () => {
   it('start flow (T3-20): setup updates count; intro sets the server clock before any snap', async () => {
     await join();
     expect(net.serverTime()).toBeNull();
-    last().push({ t: 'setup', teams: 4, mode: 'separate' });
+    expect(net.difficulty).toBe('normal');   // welcome without difficulty = old server
+    last().push({ t: 'setup', teams: 4, mode: 'separate', difficulty: 'easy' });
     expect(net.count).toBe(4);
+    expect(net.difficulty).toBe('easy');   // T3-28
     clock = 100;
     last().push({ t: 'intro', ts: 50_000, at: 46_000, nightAt: 46_000 + RULES.INTRO_S * 1000, clue: 'x' });
     expect(net.serverTime()).toBe(50_000);
