@@ -11,7 +11,7 @@
 - 계단 예고 재캡처(`tools/out/stairs-chaser-t310/`)에서 교무부장님 몸이 또렷이 안 잡힘 — 화면 확인 한 번 더.
 
 ## 지금 도는 묶음(12/13 선생님 직접 요청)
-- T3-20 시작 흐름 서버(server-dev) → H-23 대기 화면+도구(Codex) → T3-21 낮 20초 컷(client-dev+art-director) · H-24a 소리 찾기·듣고 고르기(Astra) → H-24b 소리 넣기 · H-22 입장 화면 그림.
+- T3-20 시작 흐름 서버(server-dev) → H-25 전체화면 버튼(Codex) → H-23 대기 화면+도구(Codex) → T3-21 낮 20초 컷(client-dev+art-director) · H-24a 소리 찾기·듣고 고르기(Astra) → H-24b 소리 넣기 · H-22 입장 화면 그림.
 - **묶음이 다 끝나면**: 집 서버 clone pull + 서버 재시작 → Pages+터널 끝까지 시험 → 정리 페이지 아티팩트(slug a2d99e6e-5beb-45fa-876c-163248155810, tools/out/overview/index.html) 갱신 → 선생님께 접속 방법 정리 보내기.
 - Codex는 전체 권한 모드(-s danger-full-access, COLLAB 70줄).
 

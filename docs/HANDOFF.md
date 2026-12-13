@@ -223,3 +223,15 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 받기 조건: 공식 배포처(Kenney.nl, OpenGameArt.org, Freesound의 CC0 등)에서 **라이선스를 그 페이지 원문으로 확인한 것만**: CC0 우선, CC-BY는 표기 문구를 기록하면 가능. 재배포 금지·AI 학습 금지·상업 금지 같은 조건이 붙은 것, 로그인·결제가 필요한 것, 유명 곡·다른 게임 음악은 받지 않는다(저장소가 공개라 파일이 그대로 공개됨). 소리 파일(wav·ogg·mp3·flac)과 그것만 든 zip만 받고 실행 파일은 받지 않는다. 받은 것 전부(파일·출처 URL·라이선스·크기)를 SOUND_ASSETS.md에 적는다. 전체 50MB 안팎에서 멈추고, 넘으면 결과에 적고 묻는다.
 할 일: ① `docs/SOUND.md` — 소리 목록 전체(이름·언제·어디서·거리 감쇠·우선순위·길이), 장면별 배경음(입장·대기 화면·낮 20초 컷·밤 1·2·3막·교무실·5분 전·탈출·에필로그·아침; 결과 체크리스트는 음악 없이 펜 소리와 먼 귀뚜라미), 믹싱 규칙. 주제 '같은 소리가 두 번 읽힌다': 구두 소리·콧노래·"찾았다~"는 무서울 때와 알고 난 뒤 같은 소리(바뀌는 것은 주변 공기). 교실 조건: 태블릿 30대 — 모두가 같이 듣는 음악·차임은 교사 화면(교실 스피커)에서, 학생 기기는 자기 주변 소리 위주인 안을 기본으로(R-3 선생님 답 대기, 이어폰/스피커/끔 셋 다 되게). ② 소리마다 후보를 받아 **직접 들어 보고** 하나씩 고른다: 이 게임(밤 학교, 따뜻한 반전, 과한 공포 금지 — ART_SIGNATURE 7·금지 목록)에 맞는지, 음질·잡음·길이·반복 이음새. 고른 이유를 한 줄씩. 맞는 것이 없으면 '합성' 또는 '없음'으로 둔다(콧노래 자작 4마디는 합성). ③ 고른 것을 시험 변환(짧게 자르기·음량 맞추기·iOS 재생되는 형식)해 저장소 밖 폴더에 두고 예상 총 크기를 적는다.
 완료 기준: SOUND.md, SOUND_ASSETS.md(표: 소리 이름 → 고른 파일·출처 URL·라이선스·원본 크기·변환 크기·고른 이유, 받았지만 버린 것 목록), LICENSES.md 줄, 저장소 안 변경은 이 세 문서뿐.
+
+## H-25 [Codex Astra 6.3] 전체화면 버튼 + 주소창에 잘리는 화면 고치기 (T3-23, 선생님 직접 요청) — 상태: 대기(H-24a·T3-21 뒤, H-23보다 먼저)
+선생님 말(12/13): "전체화면 키를 만들어야 할 듯, 주소창 때문에 엄청 잘리네". 태블릿·폰 브라우저에서 주소창·툴바가 화면을 가린다.
+읽기: docs/STYLE.md(UI 절), docs/ART.md 6절, client/src/ui/game.ts 크기 맞추는 부분, client/index.html
+구역: `client/src/ui/`, `client/index.html`, 새 파일 `client/public/manifest.webmanifest`(+필요하면 `client/public/img/` 아이콘), `data/lines.json`의 ui 줄 추가, 캡처 `tools/out/fullscreen/`
+할 일:
+① 전체화면 켜기: '입장하기'(학생)·'교사 입장'을 누를 때 같은 손짓으로 전체화면을 시도한다(`requestFullscreen`, iPad는 `webkitRequestFullscreen`). 실패하거나 지원하지 않으면 조용히 그냥 진행. 안드로이드는 전체화면이 된 뒤 가로 고정 시도(`screen.orientation.lock('landscape')`, 실패 무시).
+② 전체화면 버튼: 입장·대기·밤 HUD·교사 화면 구석에 작은 토글 버튼(STYLE에 맞는 아이콘, 누르기 쉬운 크기 44px 이상, 다른 HUD 버튼·미니맵과 겹치지 않게). `fullscreenchange`로 아이콘 상태를 맞춘다. 이미 홈 화면 앱(standalone)으로 열렸으면 숨긴다.
+③ 웹 페이지 전체화면을 못 하는 기기(아이폰 사파리 등): 버튼을 누르면 "공유 → 홈 화면에 추가로 열면 주소창 없이 볼 수 있어요" 안내 쪽지. 이를 위해 `manifest.webmanifest`(display fullscreen, 가로, 짧은 이름 '세화 탈출', 배경·테마색은 STYLE 밤색)와 index.html meta(`apple-mobile-web-app-capable`, `viewport-fit=cover`, theme-color, manifest 링크)를 넣는다. GitHub Pages 하위 경로(/sehwa-escape/)에서 start_url·scope가 맞아야 한다.
+④ 주소창에 잘리는 배치 고치기: 화면 높이를 `100vh`로 잡은 곳을 `100dvh`(미지원 시 visualViewport 높이)로 바꾸고, 노치·홈바 안전 영역(`env(safe-area-inset-*)`) 안에 HUD 버튼을 둔다. 3D 캔버스 크기는 `visualViewport` resize·회전 때 다시 맞춘다(game.ts, spectatorScene.ts).
+⑤ 문구는 lines.json `ui.fullscreen`·`ui.exitFullscreen`·`ui.addToHome`에.
+완료 기준: playwright 모바일 흉내(안드로이드 가로 812×375, 아이패드 1024×768, 아이폰 가로)로 입장·밤 HUD·교사 화면 캡처 — 아래쪽 버튼이 잘리지 않고 전체화면 버튼이 보임, 아이폰 흉내에서는 안내 쪽지가 뜸. 콘솔 오류 0, typecheck·test·build·lint 통과, 첫 로딩 증가량 적기.
