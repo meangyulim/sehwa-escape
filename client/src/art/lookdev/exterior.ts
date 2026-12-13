@@ -18,8 +18,13 @@ const hz = (c: number, k: number) => new THREE.Color(c).lerp(HAZE, k).getHex();
 
 /** 창밖 풍경 한 벌. 하늘·낮 색·가로등은 조명 리그가 쓰는 공용 uniform(SKY_UNIFORMS, uDay)을 따라가므로 따로 갱신하지 않는다 */
 // moonDir is kept for callers (world/exteriorWorld.ts); the moon now follows SKY_UNIFORMS from the light rig.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function exterior(FY: number, _moonDir?: THREE.Vector3): THREE.Group {
+/** 월드 전용 선택값(T3-41). 기준 장면(lookdev)은 넘기지 않는다.
+ *  keepOut = 본관 발자국(x ≤ x1, z ≤ z): 월드는 본관이 기준 장면보다 동쪽으로 길어(x 150) 동쪽 가까운 나무 줄의 수관이 1~3층 남쪽 방 안으로
+ *  뚫고 들어왔다(1F 생물실 천장 모서리 검은 삼각형). 그 나무만 뺀다.
+ *  holes = 땅판(y −0.02)에서 뺄 사각형: 1F 계단 구덩이(땅판이 덮어 B1로 내려가는 계단이 평평한 어두운 바닥으로 보였다)·B1 채광정 */
+export interface ExteriorCut { keepOut?: { x1: number; z: number }; holes?: { x0: number; x1: number; z0: number; z1: number }[] }
+export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut = {}): THREE.Group {
+  const { keepOut } = cut;
   const g = new THREE.Group(); g.name = 'exterior';
   const skyMesh = sky(FY);
   g.add(skyMesh);
@@ -33,7 +38,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3): THREE.Group {
   };
 
   // ---- 바닥 ----
-  add(at(new THREE.PlaneGeometry(900, 760).rotateX(-Math.PI / 2), 35, -0.02, 40), 0x0a0f19, undefined, 0x8a8c80);
+  for (const [x0, x1, z0, z1] of rectMinus([-415, 485, -340, 420], cut.holes ?? [])) add(at(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), (x0 + x1) / 2, -0.02, (z0 + z1) / 2), 0x0a0f19, undefined, 0x8a8c80);
 
   // ==================== 남쪽: 인조잔디 운동장 ====================
   const F = { x0: -8, x1: 84, z0: 22, z1: 76 };
@@ -100,6 +105,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3): THREE.Group {
   for (let i = 0; i < 22; i++) { const a = -0.05 + i * 0.065, R = 150 + rnd() * 70; town.push([60 + Math.cos(a) * R, 40 + Math.sin(a) * R * 0.9]); }
   for (let i = 0; i < 10; i++) {   // 동쪽 가까운 나무 줄
     const x = 92 + rnd() * 10, z = 10 + i * 7 + rnd() * 3, R = 2.4 + rnd() * 2; const bl = sphere(R, 9, 7); bl.scale(1.1, 1.0 + rnd() * 0.4, 1.0);
+    if (keepOut && x - 1.1 * R < keepOut.x1 && z - R < keepOut.z) continue;   // rnd 호출 순서는 그대로(다른 나무 자리 유지)
     add(at(cyl(0.2, 0.25, 3, 5), x, 1.5, z), 0x0e0b0a, undefined, 0x4a3a2c); add(at(bl, x, 3 + R * 0.8, z), 0x0b1713, undefined, hz(0x3e6a38, 0.15));
   }
   const TOWN_D = [0xd8cdb8, 0xc9bca6, 0xe0d8c8, 0xb8a890, 0xcfc6b6];
@@ -298,4 +304,18 @@ function sky(FY: number): THREE.Mesh {
   m.renderOrder = -10; m.frustumCulled = false;
   m.position.set(35, FY, 5);
   return m;
+}
+
+/** 사각형 [x0,x1,z0,z1]에서 구멍들을 뺀 나머지를 x 띠로 나눈 사각형들(구멍 몇 개라 단순하게) */
+function rectMinus(r: [number, number, number, number], holes: { x0: number; x1: number; z0: number; z1: number }[]): [number, number, number, number][] {
+  const xs = [...new Set([r[0], r[1], ...holes.flatMap((h) => [h.x0, h.x1]).filter((x) => x > r[0] && x < r[1])])].sort((a, b) => a - b);
+  const out: [number, number, number, number][] = [];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const xa = xs[i]!, xb = xs[i + 1]!;
+    const cov = holes.filter((h) => h.x0 <= xa + 1e-6 && h.x1 >= xb - 1e-6).map((h) => [h.z0, h.z1] as const).sort((a, b) => a[0] - b[0]);
+    let z = r[2];
+    for (const [a, c] of cov) { if (a > z) out.push([xa, xb, z, a]); z = Math.max(z, c); }
+    if (z < r[3]) out.push([xa, xb, z, r[3]]);
+  }
+  return out;
 }

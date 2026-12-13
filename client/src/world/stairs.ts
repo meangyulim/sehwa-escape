@@ -155,6 +155,42 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   // 옅은 하늘빛(복도 끝 '빛의 문' 구도)
   if (ctx.floor.id !== 'B1') for (const dz of [1.4, 2.6, 3.8]) ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, 3.4).translate(cx, Y(1.7), -1.5 - dz));
 
+  // ---- 아래 층참이 보이게(T3-41): 내려가는 계단은 위에서 윗면만 보여 어두운 구덩이 같았다 ----
+  // 아래 층참(−dy)에도 그 층참의 빛을 그린다: 지상 층참 = 창(아래층 월드와 같은 자리), B1 층참(창 없음) = 벽 비상등.
+  // B1 월드에서는 위 층참(+dy)이 같은 B1 층참이므로 비상등을 단다. 점광 없이 발광면 + 가산 번짐(stairGlow)만
+  const glowWall = (land: number, peak: number) => {   // 층참 뒷벽 번짐(빛 높이 peak에서 가장 밝고 위아래로 옅어짐) + 층참 바닥 번짐(뒷벽 쪽이 밝음)
+    const wz = zN + T / 2 + 0.02, up = 0.6;   // 층참 위 머리 공간은 3m 넘게 비어 있다
+    ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, peak).translate(cx, Y(land + peak / 2), wz));
+    const g = new THREE.PlaneGeometry(x1 - x0 - 0.2, up), uv = g.getAttribute('uv');
+    for (let j = 0; j < uv.count; j++) uv.setY(j, 1 - uv.getY(j));   // 위로 갈수록 옅게
+    ctx.stairGlow.push(g.translate(cx, Y(land + peak + up / 2), wz));
+    ctx.stairGlow.push(new THREE.PlaneGeometry(x1 - x0 - 0.2, zE1 - zN - 0.2).rotateX(-Math.PI / 2).translate(cx, Y(land) + 0.008, (zE1 + zN) / 2));
+  };
+  const emergencyLamp = (land: number) => {
+    const y = Y(land + 2.15), z = zN + T / 2;
+    b.add('props', at(paint(rbox(0.36, 0.12, 0.08, 0.015), 0xe4e2da), cx, y, z + 0.04));
+    for (const e of [-1, 1]) b.add('moonGlow', at(box(0.09, 0.05, 0.02), cx + e * 0.1, y - 0.02, z + 0.085));
+    glowWall(land, 2.1);
+  };
+  if (ctx.floor.id === 'B1' && info.hasUp) emergencyLamp(dy);
+  if (info.hasDown) {
+    if (down === 'B1') emergencyLamp(-dy);
+    else if (info.downSelf) {
+      const wy = Math.min(2.9, dy + 1.1) - 2 * dy;
+      b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));
+      P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + hw / 2 + 0.2, Y(wy - 0.5), zN + T / 2 + 0.03);
+      glowWall(-dy, Math.min(2.9, dy + 1.1) - dy + 0.5);
+    }
+    // 내려가는 단 윗면: 아래 층참 빛이 단 끝(모서리)에 맺힌다. 아래로 갈수록 밝고, 단마다 모서리가 밝아 톱니처럼 읽힌다
+    for (let i = 0; i < steps; i++) {
+      const k = 0.35 + 0.65 * ((i + 1) / steps), top = -rise * (i + 1), zc = zE0 - tread * (i + 0.5);
+      const g = new THREE.PlaneGeometry(hw - 0.1, tread - 0.02).rotateX(-Math.PI / 2);
+      const uv = g.getAttribute('uv');
+      for (let j = 0; j < uv.count; j++) uv.setY(j, uv.getY(j) > 0.5 ? k : 0.3 * k);   // v 1 = 북쪽(아래 단 쪽) 모서리
+      ctx.stairGlow.push(g.translate(xE, Y(top) + 0.006, zc));
+    }
+  }
+
   // 층 표시판(복도 쪽 벽면)
   const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: `↑ ${up}   ↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0x74726c, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));

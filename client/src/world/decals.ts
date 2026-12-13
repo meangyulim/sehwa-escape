@@ -17,6 +17,35 @@ export interface Decals {
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 
+/** 창 달빛 바닥 무늬(평행사변형 c0..c3, uv 0,0 / 1,0 / 1,1 / 0,1)를 그 방 안쪽(벽 두께 반 안)으로 자른다(T3-41).
+ *  달이 서쪽·북쪽으로 비춰 창 끝의 무늬가 옆 방·복도 바닥까지 나가, 그쪽에서 벽 밑에 흰 띠·사각형으로 보였다.
+ *  평행사변형이라 uv는 xz에 대해 1차식: 자른 꼭짓점의 uv는 선형 보간으로 정확하다 */
+function clipPatch(c: THREE.Vector3[], r: { x0: number; x1: number; z0: number; z1: number }): THREE.BufferGeometry {
+  const e = T / 2 + 0.005;
+  type V = [number, number, number, number, number];   // x, y, z, u, v
+  let poly: V[] = c.map((p, i) => [p.x, p.y, p.z, i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0]);
+  const planes: [0 | 2, number, 1 | -1][] = [[0, r.x0 + e, 1], [0, r.x1 - e, -1], [2, r.z0 + e, 1], [2, r.z1 - e, -1]];
+  for (const [k, lim, s] of planes) {
+    const out: V[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const da = (a[k] - lim) * s, db = (b[k] - lim) * s;
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push(a.map((v, j) => v + (b[j]! - v) * t) as V); }
+    }
+    poly = out;
+    if (poly.length < 3) break;
+  }
+  const g = new THREE.BufferGeometry();
+  if (poly.length < 3) { g.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([], 2)); return g; }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(poly.flatMap((p) => [p[0], p[1], p[2]]), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(poly.flatMap((p) => [p[3], p[4]]), 2));
+  const idx: number[] = [];
+  for (let i = 1; i < poly.length - 1; i++) idx.push(0, i, i + 1);
+  g.setIndex(idx);
+  return g;
+}
+
 export function buildDecals(ctx: FloorCtx): Decals {
   const { art, FY, floor } = ctx;
   const group = new THREE.Group(); group.name = 'decals';
@@ -72,7 +101,7 @@ export function buildDecals(ctx: FloorCtx): Decals {
     };
     const top = [new THREE.Vector3(w.wx0, w.wy0, w.wz), new THREE.Vector3(w.wx1, w.wy0, w.wz), new THREE.Vector3(w.wx1, w.wy1, w.wz), new THREE.Vector3(w.wx0, w.wy1, w.wz)];
     const shaft = ([[0, 1], [1, 2], [2, 3], [3, 0]] as const).map(([a, b]) => quad([top[a]!, top[b]!, c[b]!, c[a]!]));
-    return { patch: quad(c), shaft, x0: w.room.rect.x0, x1: w.room.rect.x1 };
+    return { patch: clipPatch(c, w.room.rect), shaft, x0: w.room.rect.x0, x1: w.room.rect.x1 };
   });
   // B1 의 유일한 띠창(지구과학실)은 급식실(0.7 / 0.12)의 절반 세기
   const base = ctx.floor.id === 'B1' ? 0.35 : 0.55, shaftBase = ctx.floor.id === 'B1' ? 0.06 : 0.05;
@@ -209,8 +238,9 @@ export function buildDecals(ctx: FloorCtx): Decals {
     setShadowRange(x0, x1) {
       const inn = pws.filter((p) => p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5);
       const out = pws.filter((p) => !(p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5));
-      swap(patchInMesh, inn.map((p) => p.patch));
-      swap(patchOutMesh, out.map((p) => p.patch));
+      const has = (g: THREE.BufferGeometry) => (g.index?.count ?? 0) > 0;
+      swap(patchInMesh, inn.map((p) => p.patch).filter(has));
+      swap(patchOutMesh, out.map((p) => p.patch).filter(has));
       swap(shaftMesh, inn.flatMap((p) => p.shaft));
     },
     update(time, high) {

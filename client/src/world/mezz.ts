@@ -234,7 +234,10 @@ export function buildMezzShell(layout: Layout, art: Art): THREE.Group | null {
   const { x0, x1, z0, z1, roofY } = fp;
   const e = 0.14;                                       // 안쪽 방 벽 바깥으로 살짝 띄운다(겹침 방지)
   const wall = (w: number, d: number, x: number, z: number) => b.add('wall', at(box(w, roofY + 0.2, d), x, (roofY - 0.2) / 2, z));
-  wall(x1 - x0 + 2 * e, 0.06, (x0 + x1) / 2, z0 - e); wall(0.06, z1 - z0, x0 - e, (z0 + z1) / 2); wall(0.06, z1 - z0, x1 + e, (z0 + z1) / 2);
+  wall(x1 - x0 + 2 * e, 0.06, (x0 + x1) / 2, z0 - e);
+  // 동·서 면은 남쪽 면(z1 + e, mezzSouthFace)까지 늘려 모서리를 닫는다: 전에는 z1에서 끝나 강당 동남 모서리에 하늘이 세로 줄로 비쳤다(T3-41)
+  const sideL = z1 - z0 + 2 * e + 0.03, sideZ = (z0 - e + z1 + e + 0.03) / 2;
+  wall(0.06, sideL, x0 - e, sideZ); wall(0.06, sideL, x1 + e, sideZ);
   b.add('ceiling', at(box(x1 - x0 + 0.8, 0.4, z1 - z0 + 0.8), (x0 + x1) / 2, roofY + 0.1, (z0 + z1) / 2));
   // 층별 가로 창띠(북·동·서 면): 어두운 유리
   for (const lv of fp.levels) {
@@ -261,7 +264,9 @@ export function mezzSouthFace(ctx: FloorCtx, fp: NonNullable<ReturnType<typeof m
   if (cur < fp.x1) spans.push([cur, fp.x1]);
   for (const [a, c] of spans) {
     if (c - a < 0.3) continue;
-    batch.add('wall', at(box(c - a, fp.roofY + 0.2, 0.06), (a + c) / 2, (fp.roofY - 0.2) / 2, z));
+    // 양 끝이 건물 모서리면 동·서 면(x0 − 0.14, x1 + 0.14) 바깥까지 덮는다(T3-41 모서리 틈)
+    const a2 = a <= fp.x0 + 1e-3 ? fp.x0 - 0.17 : a, c2 = c >= fp.x1 - 1e-3 ? fp.x1 + 0.17 : c;
+    batch.add('wall', at(box(c2 - a2, fp.roofY + 0.2, 0.06), (a2 + c2) / 2, (fp.roofY - 0.2) / 2, z));
     for (const lv of fp.levels) {
       const wy = lv.type === 'hall' ? lv.y + 3.4 : lv.y + (CAFE_WIN[0] + CAFE_WIN[1]) / 2, wh = lv.type === 'hall' ? 2.2 : CAFE_WIN[1] - CAFE_WIN[0];
       for (let x = Math.ceil((a + 0.4) / 5) * 5 + 0.0; x + 3.6 <= c - 0.4; x += 5) batch.add('screen', at(box(3.6, wh, 0.05), x + 1.8, wy, z + 0.04));

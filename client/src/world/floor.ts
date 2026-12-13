@@ -54,6 +54,19 @@ export interface FloorBuild {
 export interface FloorNeighbors { up: FloorLayout | null; down: FloorLayout | null; /** 본관 북쪽 별도 건물(급식실·강당)의 발자국 — 모든 층 창밖에 보이는 큰 벽 */ mezz?: ReturnType<typeof mezzFootprint> }
 
 /** 층 하나를 조립한다(느림: 모든 청크를 한 번에 만든다). 갱신·가시성은 FloorWorld(floorWorld.ts)가 맡는다 */
+/** 창밖 풍경 땅판(y −0.02)에서 뺄 곳(T3-41): 1F·B1 계단 구덩이와 B1 띠창 채광정. 땅판이 1F 바닥 높이를 지나므로
+ *  1F에서 B1로 내려가는 계단을 덮어 '평평한 어두운 바닥'으로 보이게 했고, B1 띠창 위를 막아 하늘·달을 가렸다 */
+export function groundHoles(floors: FloorLayout[]): { x0: number; x1: number; z0: number; z1: number }[] {
+  const out: { x0: number; x1: number; z0: number; z1: number }[] = [];
+  for (const f of floors) if (f.id === '1F' || f.id === 'B1') for (const s of f.stairs) out.push({ x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1 });
+  const r = floors.find((f) => f.id === 'B1')?.rooms.find((q) => q.id === B1_STRIP_ROOM);
+  if (r) {   // floor.ts 남쪽 창 basement 분기와 같은 치수(옹벽 안쪽 면)
+    const SOUTH_Z = WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH, cx = (r.rect.x0 + r.rect.x1) / 2, hw = Math.min(3.2, r.rect.x1 - r.rect.x0 - 1.5) / 2 + 0.45;
+    out.push({ x0: cx - hw, x1: cx + hw, z0: SOUTH_Z, z1: SOUTH_Z + (T + 0.1) / 2 + 2.6 });
+  }
+  return out;
+}
+
 export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { up: null, down: null }): FloorBuild {
   const FY = floor.y;
   const M = art.materials as unknown as FloorCtx['M'];

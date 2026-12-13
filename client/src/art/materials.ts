@@ -57,6 +57,9 @@ export function createMaterials() {
     paper: std(0xffffff, 0.85, { pattern: 'none', noise: 0.05, noiseScale: 3, contact: 0.1 }, { vertexColors: true, map: paperAtlas() }),
     chalk: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
   };
+  // 벽은 그림자 지도에 양면을 그린다(T3-41): 기본(뒷면만)이면 방 쪽 면 깊이가 저장돼 bias(−0.0008 × 깊이 범위 ≈ 8cm)만큼
+  // 벽 밑·모서리로 달빛이 새어 바닥에 흰 줄이 났다. 양면이면 바깥 면이 가려 벽 두께(18cm)가 여유가 된다. 드로콜·삼각형 변화 없음
+  for (const k of ['wall', 'wainscot', 'brick'] as const) m[k].shadowSide = THREE.DoubleSide;
   // 타일 텍스처(docs/ASSETS.md 텍스처 표, Codex 생성 대기). 파일이 있으면 자동으로 입힌다. tile = 한 장이 덮는 m
   const TEX: [keyof typeof m, string, number][] = [
     ['floorWood', 'tex-floor-wood.webp', 1.2], ['floorCorr', 'tex-floor-corridor.webp', 1.2],

@@ -6,6 +6,7 @@ import type { FloorId, Layout, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { worldExterior } from './exteriorWorld';
 import { FloorWorld, LAMP } from './floorWorld';
+import { groundHoles } from './floor';
 import { buildMezzShell, mezzFootprint } from './mezz';
 import type { Interactable, RoomInfo, World } from './types';
 
@@ -19,7 +20,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
   const root = new THREE.Group(); root.name = 'world';
   // 창밖 풍경은 한 번만(층 높이와 무관한 지면 기준)
   const extent = Math.max(...layout.floors.map((f) => floorExtent(f)));
-  root.add(worldExterior(getFloor(layout, startFloor).y, art.rig.moonDir, extent));
+  root.add(worldExterior(getFloor(layout, startFloor).y, art.rig.moonDir, extent, groundHoles(layout.floors)));
   // 본관 북쪽 별도 건물(급식실·강당) 바깥 껍데기: 복도 북쪽 창으로 보이는 큰 흰 벽
   const fp = mezzFootprint(layout);
   const shell = buildMezzShell(layout, art);

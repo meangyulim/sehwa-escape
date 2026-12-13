@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import { Batch, box, rbox, cyl, sphere, paint, at } from '../art/geo';
 import { dayNightBasic } from '../art/materials';
 import { exterior } from '../art/lookdev/exterior';
+import { WORLD } from '@sehwa/shared/constants';
 
 const HAZE = new THREE.Color(0xc9d3dc);
 /** 낮 색: 먼 정도 k(0~1)만큼 하늘 안개색으로 (exterior.ts 와 같은 규칙) */
 const hz = (c: number, k: number) => new THREE.Color(c).lerp(HAZE, k).getHex();
 
-export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number): THREE.Group {
-  const g = exterior(FY, moonDir);
+export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number, groundHoles: { x0: number; x1: number; z0: number; z1: number }[] = []): THREE.Group {
+  const g = exterior(FY, moonDir, { keepOut: { x1: extent + 0.5, z: WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH + 0.6 }, holes: groundHoles });
   // 하늘 구는 건물 가운데에 둔다(기준 장면은 x=35)
   const sky = g.children[0];
   if (sky) sky.position.set(extent / 2, FY, 5);
