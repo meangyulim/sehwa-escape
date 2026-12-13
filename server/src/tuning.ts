@@ -13,7 +13,6 @@ export const SRV = {
   ANCHOR_RESEND_MS: 1500,    // 그동안 맞는 pose 가 안 오면 correct 를 다시 보내는 간격
   EAT_DRIFT: 0.3,            // 간식 먹는 동안(PLAYER.EAT_S) 움직여도 되는 거리
   HIDE_TRAVEL: 3.0,          // 숨은 뒤 움직인 거리 합이 이만큼을 넘으면 나온 것으로 본다(은신처로 들어가는 움직임 포함)
-  GREET_GAP_MS: 2000,        // 낮 greet 한 사람당 최소 간격
   HEARTBEAT_MS: 10_000,      // ws ping 주기. 다음 ping 때까지 pong(또는 메시지)이 없으면 반쪽 끊김으로 보고 끊는다
   PINGS_PER_TICK: 4,         // 한 틱에 보내는 ping 수 상한(나머지는 다음 틱으로 밀려 퍼진다)
   HARD_BUF: 1024 * 1024,     // 보내지 못한 데이터가 이만큼 쌓인 연결은 끊는다(클라는 token 으로 재접속)
@@ -23,7 +22,6 @@ export const SRV = {
   PIN_GLOBAL_MAX: 20,        // 서버 전체 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 모두 잠금(IP 를 바꿔 가며 대입하는 것 막기)
   PIN_WINDOW_MS: 60_000,
   PIN_LOCK_MS: 60_000,
-  TEAM_ROOM_SLACK: 0.3,      // 조 교실 안 판정 여유
   ASLEEP_MOVE_S: 30,         // 끊긴 사람(졸음)을 밤 시작 층으로 옮기는 시간 (ARCHITECTURE 4절)
   HELLO_TIMEOUT_MS: 10_000,  // 접속 후 이 안에 hello 가 없으면 끊는다
   MSG_RATE: 40, MSG_BURST: 80, // 연결당 메시지 초당 허용량 / 순간 허용량
@@ -33,11 +31,12 @@ export const SRV = {
   TEAMS_DEFAULT: 6,          // 조 수 기본값 (GDD 3-1: 4~6, 교사가 방을 만들 때 정함)
   TEAMS_MIN: 4,
   TEAM_CAP_MIN: 4,           // 조 정원 = max(이 값, 올림(인원 ÷ 조 수)) (GDD 3-1)
-  TEAM_ROOMS: ['2-1', '2-2', '2-3', '2-4', '2-5', '2-6'], // n조 교실 = 3층 2-n반 (GDD 3-1)
-  LOBBY_FLOOR: '3F' as FloorId,  // 낮 대기실
+  TEAM_ROOMS: ['2-1', '2-2', '2-3', '2-4', '2-5', '2-6'], // 대기(lobby) 중 welcome.pos 자리 표시용 복도 범위(3층 2-n반 앞). 대기 화면은 3D 가 없어 의미 없음(T3-20)
+  LOBBY_FLOOR: '3F' as FloorId,  // 대기(lobby) 중 welcome.pos 자리 표시 층
   NIGHT_FLOOR: '5F' as FloorId,  // 밤 시작
-  NIGHT_ROOMS: ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6'], // n조 밤 시작 교실 = 5층 3-n반 (GDD 5절 P-24)
-  NIGHT_FRONT: 1.2,          // 밤 시작 자리: 교실 앞벽(칠판)에서 떨어진 거리(첫 줄 책상 SEAT.FRONT 2.2 앞)
+  NIGHT_ROOMS: ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6'], // n조 시작 교실 = 5층 3-n반 (GDD 3-2·6절, P-26). 좌석 = classroomSeats 의 조 안 순번째
+  LATE_OUT: 0.8,             // 밤 중 첫 입장(T3-20): 시작 교실 앞문에서 복도 쪽으로
+  LATE_SPREAD: 0.3,          // 밤 중 첫 입장 자리 x 퍼짐
   SPAWN_EDGE: 3,             // 시작 위치를 복도 양 끝에서 떨어뜨리는 거리
   SPAWN_Z: 0.9,              // 시작 위치 z 퍼짐(복도 중심선 ± 이 값 안)
   BOARD_S: 5,                // 순위표 주기

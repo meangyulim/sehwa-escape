@@ -1,7 +1,7 @@
 // T2-5a: 2단계 리뷰(docs/reviews/2026-12-13-stage2-code.md) '3단계 전에 고칠 것' ①~④ 회귀 테스트.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PLAYER, RULES } from '@sehwa/shared/constants';
-import { FLOOR_INDEX, getRoom, segmentsBlock } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, segmentsBlock } from '@sehwa/shared/layout';
 import { CLOSE, POSTURE_CODE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
@@ -53,6 +53,8 @@ function student(code: string, name = '학생', heartbeat = false) {
   return { ...st, id: w?.you, w };
 }
 function player(room: Room, id: number) { return room.players.get(id)!; }
+/** 교사 '시작' → 낮 한 컷(RULES.INTRO_S, T3-20)을 지나 밤 시계 0초까지 */
+function begin(ts: Session) { send(ts, { t: 'admin', cmd: 'start' }); now += RULES.INTRO_S * 1000; hub.tick(now); }
 function ticks(n: number) { for (let i = 0; i < n; i++) { now += 100; hub.tick(now); } }
 function pose(s: Session, f: FloorId, x: number, z: number, run = 0, crouch = 0) { send(s, { t: 'pose', f, x, z, yaw: 0, run, crouch }); }
 function chaserAway(room: Room, wk = 0) { room.chasers.set(wk, createChaser('B1', { x: 60, z: 0 }, 1, 0)); }
@@ -60,8 +62,8 @@ function started(n = 1, mode?: 'shared' | 'separate') {
   const t = teacher(mode);
   const ss = Array.from({ length: n }, (_, i) => student(t.code, `s${i}`));
   for (const s of ss) send(t.s, { t: 'setTeam', id: s.id, team: 1 });
-  send(t.s, { t: 'admin', cmd: 'start' });
-  // 밤 시작 자리는 조 교실(nightSpot) — 이 파일의 시나리오는 복도에서 시작한다
+  begin(t.s);
+  // 시작 자리는 조 교실 좌석(T3-20) — 이 파일의 시나리오는 복도에서 시작한다
   for (const s of ss) t.room.place(t.room.players.get(s.id)!, t.room.spawnSpot(SRV.NIGHT_FLOOR, s.id), 'spawn', now);
   chaserAway(t.room);
   return { t, ss };
@@ -185,29 +187,32 @@ describe('② teacher PIN limits and room cap', () => {
 
 // ---------------- ③ 늦은 입장·재접속 복구 ----------------
 describe('③ late join and reconnect state', () => {
-  it('joining after start → the smallest team, night floor, roster', () => {
+  it('joining after start → the smallest team among those playing (T3-20: empty teams are not in the game), night floor, roster', () => {
     const t = teacher();
-    const ss = Array.from({ length: 3 }, (_, i) => student(t.code, `s${i}`));
-    send(t.s, { t: 'admin', cmd: 'start' });          // auto-assign → teams 1,2,3
+    const ss = Array.from({ length: 4 }, (_, i) => student(t.code, `s${i}`));
+    for (const [i, team] of [1, 1, 2, 3].entries()) send(ss[i]!.s, { t: 'team', team });
+    begin(t.s);
     const late = student(t.code, '지각');
     const p = player(t.room, late.id);
-    expect(p.team).toBe(4);
+    expect(p.team).toBe(2);
     expect(p.f).toBe(SRV.NIGHT_FLOOR);
     expect(late.w.pos?.f).toBe(SRV.NIGHT_FLOOR);
     ticks(1);
-    expect(t.c.last('roster')?.players.find((q) => q.id === late.id)?.team).toBe(4);
-    expect(ss.length).toBe(3);
+    expect(t.c.last('roster')?.players.find((q) => q.id === late.id)?.team).toBe(2);
   });
   it('separate mode: the late joiner gets the objs of their team world; a night setTeam re-syncs objects', () => {
-    const { t, ss: [a] } = started(1, 'separate');
+    const t = teacher('separate');
+    const a = student(t.code, '갑'), b = student(t.code, '을'), c = student(t.code, '병');
+    send(a.s, { t: 'team', team: 1 }); send(b.s, { t: 'team', team: 1 }); send(c.s, { t: 'team', team: 2 });
+    begin(t.s);
     const door = [...OBJECTS.values()].find((e) => e.def.kind === 'door' && e.def.state === 'closed' && e.floor === SRV.NIGHT_FLOOR)!;
     t.room.worlds.get(2)!.states.set(door.def.id, 'open');
     const late = student(t.code, '지각');
     expect(player(t.room, late.id).team).toBe(2);
     expect(late.c.last('objs')?.s).toContainEqual([door.def.id, 'open']);
-    send(t.s, { t: 'setTeam', id: a!.id, team: 2 });
-    expect(player(t.room, a!.id).team).toBe(2);
-    expect(a!.c.last('obj')).toEqual({ t: 'obj', id: door.def.id, state: 'open' });
+    send(t.s, { t: 'setTeam', id: a.id, team: 2 });
+    expect(player(t.room, a.id).team).toBe(2);
+    expect(a.c.last('obj')).toEqual({ t: 'obj', id: door.def.id, state: 'open' });
   });
   it('token reconnect restores the chalk in hand (loot) and the board', () => {
     const { t, ss: [a] } = started(1);
@@ -248,7 +253,7 @@ describe('④ authority holes', () => {
     let x = p.x;
     for (let i = 0; i < 30; i++) { now += 100; x += 0.45; pose(a!.s, p.f, x, p.z, 0, 0); }   // 4.5 m/s with run 0
     expect(player(t.room, a!.id).run).toBe(true);
-    ticks(1);
+    ticks(SRV.SOLO_SNAP_EVERY);   // 혼자인 층은 SOLO_SNAP_EVERY 틱에 한 번
     expect(a!.c.last('snap')!.p.find((q) => q[0] === a!.id)![5]).toBe(POSTURE_CODE.RUN);
     for (let i = 0; i < 30; i++) { now += 100; x -= 0.2; pose(a!.s, p.f, x, p.z, 0, 1); }    // 2 m/s "crouching"
     expect(player(t.room, a!.id).crouch).toBe(false);
@@ -356,17 +361,13 @@ describe('④ authority holes', () => {
     ticks(RULES.RESCUE_HOLD_S * 10 + 5);
     expect(player(t.room, a!.id).state).toBe('caught');
   });
-  it('day greet through a wall is ignored', () => {
+  it('greet is ignored at every phase (T3-20: no day patrol)', () => {
     const t = teacher();
     const a = student(t.code);
-    const p = player(t.room, a.id);
-    const r = getRoom(LAYOUT, SRV.TEAM_ROOMS[0]!)!;
-    const inRoom = { x: (r.rect.x0 + r.rect.x1) / 2, z: r.rect.z0 > 0 ? r.rect.z0 + 0.5 : r.rect.z1 - 0.5 };
-    const corridor = { x: inRoom.x, z: r.rect.z0 > 0 ? r.rect.z0 - 0.5 : r.rect.z1 + 0.5 };
-    expect(segmentsBlock(FLOORS.get(r.floor)!.walls, inRoom, corridor)).toBe(true);
-    t.room.place(p, { f: r.floor, ...inRoom, yaw: 0 }, 'spawn', now);
-    t.room.chasers.set(0, createChaser(r.floor, corridor, 1, 0, 'DAY'));
-    send(a.s, { t: 'greet' }); ticks(1);
-    expect(a.c.of('chaserSay').filter((m) => m.key === 'dayBow')).toHaveLength(0);
+    send(a.s, { t: 'greet' }); ticks(3);
+    expect(t.room.chasers.size).toBe(0);
+    begin(t.s);
+    send(a.s, { t: 'greet' }); ticks(3);
+    expect(a.c.of('chaserSay')).toHaveLength(0);
   });
 });

@@ -86,3 +86,23 @@ describe('caught / release contract (T1-6c, P-23)', () => {
     expect(room?.name).toBeTruthy();
   });
 });
+
+describe('start flow contract (T3-20, P-26)', () => {
+  it('day cut: phase intro, intro signal with server clock + clue, INTRO_S 20 / INTRO_LATE_S 3', () => {
+    expect(RULES.INTRO_S).toBe(20);
+    expect(RULES.INTRO_LATE_S).toBe(3);
+    const ph: S2C = { t: 'phase', phase: 'intro', endsAt: null };
+    const at = 5000;
+    const intro: S2C = { t: 'intro', ts: at + 4000, at, nightAt: at + RULES.INTRO_S * 1000, clue: "칠판 구석: '오늘 주번 12번, 15번'" };
+    const teacherIntro: S2C = { t: 'intro', ts: at, at, nightAt: at + RULES.INTRO_S * 1000 };
+    const setup: S2C = { t: 'setup', teams: 4, mode: 'separate' };
+    const cmds: C2S[] = [{ t: 'admin', cmd: 'teams', arg: 4 }, { t: 'admin', cmd: 'mode', arg: 'shared' }];
+    const late: S2C = { t: 'welcome', you: 9, role: 'student', token: 't', room: '1234', phase: 'playing', players: [], endsAt: 1, pos: { f: '5F', x: 1, z: 1, yaw: 0 }, teams: 6, mode: 'shared', late: true };
+    expect([ph.t, intro.t, teacherIntro.t, setup.t, cmds.length, late.t]).toEqual(['phase', 'intro', 'intro', 'setup', 2, 'welcome']);
+    // @ts-expect-error intro 에는 밤 시계 0초(nightAt)가 반드시 있다
+    const noNight: S2C = { t: 'intro', ts: 0, at: 0 };
+    // @ts-expect-error 판 단계는 정해진 다섯 가지뿐
+    const badPhase: S2C = { t: 'phase', phase: 'day', endsAt: null };
+    expect([noNight, badPhase]).toHaveLength(2);
+  });
+});

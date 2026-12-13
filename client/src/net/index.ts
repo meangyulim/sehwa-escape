@@ -45,7 +45,10 @@ export interface GameNet {
   /** Remote players and the chaser on the floor of the latest snaps, NET.INTERP_MS behind the server.
    *  now = local performance.now() time (requestAnimationFrame's timestamp works). null before the first snap. */
   getInterpolated(now?: number): Interpolated | null;
-  /** Team count of the room (welcome.teams). RULES.MAX_TEAMS until welcome. */
+  /** Estimated server clock in ms (same clock as endsAt, intro.at/nightAt, caught.releaseAt) at local time now. Learned from snap.ts and,
+   *  while waiting or in the day cut where snaps may be absent, from intro.ts (T3-20). null before either arrives. */
+  serverTime(now?: number): number | null;
+  /** Team count of the room (welcome.teams, then S setup while waiting — T3-20). RULES.MAX_TEAMS until welcome. */
   readonly count: number;
   /** Teacher: move a student to a team in the lobby (C setTeam). */
   move(id: number, team: number): void;
@@ -138,6 +141,12 @@ export function createNet(deps: NetDeps): GameNet {
           }, CLASS_RETRY_MS);
         }
         break;
+      case 'setup':   // teacher changed the team count / mode while waiting (T3-20)
+        teams = m.teams;
+        break;
+      case 'intro':   // day cut start signal: its ts sets the clock even before any snap (T3-20)
+        offset = nextOffset(offset, m.ts - deps.now());
+        break;
       case 'snap':
         offset = nextOffset(offset, m.ts - deps.now());
         pushSnap(snaps, m.cf ? { f: m.f, ts: m.ts, p: m.p, c: m.c, cf: m.cf } : { f: m.f, ts: m.ts, p: m.p, c: m.c });
@@ -208,6 +217,7 @@ export function createNet(deps: NetDeps): GameNet {
     getInterpolated(now = deps.now()) {
       return offset === null ? null : interpolate(snaps, now + offset - NET.INTERP_MS);
     },
+    serverTime(now = deps.now()) { return offset === null ? null : now + offset; },
     get count() { return teams; },
     move(id: number, team: number) { api.send({ t: 'setTeam', id, team }); },
     watch(target: WatchTarget) { watchWant = target; api.send({ t: 'watch', target }); },

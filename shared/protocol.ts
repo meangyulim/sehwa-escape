@@ -13,9 +13,12 @@ export type OverviewPlayer = [number, FloorId, number, number, number];
 /** 교사 평면도의 추격자: [층, 세계(0 = 공용, separate 모드 밤은 조 번호), x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 id(NO_TARGET)] */
 export type OverviewChaser = [FloorId, number, number, number, number, number, number];
 export type RoomMode = 'shared' | 'separate';
+/** 판 단계(T3-20, P-26): lobby = 2D 대기 화면(위치·snap 없음, 조 카드만) → intro = 낮 한 컷 RULES.INTRO_S(입력 무시·타이머 정지·교무부장님 교무실 정지·일시정지 거부)
+ *  → playing(밤, B0부터 27분) ⇄ paused → ended */
+export type Phase = 'lobby' | 'intro' | 'playing' | 'paused' | 'ended';
 /** 서버가 정한 위치(층·좌표·바라보는 방향). 강제 이동과 재접속 복구에 쓴다 */
 export interface Spot { f: FloorId; x: number; z: number; yaw: number }
-/** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=로비 입장·밤 시작(5층), caught=잡혀서 대기 방(BuildingDef.holdRoomId),
+/** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=시작 때 자기 조 5층 3-N반 좌석(T3-20)·졸음 이동, caught=잡혀서 대기 방(BuildingDef.holdRoomId),
  *  release=풀려남(구출 또는 코코아 다 마시고 standUp) — 대기 방 문 앞, 이후 CHASER.RESCUE_GRACE_S 무적 */
 export type MoveWhy = 'speed' | 'spawn' | 'caught' | 'release';
 /** 교사 관전(T3-16) 대상: { p: 플레이어 id } 또는 { c: 세계 } (그 세계의 교무부장님. 0 = 공용, separate 모드 밤은 조 번호) */
@@ -28,9 +31,10 @@ export type WatchTarget = { p: number } | { c: number };
 //   교사 token 으로 재접속하면 pin 은 다시 묻지 않는다. admin·setTeam 은 교사로 확인된 연결에서만 받고, 그 밖에서는 error notAllowed.
 //   teams: 새 수업의 조 수(4~RULES.MAX_TEAMS, 기본 RULES.MAX_TEAMS, 범위 밖은 가까운 값으로). 교사가 새 수업을 열 때만 쓰고 나머지는 무시.
 // 학생: 지금 수업에 들어간다. 수업이 없거나 끝난 판이면 error noClass(연결은 그대로) — 클라 net 이 CLASS_RETRY_MS 마다 같은 hello 를 다시 보낸다.
+// 대기(lobby)·낮 컷(intro) 동안 서버가 받는 학생 메시지는 team(lobby 만)뿐이다. pose·interact·hide 등은 조용히 버린다(T3-20).
 export type C2S =
   | { t: 'hello'; room?: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode; teams?: number }  // token 있으면 재접속
-  | { t: 'team'; team: number }                                                    // 로비에서 조 선택 (1~6)
+  | { t: 'team'; team: number }                                                    // 대기 화면 조 카드 누르기(lobby 만, 1~조 수, 정원 검사만 — 자리 무관, T3-20). 다시 누르면 옮김
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
   | { t: 'puzzleOpen'; id: string }
@@ -43,12 +47,14 @@ export type C2S =
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
   | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
+  // teams·mode(T3-20) = 대기(lobby) 중에만: teams arg = 조 수(4~RULES.MAX_TEAMS, 범위 밖은 가까운 값) — 없어진 조의 학생은 미정(0)으로,
+  //   mode arg = 'shared'|'separate'. 바뀌면 모두에게 S setup + roster. lobby 밖이거나 arg 가 틀리면 error notAllowed.
   // kick 의 arg = 플레이어 id. new = 끝난 판 다음 새 판(T3-17): 판이 ended 일 때만(아니면 error notAllowed). arg = 새 판 조 수(없으면 지금과 같게), mode 는 그대로.
   //   새 수업 방을 열고 지금 연결된 교사·학생을 모두 옮긴다(각자 새 token 의 welcome, phase lobby, 학생 조는 미정 0). 끊겨 있던 학생은 옛 token 이 사라져 다음 hello 때 새로 들어온다
-  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new'; arg?: string | number }
-  | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 교실 위치 무관, 정원은 지킴(넘으면 error full)
+  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode'; arg?: string | number }
+  | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 정원 무시(T3-20 — 실제 수업의 조에 맞추는 용도)
   | { t: 'watch'; target: WatchTarget | null }                                     // 교사 관전 시작·바꾸기(target), 그만두기(null). 교사 아니면 error notAllowed (T3-16)
-  | { t: 'greet' };                                                                // 낮(lobby)에 교무부장님 앞에서 '조사' → 같은 층·CHASER.GREET_DIST 안이면 멈춰 합장 인사(S chaserSay dayBow). 그 밖은 무시
+  | { t: 'greet' };                                                                // 옛 낮 대기실의 합장 인사. T3-20부터 낮 순찰 교무부장님이 없어 서버는 무시한다(옛 클라 호환으로 타입만 남김)
 
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
@@ -56,10 +62,16 @@ export interface PlayerInfo { id: number; name: string; team: number; state: PSt
 export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
-  // teams: 이 방의 조 수(교사가 방을 만들 때 정함, 판 동안 바뀌지 않는다). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: 'lobby' | 'playing' | 'paused' | 'ended'; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number }
+  // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
+  // lobby 의 학생 pos 는 자리 표시일 뿐 의미 없다(대기 화면은 3D 를 그리지 않는다, T3-20). late: 밤(playing·paused)에 처음 들어온 학생 — 컷·B0 없이 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, 클라는 lines.lateJoin
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; late?: true }
   | { t: 'roster'; players: PlayerInfo[] }
-  | { t: 'phase'; phase: 'lobby' | 'playing' | 'paused' | 'ended'; endsAt: number | null }
+  | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
+  | { t: 'setup'; teams: number; mode: RoomMode }                                   // 대기 중 교사가 조 수·모드를 바꿨을 때 모두에게(T3-20)
+  // 낮 한 컷 시작 신호(T3-20, P-26). 시작 때 모두에게, 컷 도중 들어오거나 다시 붙은 사람에게는 welcome 다음에. ts = 이 메시지를 보낸 서버 시각(ms, 대기 중에는 snap 이 없어 시계 맞춤용),
+  //  at = 컷 시작 서버 시각, nightAt = at + RULES.INTRO_S×1000 = 밤 시계 0초(그때 S phase playing + announce story). clue = 그 조의 시작 교실 사물함 퍼즐 clue 한 줄(학생만, 칠판 구석 주번 — 컷 첫 2초).
+  //  클라: 받은 순간 ts − at 가 RULES.INTRO_LATE_S 를 넘으면 컷을 틀지 않고 대기 화면 그대로 있다가 밤부터(GDD 3-2)
+  | { t: 'intro'; ts: number; at: number; nightAt: number; clue?: string }
   // c: 추격자 (이 층에 없으면 null). cf: 교무부장님 층 − f (T3-10). 계단의 예고로 바로 위·아래층 계단실에 보일 때만 ±1, 같은 층이면 생략(0)
   | { t: 'snap'; f: FloorId; ts: number; p: PoseTuple[]; c: ChaserTuple | null; cf?: number }
   | { t: 'team'; mates: [number, FloorId, number, number, number][] }              // [id, 층, x, z, state코드]
@@ -96,9 +108,9 @@ export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
 export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 4004, ABUSE: 4005 } as const;
 /** 교사 연결의 welcome.you. 플레이어 id 는 1부터 */
 export const TEACHER_ID = 0;
-/** DAY = 낮 대기실(phase lobby)의 교무부장님: 랜턴 없이 순찰만, 잡지 않는다(P-14). 밤 시작 때 PATROL 로 바뀐다 */
+/** DAY = 옛 낮 대기실의 교무부장님(P-14). T3-20부터 서버는 보내지 않는다(낮 순찰 없음 — 낮 컷의 교무부장님은 클라 연출). 값은 옛 클라 호환으로 남김 */
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3, DAY: 4 } as const;
-/** S chaserSay 의 key (lines.chaser 의 묶음 이름). dayHum = 낮 순찰 혼잣말(to = NO_TARGET, T3-2) */
+/** S chaserSay 의 key (lines.chaser 의 묶음 이름). 모두 옛 낮 대기실 것이라 T3-20부터 서버는 보내지 않는다(타입만 남김) */
 export type ChaserSayKey = 'dayRun' | 'dayBow' | 'dayHum';
 /** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
 export const NO_TARGET = 0;

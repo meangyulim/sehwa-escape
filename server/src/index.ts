@@ -6,7 +6,7 @@ import type { Socket } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { NET } from '@sehwa/shared/constants';
+import { NET, RULES } from '@sehwa/shared/constants';
 import { Hub } from './hub';
 import { SRV } from './tuning';
 import { clientIp } from './validate';
@@ -29,6 +29,7 @@ export function warmUp(): void {
   hub.message(a, JSON.stringify({ t: 'hello', room: code, name: 'warm', role: 'student' }), now);
   for (let i = 0; i < 20; i++) hub.tick((now += 100));
   hub.message(t, JSON.stringify({ t: 'admin', cmd: 'start' }), now);
+  hub.tick((now += RULES.INTRO_S * 1000));   // 낮 한 컷(T3-20)을 건너뛰고 밤 몇 틱
   for (let i = 0; i < 40; i++) hub.tick((now += 100));
 }
 

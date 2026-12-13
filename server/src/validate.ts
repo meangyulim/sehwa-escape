@@ -1,7 +1,7 @@
 // 입력 검증 — 순수 함수만. 클라가 보낸 값은 여기를 거쳐야 방 상태에 들어간다 (CONTRACTS 4절).
 import { PLAYER } from '@sehwa/shared/constants';
-import type { ObjAction, FloorId, FloorLayout, Layout, Rect, Segment, Vec2, InteractableDef } from '@sehwa/shared/types';
-import { FLOOR_INDEX, getRoom, segmentsBlock } from '@sehwa/shared/layout';
+import type { ObjAction, FloorId, FloorLayout, Rect, Segment, Vec2, InteractableDef } from '@sehwa/shared/types';
+import { FLOOR_INDEX, segmentsBlock } from '@sehwa/shared/layout';
 import type { C2S } from '@sehwa/shared/protocol';
 import { hasBadWord } from './badwords';
 import { SRV } from './tuning';
@@ -9,7 +9,7 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -201,24 +201,16 @@ export function teamCapacity(players: number, teams: number): number {
 
 export type TeamVerdict = { ok: true } | { ok: false; code: 'notAllowed' | 'full' };
 
-/**
- * 낮 대기실에서 team 을 받을 수 있는가. 1~teams 조, 낮 대기실 층의 그 조 교실(SRV.TEAM_ROOMS[team-1]) 안,
- * 그 조 인원(본인 제외)이 정원 미만.
- */
-/** 교사가 조를 옮길 때(setTeam): 1~teams 조, 정원 미만. 교실 위치는 보지 않는다. */
-export function checkTeacherMove(team: number, teams: number, members: number, players: number): TeamVerdict {
+/** 대기 화면 조 카드(GDD 3-1, T3-20): 1~teams 조, 그 조 인원(본인 제외)이 정원 미만. 자리(위치)는 보지 않는다 — 대기 중에는 위치가 없다 */
+export function checkTeam(team: number, teams: number, members: number, players: number): TeamVerdict {
   if (!Number.isInteger(team) || team < 1 || team > teams) return { ok: false, code: 'notAllowed' };
   if (members >= teamCapacity(players, teams)) return { ok: false, code: 'full' };
   return { ok: true };
 }
 
-export function checkTeam(layout: Layout, team: number, teams: number, pos: { f: FloorId; x: number; z: number },
-  members: number, players: number): TeamVerdict {
-  if (!Number.isInteger(team) || team < 1 || team > teams) return { ok: false, code: 'notAllowed' };
-  const room = getRoom(layout, SRV.TEAM_ROOMS[team - 1] ?? '');
-  if (!room || room.floor !== pos.f || !inRect(room.rect, pos, SRV.TEAM_ROOM_SLACK)) return { ok: false, code: 'notAllowed' };
-  if (members >= teamCapacity(players, teams)) return { ok: false, code: 'full' };
-  return { ok: true };
+/** 교사가 조를 옮길 때(setTeam): 1~teams 조. 정원은 보지 않는다(T3-20 — 실제 수업의 조에 맞추는 용도) */
+export function checkTeacherMove(team: number, teams: number): TeamVerdict {
+  return Number.isInteger(team) && team >= 1 && team <= teams ? { ok: true } : { ok: false, code: 'notAllowed' };
 }
 
 /** 시작 때 조 미정인 사람을 인원이 적은 조부터(같으면 번호 작은 조) 넣는다. counts[i] = i+1조 인원. 순서대로 배정한 조 번호 배열. */

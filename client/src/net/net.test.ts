@@ -245,6 +245,16 @@ describe('net (CONTRACTS 1)', () => {
     net.watch({ c: 2 }); net.unwatch();
     expect(last().sent.at(-1)).toEqual({ t: 'watch', target: null });
   });
+  it('start flow (T3-20): setup updates count; intro sets the server clock before any snap', async () => {
+    await join();
+    expect(net.serverTime()).toBeNull();
+    last().push({ t: 'setup', teams: 4, mode: 'separate' });
+    expect(net.count).toBe(4);
+    clock = 100;
+    last().push({ t: 'intro', ts: 50_000, at: 46_000, nightAt: 46_000 + RULES.INTRO_S * 1000, clue: 'x' });
+    expect(net.serverTime()).toBe(50_000);
+    expect(net.serverTime(1100)).toBe(51_000);
+  });
   it('close() stops reconnecting', async () => {
     await join();
     net.close();

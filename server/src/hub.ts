@@ -112,7 +112,7 @@ export class Hub {
       const rec = this.tokens.get(m.token);
       const room = rec && this.rooms.get(rec.code);
       if (rec && room) {
-        if (rec.pid === 0) { room.addTeacher(s, m.token); return; }
+        if (rec.pid === 0) { room.addTeacher(s, m.token, now); return; }
         const p = room.players.get(rec.pid);
         if (p) { room.attach(p, s, now); return; }
       }
@@ -154,7 +154,7 @@ export class Hub {
     // 끝나지 않은 지금 수업이 있으면 거기에 붙고, 없으면 새로 연다(T3-17). hello.room 은 무시
     const room = this.openClass(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
     if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '지금은 수업을 열 수 없어요. 잠시 뒤에 다시 해 보세요' });
-    this.addTeacher(room, s);
+    this.addTeacher(room, s, now);
   }
 
   /** 교사 admin new(T3-17): 끝난 판 다음 새 판. 지금 수업의 끝난 판에서만 */
@@ -178,7 +178,7 @@ export class Hub {
     for (const t of teachers) old.detach(t, now);
     for (const st of students) old.detach(st.sess, now);
     this.dropRoom(old);
-    for (const t of teachers) this.addTeacher(room, t);
+    for (const t of teachers) this.addTeacher(room, t, now);
     for (const st of students) {
       if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) { st.sess.conn.close(CLOSE.TIMEOUT); continue; }
       const token = this.opts.newToken();
@@ -188,10 +188,10 @@ export class Hub {
     return room;
   }
 
-  private addTeacher(room: Room, s: Session): void {
+  private addTeacher(room: Room, s: Session, now: number): void {
     const token = this.opts.newToken();
     this.tokens.set(token, { code: room.code, pid: TEACHER_ID });
-    room.addTeacher(s, token);
+    room.addTeacher(s, token, now);
   }
 
   private pinFailed(ip: string, now: number): void {

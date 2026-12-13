@@ -1,8 +1,8 @@
-// 실제 ws 로 서버를 띄워 두 '탭'이 같은 방에 들어가 문 상태를 공유하는지 본다 (T2-1 완료 기준).
+// 실제 ws 로 서버를 띄워 두 '탭'이 같은 수업에 들어가 시작 흐름을 함께 받는지 본다 (T2-1 → T3-20).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { C2S, S2C } from '@sehwa/shared/protocol';
-import { OBJECTS } from './data';
+import { RULES } from '@sehwa/shared/constants';
 import { startServer, type Server } from './index';
 
 let srv: Server;
@@ -36,46 +36,42 @@ class Tab {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('ws server (T2-1)', () => {
-  it('room create → two tabs join → a door opened in one opens in the other → token reconnect', async () => {
+  // 문 공유·pose 검증은 밤에만 되고 밤은 낮 한 컷(RULES.INTRO_S 20초) 뒤라 room.test 가 가짜 시계로 본다. 여기서는 실제 ws 로 시작 흐름만(T3-20)
+  it('class open → two tabs pick team cards (no snaps while waiting) → start → both get intro with their clue → token reconnect in the cut gets intro again', async () => {
     const t = new Tab(srv.port); await t.ready();
     t.send({ t: 'hello', room: '', name: '', role: 'teacher', pin: 'pin-test' });
     const code = (await t.wait('welcome')).room;
 
     const a = new Tab(srv.port), b = new Tab(srv.port);
     await Promise.all([a.ready(), b.ready()]);
-    a.send({ t: 'hello', room: code, name: '가', role: 'student' });
-    b.send({ t: 'hello', room: code, name: '나', role: 'student' });
-    const wa = await a.wait('welcome'); await b.wait('welcome');
-    await b.wait('snap', (s) => s.p.length === 2);
+    a.send({ t: 'hello', name: '가', role: 'student' });
+    b.send({ t: 'hello', name: '나', role: 'student' });
+    const wa = await a.wait('welcome'); const wb = await b.wait('welcome');
+    expect(wa).toMatchObject({ room: code, phase: 'lobby' });
+    a.send({ t: 'team', team: 1 }); b.send({ t: 'team', team: 2 });
+    await t.wait('roster', (r) => r.players.some((p) => p.id === wa.you && p.team === 1) && r.players.some((p) => p.id === wb.you && p.team === 2));
+    await sleep(300);
+    expect(a.msgs.some((m) => m.t === 'snap' || m.t === 'team' || m.t === 'chaserHint')).toBe(false);
 
-    const door = [...OBJECTS.values()]
-      .filter((e) => e.floor === wa.pos!.f && e.def.kind === 'door' && e.def.state === 'closed' && e.def.pos.z > 0)
-      .sort((p, q) => Math.abs(p.def.pos.x - wa.pos!.x) - Math.abs(q.def.pos.x - wa.pos!.x))[0]!;
-    // 문 앞까지 걷기(초당 4m, 10Hz)
-    let { x, z } = wa.pos!;
-    const goal = { x: door.def.pos.x, z: 0.6 };
-    while (Math.hypot(goal.x - x, goal.z - z) > 0.05) {
-      const d = Math.hypot(goal.x - x, goal.z - z), s = Math.min(0.4, d);
-      x += ((goal.x - x) / d) * s; z += ((goal.z - z) / d) * s;
-      a.send({ t: 'pose', f: wa.pos!.f, x, z, yaw: 0, run: 0, crouch: 0 });
-      await sleep(100);
-    }
-    a.send({ t: 'interact', id: door.def.id, action: 'open' });
-    expect(await b.wait('obj', (m) => m.id === door.def.id)).toEqual({ t: 'obj', id: door.def.id, state: 'open' });
-    expect(a.msgs.some((m) => m.t === 'correct')).toBe(false);
+    t.send({ t: 'admin', cmd: 'start' });
+    const ia = await a.wait('intro'), ib = await b.wait('intro');
+    expect(ia.nightAt - ia.at).toBe(RULES.INTRO_S * 1000);
+    expect(ib.at).toBe(ia.at);
+    expect(ia.clue).toBeTruthy();
+    expect(await a.wait('correct')).toMatchObject({ why: 'spawn', f: '5F' });
+    expect((await t.wait('phase', (m) => m.phase === 'intro')).endsAt).toBeNull();
 
-    // a 탭을 닫고 token 으로 다시 들어오면 같은 사람, 열린 문은 objs 로
     a.ws.close();
     await t.wait('roster', (r) => r.players.some((p) => p.id === wa.you && p.state === 'asleep'));
     const a2 = new Tab(srv.port); await a2.ready();
-    a2.send({ t: 'hello', room: code, name: '가', role: 'student', token: wa.token });
-    const w2 = await a2.wait('welcome');
-    expect(w2.you).toBe(wa.you);
-    expect(w2.pos!.x).toBeCloseTo(x, 1);
-    expect((await a2.wait('objs')).s).toContainEqual([door.def.id, 'open']);
+    a2.send({ t: 'hello', name: '가', role: 'student', token: wa.token });
+    expect(await a2.wait('welcome')).toMatchObject({ you: wa.you, phase: 'intro' });
+    const i2 = await a2.wait('intro');
+    expect(i2).toMatchObject({ at: ia.at, nightAt: ia.nightAt, clue: ia.clue });
+    expect(i2.ts).toBeGreaterThanOrEqual(ia.ts);
 
     for (const tab of [t, b, a2]) tab.ws.close();
-  }, 20_000);
+  }, 10_000);
 
   it('one class per server (T3-17): ended → student hello without a room code waits (noClass) → teacher admin new → hello joins', async () => {
     const t = new Tab(srv.port); await t.ready();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getFloor, getRoom, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { FLOORS, LAYOUT } from './data';
 import { SRV } from './tuning';
-import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
+import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeacherMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
 
 describe('parseC2S', () => {
   it('accepts well-formed messages and copies only known fields', () => {
@@ -108,15 +108,21 @@ describe('teams (GDD 3-1)', () => {
   it('team rooms exist on the lobby floor', () => {
     for (const id of SRV.TEAM_ROOMS) expect(getRoom(LAYOUT, id)?.floor).toBe(SRV.LOBBY_FLOOR);
   });
-  it('requires sitting inside that team classroom and a free seat', () => {
-    const r = getRoom(LAYOUT, '2-3')!;
-    const inside = { f: '3F' as const, x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 };
-    expect(checkTeam(LAYOUT, 3, 6, inside, 0, 10)).toEqual({ ok: true });
-    expect(checkTeam(LAYOUT, 2, 6, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
-    expect(checkTeam(LAYOUT, 3, 6, { ...inside, f: '4F' }, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
-    expect(checkTeam(LAYOUT, 3, 6, inside, 4, 10)).toEqual({ ok: false, code: 'full' });
-    expect(checkTeam(LAYOUT, 7, 6, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
-    expect(checkTeam(LAYOUT, 3, 2, inside, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });   // 조 수 밖
+  it('team card (T3-20): any position, only the team range and the capacity; teacher moves ignore capacity', () => {
+    expect(checkTeam(3, 6, 0, 10)).toEqual({ ok: true });
+    expect(checkTeam(3, 6, 4, 10)).toEqual({ ok: false, code: 'full' });
+    expect(checkTeam(3, 6, 4, 30)).toEqual({ ok: true });              // 정원 = max(4, 올림(30/6)) = 5
+    expect(checkTeam(7, 6, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(3, 2, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });   // 조 수 밖
+    expect(checkTeam(1.5, 6, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeacherMove(3, 6)).toEqual({ ok: true });
+    expect(checkTeacherMove(0, 6)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeacherMove(5, 4)).toEqual({ ok: false, code: 'notAllowed' });
+  });
+  it('admin teams·mode commands parse (T3-20)', () => {
+    expect(parseC2S({ t: 'admin', cmd: 'teams', arg: 4 })).toEqual({ t: 'admin', cmd: 'teams', arg: 4 });
+    expect(parseC2S({ t: 'admin', cmd: 'mode', arg: 'separate' })).toEqual({ t: 'admin', cmd: 'mode', arg: 'separate' });
+    expect(parseC2S({ t: 'admin', cmd: 'teams', arg: { n: 4 } })).toBeNull();
   });
   it('reach is checked on the same floor only', () => {
     const def = { id: 'x', kind: 'door' as const, roomId: 'r', pos: { x: 10, z: 1.5 }, dir: { x: 0, z: 1 }, state: 'closed' as const };

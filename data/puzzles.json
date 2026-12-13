@@ -1,5 +1,5 @@
 {
-  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다. lead(선택)는 풀었을 때 보상 종이 맨 아래에 뜨는 '다음 갈 곳' 한 줄이다(GDD 7절, P-25). 방 이름으로 말하고 층은 꼭 필요할 때만. startRooms는 조 번호 순서(1조 = 3-1 … 6조 = 3-6, GDD 6절). p-5f-locker의 clue는 낮 대기실의 조 교실(3층 2-N반) 칠판에도 같은 글자로 적힌다.",
+  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다. lead(선택)는 풀었을 때 보상 종이 맨 아래에 뜨는 '다음 갈 곳' 한 줄이다(GDD 7절, P-25). 방 이름으로 말하고 층은 꼭 필요할 때만. startRooms는 조 번호 순서(1조 = 3-1 … 6조 = 3-6, GDD 6절). p-5f-locker의 clue는 시작 때 낮 20초 컷(그 조 5층 3-N반) 칠판 구석에 같은 글자로 보인다(P-26, 서버가 시작 신호 intro.clue로 보냄).",
   "startRooms": ["3-1", "3-2", "3-3", "3-4", "3-5", "3-6"],
   "puzzles": [
     { "id": "p-5f-locker", "kind": "code", "roomId": "@start", "title": "사물함 자물쇠",
