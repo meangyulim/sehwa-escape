@@ -145,9 +145,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     renderer.dispose();
     renderer.forceContextLoss();
   }, { once:true });
-  const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
+  const player: PlayerController = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
     onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); }, onLand: () => { net.send({t:'land'}); audio.sample('land'); },
-    onJump: () => audio.sample('jump-off'), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
+    onJump: () => audio.sample('jump-off'), beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
     onLocked: def => audio.sample('door-locked', { x:def.pos.x, z:def.pos.z }),
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); ambience.reset(); }
   });

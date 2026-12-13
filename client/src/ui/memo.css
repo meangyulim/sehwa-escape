@@ -67,9 +67,9 @@
   /* 폰: 펼치면 띠가 그대로 펴진 것이므로 띠는 숨기고, 종이는 아래에 붙여 명찰 줄과 겹치지 않게 한다 */
   .paper.memo-sheet { top: auto; bottom: 8px; width: min(62vw, 410px); max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); transform: translate(-50%, 8px) rotate(-.4deg) }
   .paper.memo-sheet.open { transform: translate(-50%, 0) rotate(-.4deg) }
-  .lobby:has(.memo-sheet.open) .memo-band { visibility: hidden }
+  .lobby:has(.paper-sheet.open) .memo-band { visibility: hidden }
 }
 /* 메모를 펴면 하단 안내 쪽지는 숨긴다(메모 아래 줄을 덮지 않게) */
-.lobby:has(.memo-sheet.open) .hud-lines .hint { visibility: hidden }
+.lobby:has(.paper-sheet.open) .hud-lines .hint { visibility: hidden }
 @media (prefers-reduced-motion: reduce) { .memo-band, .paper-sheet { transition: none } .chk.draw path { animation-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .memo-band, .paper-sheet { display: none } }

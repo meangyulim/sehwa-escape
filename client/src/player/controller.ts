@@ -20,6 +20,8 @@ export interface PlayerHooks {
   /** 사물 요청 결과 (cooldown·notAllowed 등 안내용) */
   onResult?(def: InteractableDef, action: ObjAction, r: RequestResult): void;
   onLoot?(kind: 'chalk' | 'stamina'): void;
+  /** 조사를 눌렀다(T4-2-1): true 를 돌려주면 퍼즐 종이가 이 입력을 가져간 것이라 사물 조작은 하지 않는다. p = 지금 가리키는 사물(없으면 null) */
+  beforeInteract?(p: Prompt | null): boolean;
   /** 점프로 바닥을 찼다(소리용) */
   onJump?(): void;
   /** 잠긴 문을 열어 보려 했다(소리용) */
@@ -314,6 +316,7 @@ export class PlayerController {
 
   private interact(): void {
     const p = this.prompt;
+    if (this.hooks.beforeInteract?.(p)) return;
     if (p && !p.action && p.def.kind === 'door' && this.clock - this.lastLockedAt > .6) { this.lastLockedAt = this.clock; this.hooks.onLocked?.(p.def); }
     if (!p || !p.action) return;
     if (p.action === 'hide') { this.enterHide(p.def); return; }

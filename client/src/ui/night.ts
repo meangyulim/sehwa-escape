@@ -24,6 +24,7 @@ import type { RemoteView } from './remote';
 import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
+import { createPuzzle } from './puzzle';
 import type { TouchControls } from './touchControls';
 import type { createWorldPrompt } from './worldPrompt';
 
@@ -170,14 +171,23 @@ export function createNight(c: NightCtx) {
   net.on('board', m => setKeys(m.teams.find(t => t.team === team())?.keys.length ?? 0));
 
   // T4-2a: 할 일 메모 = 띠 + 줄 노트. welcome.memo(뼈대) + 내 조 TeamStatus 로만 그린다(서버 판정 없음)
-  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal });
+  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onNotes: () => puzzle.showNotes() });
   memo.load(welcome.memo);
-  net.on('teamStatus', ({ status }) => memo.setStatus(status));
-  net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) memo.setStatus(t); });
+  // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
+  const puzzle = createPuzzle({
+    root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
+    roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
+    onOpen: () => { if (hintStep < 2) hintStep = 2; },
+  });
+  puzzle.load(welcome.memo);
+  const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => { memo.setStatus(st); puzzle.setStatus(st); };
+  net.on('teamStatus', ({ status: st }) => status(st));
+  net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) status(t); });
   let ended = false, caughtAt = -9;
   function memoStep() {
     const sitting = !!caught && cocoa.isShown;     // 잡힘 연출 중에는 숨기고, 대기석에 앉아 있는 동안은 보인다
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
+    if (caught || ended) puzzle.close();
     if (clock - caughtAt < .5) return;
     caughtAt = clock;
     const names: string[] = [], snap = remote.snapshot;
@@ -413,6 +423,7 @@ export function createNight(c: NightCtx) {
     get caught() { return caught !== null; },
     /** T4-2a memo handle (debug / captures: load(skeleton), setStatus(fake team status)) */
     memo,
+    puzzle,
     /** Put the player at a server-style spot (also used by the net test to walk routes). */
     place,
     /** The player pressed 'interact' (any object): the investigate hint has done its job. */
@@ -470,7 +481,7 @@ export function createNight(c: NightCtx) {
         lastSent = now;
       }
       const key = player.prompt?.key;
-      c.touch.setPrompt(key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null);
+      c.touch.setPrompt(puzzle.label(player.prompt, !!player.hiddenIn) ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
         prompt: player.prompt, pos: player.pos, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),

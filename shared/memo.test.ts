@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import puzzlesJson from '../data/puzzles.json';
 import linesJson from '../data/lines.json';
-import { keyLineOrder, memoSkeleton, memoView, type MemoTeam } from './memo';
+import { keyLineOrder, memoSkeleton, memoView, startRoomOf, stepRooms, type MemoTeam } from './memo';
 import { STYLE_GYM, STYLE_MASK, type S2C, type TeamStatus } from './protocol';
 import type { PuzzleDef } from './types';
 
@@ -24,11 +24,21 @@ describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
     const txt = JSON.stringify(SKEL);
     for (const p of PUZZLES) for (const v of p.variants ?? []) expect(txt).not.toContain(v.clue);
     for (const s of SKEL) expect(Object.keys(s).sort()).toEqual(expect.arrayContaining(['goal', 'id', 'line']));
-    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note']).toContain(k);
+    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'room', 'clueRoom', 'syncRooms', 'requires']).toContain(k);
   });
   it('A·B·C first-step goals are the route words of the start board, word for word', () => {
     const first = (l: string) => SKEL.find((s) => s.line === l)!.goal;
     expect(BOARD.routes[0]!.split(' → ')).toEqual([first('A'), first('B'), first('C')]);
+  });
+});
+
+describe('stations (T4-2-1)', () => {
+  it('startRoomOf matches puzzles.json startRooms and every step has kind/title/room', () => {
+    const start = (puzzlesJson as unknown as { startRooms: string[] }).startRooms;
+    start.forEach((r, i) => expect(startRoomOf(i + 1)).toBe(r));
+    for (const s of SKEL) { expect(s.kind && s.title && s.room, s.id).toBeTruthy(); }
+    expect(stepRooms(SKEL.find((s) => s.id === 'p-5f-locker')!, 3)).toEqual({ puzzle: ['3-3'], clue: '3-3' });
+    expect(stepRooms(SKEL.find((s) => s.id === 'p-3f-switch')!, 1).puzzle).toEqual(['2-3', '1-5']);
   });
 });
 

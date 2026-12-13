@@ -3,11 +3,15 @@
 // 글자(ui.memo.*·startBoard.spare)는 여기서 고르지 않는다 — 구조만 돌려주고 UI 가 lines.json 으로 채운다.
 // 이 함수가 다루지 않는 줄: 제목(ui.memo.title + notes 수), 잡힌 조원 줄(roster), 멋 부린 본인의 별 줄(T4-7).
 import { RULES } from './constants';
-import type { KeyId, MemoLineId, PuzzleDef } from './types';
+import type { KeyId, MemoLineId, PuzzleDef, PuzzleKind } from './types';
 
 /** 메모 뼈대 한 칸 = 메모에 오르는 퍼즐 하나(goal·memoLine 이 있는 것), puzzles.json 순서.
  *  정답·단서가 없어 클라에 보내도 된다 — 서버가 학생 welcome.memo 로 보낸다(클라는 puzzles.json 을 싣지 않는다) */
-export interface MemoStep { id: string; line: MemoLineId; goal: string; key?: KeyId; note?: string }
+export interface MemoStep {
+  id: string; line: MemoLineId; goal: string; key?: KeyId; note?: string;
+  // T4-2-1: 클라가 '어느 방에서 이 퍼즐을 여는가'를 알도록 정답 없는 자리 정보를 같이 싣는다(정답·단서·보기는 puzzle 메시지로만).
+  kind?: PuzzleKind; title?: string; room?: string; clueRoom?: string; syncRooms?: [string, string]; requires?: string[];
+}
 
 /** puzzles.json puzzles → 메모 뼈대. goal·memoLine 이 없는 퍼즐은 뺀다 */
 export function memoSkeleton(puzzles: readonly PuzzleDef[]): MemoStep[] {
@@ -17,9 +21,22 @@ export function memoSkeleton(puzzles: readonly PuzzleDef[]): MemoStep[] {
     const s: MemoStep = { id: p.id, line: p.memoLine, goal: p.goal };
     if (p.reward.key) s.key = p.reward.key;
     if (p.reward.noteId) s.note = p.reward.noteId;
+    s.kind = p.kind; s.title = p.title; s.room = p.roomId;
+    if (p.clueRoomId) s.clueRoom = p.clueRoomId;
+    if (p.syncRoomIds) s.syncRooms = [...p.syncRoomIds];
+    if (p.requires?.length) s.requires = [...p.requires];
     out.push(s);
   }
   return out;
+}
+
+/** puzzles.json 의 '@start' = 그 조의 시작 교실 3-N반(startRooms 는 조 번호 순서, GDD 6절). 테스트가 startRooms 와 같음을 지킨다 */
+export const startRoomOf = (team: number): string => `3-${Math.max(1, Math.trunc(team))}`;
+/** 퍼즐 방(들)·단서 방을 그 조 기준 방 id 로 푼다(서버 puzzleRooms·clueRoomId 와 같은 규칙) */
+export function stepRooms(s: MemoStep, team: number): { puzzle: string[]; clue: string } {
+  const r = (id: string) => (id === '@start' ? startRoomOf(team) : id);
+  const puzzle = (s.kind === 'sync' && s.syncRooms ? s.syncRooms : [s.room ?? '']).map(r);
+  return { puzzle, clue: r(s.clueRoom ?? s.room ?? '') };
 }
 
 const KEY_LINES = ['A', 'B', 'C'] as const;
