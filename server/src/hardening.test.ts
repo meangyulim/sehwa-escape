@@ -46,9 +46,11 @@ function teacher(mode?: 'shared' | 'separate', ip?: string) {
   const w = t.c.last('welcome')!;
   return { ...t, code: w.room, room: hub.rooms.get(w.room)! };
 }
-function student(code: string, name = '학생', heartbeat = false) {
+/** 별명을 안 주면 학생1·학생2… — 같은 별명은 같은 자리(T5-9) */
+let nameNo = 0;
+function student(code: string, name?: string, heartbeat = false) {
   const st = connect(undefined, heartbeat);
-  send(st.s, { t: 'hello', room: code, name, role: 'student' });
+  send(st.s, { t: 'hello', room: code, name: name ?? `학생${++nameNo}`, role: 'student' });
   const w = st.c.last('welcome')!;
   return { ...st, id: w?.you, w };
 }

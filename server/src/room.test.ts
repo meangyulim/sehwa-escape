@@ -41,9 +41,11 @@ function teacher(mode?: 'shared' | 'separate', teams?: number) {
   const w = t.c.last('welcome')!;
   return { ...t, code: w.room, room: hub.rooms.get(w.room)! };
 }
-function student(code: string, name = '학생') {
+/** 별명을 안 주면 학생1·학생2… — 같은 별명은 같은 자리(T5-9)라 서로 다른 학생은 다른 별명 */
+let nameNo = 0;
+function student(code: string, name?: string) {
   const st = connect();
-  send(st.s, { t: 'hello', room: code, name, role: 'student' });
+  send(st.s, { t: 'hello', room: code, name: name ?? `학생${++nameNo}`, role: 'student' });
   const w = st.c.last('welcome')!;
   return { ...st, id: w?.you, w };
 }
@@ -173,6 +175,71 @@ describe('reconnect', () => {
     expect(player(t.room, a!.id).x).toBe(x);
     now += 200; hub.tick(now);
     expect(player(t.room, a!.id)).toMatchObject(seatSpot(1, 0)!);
+  });
+});
+
+describe('same nickname = same seat (T5-9, GDD 3-2 P-28)', () => {
+  it('caught at night, tab closed → new tab without token, same nickname → same id·team·desk·style·caught·pos, no late, one roster line', () => {
+    const { t, ss: [a] } = started(2);
+    const pa = player(t.room, a!.id);
+    pa.style = 3;
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(pa.state).toBe('caught');
+    const before = { team: pa.team, desk: pa.desk, style: pa.style, f: pa.f, x: pa.x, z: pa.z, token: pa.token };
+    hub.close(a!.s, now);
+    chaserAway(t.room); ticks(2);
+    const c = connect();
+    send(c.s, { t: 'hello', name: 'S0', role: 'student' });              // 대소문자는 같은 별명
+    const w = c.c.last('welcome')!;
+    expect(w).toMatchObject({ you: a!.id, token: before.token, phase: 'playing', pos: { f: before.f, x: before.x, z: before.z } });
+    expect(w.late).toBeUndefined();                                       // 돌아올 때 연출 없음
+    expect(t.room.players.size).toBe(2);
+    expect(pa).toMatchObject({ team: before.team, desk: before.desk, style: before.style, state: 'caught' });
+    expect(pa.sess).toBe(c.s);
+    expect(c.c.last('caught')).toMatchObject({ id: a!.id });
+    ticks(1);
+    expect(t.c.last('roster')!.players.filter((q) => q.name === 's0')).toHaveLength(1);
+  });
+  it('free and asleep → same nickname wakes the same seat; exit-majority members stay 2 (no ghost seat)', () => {
+    const { t, ss: [, b] } = started(2);
+    const pb = player(t.room, b!.id);
+    hub.close(b!.s, now);
+    expect(pb.state).toBe('asleep');
+    const c = connect();
+    send(c.s, { t: 'hello', name: 's1', role: 'student' });
+    expect(c.c.last('welcome')?.you).toBe(b!.id);
+    expect(pb.state).toBe('free');
+    expect([...t.room.players.values()].filter((q) => q.team === 1 && q.state !== 'asleep')).toHaveLength(2);
+  });
+  it('the nickname is in use by a connected tab → badName, no new seat, the first tab is not touched (NFC/NFD alike)', () => {
+    const t = teacher();
+    const a = student(t.code, '영희');
+    for (const name of ['영희', '영희'.normalize('NFD')]) {
+      const x = connect();
+      send(x.s, { t: 'hello', name, role: 'student' });
+      expect(x.c.last('error')?.code).toBe('badName');
+      expect(x.c.of('welcome')).toHaveLength(0);
+    }
+    expect(a.c.closed).toBe(false);
+    expect(t.room.players.size).toBe(1);
+    expect(player(t.room, a.id).sess).toBe(a.s);
+  });
+  it('lobby: closed tab comes back with the same nickname → same seat and chosen team', () => {
+    const t = teacher();
+    const a = student(t.code, '민지');
+    send(a.s, { t: 'team', team: 3 });
+    hub.close(a.s, now);
+    const b = student(t.code, '민지');
+    expect(b.id).toBe(a.id);
+    expect(player(t.room, a.id).team).toBe(3);
+    expect(t.room.players.size).toBe(1);
+  });
+  it('a student who stays disconnected keeps one line in the roster at the end (B6)', () => {
+    const { t, ss: [a] } = started(2);
+    hub.close(a!.s, now);
+    send(t.s, { t: 'admin', cmd: 'end' });
+    ticks(2);
+    expect(t.c.last('roster')!.players.map((q) => q.name).sort()).toEqual(['s0', 's1']);
   });
 });
 

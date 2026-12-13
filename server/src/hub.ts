@@ -126,6 +126,14 @@ export class Hub {
       s.openedAt = now;   // 기다리는 동안 다시 보내는 hello 마다 hello 시간 제한을 새로 센다
       return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
     }
+    // 같은 별명 = 같은 자리(T5-9, GDD 3-2 P-28): 탭을 닫았거나 기기를 바꿔 token 이 없어도, 그 별명 자리가 끊겨 있으면 그 자리로
+    // (조·순번·잡힘·멋·위치 그대로, late 연출 없음). 접속 중이면 '이미 쓰는 별명'으로 거절 — 새 자리를 만들어 명단에 두 줄이 되지 않게
+    const same = room.byName(name);
+    if (same) {
+      if (same.sess) return this.reply(s, { t: 'error', code: 'badName', msg: '이미 쓰는 별명이에요. 다른 별명을 써 주세요' });
+      room.attach(same, s, now);
+      return;
+    }
     if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
     const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)

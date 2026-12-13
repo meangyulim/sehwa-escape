@@ -69,6 +69,9 @@ export interface Watch { target: WatchTarget; wk: number; f: FloorId; by: number
 /** 이 틱에 난 소리. T2-3 추격자 청각 입력(ChaserNoise)으로 넘긴다. */
 export interface RoomNoise { world: number; floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }
 
+/** 두 별명이 같은 사람인가(T5-9). cleanName 을 거친 값끼리 — 공백은 이미 빠졌고, 정규형(NFC)·대소문자만 맞춘다 */
+export const sameName = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const TEAM_EVERY = Math.max(1, Math.round(NET.TICK_HZ / NET.TEAM_HZ));
@@ -265,7 +268,13 @@ export class Room {
     return p;
   }
 
-  /** 새 연결을 플레이어에 붙인다(처음 입장·token 재접속). 같은 token 의 옛 연결은 끊는다. */
+  /** 같은 별명의 자리(T5-9, GDD 3-2 P-28 '한 별명은 명단의 한 줄'). 비교는 sameName(대소문자·유니코드 정규형 무시) */
+  byName(name: string): Player | undefined {
+    for (const p of this.players.values()) if (sameName(p.name, name)) return p;
+    return undefined;
+  }
+
+  /** 새 연결을 플레이어에 붙인다(처음 입장·token 재접속·같은 별명 재입장). 같은 token 의 옛 연결은 끊는다. */
   attach(p: Player, sess: Session, now: number, late = false): void {
     const old = p.sess;
     if (old && old !== sess) { this.watches.delete(old); old.room = null; old.pid = null; old.conn.close(CLOSE.REPLACED); }

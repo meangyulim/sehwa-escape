@@ -1,4 +1,4 @@
-// T5-3 reconnect on a real server: refresh and tablet wake take the seat back without the form.
+// T5-3 reconnect on a real server: refresh and tablet wake take the seat back without the form (T5-9: so does a new tab with the same nickname).
 //   npx tsx tools/reconnect-check.ts [--out tools/out/reconnect-check]
 // Own server (PORT 8796, random PIN) and own Vite; both stopped by PID at the end (8787 and 5173 are never touched).
 // Student tab R1 + teacher over ws (admin) + teacher tab. Checks:
@@ -7,6 +7,7 @@
 //   ③ tab hidden > WAKE_MS then shown → a new socket, same id, night still running
 //   ④ Wi-Fi blip: a TCP proxy in front of the server cuts every socket (1006) and refuses for 2 s → backoff reconnect, same id
 //   ⑤ teacher tab refresh → teacher desk again without the PIN
+//   ⑥ T5-9: close the student tab at night, open a new tab (no token), type the same nickname → same id, night, one roster line
 //   console errors 0
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -139,6 +140,27 @@ try {
   await sleep(500);
   check(back4 && welcomes.at(-1) === id && (await nightActive(page)) && students().length === 1,
     `④ Wi-Fi blip (all sockets cut, 2 s down) → welcome again (${welcomes.length - w4}), same id, night active`);
+
+  // ⑥ T5-9: tab closed at night, a new tab (own sessionStorage, no token) and the same nickname → the same seat, no second roster line
+  await page.close();
+  await until(() => students().some(p => p.name === 'R1' && p.state === 'asleep'), 5000);
+  const np = await ctx.newPage();
+  const welcomes6: number[] = [];
+  np.on('websocket', s => {
+    if (!s.url().startsWith(serverUrl)) return;
+    s.on('framereceived', ({ payload }) => { const m = JSON.parse(String(payload)) as S2C; if (m.t === 'welcome') welcomes6.push(m.you); });
+  });
+  np.on('console', m => { if (m.type() === 'error') errors.push(`R1b: ${m.text()}`); });
+  np.on('pageerror', e => errors.push(`R1b: ${String(e)}`));
+  await np.goto(`${base}?mode=lobby&debug=1`);
+  await np.fill('[name=nickname]', 'R1');
+  await np.click('form .key');
+  const back6 = await until(() => nightActive(np), 20000);
+  await sleep(500);
+  const lines6 = students().filter(p => p.name === 'R1').length;
+  check(back6 && welcomes6.at(-1) === id && students().length === 1 && lines6 === 1,
+    `⑥ tab closed at night → new tab, same nickname → same id (${welcomes6.join(',')}), night active, students ${students().length}, roster lines for R1 ${lines6}`);
+  await np.screenshot({ path: join(out, '6-new-tab-same-name.png') });
 
   // ⑤ teacher tab refresh: no PIN again
   const tp = await ctx.newPage();
