@@ -17,6 +17,7 @@ import { colors, label, layout, ui, type RoundNet, type Message, type Phase } fr
 import { startFlow } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
+import { createWorldPrompt } from './worldPrompt';
 import { RemoteView, type Snapshot } from './remote';
 
 const START_FLOOR: FloorId = '5F';
@@ -151,6 +152,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); ambience.reset(); }
   });
   player.setTerrain(world);
+  player.hideView.attach();
+  signal.addEventListener('abort', () => player.hideView.detach(), { once:true });
   // T3-28: stamina follows the room's difficulty (fixed once the class starts); a missing value = an old server = normal
   const tune = DIFFICULTY[start.difficulty ?? welcome.difficulty ?? 'normal'];
   player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
@@ -171,8 +174,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       night.start(spawnMsg, late);
     },
   });
+  const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
-    root, net, welcome, art, world, player, touch, remote, audio, hint,
+    root, net, welcome, art, world, player, touch, remote, audio, hint, worldPrompt,
     hideStory: after => flow.hideStory(after), players: () => players, stateOf: id => states.get(id)!
   });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)

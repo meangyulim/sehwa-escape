@@ -247,7 +247,8 @@
       "snack.eat": "먹기",
       "elevatorCall.press": "호출 버튼",
       "hideSpot.enter": "숨기",
-      "hideSpot.leave": "나오기", "rescue.hold": "구하기", "greet": "인사하기"
+      "hideIn.podium": "교탁 밑", "hideIn.cabinet": "청소도구함 안", "hideIn.stall": "화장실 칸 안", "hideIn.bench": "실험대 밑", "hideIn.shelf": "서가 사이", "hideIn.curtain": "무대 커튼 뒤",
+      "hideSpot.leave": "나오기","rescue.hold": "구하기", "greet": "인사하기"
     }
   },
   "style": {

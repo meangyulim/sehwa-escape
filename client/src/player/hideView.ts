@@ -1,0 +1,173 @@
+// 숨기(T3-54): 가구 안으로 미끄러져 들어가는 카메라(0.4s), 안에서 보는 시야(가구 판 가리개 + 비네트), 고개 돌리기 제한, '어디에 숨었나' 꼬리표.
+// 판정은 서버 몫이고 여기는 연출만 한다. DOM 은 attach() 를 불러야 생긴다(시험·서버에서는 없어도 된다).
+import type { InteractableDef, RoomLayout } from '@sehwa/shared/types';
+import lines from '../../../data/lines.json';
+
+export type HideKind = 'podium' | 'cabinet' | 'stall' | 'bench' | 'shelf' | 'curtain';
+export interface HideProfile { kind: HideKind; x: number; z: number; eye: number; yaw: number }
+export interface CamPose { x: number; y: number; z: number; yaw: number; pitch: number }
+
+export const HIDE = {
+  ENTER_S: 0.4,          // ★ 들어가기·나오기 시간
+  YAW_RANGE: Math.PI / 3, // ★ 틈 방향 ±60°
+  PITCH_RANGE: 0.35,
+  DIP: 0.22,             // 들어가는 동안 몸을 숙이는 시선 처짐(rad)
+  WALL_IN: 0.1,          // 방 rect 에서 안쪽 벽면까지(벽 두께 절반)
+} as const;
+
+/** 시선 방향 (dx,dz) 를 카메라 yaw 로 (앞 = (-sin, -cos)) */
+const yawTo = (dx: number, dz: number): number => Math.atan2(-dx, -dz);
+const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const ease = (t: number): number => t * t * (3 - 2 * t);
+
+/** 은신처 점이 어떤 가구인지(shared/layout.ts hideSpotsFor 와 world/rooms.ts 배치를 따른다)와 그 안에서의 눈 자리·시선 */
+export function hideProfile(def: InteractableDef, room: RoomLayout | undefined): HideProfile {
+  const p = def.pos;
+  const n = Number(def.id.slice(def.id.lastIndexOf('-h') + 2)) || 1;
+  if (!room) return { kind: 'bench', x: p.x, z: p.z, eye: 0.6, yaw: 0 };
+  const { x1, z0, z1 } = room.rect;
+  const midZ = (z0 + z1) / 2;
+  const door = room.doors.find((d) => !d.isExit) ?? room.doors[0];
+  const toDoor = door ? yawTo(door.pos.x - p.x, door.pos.z - p.z) : 0;
+  switch (room.type) {
+    case 'classroom':
+      // 둘째 = 뒷벽(동쪽) 청소도구함(안쪽 깊이 0.47), 첫째 = 교탁(은신처 점에서 −z 0.95 에 교탁 중심)
+      if (n >= 2) return { kind: 'cabinet', x: x1 - HIDE.WALL_IN - 0.24, z: p.z + 0.1, eye: 1.55, yaw: Math.PI / 2 };
+      return { kind: 'podium', x: p.x + 0.08, z: p.z - 0.7, eye: 0.72, yaw: -Math.PI / 2 };
+    case 'wc': {
+      const s = p.z > midZ ? 1 : -1;     // 안쪽 벽 방향
+      return { kind: 'stall', x: p.x, z: p.z + s * 0.2, eye: 1.45, yaw: yawTo(0, -s) };
+    }
+    case 'lab': return { kind: 'bench', x: p.x, z: p.z, eye: 0.55, yaw: toDoor };
+    case 'library': return { kind: 'shelf', x: p.x, z: p.z, eye: 1.5, yaw: yawTo(0, door && door.pos.z < p.z ? -1 : 1) };
+    case 'hall': return { kind: 'curtain', x: p.x + 0.1, z: p.z, eye: 1.5, yaw: -Math.PI / 2 };
+    default: return { kind: 'bench', x: p.x, z: p.z, eye: 0.6, yaw: toDoor };
+  }
+}
+
+// ───────── 가리개: 화면 비율 사각형 [left, top, right, bottom] (0..1) ─────────
+type R = [number, number, number, number];
+function slits(x0: number, x1: number, y0: number, count: number, h: number, gap: number, yEnd = 1): { bars: R[] } {
+  // 첫 틈 위(0..y0)·틈 사이·마지막 틈 아래를 가로로 가득 막고, 좌우 가장자리는 따로 막는다
+  const bars: R[] = [[0, 0, 1, y0]];
+  let y = y0;
+  for (let i = 0; i < count; i++) { y += h; bars.push([0, y, 1, y + gap]); y += gap; }
+  bars.pop(); bars.push([0, y - gap, 1, yEnd]);
+  bars.push([0, y0, x0, y - gap], [x1, y0, 1, y - gap]);
+  return { bars };
+}
+
+const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
+  // 청소도구함: 어두운 철판, 문 환기 틈 가로 4줄
+  cabinet: { cls: 'hv-steel', bars: slits(0.14, 0.86, 0.33, 4, 0.034, 0.03).bars },
+  // 교탁 밑: 위·양옆·아래를 판이 가리고 앞만 트인다
+  podium: { cls: 'hv-wood', bars: [[0, 0, 1, 0.3], [0, 0.3, 0.12, 1], [0.88, 0.3, 1, 1], [0.12, 0.84, 0.88, 1]] },
+  // 화장실 칸: 문 안쪽 판, 가운데 세로 틈과 문 아래 틈으로 빛
+  stall: { cls: 'hv-stall', bars: [[0, 0, 0.47, 0.72], [0.485, 0, 1, 0.72], [0, 0.72, 0.1, 1], [0.9, 0.72, 1, 1]] },
+  // 실험대 밑: 대 상판 아래면이 위를 덮고 다리가 양옆
+  bench: { cls: 'hv-lab', bars: [[0, 0, 1, 0.38], [0, 0.38, 0.09, 1], [0.91, 0.38, 1, 1]] },
+  // 서가 사이: 책장 옆면이 양옆
+  shelf: { cls: 'hv-books', bars: [[0, 0, 0.24, 1], [0.76, 0, 1, 1], [0.24, 0, 0.76, 0.07]] },
+  // 강당 커튼: 천 자락이 양옆
+  curtain: { cls: 'hv-cloth', bars: [[0, 0, 0.27, 1], [0.73, 0, 1, 1], [0.27, 0, 0.73, 0.1]] },
+};
+
+const CSS = `
+.hv-root{position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0}
+.hv-root>i{position:absolute;display:block}
+.hv-root>.hv-vig{inset:0;box-shadow:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 38%,rgba(0,0,0,.72) 100%)}
+.hv-steel>i{background:linear-gradient(90deg,#14181c,#222a30 50%,#14181c);box-shadow:inset 0 0 14px #000}
+.hv-wood>i{background:linear-gradient(180deg,#2b1f16,#3b2a1c);box-shadow:inset 0 0 18px #000}
+.hv-stall>i{background:linear-gradient(90deg,#2c3a3d,#3a4b4e 50%,#2c3a3d);box-shadow:inset 0 0 12px #000}
+.hv-lab>i{background:linear-gradient(180deg,#1d2124,#2d3236);box-shadow:inset 0 0 16px #000}
+.hv-books>i{background:repeating-linear-gradient(90deg,#3a2a20 0 9px,#4a3a2c 9px 14px,#2c3a4a 14px 22px,#5a2a2a 22px 27px);box-shadow:inset 0 0 22px #000}
+.hv-cloth>i{background:repeating-linear-gradient(90deg,#4a1218 0 26px,#6a1c24 26px 40px,#38090e 40px 62px);box-shadow:inset 0 0 26px #000}
+.hv-tag{position:fixed;z-index:26;left:max(16px,env(safe-area-inset-left));top:calc(max(32px,env(safe-area-inset-top)) + 44px);padding:0 12px;
+  font:var(--hand-bold,700) 22px/34px var(--hand,sans-serif);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;transform:rotate(-1.2deg)}
+.hv-tag.on{opacity:1}
+`;
+
+const labelOf = (kind: HideKind): string => (lines.ui.act as Record<string, string>)[`hideIn.${kind}`] ?? '';
+
+export class HideView {
+  /** 0 = 밖, 1 = 안. 들어가는 동안 올라가고 나오는 동안 내려간다 */
+  w = 0;
+  private profile: HideProfile | null = null;
+  private hidden = false;
+  private from: CamPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  private inYaw = 0;
+  private root: HTMLElement | null = null;
+  private tag: HTMLElement | null = null;
+  private shownKind: HideKind | null = null;
+
+  /** 화면에 가리개·꼬리표를 붙인다(한 번). 게임 화면 쪽에서 부른다 */
+  attach(): void {
+    if (this.root || typeof document === 'undefined') return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
+    this.root = document.createElement('div'); this.root.className = 'hv-root';
+    this.tag = document.createElement('div'); this.tag.className = 'paper hv-tag';
+    document.body.append(this.root, this.tag);
+  }
+
+  detach(): void { this.root?.remove(); this.tag?.remove(); this.root = null; this.tag = null; this.shownKind = null; }
+
+  begin(p: HideProfile, from: CamPose, yaw: number): void {
+    this.profile = p; this.hidden = true; this.from = { ...from }; this.inYaw = p.yaw; void yaw;
+  }
+  end(): void { this.hidden = false; }
+  get kind(): HideKind | null { return this.hidden || this.w > 0 ? this.profile?.kind ?? null : null; }
+  get base(): number { return this.profile?.yaw ?? 0; }
+
+  /** 숨은 동안 시선을 틈 방향 ±60°·위아래 제한 안으로 */
+  clampLook(yaw: number, pitch: number): { yaw: number; pitch: number } {
+    const b = this.base;
+    const d = Math.max(-HIDE.YAW_RANGE, Math.min(HIDE.YAW_RANGE, wrap(yaw - b)));
+    return { yaw: b + d, pitch: Math.max(-HIDE.PITCH_RANGE, Math.min(HIDE.PITCH_RANGE, pitch)) };
+  }
+
+  /** 진행도와 가리개 갱신 */
+  step(dt: number, yaw: number): void {
+    const dw = dt / HIDE.ENTER_S;
+    this.w = this.hidden ? Math.min(1, this.w + dw) : Math.max(0, this.w - dw);
+    if (this.hidden) this.inYaw = yaw;
+    this.paint();
+  }
+
+  /** 눈 위치·방향: 밖(들어갈 때 = 들어가기 직전 카메라, 나올 때 = 지금 보통 카메라)과 가구 안 사이를 섞는다 */
+  pose(normal: CamPose, footY: number, jumpY: number): CamPose {
+    const p = this.profile;
+    if (!p || this.w <= 0) return normal;
+    const e = ease(this.w);
+    const o = this.hidden ? this.from : normal;
+    const iy = footY + p.eye + jumpY;
+    const yaw = o.yaw + wrap(this.inYaw - o.yaw) * e;
+    const pitchIn = this.hidden ? normal.pitch : Math.max(-HIDE.PITCH_RANGE, Math.min(HIDE.PITCH_RANGE, normal.pitch));
+    return {
+      x: o.x + (p.x - o.x) * e, y: o.y + (iy - o.y) * e, z: o.z + (p.z - o.z) * e,
+      yaw,
+      pitch: o.pitch + (pitchIn - o.pitch) * e - HIDE.DIP * Math.sin(Math.PI * this.w),
+    };
+  }
+
+  private paint(): void {
+    const r = this.root, k = this.kind;
+    if (!r || !this.tag) return;
+    if (k !== this.shownKind) {
+      this.shownKind = k;
+      r.replaceChildren();
+      if (k) {
+        const c = COVER[k]; r.className = `hv-root ${c.cls}`;
+        for (const [l, t, rr, b] of c.bars) {
+          const el = document.createElement('i');
+          el.style.cssText = `left:${l * 100}%;top:${t * 100}%;width:${(rr - l) * 100}%;height:${(b - t) * 100}%`;
+          r.append(el);
+        }
+        const v = document.createElement('i'); v.className = 'hv-vig'; r.append(v);
+        this.tag.textContent = labelOf(k);
+      }
+    }
+    // 가리개는 들어가는 길 후반에 나타나고, 나올 때는 먼저 사라진다
+    r.style.opacity = String(Math.max(0, Math.min(1, (this.w - 0.35) / 0.65)));
+    this.tag.classList.toggle('on', this.hidden && this.w > 0.9);
+  }
+}

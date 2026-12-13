@@ -1,0 +1,17 @@
+/* T3-55 world prompt: paper tag on the targeted object + dots on other reachable ones. Screen size is constant (no perspective scaling). */
+.wp-layer { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:27 }   /* above .tc (26 at night) so the tag gets the touch, not the look zone */
+.wp-tag, .wp-dot { position:absolute; left:0; top:0; will-change:transform,opacity; transition:opacity .15s }
+.wp-tag {
+  display:none; min-width:44px; min-height:44px; box-sizing:border-box; padding:6px 14px 6px 10px; gap:8px; align-items:center;
+  pointer-events:auto; touch-action:none; user-select:none; cursor:pointer;
+  font:700 16px/1.1 Pretendard,system-ui,"Malgun Gothic",sans-serif; white-space:nowrap;
+  color:var(--ink,#2a2418);
+  background:linear-gradient(176deg,#f7f3e9,var(--paper,#f3eee2) 55%,#ece5d4);
+  border-radius:3px; box-shadow:inset 0 0 0 1px rgba(150,130,90,.25),0 2px 0 rgba(10,16,30,.3),0 8px 14px -6px rgba(4,8,18,.6);
+}
+.wp-tag.on { display:flex }
+.wp-tag.locked { opacity:.75 }
+.wp-tag::before { content:""; position:absolute; left:50%; top:-7px; width:34px; height:12px; margin-left:-17px; background:var(--tape,rgba(232,216,172,.86)); transform:rotate(-3deg) }
+.wp-tag svg { width:22px; height:22px; flex:none }
+.wp-dot { width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#f3eee2; box-shadow:0 0 0 2px rgba(42,36,24,.55),0 0 8px rgba(243,238,226,.6) }
+.wp-faint { opacity:.3 !important }

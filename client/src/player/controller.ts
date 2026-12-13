@@ -8,6 +8,7 @@ import { BoxGrid, boxOverlaps, deskSegments, escapeOverlap, moveCircle, type Box
 import type { InputState } from './input';
 import type { ObjectSync, RequestResult } from './objects';
 import { FEEL } from './tuning';
+import { HideView, hideProfile } from './hideView';
 
 export interface PlayerHooks {
   /** 소리가 났다(착지·달리기 발소리 등). 사물 소리는 ObjectSync 쪽이 낸다 */
@@ -54,6 +55,8 @@ export class PlayerController {
   hasChalk = false;
   private lastLockedAt = -9;
   prompt: Prompt | null = null;
+  /** 숨기 연출(T3-54): 가구 안으로 들어가는 카메라·가리개. 화면 쪽에서 hideView.attach() */
+  readonly hideView = new HideView();
 
   private terrain: Terrain | null = null;
   private footY: number;                        // 발 높이(월드 절대). 계단·반층에서 층 y 와 다르다
@@ -177,6 +180,7 @@ export class PlayerController {
     const look = this.input.consumeLook();
     this.yaw += look.yaw;
     this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
+    if (this.hiddenIn) { const c = this.hideView.clampLook(this.yaw, this.pitch); this.yaw = c.yaw; this.pitch = c.pitch; }
     const edges = this.input.takeEdges();
     this.syncBoxes();
     if ((this.sync.version ?? 0) !== this.seenVersion) this.rebuildColliders();
@@ -319,6 +323,9 @@ export class PlayerController {
 
   // ───────── 은신 ─────────
   private enterHide(def: InteractableDef): void {
+    const from = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, yaw: this.yaw, pitch: this.pitch };
+    this.hideView.begin(hideProfile(def, this.floor.rooms.find((r) => r.id === def.roomId)), from, this.yaw);
+    this.yaw = this.hideView.base; this.pitch = 0;      // 들어가며 틈(열린 쪽)을 향해 돈다(카메라는 from 에서 섞여 돈다)
     this.hiddenIn = def.id; this.enterPos = { ...this.pos };
     this.pos = { ...def.pos }; this.crouching = false; this.input.runLatched = false;
     this.hooks.onHide?.(def.id);
@@ -327,6 +334,7 @@ export class PlayerController {
   private leaveHide(notify: boolean): void {
     if (this.enterPos) this.pos = moveCircle(this.enterPos, { x: 0, z: 0 }, PLAYER.RADIUS, [...this.colliders, ...this.boxSegments(this.enterPos, PLAYER.RADIUS + 0.1)]);
     this.hiddenIn = null; this.enterPos = null;
+    this.hideView.end();
     this.markInside();
     if (notify) this.hooks.onHide?.(null);
   }
@@ -336,7 +344,9 @@ export class PlayerController {
     const target = this.hiddenIn ? FEEL.EYE_HIDDEN : this.crouching ? FEEL.EYE_CROUCH : PLAYER.EYE;
     this.eye += (target - this.eye) * Math.min(1, FEEL.EYE_LERP * dt);
     this.camera.rotation.order = 'YXZ';
-    this.camera.position.set(this.pos.x, this.footY + this.eye + this.y, this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.hideView.step(dt, this.yaw);
+    const c = this.hideView.pose({ x: this.pos.x, y: this.footY + this.eye + this.y, z: this.pos.z, yaw: this.yaw, pitch: this.pitch }, this.footY, this.y);
+    this.camera.position.set(c.x, c.y, c.z);
+    this.camera.rotation.set(c.pitch, c.yaw, 0);
   }
 }

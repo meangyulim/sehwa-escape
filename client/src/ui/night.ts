@@ -21,6 +21,7 @@ import type { RemoteView } from './remote';
 import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import type { TouchControls } from './touchControls';
+import type { createWorldPrompt } from './worldPrompt';
 
 export interface NightCtx {
   root: HTMLElement;
@@ -33,6 +34,8 @@ export interface NightCtx {
   remote: RemoteView;
   audio: GameAudio;
   hint: HTMLElement;
+  /** T3-55 tags on objects; root class 'puzzle-open' hides them */
+  worldPrompt: ReturnType<typeof createWorldPrompt>;
   /** transition.hideStory: stop re-showing the prologue caption (after afterMs, 0 = now) */
   hideStory(afterMs?: number): void;
   players(): PlayerInfo[];
@@ -402,6 +405,10 @@ export function createNight(c: NightCtx) {
       }
       const key = player.prompt?.key;
       c.touch.setPrompt(key ? (ui.act as Record<string, string>)[key] ?? null : null);
+      c.worldPrompt.update({
+        floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
+        prompt: player.prompt, pos: player.pos, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
+      });
       c.touch.sync(player.stamina, player.crouching, c.audio.volume);
 
       const ci = remote.chaserInfo;
