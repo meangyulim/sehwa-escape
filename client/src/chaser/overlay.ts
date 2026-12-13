@@ -9,8 +9,11 @@ const CSS = `
  background:radial-gradient(ellipse at center,rgba(8,14,34,0) 39%,rgba(14,26,66,.6) 80%,rgba(6,10,26,.92) 100%)}
 .cv-edge.on{opacity:1;transition-duration:.3s}
 /* T3-70: 가까울수록 깊어지는 조임. 같은 판을 한 겹 더 얹고 투명도만 올린다(가운데 55%는 언제나 비움) */
-.cv-edge::after{content:"";position:absolute;inset:0;opacity:var(--d,0);
+.cv-edge::after{content:"";position:absolute;inset:0;opacity:var(--d,0);transition:opacity 1s;
  background:radial-gradient(ellipse at center,rgba(8,14,34,0) 39%,rgba(14,26,66,.9) 80%,rgba(6,10,26,.9) 100%)}
+.cv-dip{position:fixed;inset:0;z-index:24;pointer-events:none;opacity:0;background:#0A0F1C}
+.cv-dip.on{opacity:.55;transition:opacity .08s}
+.cv-dip.off{transition:opacity .35s}
 .cv-cut{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#FFF4E0;
  font-family:Pretendard,system-ui,"Malgun Gothic",sans-serif;background:#0A0F1C;opacity:0;transition:opacity .5s}
 .cv-cut.show{display:flex}.cv-cut.in{opacity:1}
@@ -78,6 +81,18 @@ export class EdgeSqueeze {
     this.el.classList.add('on');
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.el.classList.remove('on'), ms);
+  }
+}
+
+/** 층을 옮길 때 화면이 잠깐 어두워졌다 돌아온다(0.08초 + 0.35초). 조작은 막지 않는다. */
+export class FloorDip {
+  private readonly el = document.createElement('div');
+  private timer = 0;
+  constructor() { injectCss(); this.el.className = 'cv-dip off'; document.body.append(this.el); }
+  play(): void {
+    clearTimeout(this.timer);
+    this.el.classList.remove('off'); this.el.classList.add('on');
+    this.timer = window.setTimeout(() => { this.el.classList.add('off'); this.el.classList.remove('on'); }, 90);
   }
 }
 

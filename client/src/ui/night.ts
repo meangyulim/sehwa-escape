@@ -11,7 +11,7 @@ import building from '../../../data/building.json';
 import lines from '../../../data/lines.json';
 import { actOf, type Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
-import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
+import { CocoaWait, EdgeSqueeze, FloorDip } from '../chaser/overlay';
 import { Heart, heartMode } from '../chaser/heart';
 import { HideOpenFx, SpotDoors } from '../chaser/hideOpen';
 import { hideProfile } from '../player/hideView';
@@ -237,6 +237,7 @@ export function createNight(c: NightCtx) {
   style.textContent = CSS;
   document.head.append(style);
   const edge = new EdgeSqueeze();
+  const floorDip = new FloorDip();
   // T3-70: the heartbeat (own device only) and the opening hide spot (STORY B1a)
   const heart = new Heart(vol => c.audio.play('heartBeat', undefined, { level: vol }));
   const hideFx = new HideOpenFx({ latch: () => c.audio.sample('hide-latch') });
@@ -255,7 +256,7 @@ export function createNight(c: NightCtx) {
   c.root.append(rescue);
 
   function place(s: Spawn) {
-    if (s.f !== player.floorId) { doors.clear(); world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
+    if (s.f !== player.floorId) { floorDip.play(); doors.clear(); world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
     player.teleport(s.f, { x: s.x, z: s.z });
     if (s.yaw !== null) { player.yaw = s.yaw; player.pitch = 0; }
     player.update(0);
