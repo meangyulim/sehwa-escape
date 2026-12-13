@@ -12,6 +12,7 @@ import { CHASER_STATE, type PlayerInfo } from '@sehwa/shared/protocol';
 import { classroomSeats } from '@sehwa/shared/layout';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art } from '../art';
+import { sunPatchMesh, type SunPlane } from '../art/sunPatch';
 import type { GameAudio } from '../audio/gameAudio';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
@@ -24,6 +25,10 @@ const M = { fadeIn: 0.9, arriveAt: 2.2, stepIn: 0.8, bowAt: 2.7, bowUp: 3.7, gon
  *  share of the turn from her toward the board, pitch (down, so the desks fill the lower half) */
 const CAM = { eye: 1.42, back: 0.62, fov: 56, toBoard: 0.42, pitch: -0.08 } as const;
 const DESK_TOP = 0.74;
+/** T5-2a (P-27 ②): the cut reads by its light - a low winter sun (preset 'morning', ~9° up) lays the window frames on the desk tops and
+ *  the floor (art/sunPatch, surface x (1 + k)) and reaches her feet and one side in the lane. High tier: on top of the real shadowed sun.
+ *  Low tier: the patch is the only sun (no sun light), so it is stronger */
+const SUN = { high: 0.7, low: 1.2, deskTop: 0.732 } as const;
 const START_FLOOR: FloorId = '5F';
 const ease = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -39,7 +44,7 @@ export interface MorningCtx {
 }
 
 export function createMorning(c: MorningCtx) {
-  let active = false, t0 = 0, onDone: (() => void) | null = null, buns: THREE.Group | null = null;
+  let active = false, t0 = 0, onDone: (() => void) | null = null, buns: THREE.Group | null = null, sun: THREE.Mesh | null = null;
   let fov0 = 0;
   let geo: ReturnType<typeof prepare> | null = null, doorId = '', shownFade = false, fadedOut = false;
 
@@ -79,6 +84,15 @@ export function createMorning(c: MorningCtx) {
     return g;
   }
 
+  function makeSun(room: NonNullable<ReturnType<typeof prepare>>['room']) {
+    const wins = c.world.roomWindows(room.id);
+    if (!wins.length) return null;
+    const r = room.rect, fy = c.world.floorY, w = 0.09;   // w = half wall thickness
+    const planes: SunPlane[] = [{ x0: r.x0 + w, x1: r.x1 - w, z0: r.z0 + w, z1: r.z1 - w, y: fy + 0.008 }];
+    for (const s of classroomSeats(r)) planes.push({ x0: s.desk.x - 0.24, x1: s.desk.x + 0.24, z0: s.desk.z - 0.32, z1: s.desk.z + 0.32, y: fy + SUN.deskTop });   // inside the top plate (its green rim lit up)
+    return sunPatchMesh(wins, planes, 0xfff4e0, c.art.tier === 'high' ? SUN.high : SUN.low);
+  }
+
   function openDoor() {
     if (!geo) return;
     let best = 1.2;
@@ -104,6 +118,8 @@ export function createMorning(c: MorningCtx) {
       geo = prepare(s);
       if (!geo) { done(); return; }
       if (withBuns) { buns = makeBuns(geo.room); c.scene.add(buns); }
+      sun = makeSun(geo.room); if (sun) c.scene.add(sun);
+      c.world.setMoonPatches(false);
       c.remote.update(0, null, { floor: START_FLOOR, x: geo.camX, z: geo.camZ, self: c.self, floorY: c.world.floorY, chaserFloor: undefined }, c.players());
       openDoor();
       fov0 = c.camera.fov; c.camera.fov = CAM.fov; c.camera.updateProjectionMatrix();
@@ -139,6 +155,8 @@ export function createMorning(c: MorningCtx) {
         c.remote.chaser.set(null);
         if (fov0) { c.camera.fov = fov0; c.camera.updateProjectionMatrix(); }
         if (buns) { c.scene.remove(buns); buns = null; }
+        if (sun) { c.scene.remove(sun); sun.geometry.dispose(); (sun.material as THREE.Material).dispose(); sun = null; }
+        c.world.setMoonPatches(true);
         const d = onDone; onDone = null; d?.();
       }
     },

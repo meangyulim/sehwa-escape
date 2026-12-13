@@ -67,6 +67,8 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
       const t = ORDER[ORDER.indexOf(currentId) + (k === 'up' ? 1 : -1)];
       return t && layout.floors.some((f) => f.id === t) ? t : null;
     },
+    roomWindows(roomId) { return current?.roomWindows(roomId) ?? []; },
+    setMoonPatches(on) { for (const fw of floors.values()) fw.setMoonPatches(on); },
     debug() { return { visibleChunks: current?.visibleChunks ?? 0, chunks: current?.chunkCount ?? 0 }; },
   };
   world.setFloor(startFloor);

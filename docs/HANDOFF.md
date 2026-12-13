@@ -323,3 +323,13 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 완료 기준: 표·목록 위주, 한 장. 실명·사진·서버 주소·토큰 없음.
 결과(12/14, Neon): 명령 실행 없이 A4 1쪽 분량의 교사용 운영 안내를 `docs/TEACHER_GUIDE.md`에 표·목록 위주로 작성함(① 전날·10분 전 점검 ② 학생·교사 접속 주소 ③ 6단계 진행 순서 ④ 교사 화면 버튼 6종 ⑤ 문제 대처 3건 ⑥ 학생 사전 안내 3줄).
 실명·사진·PIN·서버/터널 주소·토큰 미포함 확인.
+
+## H-36 [Antigravity Neon] T5-2a 아트 패스 1차 화면 검수 — 상태: 대기
+명령은 실행하지 않는다. 파일 읽기와 결과 파일 쓰기만.
+읽기: `docs/ART.md` 2절(세 기둥), `docs/STYLE.md` 9절, 그리고 아래 캡처(이미지 파일을 직접 연다).
+- 아침 컷: `tools/out/morning-light/r5/high-arrive.png`·`low-arrive.png`
+- 3층 복도·교실·화장실 전후: `tools/out/t52a/cmp-world.jpg`(1·3줄 = 전, 2·4줄 = 후, 위 둘 고품질), `tools/out/t52a/world3/world-view4-high.png`
+- 실험실 전후: `tools/out/t52a/sheet-before-high.jpg` ↔ `tools/out/t52a/r4-sheet.jpg`, B1 띠창 `tools/out/t52a/r3-sheet.jpg`
+- 급식실 사인: `tools/out/t52a/cafe-sign/c35b.png` · 교무부장님 근접 전후 `tools/out/t52a/cmp-chaser.png`
+볼 것: ① 아침 컷이 '아침 햇빛'으로 읽히는지(책상 윗면·바닥 창틀 모양, 교무부장님 발치) ② 아직 '기술 데모'처럼 보이는 화면(빈 단색 면, 빛 없는 덩어리) ③ 너무 어두워 무엇인지 안 읽히는 곳 ④ 글자 사인이 잘리거나 흐린 곳.
+결과: `docs/reviews/2026-12-14-t52a.md` 하나 — 표(사진 파일·어디·문제·제안·중요도 상/중/하). 고치지 말고 표만.

@@ -115,6 +115,10 @@ export class FloorWorld {
   interactables(): Interactable[] { return this.objects.list; }
   setObjectState(id: string, s: ObjState): void { this.objects.setState(id, s); }
   puzzleSpot(key: string): { x: number; z: number; r: number } | undefined { return this.build.ctx.puzzleSpots.get(key); }
+  roomWindows(roomId: string): { x0: number; x1: number; y0: number; y1: number; z: number }[] {
+    return this.build.ctx.moonWindows.filter((w) => w.room.id === roomId).map((w) => ({ x0: w.wx0, x1: w.wx1, y0: w.wy0, y1: w.wy1, z: w.wz }));
+  }
+  setMoonPatches(on: boolean): void { this.decals.setMoonPatches(on); }
   setCalendar(days: readonly number[]): boolean { const c = this.build.ctx.calendar; if (!c) return false; c.set(days); return true; }
 
   roomAt(x: number, z: number): RoomInfo {

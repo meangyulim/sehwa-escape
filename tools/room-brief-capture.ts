@@ -1,5 +1,6 @@
 // 방별 설명(T3-46)용 캡처: 교실·화장실·현관·엘리베이터·반층 방을 뺀 모든 방을 밤에 문에서 안쪽으로 한 장씩.
-// npx tsx tools/room-brief-capture.ts [--out <폴더>] [--jobs 2] [--floors B1,2F] [--dry]
+// npx tsx tools/room-brief-capture.ts [--out <폴더>] [--jobs 2] [--floors B1,2F] [--rooms 4f-music,2-3] [--q high|low] [--dry]
+// --rooms: 그 방만(교실도 이름을 주면 찍는다, T5-2a 퍼즐 무대 10곳 검수)
 // 각 장마다 화면 삼각형(renderer.info, 그림자 패스 포함)과 '이 방 안 삼각형'(방 사각형 안에 무게중심이 있는 삼각형 합, 벽 제외)을 manifest.json 에 남긴다.
 // 층마다 첫 장에서 층 전체 삼각형(월드 안 모든 메시 × 인스턴스)도 잰다. 게임 코드는 건드리지 않는다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -15,6 +16,8 @@ const out = resolve(arg('out', join(root, 'tools', 'out', 'room-briefs')));
 const jobs = Math.max(1, Number(arg('jobs', '2')));
 const only = process.argv.includes('--floors') ? arg('floors', '').split(',') : null;
 const dry = process.argv.includes('--dry');
+const rooms = process.argv.includes('--rooms') ? arg('rooms', '').split(',') : null;
+const tier = arg('q', 'high');
 const base = 'http://localhost:5173/';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function isUp(url: string): Promise<boolean> { try { return (await fetch(url, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } }
@@ -34,7 +37,7 @@ function build(): Shot[] {
   for (const fl of layout.floors) {
     if (only && !only.includes(fl.id)) continue;
     for (const r of fl.rooms) {
-      if (SKIP.has(r.type) || (r.dy ?? 0) > 0) continue;
+      if (rooms ? !rooms.includes(r.id) : (SKIP.has(r.type) || (r.dy ?? 0) > 0)) continue;
       const { x0, x1, z0, z1 } = r.rect;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       // 복도 쪽 문(z 가 0 에 가장 가까운 문) → 그 문에서 방 안쪽으로 0.7 m, 반대편 벽 앞 1.2 m 지점을 본다
@@ -80,7 +83,7 @@ try {
       const e: string[] = [];
       page.on('console', (m) => { if (m.type() === 'error') e.push(m.text()); });
       page.on('pageerror', (er) => e.push(er.message));
-      const q = new URLSearchParams({ mode: 'world', floor: s.floor, x: String(s.x), z: String(s.z), yaw: String(s.yaw), pitch: String(s.pitch), q: 'high', shot: '1', tod: 'night' });
+      const q = new URLSearchParams({ mode: 'world', floor: s.floor, x: String(s.x), z: String(s.z), yaw: String(s.yaw), pitch: String(s.pitch), q: tier, shot: '1', tod: 'night' });
       await page.goto(`${base}?${q.toString()}`, { waitUntil: 'load' });
       try { await page.waitForFunction('window.__ready === true', undefined, { timeout: 120_000 }); } catch { e.push('timeout: __ready'); }
       await sleep(1200);
@@ -131,7 +134,7 @@ try {
 results.sort((a, b) => a.file.localeCompare(b.file));
 const errTotal = results.reduce((n, r) => n + r.errors.length, 0);
 writeFileSync(join(out, 'manifest.json'), JSON.stringify({
-  generated: new Date().toISOString(), viewport: '1280x800', quality: 'high', time: 'night', count: results.length, consoleErrors: errTotal, seconds: Math.round((Date.now() - t0) / 1000),
+  generated: new Date().toISOString(), viewport: '1280x800', quality: tier, time: 'night', count: results.length, consoleErrors: errTotal, seconds: Math.round((Date.now() - t0) / 1000),
   note: 'tris = 그 시점 한 프레임(그림자 패스 포함), roomTris = 방 사각형 안(벽 0.18m 안쪽, 바닥~3.4m) 무게중심 삼각형 합, floorTris = 그 층 월드 전체(보이든 말든) 삼각형 합',
   shots: results.map((r) => ({ file: r.file, floor: r.floor, room: r.room, name: r.name, type: r.type, x: r.x, z: r.z, yaw: r.yaw, pitch: r.pitch, calls: r.calls, tris: r.tris, roomTris: r.roomTris, floorTris: r.floorTris ?? null, console_errors: r.errors, ms: r.ms })),
 }, null, 2));

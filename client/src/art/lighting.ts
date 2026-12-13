@@ -383,7 +383,7 @@ export class LightRig {
       const u = m.uniforms.uInt; const base = m.userData.base as number;
       const k = high ? (m.userData.highScale as number ?? 0) : p.low_patch / 0.55;
       if (kind === 'sun') { m.uniforms.uColor!.value.copy(p.patchColor); if (u) u.value = base * k * p.patchK; }
-      else { m.uniforms.uColor!.value.copy(p.skyPatchColor); if (u) u.value = base * k; }
+      else { m.uniforms.uColor!.value.copy(p.skyPatchColor); if (u) u.value = base * (high ? k : 2.4 * k); }   // 저품질: 북쪽 창 바닥 빛이 사라져 복도가 단색 평면이 됐다(T5-2a, Neon 1단계)
     }
     for (const m of this.shaftMats) { m.uniforms.uColor!.value.copy(p.patchColor); m.uniforms.uInt!.value = (m.userData.base as number) * p.shaftK; }
     for (const m of this.skyMats) { m.uniforms.uColor!.value.copy(p.winGlow); m.uniforms.uInt!.value = (m.userData.base as number) * p.winGlowK / 1.6; }

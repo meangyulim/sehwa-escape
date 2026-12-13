@@ -40,6 +40,10 @@ export interface World {
   /** 계단실 안에서 지금 월드(현재 층)를 떠나 옮겨야 하나. 'up' = setFloor(위 층), 'down' = setFloor(아래 층). 절대 높이·x·z 는 그대로 이어진다.
    *  y = 발 높이(월드 절대, groundAt 이 돌려준 값). 매 프레임 이동 뒤에 부르면 된다 */
   stairLink(x: number, z: number, y: number): FloorId | null;
+  /** 그 방의 바깥(남쪽) 창 구멍(월드 좌표, 현재 층). 아침 햇살 창틀 무늬(art/sunPatch, T5-2a)에 쓴다. 없으면 [] */
+  roomWindows(roomId: string): { x0: number; x1: number; y0: number; y1: number; z: number }[];
+  /** 밤 달빛 방향으로 미리 투영해 둔 창틀 바닥 빛·빛줄기를 켜고 끈다(아침 컷은 해 방향 판을 따로 깐다). 기본 켜짐 */
+  setMoonPatches(on: boolean): void;
   /** 화면 통계(디버그): 지금 보이는 청크 수 */
   debug(): { visibleChunks: number; chunks: number };
 }

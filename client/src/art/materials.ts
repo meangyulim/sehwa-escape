@@ -80,6 +80,9 @@ export function createMaterials() {
     loads.push(new Promise((done) => loader.load(`${import.meta.env.BASE_URL}img/${file}`, (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       mat.map = t; mat.needsUpdate = true;
+      // 나무 허리판: 텍스처가 이미 PAL.wainscot 색(평균 #B8885C)이라 색 × 텍스처가 두 번 곱해져 밤에 거의 검게 가라앉았다(T5-2a, Neon 1·3단계).
+      // 허리판만 색을 흰색 쪽으로 올려 텍스처 색이 그대로 나오게 한다(바닥·벽은 승인된 기준 장면 밝기 그대로 둔다)
+      if (key === 'wainscot') mat.color.set(0xe8d2b8);
       const u = mat.userData.surface as { uPatMix: { value: number } } | undefined;
       if (u) u.uPatMix.value = 0.25;
       done();

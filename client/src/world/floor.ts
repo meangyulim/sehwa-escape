@@ -298,7 +298,9 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       if (r.type === 'classroom') {
         // 블라인드: 다 올림 / 반 / 살을 기울여 내림 (줄무늬 그림자)
         const drop = [0.3, 0.75, 1.3][Math.floor(blindRnd() * 3)]!;
-        P.place(ch.inner, P.blinds(ww - 0.05, drop, drop > 1.2 ? 0.5 : 0.12), cx, Y(WIN_S[1]) - 0.04, SOUTH_Z - T / 2 - 0.12);
+        // 살은 그림자를 드리우지 않는다(T5-2a, Neon 1단계 검수: 1024 그림자 지도에서 살 그림자가 바닥·책상에 점박이 모아레로 깨졌다).
+        // 창틀·창살만 그림자를 그려 바닥 빛이 '창틀 모양'으로 읽힌다(아침 컷 P-27 ②도 같은 이유)
+        for (const pt of P.blinds(ww - 0.05, drop, drop > 1.2 ? 0.5 : 0.12)) ch.inner.add('propsNS', pt.g.clone().translate(cx, Y(WIN_S[1]) - 0.04, SOUTH_Z - T / 2 - 0.12));
       }
       ctx.moonWindows.push({ room: r, wx0: cx - ww / 2, wx1: cx + ww / 2, wy0: Y(ws0 + 0.04), wy1: Y(ws1 - 0.04), wz: SOUTH_Z - T / 2 - 0.05 });
       if (basement) {
@@ -310,6 +312,18 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         well(at(box(2 * hw + 0.4, 0.2, D + 0.3), cx, bot - 0.1, zo + (D + 0.3) / 2 - 0.05));
         // 옹벽 상단 턱(지면 높이)
         well(at(box(2 * hw + 0.9, 0.12, 0.6), cx, top + 0.06, zo + D + 0.3));
+        // 우물 맞은편 옹벽 안쪽 면에 위에서 내려온 달빛(T5-2a, ART 3-6 '창가 망원경과 그 너머 달'): 방 안에서 띠창으로는 옹벽 가운데쯤만
+        // 보여 회색 판이었다 → 위가 밝고 아래로 사라지는 차가운 빛 번짐(가산, 점광 없음). 시간대 하늘빛(winGlow)을 따른다. B1 = 차가운 빛만
+        const gh = 2.0, gm = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+          uniforms: { uColor: { value: new THREE.Color(PAL.moon) }, uInt: { value: 0.5 } },
+          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+          fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uInt; void main(){ float sx = smoothstep(0.0,0.25,vUv.x)*smoothstep(1.0,0.75,vUv.x); float v = pow(clamp(vUv.y,0.0,1.0),1.8); gl_FragColor = vec4(uColor*uInt*sx*v, 1.0); }',
+        });
+        gm.userData.base = 1.5; art.rig.registerSkyGlow(gm);
+        const glowWall = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, gh).rotateY(Math.PI), gm);
+        glowWall.position.set(cx, top - gh / 2, zo + D - 0.01); glowWall.renderOrder = 3;
+        ch.innerGroup.add(glowWall);
       }
     });
   }
@@ -462,7 +476,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   // ---- 병합: 청크 묶음 ----
   const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal'];
   for (const c of chunks) {
-    const mats = M as unknown as Record<string, THREE.Material>;
+    const mats = Object.assign(Object.create(M) as Record<string, THREE.Material>, { propsNS: M.props });   // propsNS = 그림자 없는 소품(블라인드 살). 펼치기 대신 프로토타입: 재질 묶음이 Proxy여도(tools/footprints) 키를 잃지 않게
     const g = c.batch.build(mats, { cast });
     c.innerGroup.add(c.inner.build(mats, { cast }), c.hi, c.lo);
     c.group.add(g, c.innerGroup);

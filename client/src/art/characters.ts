@@ -319,11 +319,11 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     const yoke = sphere(0.2, 16, 8); yoke.scale(1.12, 0.42, 0.82);
     tp.push(C(at(yoke, 0, 0.47, 0), JK));
     // 흰 라운드넥 이너 + 노치드 라펠 한 쌍(라펠 위에 작은 윗깃, 사이에 V 홈) — r2: 조각이 많으면 어수선 → 부품 수를 늘리지 않고 모양만
-    tp.push(C(at(rbox(0.12, 0.2, 0.02, 0.01), 0, 0.39, 0.148, 0, -0.2, 0), 0xc4c0b7));   // 흰 이너(회백: 바로 앞 랜턴에 타지 않게)
+    tp.push(C(at(rbox(0.14, 0.2, 0.02, 0.01), 0, 0.39, 0.148, 0, -0.2, 0), 0xc4c0b7));   // 흰 이너(회백: 바로 앞 랜턴에 타지 않게)
     const neckline = new THREE.TorusGeometry(0.068, 0.012, 5, 12, Math.PI); neckline.rotateX(Math.PI / 2 + 0.25); neckline.rotateY(Math.PI);
     tp.push(C(at(neckline, 0, 0.47, 0.03), 0xc4c0b7));                                              // 라운드넥 테두리
     for (const sx of [-1, 1]) {
-      tp.push(C(at(rbox(0.066, 0.27, 0.022, 0.011), sx * 0.066, 0.34, 0.165, 0, -0.18, sx * 0.34), JK_D));
+      tp.push(C(at(rbox(0.06, 0.27, 0.022, 0.011), sx * 0.086, 0.345, 0.163, 0, -0.18, sx * 0.25), JK_D));   // T5-2a: 가운데서 겹쳐 넥타이처럼 뭉쳤다 → 벌려서 흰 이너·진주가 V 안에 보이게
       tp.push(C(at(rbox(0.06, 0.05, 0.02, 0.01), sx * 0.1, 0.475, 0.12, 0, -0.5, sx * -0.5), JK_D));   // 윗깃(노치)
     }
     // 진주 목걸이: 이너 위 목둘레를 따라 작은 진주 한 줄
@@ -542,11 +542,11 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       const rz = new THREE.Matrix4().makeRotationZ(0.55), tr = new THREE.Vector3(-0.07, hr * 1.36, 0.165);
       const onSweep = (u: number, c1: number, c2: number) => {
         const d = new THREE.Vector3(Math.sin(u), c1, c2).normalize();
-        return d.set(d.x * 0.25, d.y * 0.092, d.z * 0.12).multiplyScalar(1.03).applyMatrix4(rz).add(tr);
+        return d.set(d.x * 0.25, d.y * 0.092, d.z * 0.12).multiplyScalar(1.0).applyMatrix4(rz).add(tr);   // T5-2a: 표면에 반쯤 묻는다 — 3% 띄우면 가는 관마다 외곽선이 붙어 검은 빗금 두 줄로 떴다(Neon 1단계)
       };
       for (const [c1, c2, u0, u1] of [[0.7, 0.6, -0.8, 0.7], [0.95, 0.3, -0.4, 1.0]] as const) {
         const pts = Array.from({ length: 7 }, (_, k) => onSweep(u0 + ((u1 - u0) * k) / 6, c1, c2));
-        hp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0042, 4, false), 0x95705a));
+        hp.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0052, 4, false), 0x9a755e));
       }
     }
     // 가르마 쪽 볼륨: 정수리 왼쪽이 살짝 솟아 윤곽이 비대칭이 된다(상투처럼 위로 뾰족하지 않게 넓고 낮게)

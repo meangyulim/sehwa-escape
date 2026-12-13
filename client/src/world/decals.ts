@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PAL } from '../art/palette';
 import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../art/materials';
+import { SURFACE_UNIFORMS } from '../art/surface';
 import type { FloorCtx } from './ctx';
 import { DOOR_H, IWIN, T } from './dims';
 import { isHoldRoom } from './hold';
@@ -13,6 +14,8 @@ export interface Decals {
   group: THREE.Group;
   /** 달빛 그림자 범위(x 구간)가 바뀌었을 때 */
   setShadowRange(x0: number, x1: number): void;
+  /** 밤 달빛 방향으로 투영한 창틀 바닥 빛·빛줄기 켜고 끄기(아침 컷은 art/sunPatch 로 해 방향을 따로 그린다) */
+  setMoonPatches(on: boolean): void;
   update(time: number, high: boolean): void;
   /** 전등 켠 방에서 복도로 새는 차가운 흰빛(T3-63): lv 0~1(깜빡임 포함), dist = 카메라와 방 문까지 거리 */
   setLit(roomId: string, lv: number, high: boolean, camX: number): void;
@@ -117,6 +120,8 @@ export function buildDecals(ctx: FloorCtx): Decals {
   const patchInMesh = add(new THREE.Mesh(new THREE.BufferGeometry(), patchIn), 2);
   const patchOutMesh = add(new THREE.Mesh(new THREE.BufferGeometry(), patchOut), 2);
   const shaftMesh = add(new THREE.Mesh(new THREE.BufferGeometry(), shaftMat), 3);
+  let moonOn = true;
+  let exitMat: THREE.ShaderMaterial | null = null;
   const swap = (mesh: THREE.Mesh, geos: THREE.BufferGeometry[]) => {
     mesh.geometry.dispose();
     const g = mergeAll(geos.map((x) => x.clone()));
@@ -219,9 +224,11 @@ export function buildDecals(ctx: FloorCtx): Decals {
     if (g) {
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: VERT,
-        uniforms: { uColor: { value: new THREE.Color(PAL.exitGlow) } },
-        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*0.07*pow(max(0.0,1.0-d),2.2), 1.0); }',
+        // T5-2a: 낮에는 거의 끈다(낮 바닥에 초록 웅덩이가 뚜렷했다, Neon 1단계), 저품질은 후처리가 없어 1.7배(바닥이 단색 평면이 되지 않게)
+        uniforms: { uColor: { value: new THREE.Color(PAL.exitGlow) }, uK: { value: 1 }, uDay: SURFACE_UNIFORMS.uDay },
+        fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uK; uniform float uDay; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*0.07*uK*(1.0-0.88*uDay)*pow(max(0.0,1.0-d),2.2), 1.0); }',
       });
+      exitMat = mat;
       add(new THREE.Mesh(g, mat), 2);
     }
   }
@@ -327,6 +334,10 @@ export function buildDecals(ctx: FloorCtx): Decals {
       e.mesh.visible = k > 0.01;
       e.mat.uniforms.uInt!.value = k;
     },
+    setMoonPatches(on) {
+      moonOn = on;
+      for (const m of [patchInMesh, patchOutMesh, shaftMesh]) m.visible = on && (m.geometry.index?.count ?? 0) > 0;
+    },
     setShadowRange(x0, x1) {
       const inn = pws.filter((p) => p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5);
       const out = pws.filter((p) => !(p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5));
@@ -334,12 +345,14 @@ export function buildDecals(ctx: FloorCtx): Decals {
       swap(patchInMesh, inn.map((p) => p.patch).filter(has));
       swap(patchOutMesh, out.map((p) => p.patch).filter(has));
       swap(shaftMesh, inn.flatMap((p) => p.shaft));
+      if (!moonOn) patchInMesh.visible = patchOutMesh.visible = shaftMesh.visible = false;
     },
     update(time, high) {
       shaftMat.uniforms.uTime!.value = time;
       if (high !== lastHigh) {
         lastHigh = high;
         roundMat.uniforms.uStr!.value = (roundMat.userData.base as number) * (high ? 1 : 1.45);
+        if (exitMat) exitMat.uniforms.uK!.value = high ? 1 : 1.7;
       }
     },
   };

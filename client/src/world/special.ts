@@ -826,6 +826,30 @@ function keyBox(): P.Part[] {
 }
 
 // ───────────── 실험실 ─────────────
+/** 실험실 안전수칙 포스터(SPACES lab: 노랑/분홍 인포그래픽). 세 장을 만들어 실험실 모두가 나눠 쓴다(T5-2a) */
+const labPosters: THREE.CanvasTexture[] = [];
+function labPoster(k: number): THREE.CanvasTexture {
+  if (labPosters[k]) return labPosters[k]!;
+  const W = 250, H = 350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  const pink = k % 2 === 1, bg = pink ? '#f6d3dc' : '#f7e59a', ink = pink ? '#a8324e' : '#2f4a7a', F = "'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+  g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, W, H);
+  g.fillStyle = bg; g.fillRect(8, 8, W - 16, H - 16);
+  g.fillStyle = ink; g.fillRect(8, 8, W - 16, 62);
+  g.fillStyle = '#fffaf0'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 26px ${F}`; g.fillText(['실험실 안전 수칙', '보호 장구 착용', '비상시 행동 요령'][k] ?? '안전 수칙', W / 2, 40);
+  for (let i = 0; i < 3; i++) {
+    const y = 108 + i * 78;
+    g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(46, y, 26, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = ink; g.lineWidth = 4; g.stroke();
+    g.fillStyle = ink; g.font = `800 24px ${F}`; g.fillText(String(i + 1), 46, y + 1);
+    g.fillStyle = 'rgba(40,40,48,0.72)'; g.fillRect(86, y - 16, 130 - i * 14, 9); g.fillRect(86, y + 2, 118, 7); g.fillRect(86, y + 15, 90 + i * 10, 7);
+  }
+  g.fillStyle = ink; g.fillRect(8, H - 30, W - 16, 22);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  labPosters[k] = t; return t;
+}
+
 function buildLab(rm: Rm): void {
   const id = rm.r.id;
   const bench = (): P.Part[] => [
@@ -835,6 +859,11 @@ function buildLab(rm: Rm): void {
     at0(pp(cyl(0.012, 0.012, 0.3, 6), 0xd4d8dc), -0.15, 1.05, 0.5),
     at0(pp(cyl(0.012, 0.012, 0.18, 6).rotateZ(Math.PI / 2), 0xd4d8dc), -0.06, 1.2, 0.5),   // 구부러진 수도꼭지
     at0(pp(rbox(0.16, 0.16, 0.16, 0.02), 0x3a78d8), 0.1, 0.99, -0.55),           // 파란 교반기
+    // T5-2a 표면: 흰 상판 아래 회색 띠(상판 두께가 읽히게) + 양 긴 면의 수납장 문 홈 2줄·손잡이(흰 덩어리 상자로만 보였다)
+    at0(pp(box(0.94, 0.025, 1.54), 0x9aa1aa), 0, 0.865, 0),
+    ...[-1, 1].flatMap((sx) => [-0.27, 0.27].map((dz) => at0(pp(box(0.006, 0.66, 0.012), 0x8d949c), sx * 0.452, 0.45, dz))),
+    ...[-1, 1].flatMap((sx) => [-0.54, 0, 0.54].map((dz) => at0(pp(box(0.014, 0.018, 0.12), 0x6b7078), sx * 0.457, 0.72, dz))),
+    at0(pp(box(0.92, 0.06, 1.52), 0x6b7078), 0, 0.03, 0),                       // 걸레받이(바닥과 닿는 어두운 띠)
   ];
   const stool = (): P.Part[] => [at0(pp(cyl(0.2, 0.17, 0.05, 10), 0xf1f2f4), 0, 0.46, 0), at0(pp(cyl(0.03, 0.03, 0.44, 6), 0xd4d8dc), 0, 0.22, 0)];
   const cols = [rm.x0 + rm.w / 3, rm.x0 + (2 * rm.w) / 3], rows = [rm.cz - 2.4, rm.cz, rm.cz + 2.4];
@@ -849,11 +878,14 @@ function buildLab(rm: Rm): void {
   blk(rm, 0.9, 0.95, 2.6, rm.x0 + 1.4, 0, rm.cz, 0xcfd3d8, 0xaeb3ba); solid(rm, rm.x0 + 1.4, rm.cz, 0.9, 2.6, 0.95);
   // 벽: 안전수칙 포스터 · 태블릿 충전함
   for (let k = 0; k < 3; k++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xf0b8c8 : 0xf2d86a, roughness: 0.9 }));
+    // T5-2a: 단색 사각형 → 인포그래픽(머리띠 + 제목 + 그림 동그라미 + 글줄). 텍스처는 실험실 4곳이 나눠 쓴다
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshStandardMaterial({ map: labPoster(k), roughness: 0.9, color: 0xd8d4cc }));
     m.position.set(rm.x1 - 0.03, rm.base + 1.5, rm.cz - 2 + k * 1.6); m.rotation.y = -Math.PI / 2; rm.ch.innerGroup.add(m);
   }
   blk(rm, 0.5, 1.1, 0.9, rm.x1 - 0.35, 0, rm.z1 - 0.8, 0x2a2e35, 0x1a1d22); solid(rm, rm.x1 - 0.35, rm.z1 - 0.8, 0.5, 0.9, 1.1);
   blk(rm, 0.46, 0.05, 0.8, rm.x1 - 0.35, 1.1, rm.z1 - 0.8, 0x7fa4c8, undefined, 0, 'glass');
+  // 충전함 유리문 안 '충전 중' 호박색 점 두 줄(T5-2a, ART 2절 기둥 1: 달빛만 있던 실험실의 작은 따뜻한 빛 한 점)
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) rm.b.add('warmGlow', at(box(0.008, 0.014, 0.03), rm.x1 - 0.605, rm.base + 0.42 + r * 0.36, rm.z1 - 1.1 + k * 0.12));
   // 종류별 소품
   if (id.includes('earth')) {
     rm.ctx.puzzleSpots.set(`p-b1-earth|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });
