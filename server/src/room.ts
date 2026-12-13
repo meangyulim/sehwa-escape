@@ -112,13 +112,17 @@ function seatsOf(team: number): ReturnType<typeof classroomSeats> {
   return s;
 }
 
-/** 시작 자리(T3-20, GDD 3-2·6절): n조의 k번째(조 안 순번, 0부터) = 5층 3-n반 classroomSeats[k]의 의자 자리, 칠판(서쪽 −x)을 본다.
+/** 플레이어 yaw 규약(T3-21b, CONTRACTS 1절): 클라 카메라와 같이 앞 = (−sin yaw, −cos yaw). 0 = −z(북), π/2 = −x(서, 칠판).
+ *  (교무부장님 yaw 는 다르다: chaser.ts 는 atan2(dz, dx), 0 = +x) */
+export const SEAT_YAW = Math.PI / 2;
+
+/** 시작 자리(T3-20, GDD 3-2·6절): n조의 k번째(조 안 순번, 0부터) = 5층 3-n반 classroomSeats[k]의 의자 자리, 칠판(서쪽 −x)을 본다(SEAT_YAW).
  *  판마다 같다. 좌석보다 사람이 많으면 처음부터 다시(교사 옮기기는 정원을 넘을 수 있다). 교실이 없으면 null */
 export function seatSpot(team: number, k: number): Spot | null {
   const seats = seatsOf(team);
   if (!seats.length) return null;
   const c = seats[((k % seats.length) + seats.length) % seats.length]!.chair;
-  return { f: SRV.NIGHT_FLOOR, x: r2(c.x), z: r2(c.z), yaw: r2(Math.PI) };
+  return { f: SRV.NIGHT_FLOOR, x: r2(c.x), z: r2(c.z), yaw: r2(SEAT_YAW) };
 }
 
 /** 밤 중 첫 입장 자리(T3-20, GDD 3-2): n조 시작 교실 앞문(칠판 쪽, 복도로 난 문) 바로 밖 복도. 같은 i 는 같은 자리. 교실이 없으면 null */
@@ -234,7 +238,10 @@ export class Room {
     p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity; p.anchor = null;   // 클라는 welcome.pos 에서 다시 시작한다
     p.hint = ''; p.soloAt = -Infinity;   // 새 연결에는 chaserHint·snap 을 다음 틱에 바로
     const w: S2C = { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams, mode: this.mode };
-    this.send(sess, late ? { ...w, late: true } : w);
+    // 밤(playing·paused)의 welcome 에는 자기 조 주번 clue(T3-21b) — 컷을 못 본 늦은 입장·새로고침 재접속·밤에 옮겨진 학생도 사물함 단서를 갖게
+    const night = this.phase === 'playing' || this.phase === 'paused';
+    const clue = night && p.team >= 1 ? startClue(PUZZLES, this.code, p.team) : '';
+    this.send(sess, { ...w, ...(late ? { late: true as const } : {}), ...(clue ? { clue } : {}) });
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
     if (this.phase === 'intro') this.sendIntro(sess, p.team, now);
     // 재접속 복구(T2-5a ③): 들고 있던 분필, 순위표, 잡혀 있으면 코코아

@@ -7,7 +7,7 @@ import { createChaser } from './chaser';
 import { FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES } from './data';
 import { startClue } from './variant';
 import { Hub } from './hub';
-import { HOLD, HOLD_SEATS, doorSpot, releaseSpot, seatSpot, type Room, type Session } from './room';
+import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
 class FakeConn {
@@ -1044,6 +1044,8 @@ describe('one class per server (T3-17)', () => {
     expect(Math.abs(x.w.pos!.z)).toBeLessThan(1.5);                   // 복도
     expect(x.w.pos!.x).toBeGreaterThan(r.rect.x0); expect(x.w.pos!.x).toBeLessThan((r.rect.x0 + r.rect.x1) / 2);   // 앞문(칠판 쪽)
     expect(x.c.of('intro')).toHaveLength(0);
+    expect(x.w.clue).toBe(startClue(PUZZLES, t.code, 3));             // 컷을 못 봐도 자기 조 주번 clue(T3-21b)
+    expect(x.w.clue).toBeTruthy();
     chaserAt(t.room, x.id); ticks(Math.floor(CHASER.RESCUE_GRACE_S * 10) - 5);
     expect(p.state).toBe('free');                                     // 풀려날 때와 같은 무적
     now += 600; chaserAt(t.room, x.id); ticks(1);
@@ -1054,6 +1056,27 @@ describe('one class per server (T3-17)', () => {
     const y2 = connect();
     send(y2.s, { t: 'hello', name: '또', role: 'student', token: y.w.token });
     expect(y2.c.last('welcome')?.late).toBeUndefined();
+    expect(y2.c.last('welcome')?.clue).toBe(startClue(PUZZLES, t.code, player(t.room, y.w.you).team));   // 새로고침해도 clue
+  });
+  it('welcome.clue only at night for students: none in lobby/intro welcomes, none for the teacher; follows a night team move (T3-21b)', () => {
+    const t = teacher('shared', 4);
+    const a = student('', '가');
+    expect(a.w.clue).toBeUndefined();                                 // 대기
+    send(t.s, { t: 'setTeam', id: a.id, team: 2 });
+    send(t.s, { t: 'admin', cmd: 'start' });
+    const b = student('', '나');
+    expect(b.w.phase).toBe('intro');
+    expect(b.w.clue).toBeUndefined();                                 // 컷 도중은 S intro 가 clue 를 준다
+    now += RULES.INTRO_S * 1000; hub.tick(now);
+    expect(t.room.phase).toBe('playing');
+    send(t.s, { t: 'setTeam', id: a.id, team: 4 });                   // 밤에 옮김 → 다시 붙으면 새 조 clue
+    hub.close(a.s, now);
+    const a2 = connect();
+    send(a2.s, { t: 'hello', name: '가', role: 'student', token: a.w.token });
+    expect(a2.c.last('welcome')).toMatchObject({ phase: 'playing', clue: startClue(PUZZLES, t.code, 4) });
+    const t2 = connect();
+    send(t2.s, { t: 'hello', name: '선생님', role: 'teacher', token: t.c.last('welcome')!.token });
+    expect(t2.c.last('welcome')?.clue).toBeUndefined();
   });
   it('seats and the chaser start are the same every game: k-th member of team n = 5F 3-n classroomSeats[k], chaser = 2F main office center', () => {
     expect(SRV.NIGHT_FLOOR).toBe('5F');
@@ -1078,7 +1101,10 @@ describe('one class per server (T3-17)', () => {
       expect(r.floor).toBe('5F');
       expect(sp).toMatchObject({ why: 'spawn', ...seatSpot(team, k)! });
       expect(sp.x > r.rect.x0 && sp.x < r.rect.x1 && sp.z > r.rect.z0 && sp.z < r.rect.z1).toBe(true);
-      expect(sp.yaw).toBeCloseTo(Math.PI, 1);                         // 칠판(서쪽)을 본다
+      // 칠판(서쪽 −x)을 본다 — 클라 yaw 규약: 앞 = (−sin yaw, −cos yaw) (T3-21b)
+      expect(-Math.sin(sp.yaw!)).toBeCloseTo(-1, 2);
+      expect(-Math.cos(sp.yaw!)).toBeCloseTo(0, 2);
+      expect(sp.yaw).toBeCloseTo(SEAT_YAW, 2);
     });
     expect(new Set(g1.spots.slice(0, 1).concat(g1.spots.slice(6)).map((q) => `${q.x},${q.z}`)).size).toBe(3);   // 1조 세 명은 서로 다른 좌석
     const hc = roomCenter(HOLD);

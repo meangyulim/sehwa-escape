@@ -205,6 +205,8 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 주의(12/13 총괄): 지금 client-dev가 T3-21로 `client/src/ui/`의 lobby·night·transition·game·chalk를 고치는 중이다. **ui 폴더에서는 입장 화면 파일(entry.ts와 입장 화면 CSS)만** 고친다. 공용 CSS(theme.css·stage.css)를 바꿔야 하면 고치지 말고 결과에 적는다.
 할 일: ASSETS.md 절차대로 밤 학교 타이틀 그림을 만들어 입장 화면(교사·학생)에 넣는다. 실존 인물·학생 얼굴·교무부장님 캐릭터 이미지 금지, 참고 사진 쓰지 않음. webp, 첫 로딩 5MB 안. 
 완료 기준: 캡처 `tools/out/entry-art/`(태블릿·폰·PC), 파일 크기, 콘솔 에러 0, typecheck·build·lint, 구역 밖 변경 없음.
+결과: 교사·학생 입장 화면에 `client/public/img/title.webp`(1920×1080, 246,054바이트) 적용. 공용 CSS 변경 없이 가로로 긴 화면에서도 달과 불 켜진 창이 보이도록 조정했다.
+태블릿·폰·PC 6장과 `console.json`은 `tools/out/entry-art/`에 저장. 첫 로딩 전송량 478,547바이트, 콘솔 오류 0건, typecheck·test 288개·build·lint 통과.
 
 ## H-23 [→ Claude client-dev(UI)·qa-runner(도구), 12/13 Astra 한도 절약] 대기 화면 UI + 도구 고치기 (P-26) — 상태: 대기(T3-20 server-dev·H-21 뒤)
 구역: client/src/ui/(css 포함), data/lines.json ui 키, tools/(bots·multi-check·stage3-check), 폰트 다시 만들기. server·shared·net·world·player는 고치지 않는다.
@@ -215,6 +217,7 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 읽기: docs/ART_SIGNATURE.md 7절(소리 연출)·1·3절, docs/STORY.md 0·3·4-1·5절(뒤집히는 것들, A0·B0~B7), docs/GDD.md 3-2·4·4-1·5·8절(소리가 규칙인 곳: 발소리·착지·문·수도꼭지·피아노·딩·방송), docs/CONTRACTS.md 1절 audio, client/src/audio/gameAudio.ts·client/src/ui/hudAudio.ts 머리 주석, docs/REVIEW_QUEUE.md R-3(수업 때 소리: 이어폰/작은 스피커/끔 — 선생님 답 대기)
 구역: `client/src/audio/`, `client/src/ui/`(소리 연결·설정), `client/public/audio/`(승인된 파일을 변환해 넣는 곳), 새 문서 `docs/SOUND.md`. player·chaser·world에는 `audio.play(...)` 호출 한 줄씩 넣는 것만 허용하고 고친 곳을 결과에 모두 적는다. server·shared·net은 고치지 않는다. **선생님 방향: 승인된 무료 소리 파일(docs/SOUND_ASSETS.md, 원본 위치는 T3-22 ② 결과 줄)을 먼저 쓰고, 맞는 파일이 없는 것만 WebAudio 합성.** 목록 밖 파일은 새로 받지 않는다. 파일은 짧게 자르고 음량을 맞춰 mp3(또는 iOS에서 재생되는 형식)로 변환, 첫 로딩에 넣지 않고 시작 뒤에 받는다(첫 로딩 5MB 기준).
 할 일: ① `docs/SOUND.md` — 소리 목록 전체(이름·언제·어디서·거리 감쇠·우선순위·길이·합성 방법 요지), 장면별 배경음(입장·대기 화면·낮 20초 컷·밤 1·2·3막·교무실·5분 전·탈출·결과 체크리스트·에필로그·아침), 믹싱 규칙(동시에 몇 개, 교무부장님 소리는 늘 들림). 주제 '같은 소리가 두 번 읽힌다': 구두 소리·콧노래(자작 4마디 한 곡조)·"찾았다~"는 무서울 때와 알고 난 뒤 같은 소리여야 한다(바꾸는 것은 주변 공기뿐). 엔딩 체크리스트는 음악 없이 펜 소리와 멀리 귀뚜라미. ② **교실 조건**: 태블릿 30대가 한 교실에서 동시에 울린다 — 같은 배경 음악이 30대에서 어긋나 울리지 않게, 배경 음악·차임처럼 모두가 같이 듣는 소리는 교사 화면(교실 스피커·TV)에서 내고 학생 기기는 자기 주변 소리 위주로 하는 안을 기본으로 검토하고, 이어폰/스피커/끔 세 경우 모두 되게(끔이어도 게임이 되는 규칙은 이미 있음). 학생 기기 음량·끄기 설정, 교사 화면 소리 켜기/끄기. ③ 구현(파일 우선, 없는 것만 합성): 발소리(바닥 재질별·걷기/달리기/웅크림), 착지, 교무부장님 구두(재질별)·콧노래·랜턴 흔들림, 문(조용히/드르륵 쾅)·전등·블라인드·수도꼭지·피아노 음·엘리베이터 딩·방송 차임, 사물함 숨기, 잡힘·구출·코코아, 숨소리(스태미나), 종이 UI(`data-sfx="paper"`), 낮 컷의 종례 종·교실 소리, 밤 건물 공기(바람·형광등·먼 차 소리), 5분 전, 탈출, 체크리스트 펜. 중급 태블릿에서 소리 때문에 프레임이 떨어지지 않게(동시 발음 수 제한).
+추가(12/13, T3-21b·T3-21 결과): ① 클라의 시작 좌석 yaw 덮어쓰기를 지운다(서버가 이제 칠판을 보는 π/2를 보냄, 방향 규약은 CONTRACTS 1절). ② 밤에 늦게 들어온 학생에게 `welcome.clue`(그 조 주번 글자)를 칠판 구석처럼 보여 준다. ③ lobby.ts는 T3-21이 만든 임시 2D 대기 화면이니 이것을 P-26 대기 화면으로 새로 짠다. ④ fakeNet·tools는 옛 낮 대기실 가정이라 새 흐름(intro 20초)에 맞춘다.
 완료 기준: SOUND.md, 소리 시험장 페이지 또는 URL(`?mode=sound` 같은)로 목록의 소리를 하나씩 눌러 들을 수 있음, 장면 4개(대기 화면·밤 복도에 교무부장님 접근·잡힘→교무실·결과 체크리스트)에서 실제로 소리가 나는지 브라우저 확인, 콘솔 에러 0, typecheck·test·build·lint, 구역 밖 변경은 play 호출 줄만(목록). 첫 로딩 크기 변화 적기.
 
 ## H-24a [Codex Astra 6.3] 무료 소리 찾기·받기·듣고 고르기 (T3-22 ①, 선생님 직접 요청) — 상태: 완료

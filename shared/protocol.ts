@@ -17,6 +17,7 @@ export type RoomMode = 'shared' | 'separate';
  *  → playing(밤, B0부터 27분) ⇄ paused → ended */
 export type Phase = 'lobby' | 'intro' | 'playing' | 'paused' | 'ended';
 /** 서버가 정한 위치(층·좌표·바라보는 방향). 강제 이동과 재접속 복구에 쓴다 */
+/** yaw(플레이어·Spot·correct·PoseTuple): 앞 = (−sin yaw, −cos yaw) — 0 = −z(북), π/2 = −x(서, 교실 칠판), π = +z(남). 추격자 yaw 는 atan2(dz, dx)(0 = +x)로 다르다(T3-21b) */
 export interface Spot { f: FloorId; x: number; z: number; yaw: number }
 /** 강제 이동 이유: speed=속도·벽 관통 되돌림, spawn=시작 때 자기 조 5층 3-N반 좌석(T3-20)·졸음 이동, caught=잡혀서 대기 방(BuildingDef.holdRoomId),
  *  release=풀려남(구출 또는 코코아 다 마시고 standUp) — 대기 방 문 앞, 이후 CHASER.RESCUE_GRACE_S 무적 */
@@ -64,7 +65,8 @@ export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
   // lobby 의 학생 pos 는 자리 표시일 뿐 의미 없다(대기 화면은 3D 를 그리지 않는다, T3-20). late: 밤(playing·paused)에 처음 들어온 학생 — 컷·B0 없이 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, 클라는 lines.lateJoin
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; late?: true }
+  // clue: 밤(playing·paused) 학생 welcome 에 늘 — 자기 조 주번 clue(S intro.clue 와 같은 값, T3-21b). 컷을 못 본 late·새로고침 재접속용. 없으면 생략
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; late?: true; clue?: string }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
   | { t: 'setup'; teams: number; mode: RoomMode }                                   // 대기 중 교사가 조 수·모드를 바꿨을 때 모두에게(T3-20)
