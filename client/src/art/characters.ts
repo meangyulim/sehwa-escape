@@ -25,7 +25,8 @@ export type Carry = 'lantern' | 'folder' | 'mug' | 'none';
  * chase 앞으로 내밀어 빛이 빠르게 일렁임(색은 그대로) · lost 아래로 늘어뜨리고 어깨가 내려감
  */
 export type ChaserAlert = 'patrol' | 'suspect' | 'chase' | 'lost';
-/** style = PlayerInfo.style 비트(STYLE_BIT: 틴트·사복 후드·귀걸이, GDD 4-2). hoodie = 후드 색 0~2(먼지 낀 장미·세이지·라벤더) */
+/** style = PlayerInfo.style 비트(STYLE_BIT: 틴트·사복 후드·귀걸이, GDD 4-2). hoodie = 후드 색 0~2(먼지 낀 장미·세이지·라벤더)
+ *  gym = 처음부터 체육복 윗도리 차림(압수 뒤, setGym과 같음) */
 export interface CharOpts { team?: number; hair?: 0 | 1 | 2; gym?: boolean; bag?: boolean; style?: number; hoodie?: number }
 
 export interface Character {
@@ -52,6 +53,9 @@ export interface Character {
   setCarry(c: Carry): void;
   /** 학생 멋 부리기(GDD 4-2): STYLE_BIT 비트를 켜고 끈다. 형상만 갈아 끼워 드로콜이 늘지 않는다. 교무부장님은 무시 */
   setStyle(bits: number): void;
+  /** 사복 압수 뒤 차림(GDD 4-2 '걸리면', Q-14): true = 블레이저·후드 자리에 회색 긴팔 체육복 윗도리(셔츠 깃·조 색 리본·치마는 그대로).
+   *  후드 비트보다 앞선다. 형상 갈아 끼우기라 드로콜 증가 0. 교무부장님은 무시. 동작 연결은 T4-7 */
+  setGym(on: boolean): void;
   /** 틴트 닦기 연출(T4-7): 1 = 다 바른 색, 0 = 지워져 원래 입술. 틴트 비트가 켜져 있을 때만 보인다 */
   setTintAmount(k: number): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
@@ -132,6 +136,10 @@ function swapGeo(mesh: THREE.Mesh, g: THREE.BufferGeometry): void {
 export const HOODIE_COLORS = [0xc49aa8, 0x93a58c, 0x9d93c2] as const;
 const TINT_COLOR = 0xe2465e;     // 장밋빛 틴트(밤 파란 빛에서도 붉게 남는 채도)
 const EARRING_GOLD = 0xe8c46a, EARRING_BEAD = 0xfbf1d6;
+/** 학생 동복(Q-14, STYLE 3절): 금은 귀걸이와 같은 색. 순수 검정 없음. GYM = 압수 뒤 회색 긴팔 체육복 윗도리 */
+const U = {
+  BLAZER: 0x2a3a66, PIPING: 0xefe6cf, GOLD: EARRING_GOLD, SKIRT: 0xcdb892, LOAFER: 0x23262e, SHIRT: 0xf4f4f0, GYM: 0x9ea3aa,
+} as const;
 
 /** 교무부장님 표정: 기본 미소 / 살짝 놀람("어머") / 눈웃음(잡았을 때·엔딩). blink는 전환·눈 깜빡임용 */
 export type ChaserExpr = 'smile' | 'surprised' | 'eyesmile';
@@ -257,19 +265,19 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   hips.position.y = hipY;
 
   // ---- 다리 ----
-  const legCol = chaser ? 0xd6b49c : (o.gym ? 0x1f2a4a : SKIN);   // 교무부장님: 살색 스타킹(피부보다 한 톤 짙고 덜 붉게)
+  const legCol = chaser ? 0xd6b49c : SKIN;   // 교무부장님: 살색 스타킹(피부보다 한 톤 짙고 덜 붉게). 학생은 체육복을 입어도 치마 그대로(Q-14)
   const legs: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(sx * 0.085 * s, 0, 0);
     const parts: Part[] = [C(at(capsule(0.072 * s, 0.24 * s, 3, 8), 0, -0.19 * s, 0), legCol)];
-    if (!chaser && !o.gym) parts.push(C(at(cyl(0.068 * s, 0.07 * s, 0.1 * s, 8), 0, -0.34 * s, 0), 0xf4f4f0));       // 흰 양말
+    if (!chaser) parts.push(C(at(cyl(0.068 * s, 0.07 * s, 0.1 * s, 8), 0, -0.34 * s, 0), 0xf4f4f0));       // 흰 양말
     if (chaser) {
       // 굽 낮은 구두: 앞코가 둥근 얕은 펌프스 + 뒤꿈치 낮은 굽(또각 소리의 주인)
       parts.push(C(at(rbox(0.115, 0.05, 0.2, 0.024, 2), 0, -0.392, 0.035), 0x141519));
       parts.push(C(at(rbox(0.06, 0.04, 0.05, 0.01), 0, -0.405, -0.045), 0x0e0f12));
     } else {
       const shoe = rbox(0.13 * s, 0.075 * s, 0.21 * s, 0.035 * s, 2);
-      parts.push(C(at(shoe, 0, -0.39 * s, 0.03 * s), 0x2a2622));
+      parts.push(C(at(shoe, 0, -0.39 * s, 0.03 * s), U.LOAFER));
     }
     leg.add(partMesh(parts, mat));
     hips.add(leg); legs.push(leg);
@@ -279,6 +287,8 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   const torso = new THREE.Group(); hips.add(torso);
   const tp: Part[] = [];
   let bag: THREE.Group | null = null;
+  /** 학생: 블레이저를 벗어도 남는 것(셔츠 깃·리본·치마·목) + 후드·체육복 앞트임 안의 흰 셔츠 몸판 */
+  let uniform: { common: Part[]; shirt: Part[] } | null = null;
   if (chaser) {
     const JK = 0x4a5266, JK_D = 0x363c4c;        // 진회색에 남색 기운 (P-6 4)
     // 몸에 부드럽게 맞는 테일러드 재킷(참고 그림 12/12): 허리가 살짝 들어가고 가슴·엉덩이 쪽이 둥근 회전체
@@ -325,21 +335,102 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     hips.add(skirtMesh);
     tp.push(C(at(cyl(0.07, 0.08, 0.06, 10), 0, 0.5, 0), SKIN));                                   // 목
   } else {
-    const shirt = o.gym ? 0x8d9298 : 0xf4f4f0;
-    const body = cyl(0.15 * s, 0.19 * s, 0.38 * s, 14); body.scale(1, 1, 0.82);
-    tp.push(C(at(body, 0, 0.27 * s, 0), shirt, dark(shirt, 0.9)));
-    if (o.gym) {
-      tp.push(C(at(cyl(0.2 * s, 0.2 * s, 0.1 * s, 14).scale(1, 1, 0.84), 0, 0.05 * s, 0), 0x1f2a4a));
-    } else {
-      const skirt = cyl(0.19 * s, 0.26 * s, 0.2 * s, 16); skirt.scale(1, 1, 0.86);
-      tp.push(C(at(skirt, 0, 0.02 * s, 0), 0x1f2a4a, 0x18213b));
-    }
+    // 동복(Q-14, SPACES '학생 캐릭터'): 남색 블레이저(깃·앞섶 아이보리 테두리, 금 단추 2, 왼쪽 가슴 무늬 없는 금 테 원) + 흰 셔츠 깃
+    //   + 조 색 넥타이식 리본 + 베이지 맞주름 치마. 블레이저 부품만 따로 모아 후드·체육복이 그 자리를 갈아 끼운다(드로콜 0)
     const team = TEAM_COLORS[(o.team ?? 4) % TEAM_COLORS.length]!;
-    const scarf = new THREE.TorusGeometry(0.1 * s, 0.035 * s, 6, 14); scarf.rotateX(Math.PI / 2); scarf.scale(1, 1, 0.9);
-    tp.push(C(at(scarf, 0, 0.45 * s, 0.01), team));
-    tp.push(C(at(rbox(0.06 * s, 0.16 * s, 0.03 * s, 0.012), 0.05 * s, 0.37 * s, 0.14 * s, 0, -0.15, 0.15), team));
-    tp.push(C(at(rbox(0.08 * s, 0.05 * s, 0.012, 0.006), -0.07 * s, 0.34 * s, 0.135 * s, 0, -0.18), 0xffffff));   // 이름표
-    tp.push(C(at(cyl(0.06 * s, 0.07 * s, 0.06 * s, 10), 0, 0.49 * s, 0), SKIN));
+    const common: Part[] = [], blazer: Part[] = [], shirt: Part[] = [];
+    // 블레이저 몸판 겉면(타원 원뿔대) 위의 점: 앞판 부품을 이 면에 감아 붙인다(평판이면 가운데가 몸에 묻힌다)
+    const yTop = 0.465 * s, yBot = 0.075 * s, rTop = 0.155 * s, rBot = 0.195 * s, ZS = 0.82;
+    const surfZ = (x: number, y: number) => {
+      const k = Math.min(1, Math.max(0, (y - yBot) / (yTop - yBot))), r = rBot + (rTop - rBot) * k;
+      return ZS * Math.sqrt(Math.max(1e-6, r * r - x * x));
+    };
+    /** 앞판에 감기: 형상(z = 두께 방향, 0 중심)을 몸 겉면 + lift 로 옮긴다 */
+    const wrap = (g: THREE.BufferGeometry, lift: number): THREE.BufferGeometry => {
+      const p = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) p.setZ(i, surfZ(p.getX(i), p.getY(i)) + lift + p.getZ(i));
+      g.computeVertexNormals();
+      return g;
+    };
+    const blz = cyl(rTop, rBot, yTop - yBot, 14); blz.scale(1, 1, ZS);
+    blazer.push(C(at(blz, 0, (yTop + yBot) / 2, 0), U.BLAZER, dark(U.BLAZER, 0.86)));
+    // 블레이저 깃: 목 뒤·옆을 감싸고 앞이 열린 남색 고리
+    const GC = 0.62;
+    const bcol = new THREE.TorusGeometry(0.098 * s, 0.024 * s, 4, 12, Math.PI * 2 - 2 * GC);
+    bcol.rotateX(Math.PI / 2); bcol.rotateY(-Math.PI / 2 - GC); bcol.scale(1, 1, 0.9);
+    blazer.push(C(at(bcol, 0, 0.462 * s, -0.004), U.BLAZER));
+    // 앞섶 V: 흰 셔츠 삼각형(격자, 몸에 감김) + 양쪽 남색 라펠 + 그 안쪽 가장자리의 아이보리 테두리
+    const xT = 0.052 * s, yT = 0.458 * s, yV = 0.27 * s;
+    {
+      const v = new THREE.PlaneGeometry(1, 1, 3, 4);
+      const p = v.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const y = yV + (p.getY(i) + 0.5) * (yT + 0.008 - yV);
+        p.setXYZ(i, p.getX(i) * 2 * xT * 1.08 * ((y - yV) / (yT - yV)), y, 0);
+      }
+      blazer.push(C(wrap(v, 0.0015), U.SHIRT));
+    }
+    const th = Math.atan2(xT, yT - yV), eLen = Math.hypot(xT, yT - yV), PW = 0.011, LW = 0.04 * s;
+    for (const sx of [-1, 1]) {
+      const mx = sx * xT / 2, my = (yT + yV) / 2, nx = sx * Math.cos(th), ny = -Math.sin(th);
+      const pipe = new THREE.BoxGeometry(PW, eLen + 0.012, 0.005, 1, 2, 1); pipe.rotateZ(-sx * th); pipe.translate(mx, my, 0);
+      blazer.push(C(wrap(pipe, 0.0055), U.PIPING));
+      const lap = new THREE.BoxGeometry(LW, eLen + 0.03, 0.006, 1, 2, 1); lap.rotateZ(-sx * th);
+      lap.translate(mx + nx * (LW + PW) / 2, my + ny * (LW + PW) / 2 + 0.01, 0);
+      blazer.push(C(wrap(lap, 0.003), U.BLAZER));
+    }
+    // 앞섶 아래로 이어지는 테두리(V 꼭짓점에서 밑단까지) + 금 단추 2개 + 왼쪽 가슴(+x) 무늬 없는 금 테 원
+    const fr = new THREE.BoxGeometry(PW, yV - yBot, 0.005); fr.translate(0, (yV + yBot) / 2, 0);
+    blazer.push(C(wrap(fr, 0.0055), U.PIPING));
+    for (const by of [0.215 * s, 0.14 * s]) blazer.push(C(at(sphere(0.0125, 6, 4), 0.026 * s, by, surfZ(0.026 * s, by) + 0.006), U.GOLD));
+    {
+      const ex = 0.098 * s, ey = 0.36 * s, ez = surfZ(ex, ey);
+      const ring = new THREE.TorusGeometry(0.02 * s, 0.0042, 3, 12);
+      ring.rotateY(Math.atan2(ex, ez / (ZS * ZS)));   // 몸 겉면 법선 쪽으로
+      blazer.push(C(at(ring, ex, ey, ez + 0.003), U.GOLD));
+    }
+    // 흰 셔츠 몸판(후드·체육복 앞트임 안으로 보이는 것) — 블레이저를 입으면 V 삼각형만 보인다
+    const sh = cyl(0.15 * s, 0.19 * s, 0.38 * s, 14); sh.scale(1, 1, 0.82);
+    shirt.push(C(at(sh, 0, 0.27 * s, 0), U.SHIRT, dark(U.SHIRT, 0.9)));
+    // 흰 셔츠 깃(목둘레)
+    const scol = new THREE.TorusGeometry(0.071 * s, 0.017 * s, 3, 12); scol.rotateX(Math.PI / 2);
+    common.push(C(at(scol, 0, 0.468 * s, 0.004), U.SHIRT));
+    // 조 색 넥타이식 리본: 매듭 + 양옆 고리 + 아래로 엇갈린 두 꼬리. 2.5등신 10m에서 색 면으로 읽히도록 크게(폭 약 20cm·길이 17cm) —
+    //   고리가 V 밖 남색 라펠 위까지 나온다(남색 위의 조 색이 흰 셔츠 위보다 잘 읽힌다, Q-14)
+    {
+      const ky = 0.43 * s, kz = surfZ(0, ky) + 0.016;
+      common.push(C(at(new THREE.BoxGeometry(0.042, 0.036, 0.026), 0, ky, kz), team));
+      for (const sx of [-1, 1]) {
+        const loop = sphere(0.04, 7, 4); loop.scale(1.3, 0.8, 0.42); loop.rotateZ(sx * 0.22);
+        common.push(C(at(loop, sx * 0.054, ky + 0.004, kz - 0.008), team, dark(team, 0.85)));
+        const tail = new THREE.BoxGeometry(0.04, 0.135, 0.009); tail.translate(0, -0.0675, 0); tail.rotateZ(sx * 0.2); tail.rotateX(-0.12);
+        common.push(C(at(tail, sx * 0.004, ky - 0.012, kz - 0.003 + (sx > 0 ? 0.004 : 0)), team, dark(team, 0.82)));
+      }
+    }
+    // 베이지 맞주름 치마(무릎 길이): 넓은 판과 접힌 골이 번갈아 — 골은 안으로 들어가고 조금 어둡게
+    {
+      const SH = 0.27 * s, PLEATS = 8, SEG = PLEATS * 4;
+      const sk = new THREE.CylinderGeometry(0.188 * s, 0.27 * s, SH, SEG, 1);
+      const p = sk.getAttribute('position') as THREE.BufferAttribute;
+      const fold: number[] = [];
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z);
+        if (rr < 1e-4) { fold.push(0); continue; }
+        const a = Math.atan2(z, x), tt = (SH / 2 - y) / SH;
+        const sq = Math.tanh(2.6 * Math.cos(a * PLEATS));                 // 둥근 사각파 = 맞주름의 평평한 판
+        const f = 1 + 0.032 * sq * (0.35 + 0.65 * tt);
+        p.setXYZ(i, x * f, y, z * f * 0.86);
+        fold.push((1 - sq) / 2);
+      }
+      sk.computeVertexNormals();
+      paint(sk, U.SKIRT, dark(U.SKIRT, 0.86));
+      const col = sk.getAttribute('color') as THREE.BufferAttribute;
+      for (let i = 0; i < col.count; i++) { const k = 1 - 0.14 * fold[i]!; col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k); }
+      common.push({ key: 'c', g: at(sk, 0, -0.015 * s, 0) });
+    }
+    common.push(C(at(cyl(0.06 * s, 0.07 * s, 0.06 * s, 10), 0, 0.49 * s, 0), SKIN));
+    tp.push(...common, ...blazer);
+    uniform = { common, shirt };
     if (o.bag !== false) {
       // 백팩: 둥근 몸판 + 덮개 + 앞주머니 + 어깨끈. 뛰면 흔들린다(ART 3-5절)
       bag = new THREE.Group(); bag.position.set(0, 0.42 * s, -0.13 * s);
@@ -347,8 +438,10 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       const bp: Part[] = [
         C(at(rbox(0.27 * s, 0.32 * s, 0.13 * s, 0.05, 2), 0, -0.16 * s, -0.06 * s), BC, dark(BC, 0.75)),
         C(at(rbox(0.25 * s, 0.11 * s, 0.14 * s, 0.04, 2), 0, -0.04 * s, -0.065 * s), dark(BC, 0.85)),
-        C(at(rbox(0.18 * s, 0.1 * s, 0.05 * s, 0.025, 2), 0, -0.23 * s, -0.135 * s), dark(BC, 0.9)),
+        C(at(rbox(0.18 * s, 0.1 * s, 0.05 * s, 0.025, 1), 0, -0.23 * s, -0.135 * s), dark(BC, 0.9)),   // 앞주머니: 작아서 베벨 1단(교복 부품만큼 삼각형을 돌려받음)
         C(at(capsule(0.012, 0.05, 2, 6), 0, 0.02 * s, -0.04 * s, 0, 0, Math.PI / 2), 0x1a1f2c),    // 손잡이 고리
+        // 조 색 뒤 표식(Q-14): 덮개를 가로로 감은 띠 한 줄(폭 6cm — 4cm는 10m에서 2px 선이었다). 쫓길 때 조원은 등으로 보인다
+        C(at(new THREE.BoxGeometry(0.25 * s + 0.006, 0.06, 0.14 * s + 0.006), 0, -0.05 * s, -0.065 * s), team, dark(team, 0.88)),
       ];
       for (const sx of [-1, 1]) bp.push(C(at(rbox(0.035 * s, 0.3 * s, 0.02, 0.008), sx * 0.09 * s, -0.08 * s, 0.03 * s, 0, 0.12), 0x1e2536));
       bag.add(partMesh(bp, mat));
@@ -462,7 +555,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
       hp.push(C(at(back, 0, hr * 0.78, -hr * 0.42), hairCol, hairDark));
     } else if (o.hair === 1) {
       hp.push(C(at(capsule(0.07, 0.22, 3, 8), 0, hr * 0.85, -hr * 1.12, 0, 0.5), hairCol, hairDark));
-      hp.push(C(at(sphere(0.045, 8, 6), 0, hr * 1.25, -hr * 0.98), TEAM_COLORS[(o.team ?? 4) % 6]!));
+      hp.push(C(at(sphere(0.045, 8, 6), 0, hr * 1.25, -hr * 0.98), 0x3a3f4c));   // 머리끈: 조 색은 리본·가방 띠 두 곳만(Q-14)
     } else {
       const long = rbox(hr * 2.1, hr * 1.6, hr * 0.9, 0.12, 2); hp.push(C(at(long, 0, hr * 0.45, -0.12), hairCol, hairDark));
     }
@@ -510,11 +603,14 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
 
   // ---- 팔 ----
   const shoulderX = chaser ? 0.21 : 0.18 * s, shoulderY = chaser ? 0.43 : 0.4 * s;
-  const sleeve = chaser ? 0x4a5266 : (o.gym ? 0x8d9298 : 0xf4f4f0);
   const armLen = chaser ? 0.36 : 0.32 * s;
-  const cuff = chaser ? 0xc2beb5 : undefined;
-  const armL = buildArm(sleeve, chaser ? 0xe8c6aa : SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
-  const armR = buildArm(sleeve, chaser ? 0xe8c6aa : SKIN, armLen, chaser ? armLen - 0.02 : 0.12 * s, 0.058 * s, mat, cuff);
+  // 학생: 남색 긴소매(손목까지) + 소매 끝에 흰 셔츠 커프스. 후드·체육복은 같은 형태로 색만 다른 팔을 갈아 끼운다
+  const sleeveArm = (c: number, cuffC: number, k: number) => armParts(c, SKIN, armLen, armLen - 0.012, 0.058 * s * k, cuffC, 0.058 * s);
+  const mkArm = () => {
+    if (chaser) return buildArm(0x4a5266, 0xe8c6aa, armLen, armLen - 0.02, 0.058 * s, mat, 0xc2beb5);
+    const g = new THREE.Group(); g.add(partMesh(sleeveArm(U.BLAZER, U.SHIRT, 1.08), mat)); return g;
+  };
+  const armL = mkArm(), armR = mkArm();
   armL.position.set(-shoulderX, shoulderY, 0); armR.position.set(shoulderX, shoulderY, 0);
   torso.add(armL, armR);
 
@@ -526,33 +622,36 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     const base = { torso: torsoMesh.geometry, arm: armMeshes[0]!.geometry, face: faceMesh.geometry };
     const hc = HOODIE_COLORS[Math.abs(o.hoodie ?? 0) % HOODIE_COLORS.length]!, hd = dark(hc, 0.78);
     let hoodTorso: THREE.BufferGeometry | null = null, hoodArm: THREE.BufferGeometry | null = null;
+    let gymTorso: THREE.BufferGeometry | null = null, gymArm: THREE.BufferGeometry | null = null, gymOn = !!o.gym;
     const faces = new Map<number, { g: THREE.BufferGeometry; lips: number }>();
     const lipsY = hr * 0.678;
-    const buildHood = (): Part[] => {
-      // 교복 위에 연 지퍼 후드: 앞이 열려 셔츠와 조 색 스카프·넥타이가 그대로 보인다(팀 식별 유지)
-      const G = 0.52, out: Part[] = [];
+    /** 교복 위에 연 지퍼 윗도리: 앞이 열려 흰 셔츠 깃과 조 색 리본이 그대로 보인다(조 식별 유지, Q-14).
+     *  hood = 사복 후드(등에 접힌 모자 + 끈) / 아니면 압수 뒤 체육복 윗도리(같은 형상에서 모자·끈을 뺀 것) */
+    const buildZip = (c: number, hood: boolean): Part[] => {
+      const G = 0.52, out: Part[] = [], cd = dark(c, 0.78);
       const body = new THREE.CylinderGeometry(0.163 * s, 0.204 * s, 0.35 * s, 18, 1, true, G, Math.PI * 2 - 2 * G); body.scale(1, 1, 0.845);
-      out.push(C(at(body, 0, 0.285 * s, 0), hc, dark(hc, 0.9)));
+      out.push(C(at(body, 0, 0.285 * s, 0), c, dark(c, 0.9)));
       const hem = new THREE.CylinderGeometry(0.208 * s, 0.208 * s, 0.045 * s, 18, 1, true, G, Math.PI * 2 - 2 * G); hem.scale(1, 1, 0.85);
-      out.push(C(at(hem, 0, 0.128 * s, 0), hd));
+      out.push(C(at(hem, 0, 0.128 * s, 0), cd));
       for (const sx of [-1, 1]) {   // 지퍼 단: 열린 가장자리를 두께 있는 띠로 닫는다(열린 원통 안쪽이 외곽선으로 비치지 않게)
         const th = sx * G, rm = 0.184 * s;
-        out.push(C(at(rbox(0.02 * s, 0.355 * s, 0.018 * s, 0.006), Math.sin(th) * rm, 0.285 * s, Math.cos(th) * rm * 0.845, th, -0.1), hd));
+        out.push(C(at(rbox(0.02 * s, 0.355 * s, 0.018 * s, 0.006), Math.sin(th) * rm, 0.285 * s, Math.cos(th) * rm * 0.845, th, -0.1), cd));
       }
       out.push(C(at(rbox(0.012, 0.026, 0.006, 0.003), Math.sin(G) * 0.172 * s, 0.4 * s, Math.cos(G) * 0.172 * s * 0.845 + 0.012, G), 0xb9bec6));   // 지퍼 손잡이
-      // 목 둘레 깃(앞 트임) + 등 뒤에 접혀 내려앉은 후드
+      // 목 둘레 깃(앞 트임). 체육복은 낮게 선 깃
       const GC = 0.78;
-      const collar = new THREE.TorusGeometry(0.118 * s, 0.042 * s, 8, 22, Math.PI * 2 - 2 * GC);
+      const collar = new THREE.TorusGeometry(0.118 * s, (hood ? 0.042 : 0.03) * s, 8, 22, Math.PI * 2 - 2 * GC);
       collar.rotateX(Math.PI / 2); collar.rotateY(-Math.PI / 2 - GC); collar.scale(1, 1, 0.9);
-      out.push(C(at(collar, 0, 0.452 * s, -0.004), hc));
+      out.push(C(at(collar, 0, 0.452 * s, -0.004), c));
+      if (!hood) return out;
       // 후드는 백팩 덮개 위로 넘어와 머리카락 아래로 비죽 나온다: 뒤에서 봤을 때 머리 바로 밑 색 띠가 '후드'로 읽혀야 한다
-      const hood = sphere(0.15 * s, 18, 12); hood.scale(1.1, 0.5, 0.8);
-      out.push(C(at(hood, 0, 0.445 * s, -0.215 * s, 0, -0.25), hc, hd));
+      const hd2 = sphere(0.15 * s, 18, 12); hd2.scale(1.1, 0.5, 0.8);
+      out.push(C(at(hd2, 0, 0.445 * s, -0.215 * s, 0, -0.25), c, cd));
       const mouth = new THREE.CircleGeometry(0.078 * s, 16); mouth.scale(1.25, 0.5, 1); mouth.rotateX(-Math.PI / 2 - 0.25);
-      out.push(C(at(mouth, 0, 0.445 * s + 0.15 * s * 0.5 - 0.004, -0.2 * s), dark(hc, 0.42)));   // 후드 안쪽 그늘
-      for (const sx of [-1, 1]) {   // 끈: 짧고 굵게(가늘면 외곽선에 묻혀 검은 고리로 보였다). 이름표에 닿지 않는 높이까지만
-        out.push(C(at(capsule(0.0095, 0.045 * s, 2, 6), sx * 0.074 * s, 0.415 * s, 0.15 * s, 0, -0.15), 0xf0ece2));
-        out.push(C(at(cyl(0.011, 0.011, 0.016, 8), sx * 0.074 * s, 0.38 * s, 0.155 * s, 0, -0.15), 0xb9bec6));
+      out.push(C(at(mouth, 0, 0.445 * s + 0.15 * s * 0.5 - 0.004, -0.2 * s), dark(c, 0.42)));   // 후드 안쪽 그늘
+      for (const sx of [-1, 1]) {   // 끈: 짧고 굵게(가늘면 외곽선에 묻혀 검은 고리로 보였다). 리본 고리 바깥, 지퍼 단 가까이
+        out.push(C(at(capsule(0.0095, 0.045 * s, 2, 6), sx * 0.09 * s, 0.405 * s, 0.145 * s, 0, -0.15), 0xf0ece2));
+        out.push(C(at(cyl(0.011, 0.011, 0.016, 8), sx * 0.09 * s, 0.37 * s, 0.15 * s, 0, -0.15), 0xb9bec6));
       }
       return out;
     };
@@ -591,10 +690,13 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     style = {
       apply(bits) {
         bitsNow = bits & 7;
-        const hood = !!(bitsNow & STYLE_BIT.HOOD);
-        if (hood) { hoodTorso ??= mergeColored([...tp, ...buildHood()]); hoodArm ??= mergeColored(armParts(hc, SKIN, armLen, armLen - 0.012, 0.058 * s * 1.16, hd, 0.058 * s)); }
-        swapGeo(torsoMesh, hood ? hoodTorso! : base.torso);
-        for (const m of armMeshes) swapGeo(m, hood ? hoodArm! : base.arm);
+        // 체육복(압수 뒤)이 후드보다 앞선다: 후드 비트가 남아 있어도 체육복 차림(GDD 4-2 '걸리면')
+        const top = gymOn ? 'gym' : bitsNow & STYLE_BIT.HOOD ? 'hood' : 'blazer';
+        const uni = uniform!;
+        if (top === 'hood') { hoodTorso ??= mergeColored([...uni.common, ...uni.shirt, ...buildZip(hc, true)]); hoodArm ??= mergeColored(sleeveArm(hc, hd, 1.16)); }
+        if (top === 'gym') { gymTorso ??= mergeColored([...uni.common, ...uni.shirt, ...buildZip(U.GYM, false)]); gymArm ??= mergeColored(sleeveArm(U.GYM, dark(U.GYM, 0.8), 1.12)); }
+        swapGeo(torsoMesh, top === 'hood' ? hoodTorso! : top === 'gym' ? gymTorso! : base.torso);
+        for (const m of armMeshes) swapGeo(m, top === 'hood' ? hoodArm! : top === 'gym' ? gymArm! : base.arm);
         const fk = bitsNow & (STYLE_BIT.TINT | STYLE_BIT.EARRING);
         if (fk === 0) swapGeo(faceMesh, base.face);
         else {
@@ -605,12 +707,13 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
         }
       },
       tint(k) { tintK = Math.min(1, Math.max(0, k)); paintLips(); },
+      gym(on) { gymOn = on; this.apply(bitsNow); },
     };
   }
 
   return { root, hips, torso, head, legL: legs[0]!, legR: legs[1]!, armL, armR, bag, shoulderX, shoulderY, armLen, hipY, face: chaserFace, style };
 }
-interface StyleRig { apply(bits: number): void; tint(k: number): void }
+interface StyleRig { apply(bits: number): void; tint(k: number): void; gym(on: boolean): void }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 function aimArm(arm: THREE.Group, from: THREE.Vector3, to: THREE.Vector3): void {
@@ -772,6 +875,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     setStyle(bits) { r.style?.apply(bits); },
     setLowTier(low) { if (low !== lowTier) { lowTier = low; refreshOutline(); } },
     setTintAmount(k) { r.style?.tint(k); },
+    setGym(on) { r.style?.gym(on); },
     setWarmth(v) {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
@@ -930,6 +1034,6 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     },
   };
   ch.setState('idle');
-  if (o.style) ch.setStyle(o.style);
+  if (o.style || o.gym) ch.setStyle(o.style ?? 0);
   return ch;
 }
