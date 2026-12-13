@@ -199,7 +199,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       ctx.signs.push({ label: '화장실', x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI });
       continue;
     }
-    if (doors.length) {
+    if (doors.length && r.type !== 'elevator') { // T3-47: 엘리베이터는 이름 팻말 없음
       ctx.signs.push({
         label: r.name.startsWith('(') ? '' : r.name,
         x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI,
