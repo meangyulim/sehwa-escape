@@ -67,7 +67,8 @@
 ### 호출 명령 (첫 확인 후 기록)
 (12/12 확인. 둘 다 game 폴더에서 실행. 출력은 마지막 메시지만 본다.)
 - (12/12 모델 배치 v2 확인) **Codex = Astra 6.3**: PATH 맨 앞의 `codex.exe`(데스크톱 앱 동봉, 0.169)는 6.3을 모른다. npm 판 `%APPDATA%\npm\codex.cmd`(0.177.3, `npm i -g @openai/codex@latest`)를 경로째 부른다.
-  `& "$env:APPDATA\npm\codex.cmd" exec -C . -m gpt-6.3-astra -c model_reasoning_effort=high -s workspace-write -o "$env:TEMP\codex-last.txt" "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`
+  `& "$env:APPDATA\npm\codex.cmd" exec -C . -m gpt-6.3-astra -c model_reasoning_effort=high -s danger-full-access -o "$env:TEMP\codex-last.txt" "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`
+  - 12/13 선생님 결정: Codex는 **전체 권한 모드**(`-s danger-full-access`, 네트워크·저장소 밖 쓰기 허용)로 넘긴다. 구역은 HANDOFF의 '구역' 줄로 지키고, 총괄이 끝난 뒤 `git status`로 구역 밖 변경을 확인하는 것은 그대로.
   - 네트워크가 필요하면 `-c sandbox_workspace_write.network_access=true`. 긴 작업 모드(Persistent)는 쓰지 않는다(P-20). 예비 기획자로 쓸 때도 같은 명령(추론 high).
   - 확인: `codex.cmd debug models` 1순위 `gpt-6.3-astra`, `exec -m gpt-6.3-astra` 응답 정상(12/12).
 - **Antigravity Neon** (agy 1.5.27): `agy -p "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해." --model gemini-4-neon-high --mode auto` — 한국어 콘텐츠 작성·화면/문장 검수. agy는 `%LOCALAPPDATA%\Microsoft\WinGet\Links`를 PATH에 더해 부른다.

@@ -10,6 +10,11 @@
 - 서버 틱: 봇 30 + 2탭 15분 평균 2.84ms·최대 50.3ms(목표 2·5ms), 평균이 시간에 따라 오름. 계산은 0.5ms로 평탄, 오르는 몫은 소켓 쓰기 — Windows 루프백 추정(T3-10 결과 줄). 미니PC 실제 네트워크에서 다시 재 볼 것. 끊김은 0.
 - 계단 예고 재캡처(`tools/out/stairs-chaser-t310/`)에서 교무부장님 몸이 또렷이 안 잡힘 — 화면 확인 한 번 더.
 
+## 지금 도는 묶음(12/13 선생님 직접 요청)
+- T3-20 시작 흐름 서버(server-dev) → H-23 대기 화면+도구(Codex) → T3-21 낮 20초 컷(client-dev+art-director) · H-24a 소리 찾기·듣고 고르기(Astra) → H-24b 소리 넣기 · H-22 입장 화면 그림.
+- **묶음이 다 끝나면**: 집 서버 clone pull + 서버 재시작 → Pages+터널 끝까지 시험 → 정리 페이지 아티팩트(slug a2d99e6e-5beb-45fa-876c-163248155810, tools/out/overview/index.html) 갱신 → 선생님께 접속 방법 정리 보내기.
+- Codex는 전체 권한 모드(-s danger-full-access, COLLAB 70줄).
+
 ## 다시 시작하면 할 일(순서)
 1. T3-13 딩·방송 횟수(server-dev) → T4-0 4단계 계약(integrator) → T4-1 이후.
 2. 틱: 원인 확인(루프백 vs 서버) 뒤 목표 조정 여부는 기획 아님 — 총괄 판단으로 DECISIONS에.
