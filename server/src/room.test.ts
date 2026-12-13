@@ -1586,8 +1586,8 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(a.c.last('error')?.code).toBe('notAllowed');
     const na = a.c.msgs.length;
     send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
-    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: false });         // 손 떼도 누름은 남는다
-    expect(a.c.msgs.slice(na)).toEqual([]);
+    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: false });         // 손 떼도 누름은 남는다(손 뗌에는 답 없음)
+    expect(a.c.msgs.slice(na)).toEqual([{ t: 'syncWait', puzzle: SWITCH.id, room: r1, until: now + SRV.SYNC_WINDOW_MS }]);
     now += 1000;
     send(c.s, { t: 'syncPress', id: SWITCH.id, roomId: r2, down: true });          // 2조는 1조 누름과 안 맞음
     expect(c.c.of('puzzleResult')).toHaveLength(0);
@@ -1603,5 +1603,47 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(t.room.statusOf(2).solved).toEqual(['p-5f-locker']);
     send(b.s, { t: 'syncPress', id: SWITCH.id, roomId: r2, down: true });          // 이미 풂
     expect(b.c.last('error')?.code).toBe('notAllowed');
+  });
+
+  it('syncWait (T4-1b): a lone press → same team only (presser included) gets {room, until}; after the window one cancel', () => {
+    const { t, a, b, c } = night();
+    for (const g of [1, 2]) t.room.prog(g).solved.push('p-5f-locker');
+    const [r1] = SWITCH.syncRoomIds!;
+    into(t.room, a.id, r1);
+    const t0 = now;
+    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
+    const wait = { t: 'syncWait', puzzle: SWITCH.id, room: r1, until: t0 + SRV.SYNC_WINDOW_MS };
+    expect(a.c.of('syncWait')).toEqual([wait]);
+    expect(b.c.of('syncWait')).toEqual([wait]);
+    expect(c.c.of('syncWait')).toEqual([]);                                         // 다른 조는 안 받음
+    expect(t.c.of('syncWait')).toEqual([]);                                         // 교사도 안 받음
+    now = t0 + SRV.SYNC_WINDOW_MS; hub.tick(now);                                  // 창 끝(포함)까지는 취소 없음
+    expect(a.c.of('syncWait')).toHaveLength(1);
+    now += 1; hub.tick(now);
+    const cancel = { t: 'syncWait', puzzle: SWITCH.id, room: '', until: 0 };
+    expect(a.c.of('syncWait')).toEqual([wait, cancel]);
+    expect(b.c.of('syncWait')).toEqual([wait, cancel]);
+    expect(c.c.of('syncWait')).toEqual([]);
+    now += 1000; hub.tick(now);                                                     // 취소는 한 번만
+    expect(a.c.of('syncWait')).toHaveLength(2);
+    expect(t.room.statusOf(1).solved).not.toContain(SWITCH.id);
+  });
+
+  it('syncWait (T4-1b): the second press in the other room solves — no new wait, no cancel later', () => {
+    const { t, a, b, c } = night();
+    for (const g of [1, 2]) t.room.prog(g).solved.push('p-5f-locker');
+    const [r1, r2] = SWITCH.syncRoomIds!;
+    into(t.room, a.id, r1); into(t.room, b.id, r2);
+    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
+    now += 1500;
+    send(b.s, { t: 'syncPress', id: SWITCH.id, roomId: r2, down: true });
+    expect(a.c.of('syncWait')).toHaveLength(1);                                    // 첫 누름의 기다림만
+    expect(b.c.of('syncWait')).toHaveLength(1);
+    expect(b.c.last('puzzleResult')).toMatchObject({ id: SWITCH.id, ok: true });   // 풀림이 대기를 끝낸다
+    expect(a.c.last('teamStatus')!.status.solved).toContain(SWITCH.id);
+    now += SRV.SYNC_WINDOW_MS * 2; hub.tick(now);
+    expect(a.c.of('syncWait')).toHaveLength(1);                                    // 취소가 따로 오지 않음
+    expect(b.c.of('syncWait')).toHaveLength(1);
+    expect(c.c.of('syncWait')).toEqual([]);
   });
 });

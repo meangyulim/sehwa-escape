@@ -105,6 +105,9 @@ export type S2C =
   | { t: 'puzzle'; id: string; prompt: string; clue?: string; options?: string[]; quiz?: { q: string; choices: string[] }[] }
   // reward.lead(T4-0 ①, P-25): 보상 종이 맨 아래 '다음 갈 곳' 한 줄 = PuzzleDef.lead(있을 때만). ok 일 때 푼 본인에게
   | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string; lead?: string } }
+  // 동시 스위치 기다림(T4-1b): sync 퍼즐 누름이 풀리지 않았을 때 누른 학생의 같은 조(본인 포함)에게. room = 누른 방(syncRoomIds 중 하나), until = 누른 서버 시각 + SRV.SYNC_WINDOW_MS.
+  //  더 누르면 새 값으로 덮어씀. 풀리면 평소 puzzleResult·teamStatus 가 대기를 끝내고, 마감이 지나면 취소 {room:'', until:0} 한 번. 클라는 남은 시간만 그린다
+  | { t: 'syncWait'; puzzle: string; room: string; until: number }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)
   | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story'; text: string; floor?: FloorId }

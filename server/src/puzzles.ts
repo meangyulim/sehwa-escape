@@ -103,6 +103,15 @@ export function syncStep(s: SyncState, rooms: readonly string[], roomId: string,
   return { state: next, done: null };
 }
 
+/** 동시 스위치 기다림(T4-1b, S syncWait): '조|퍼즐 id' → 그 조·퍼즐·마감(서버 ms) */
+export interface SyncWait { team: number; puzzle: string; until: number }
+/** 마감이 지난(now > until) 기다림의 키들 — 방이 취소 syncWait 를 한 번 보내고 지운다. syncStep 의 창 끝(포함)과 맞춘다 */
+export function expiredSyncWaits(waits: ReadonlyMap<string, SyncWait>, now: number): string[] {
+  const out: string[] = [];
+  for (const [k, w] of waits) if (now > w.until) out.push(k);
+  return out;
+}
+
 /** 푼 점수: 퍼즐마다 SCORE.PUZZLE(GDD 4절 '푼 퍼즐 수') + reward.score(보너스, 없으면 0) */
 export function puzzleScore(p: PuzzleDef): number { return SCORE.PUZZLE + (p.reward.score ?? 0); }
 

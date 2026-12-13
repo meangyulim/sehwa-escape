@@ -5,7 +5,7 @@ import type { QuizItem } from '@sehwa/shared/types';
 import { PUZZLES, QUIZ, START_ROOMS } from './data';
 import {
   applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, judgeCode, judgeQuiz, judgeSequence, keyCount, openVerdict, pickQuiz, pickVariant,
-  puzzleRoomId, puzzleRooms, puzzleScore, syncStep,
+  puzzleRoomId, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits,
 } from './puzzles';
 import { startClue } from './variant';
 
@@ -170,5 +170,16 @@ describe('puzzle engines (T4-1)', () => {
     // 다른 방 id 는 무시
     const s0 = { '2-3': { pid: 1, at: 0 } };
     expect(syncStep(s0, rooms, '3-1', 2, 10, W)).toEqual({ state: s0, done: null });
+  });
+
+  it('expiredSyncWaits (T4-1b): keys past until (strict), the window end itself is still live', () => {
+    const w = new Map([
+      ['1|p-3f-switch', { team: 1, puzzle: 'p-3f-switch', until: 4000 }],
+      ['2|p-3f-switch', { team: 2, puzzle: 'p-3f-switch', until: 5000 }],
+    ]);
+    expect(expiredSyncWaits(w, 4000)).toEqual([]);
+    expect(expiredSyncWaits(w, 4001)).toEqual(['1|p-3f-switch']);
+    expect(expiredSyncWaits(w, 9000)).toEqual(['1|p-3f-switch', '2|p-3f-switch']);
+    expect(expiredSyncWaits(new Map(), 9000)).toEqual([]);
   });
 });
