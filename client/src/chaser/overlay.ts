@@ -26,17 +26,24 @@ const CSS = `
 .cv-btn.on{opacity:1;pointer-events:auto}.cv-btn:active{transform:scale(.94);background:rgba(255,200,120,.5)}
 
 /* T4-2-2 (GDD 4절 '잡힌 60초가 단서가 된다'): 코코아 기다림은 화면을 덮지 않는다 — 대기석에 앉은 채 벽 달력을 읽고 분실물 상자를 조사해야 하므로
-   작은 따뜻한 쪽지(머그 + 남은 초 + 한 줄 + 일어나기)로 위쪽 가운데에 둔다. 세계와 조작은 그대로 보인다 */
-.cv-cut.cw{inset:auto;top:calc(max(16px,env(safe-area-inset-top)) + 52px);left:max(392px,calc(50% - 130px));width:250px;z-index:31;display:none;
- grid-template-columns:44px 1fr;align-items:center;gap:0 10px;padding:8px 12px;border-radius:12px;background:none;pointer-events:none;transition:opacity .5s}
+   작은 쪽지 한 장(머그 + 한 줄 + 일어나기)으로 위쪽 가운데에 둔다. T4-9: 반투명 갈색 카드 금지(STYLE 6절) → 테이프 붙인 종이 쪽지.
+   미니맵(오른쪽 위)과 겹치지 않게 폭을 줄이고, 좁은 폰에서는 메모 띠 아래 왼쪽으로 내린다. 남은 시간은 머그의 코코아 높이로만 */
+.cv-cut.cw{position:fixed;inset:auto;top:calc(max(16px,env(safe-area-inset-top)) + 58px);left:max(392px,calc(50% - 130px));
+ width:clamp(190px,calc(100vw - 392px - clamp(174px,18vw,236px) - 28px),250px);box-sizing:border-box;z-index:31;display:none;color:var(--ink);
+ grid-template-columns:44px 1fr;align-items:center;gap:0 10px;padding:12px 14px 10px;border-radius:3px;pointer-events:none;transition:opacity .5s;
+ background:var(--grain),linear-gradient(176deg,#f7f3e9,var(--paper) 55%,#ece5d4);filter:brightness(.88);transform:rotate(-1deg)}
 .cv-cut.cw.show{display:grid}
-.cv-cut.cw .warm{inset:0;border-radius:12px;background:rgba(122,74,42,.62);transition:opacity .6s;box-shadow:0 6px 16px -6px rgba(4,8,18,.6)}
-.cv-cut.cw.in .warm{opacity:1}
+.cv-cut.cw .warm{display:none}
+.cv-cut.cw.tape::before{left:50%;margin-left:-36px;width:72px;transform:rotate(2deg)}
 .cv-cut.cw svg{grid-row:1/3;width:44px}
-.cv-cut.cw .cw-secs{min-height:0;font-size:15px;text-align:left;padding:0}
-.cv-cut.cw .cv-line:not(.cw-secs){min-height:0;font-size:14px;text-align:left;padding:0;grid-column:2;line-height:1.25}
-.cv-cut.cw .cv-btn{display:none;grid-column:1/-1;min-width:0;min-height:44px;margin-top:6px;padding:0 16px;font-size:16px}
+.cv-cut.cw svg g{stroke:rgba(30,42,68,.5)}
+.cv-cut.cw .cw-secs{display:none}
+.cv-cut.cw .cv-line:not(.cw-secs){min-height:0;font:600 15px/1.3 var(--sans);color:var(--ink);text-align:left;padding:0;grid-column:2;text-shadow:none;word-break:keep-all}
+.cv-cut.cw .cv-btn{display:none;grid-column:1/-1;min-width:0;min-height:44px;margin-top:8px;padding:0 16px;border:0;border-radius:6px;color:var(--ink);
+ background:var(--grain),var(--amber);box-shadow:0 4px 0 var(--amber-deep);font:800 16px var(--sans);pointer-events:auto}
+.cv-cut.cw .cv-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--amber-deep);background:var(--grain),var(--amber)}
 .cv-cut.cw .cv-btn.on{display:block}
+@media (max-width:775px){.cv-cut.cw{left:max(16px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 132px);width:min(230px,60vw)}}
 `;
 
 function injectCss(): void {
@@ -148,7 +155,7 @@ export class CocoaWait {
   private lockUntil = 0;
   constructor(private readonly text: CocoaWaitText, private readonly onLeave: () => void, private readonly onChime: () => void = () => {}) {
     injectCss();
-    this.el.className = 'cv-cut cw';
+    this.el.className = 'cv-cut cw paper tape';
     this.el.innerHTML = `<div class="warm"></div>
 <svg viewBox="0 0 120 120" aria-hidden="true">
  <g fill="none" stroke="#FFF4E0" stroke-width="4" stroke-linecap="round">
@@ -161,7 +168,7 @@ export class CocoaWait {
  <path d="M28 50 h64 v34 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 z" fill="none" stroke="#0A0F1C" stroke-width="4" stroke-linejoin="round"/>
  <path d="M92 58 h6 a12 12 0 0 1 0 24 h-8" fill="none" stroke="#0A0F1C" stroke-width="4" stroke-linecap="round"/>
 </svg>
-<div class="cv-line cw-secs" style="min-height:1.2em;font-size:18px;opacity:.85"></div>`;
+<div class="cv-line cw-secs"></div>`;
     this.liquid = this.el.querySelector<SVGRectElement>('.cw-liq')!;
     this.surface = this.el.querySelector<SVGEllipseElement>('.cw-surf')!;
     this.secs = this.el.querySelector<HTMLElement>('.cw-secs')!;

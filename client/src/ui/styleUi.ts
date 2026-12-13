@@ -100,7 +100,7 @@ export function createNightStyle(o: NightStyleOpts) {
   // ---------- 물티슈 ----------
   const wipe = el('button', 'sty-wipe');
   wipe.type = 'button';
-  wipe.append(el('span', undefined, L.wipe));
+  { const sp = el('span', undefined, L.wipe); sp.append(el('small', undefined, L.wipeHint)); wipe.append(sp); }
   const fx = el('div', 'sty-wipe-fx');
   o.root.append(wipe, fx);
   let holding = false, since = 0, acc = 0, hadStyle = false;

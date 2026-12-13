@@ -126,7 +126,7 @@ export function createFinale(o: FinaleOpts) {
     const mates = o.players().filter(p => p.team === o.team());
     const paper = el('div', 'paper fin-paper fin-small');
     const blk = block(o.team(), mates, status.escapedRank);
-    paper.append(blk.el);
+    paper.append(el('h3', 'fin-title', E.checklistTitle), blk.el);
     l.append(paper);
     const tier = E[tierOf(notesOf(status), o.notesMax)];
     const chaser = el('p', 'fin-line chaser'), students = el('p', 'fin-line students');
@@ -173,7 +173,7 @@ export function createFinale(o: FinaleOpts) {
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
-    paper.append(grid, last);
+    paper.append(el('h3', 'fin-title', E.checklistTitle), grid, last);
     l.append(paper);
     const queue: Array<() => void> = [];
     for (const b of blocks) for (let i = 0; i < b.count; i++) queue.push(() => b.check(i));

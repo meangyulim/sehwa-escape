@@ -31,10 +31,12 @@
 @keyframes sty-fill { to { transform: scaleX(1) } }
 
 /* 잡힌 뒤 물티슈 */
-.sty-wipe { position: fixed; z-index: 27; right: max(236px, calc(env(safe-area-inset-right) + 236px)); bottom: max(34px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%;
-  border: 3px solid var(--paper-edge); background: conic-gradient(var(--paper) calc(var(--p, 0) * 360deg), rgba(14, 22, 38, .78) 0); color: var(--ink); display: none; align-items: center; justify-content: center;
-  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; font: 400 20px/1.1 var(--hand); box-shadow: 0 4px 0 rgba(4, 8, 18, .62) }
-.sty-wipe span { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: rgba(243, 238, 226, .9) }
+.sty-wipe { position: fixed; z-index: 27; right: max(236px, calc(env(safe-area-inset-right) + 236px)); bottom: max(34px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; padding: 0;
+  border: 0; background: conic-gradient(var(--amber) calc(var(--p, 0) * 360deg), rgba(243, 238, 226, .5) 0); color: var(--paper); display: none; align-items: center; justify-content: center;
+  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 4px 0 rgba(4, 8, 18, .62) }
+.sty-wipe span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 84px; height: 84px; border-radius: 50%; background: rgba(14, 22, 38, .78); font: 800 15px/1.1 var(--sans) }
+.sty-wipe span small { font: 600 11px/1.1 var(--sans); opacity: .8; word-break: keep-all }
+.sty-wipe:active span { transform: translateY(3px) }
 .sty-wipe.on { display: flex }
 /* 문지르는 동안 화면을 가로지르는 연한 닦임 */
 .sty-wipe-fx { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .25s;

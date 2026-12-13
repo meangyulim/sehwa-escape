@@ -263,7 +263,7 @@
       "erase": "지우기",
       "wrong": "아닌가 보다.",
       "press": "누르기",
-      "syncWait": "다른 방 스위치를 {s}초 안에!",
+      "syncWait": "{s}초 안에 다른 방 스위치도 눌러야 해요!",
       "syncLate": "…아무 일도 없다.",
       "solved": "풀었다",
       "keyGot": "열쇠 조각 {k}",
@@ -290,9 +290,10 @@
       "tint": "틴트",
       "hood": "사복 후드",
       "earring": "귀걸이",
-      "noticeable": "눈에 잘 띈다",
+      "noticeable": "켜면 교무부장님 눈에 더 잘 띄어요",
       "mirror": "다시 바르기",
-      "wipe": "물티슈"
+      "wipe": "물티슈",
+      "wipeHint": "꾹 눌러 닦기"
     },
     "teamUnset": "조 미정 {n}명",
     "cocoaLeave": "일어나기",

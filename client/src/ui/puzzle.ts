@@ -5,6 +5,7 @@
 import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
+import { checkMark } from './check';
 import notes from '../../../data/notes.json';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
@@ -225,6 +226,21 @@ export function createPuzzle(o: PuzzleOpts) {
     body.classList.add('single');
   }
 
+  /** 쪽지 본문: ☑/□ 로 시작하는 줄은 메모·엔딩 체크리스트와 같은 상자 + .chk 로 그린다 */
+  function noteText(text: string): HTMLElement {
+    const p = h('div', 'nt-text');
+    for (const ln of text.split('\n')) {
+      const m = /^([☑☐□])\s*(.*)$/.exec(ln);
+      if (!m) { p.append(h('p', 'nt-line', ln)); continue; }
+      const row = h('p', 'nt-line nt-check');
+      const box = h('span', 'mr-box');
+      if (m[1] === '☑') box.append(checkMark(false));
+      row.append(box, h('span', undefined, m[2]));
+      p.append(row);
+    }
+    return p;
+  }
+
   // ---------- 쪽지 뷰어 ----------
   function showNote(pick?: string, lost = false) {
     const ids = lost ? ['lostbox'] : teamNotes.filter(id => NOTES[id]);
@@ -239,7 +255,7 @@ export function createPuzzle(o: PuzzleOpts) {
     const paint = () => {
       list.replaceChildren(...ids.map((id, i) => button(i === at ? 'note on' : 'note', String(i + 1), () => { at = i; paint(); })));
       const n = NOTES[ids[at]!]!;
-      page.replaceChildren(h('h3', undefined, n.title), h('p', 'nt-text', n.text));
+      page.replaceChildren(h('h3', undefined, n.title), noteText(n.text));
     };
     if (ids.length > 1) body.append(list); else body.classList.add('single');
     body.append(page);

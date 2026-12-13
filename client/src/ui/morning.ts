@@ -22,7 +22,7 @@ import { startRoom } from './transition';
 const M = { fadeIn: 0.9, arriveAt: 2.2, stepIn: 0.8, bowAt: 2.7, bowUp: 3.7, goneAt: 4.6, end: 5, speed: 1.6 } as const;
 /** camera: standing eye (clears the bags on the desks), how far back along the room (0 = board wall), vertical FOV of the cut,
  *  share of the turn from her toward the board, pitch (down, so the desks fill the lower half) */
-const CAM = { eye: 1.42, back: 0.62, fov: 56, toBoard: 0.42, pitch: -0.12 } as const;
+const CAM = { eye: 1.42, back: 0.62, fov: 56, toBoard: 0.42, pitch: -0.08 } as const;
 const DESK_TOP = 0.74;
 const START_FLOOR: FloorId = '5F';
 const ease = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };

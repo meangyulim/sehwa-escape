@@ -500,6 +500,7 @@ export function createNight(c: NightCtx) {
         lastSecond = seconds;
       }
       doors.update(serverNow());
+      document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
       if (caught) {
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         memoStep();

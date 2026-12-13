@@ -16,9 +16,12 @@
 .fin-paper.fin-small { width: min(38vw, 320px) }
 .fin-paper.fin-sheet { width: min(94vw, 760px); max-height: calc(100dvh - 40px) }
 .fin-paper.fin-sheet.few { width: min(80vw, 460px) }
+.fin-paper.fin-sheet:not(.few) .fin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.fin-title { margin: 0 0 10px; font: 800 24px/1.15 var(--serif); text-align: left }
 .fin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 16px 28px }
 /* 조 머리줄: 높이 고정(번호가 있든 없든 같은 줄에 선다) */
 .fin-head { display: flex; align-items: center; gap: 8px; height: 30px; border-bottom: 1.5px solid var(--ink-faint) }
+.fin-rank:empty { display: none }
 .fin-rank { flex: none; box-sizing: border-box; width: 26px; height: 26px; margin-left: -2px; font: var(--hand-bold) 18px/23px var(--hand); color: var(--stamp); text-align: center }
 .fin-rank:not(:empty) { border: 1.6px solid var(--stamp); border-radius: 52% 46% 50% 48%; transform: rotate(-8deg) }
 .fin-tname { font: 700 17px/1 var(--serif); color: var(--ink) }
@@ -45,7 +48,7 @@
 .fin-night[data-off='4'] img { filter: brightness(.44) saturate(.76) }
 /* 교무실 창(그림 497~605 × 910~980 / 1920×1080): 꺼지면 옆 창과 같은 남색 유리 + 창살, 벽에 번진 호박색도 식는다 */
 .fin-win, .fin-spill { position: absolute; opacity: 0; transition: opacity .22s ease-in }
-.fin-win { left: 25.85%; top: 84.2%; width: 5.7%; height: 6.6%;
+.fin-win { left: 25.7%; top: 84%; width: 6.0%; height: 7.1%;
   background: linear-gradient(90deg, transparent 48.4%, #6f7888 48.4% 51%, transparent 51%), linear-gradient(180deg, transparent 23%, #6f7888 23% 26.5%, transparent 26.5%),
     linear-gradient(172deg, #2a3c60, #1a2846 60%, #15203a); filter: brightness(.5) }
 .fin-spill { left: 22.5%; top: 78.5%; width: 12.5%; height: 18%; background: radial-gradient(closest-side, rgba(70, 92, 150, .85), rgba(70, 92, 150, 0)); mix-blend-mode: multiply }
@@ -57,10 +60,14 @@
 
 @media (max-height: 460px) {
   .paper.fin-paper { padding: 14px 14px 12px; overflow: hidden auto }
-  .paper.fin-paper::before, .paper.fin-paper::after { display: none }
+  .paper.fin-paper::after { display: none }
   .fin-paper.fin-sheet { width: min(96vw, 820px) }
+  .paper.fin-paper { padding-top: 22px }
+  .paper.fin-paper::before { display: block; top: 4px; width: 46px; height: 14px }
+  .fin-title { font-size: 19px; margin-bottom: 6px }
   .fin-names li, .fin-last { min-height: 24px; font-size: 17px }
-  .fin-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px }
+  .fin-grid, .fin-paper.fin-sheet:not(.few) .fin-grid { gap: 6px 14px }
+  .fin-paper.fin-sheet.few .fin-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) }
   .fin-head { height: 26px }
   .fin-last { margin-top: 8px; padding-top: 6px; font-size: 19px }
   .fin.door .fin-paper.fin-small { top: 14%; width: min(34vw, 260px) }
