@@ -11,6 +11,24 @@ function std(color: number, rough: number, s: SurfaceOpts, extra: THREE.MeshStan
   return applySurface(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }), s);
 }
 
+/** 계단참 창 너머(T5-2a r3, Neon '계단참 창 단색 평면'): 위가 짙고 지평선이 밝은 하늘 + 먼 지붕선 실루엣 + 창 불빛 몇 개.
+ *  흑백 바탕이라 색은 시간대 하늘빛(moonGlow 와 같은 winGlow)이 곱해진다. 노드 테스트(document 없음)에서는 텍스처 없이 단색 */
+function skyWindowTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const W = 256, H = 160, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#5a5a5a'); sky.addColorStop(0.62, '#c8c8c8'); sky.addColorStop(0.74, '#e6e6e6');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1e1e1e';
+  let x = 0, k = 0;
+  while (x < W) { const w = 18 + ((k * 37) % 30), h = 26 + ((k * 53) % 34); g.fillRect(x, H - h, w, h); x += w + ((k * 11) % 6); k++; }
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 9; i++) g.fillRect((i * 71 + 13) % (W - 6), H - 12 - ((i * 29) % 20), 3, 3);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** HDR 발광색(블룸이 집어 가도록 1 이상). */
 function glow(color: number, k: number, fog = true): THREE.MeshBasicMaterial {
   const c = new THREE.Color(color).multiplyScalar(k);
@@ -51,12 +69,16 @@ export function createMaterials() {
     officeGlow: glow(0xffd8a0, 1.7),
     /** 화장실 거울: 환경맵 없이 어두운 광택면(밤에는 간접조명 테두리만 빛난다) */
     mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, metalness: 0.1, emissive: 0x1a222e }),   // 반사 대신 위가 밝은 회청 그라디언트(버텍스 색): 검은 판으로 보이지 않게
-    screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2 }),
+    screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2, emissive: 0x0d1117 }),   // T5-2a r3: 순흑 판이 저품질 아침·낮에 구멍처럼 보였다 — 꺼진 화면의 아주 옅은 회남색
     // 유도등은 안개를 뚫고 보인다 (길 안내). 초록이 하얗게 타지 않도록 1.3배까지만(저품질에도 초록 유지), 그림은 흰 발광
     exitGlow: glow(PAL.exitGlow, 1.3, false),
     exitWhite: glow(0xeefff4, 0.95, false),   // r2: 블룸에 기호가 뭉개졌다
     warmGlow: glow(PAL.warm, 2.4),
     moonGlow: glow(PAL.moon, 1.6),
+    /** 계단참 창 하늘(위 skyWindowTexture). 색은 moonGlow 와 함께 시간대를 따른다(art/index.ts frame) */
+    skyWin: Object.assign(glow(PAL.moon, 1.6), { map: skyWindowTexture() }),
+    /** 피아노 뚜껑 안쪽 면에 비친 달빛(T5-2a r3): moonGlow 보다 훨씬 옅게 — 광택 검정 위의 반사로 읽히고 발광 띠로 뜨지 않게 */
+    lidSheen: glow(0x8a9cc8, 0.4),
     /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
     wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),

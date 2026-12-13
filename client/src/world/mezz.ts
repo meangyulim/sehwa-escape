@@ -166,13 +166,13 @@ function buildHall(rm: Rm): void {
   solid(rm, rm.cx, sz, rm.w, sd, 1.1);
   for (const e of [-1, 1]) for (let k = 0; k < 4; k++) blk(rm, 1.0, 0.27 * (k + 1), 0.4, rm.cx + e * (rm.w / 2 - 1.2), 0, rm.z0 + sd + 0.2 + (3 - k) * 0.4, STAGE_D, STAGE);
   for (const e of [-1, 1]) solid(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.z0 + sd + 0.2 + 0.6, 1.0, 1.6, 1.08);   // 무대 옆 계단(T3-30)
-  // 붉은 커튼(뒤·양옆): 주름 = 폭이 다른 세로 판 교대
+  // 붉은 커튼(뒤·양옆): 주름 = 폭이 다른 세로 판 교대. T5-2a r3: 한 단 밝게(차가운 대기 화면 빛 아래 검은 남색으로 가라앉았다, Neon 3단계)
   const n = Math.floor(rm.w / 0.5);
-  for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.42, H - 1.3, 0.16), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
-  for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
+  for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.42, H - 1.3, 0.16), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
+  for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
   // 무대 옆 커튼 통로(은신처 m45-hall-h1, T3-59): 서쪽 벽과 무대 계단 사이 좁은 틈을 바닥까지 닿는 주름 커튼 두 줄로 감싼다. 트인 쪽은 남쪽 홀(통로 길이 2.6m)
   for (const [cxp, off] of [[rm.x0 + 0.06, 0], [rm.x0 + 0.64, 1]] as const) for (let k = 0; k < 6; k++) {
-    rm.b.add('props', at(paint(box(0.06, 2.8, 0.42), (k + off) % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), cxp, rm.base + 1.4, rm.z0 + sd + 0.21 + k * 0.5));
+    rm.b.add('props', at(paint(box(0.06, 2.8, 0.42), (k + off) % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), cxp, rm.base + 1.4, rm.z0 + sd + 0.21 + k * 0.5));
   }
   // 대형 스크린(희미한 대기 화면)
   rm.b.add('props', at(paint(rbox(10.2, 5.0, 0.08, 0.02), 0x15171a), rm.cx, rm.base + 4.6, rm.z0 + 0.55));

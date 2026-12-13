@@ -153,7 +153,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   // 층참 창(하늘빛): 반층 방이 붙은 계단은 뒷벽에 문이 있어 창이 없다. 층참(+dy)에서 눈높이에 맞춘다
   if (!hasMezz && ctx.floor.id !== 'B1') {
     const wy = Math.min(2.9, dy + 1.1);
-    b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));
+    b.add('skyWin', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));   // 하늘 + 먼 지붕선(T5-2a r3: 단색 발광 판이었다)
     P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + hw / 2 + 0.2, Y(wy - 0.5), zN + T / 2 + 0.03);
   }
   // 옅은 하늘빛(복도 끝 '빛의 문' 구도)
@@ -181,7 +181,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     if (down === 'B1') emergencyLamp(-dy);
     else if (info.downSelf) {
       const wy = Math.min(2.9, dy + 1.1) - 2 * dy;
-      b.add('moonGlow', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));
+      b.add('skyWin', at(box(1.6, 1.0, 0.02), x0 + hw / 2 + 0.2, Y(wy), zN + T / 2 + 0.01));   // 하늘 + 먼 지붕선(T5-2a r3: 단색 발광 판이었다)
       P.place(b, P.windowFrame(1.6, 1.0, 2, [], 0.06), x0 + hw / 2 + 0.2, Y(wy - 0.5), zN + T / 2 + 0.03);
       glowWall(-dy, Math.min(2.9, dy + 1.1) - dy + 0.5);
     }

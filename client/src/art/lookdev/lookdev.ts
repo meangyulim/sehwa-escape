@@ -157,6 +157,7 @@ if (v?.friend) {
 }
 if (params.has('style')) friend.setStyle(Number(params.get('style')));
 if (params.has('tint')) friend.setTintAmount(Number(params.get('tint')));   // 틴트 닦기 중간 단계 확인(T4-7 연출용)
+if (params.has('wipe')) friend.setWipe(Number(params.get('wipe')));   // 물티슈 한 컷(T5-2a r3): 0~1 닦은 정도
 
 // 교무부장님 순찰 (자유 이동 모드): 계단으로 올라와(빛이 먼저) 복도를 걷고, 2-3 앞문에서 멈춰 랜턴을 들어 들여다본 뒤 되돌아간다.
 // 걷는 리듬은 일정하게(메트로놈). 속도는 constants.

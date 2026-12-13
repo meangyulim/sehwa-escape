@@ -967,6 +967,17 @@ function buildMusic(rm: Rm): void {
     const ca = Math.cos(lidA), sa = Math.sin(lidA);
     rm.b.add('moonGlow', at(box(len, 0.004, wd), hx - (lidL / 2) * ca + 0.017 * sa, hy + (lidL / 2) * sa + 0.015 + 0.017 * ca, pz + zo, 0, 0, -lidA));
   }
+  // 몸통 옆면 광택(T5-2a r3): 문 쪽 시점에서는 몸통 옆면이 화면을 차지한다 → 네 면 윗모서리 가는 반사 선 + 가운데 넓고 옅은 반사 띠
+  for (const [w, d, ox, oz] of [[1.42, 0.004, 0, -1.052], [1.42, 0.004, 0, 1.052], [0.004, 2.12, -0.702, 0], [0.004, 2.12, 0.702, 0]] as const) {
+    rm.b.add('lidSheen', at(box(w, 0.01, d), px + ox, rm.base + 0.905, pz + oz));
+    rm.b.add('lidSheen', at(box(w * 0.82 || 0.004, 0.022, d * 0.82 || 0.004), px + ox * 1.001, rm.base + 0.79, pz + oz * 1.001));
+  }
+  // 뚜껑 안쪽 면(문 쪽 시점에서 보이는 면)에 비친 창의 달빛(T5-2a r3: 문에서는 뚜껑 윗면이 안 보여 가장자리 한 줄만 읽혔다).
+  // 넓고 옅은 띠 하나 + 가는 띠 하나, 뚜껑 끝으로 갈수록 끊기게 길이를 다르게
+  for (const [zo, len, wd, off] of [[-0.15, 1.15, 0.22, 0.0], [0.42, 0.9, 0.04, 0.12], [-0.62, 0.7, 0.025, 0.25]] as const) {
+    const ca = Math.cos(lidA), sa = Math.sin(lidA), c = lidL / 2 - off / 2;
+    rm.b.add('lidSheen', at(box(len, 0.003, wd), hx - c * ca - 0.017 * sa, hy + c * sa + 0.015 - 0.017 * ca, pz + zo, 0, 0, -lidA));
+  }
   rm.b.add('props', at(paint(box(0.03, 0.62, 0.03), 0x3a3f47), px - 0.05, hy + 0.31, pz));
   rm.b.add('props', at(paint(box(0.05, 0.05, 1.9), 0x2a2d33), hx, hy + 0.02, pz));
   for (const [dx, dz] of [[-0.55, -0.9], [-0.55, 0.9], [0.5, 0]] as const) rm.b.add('lacquer', at(paint(cyl(0.04, 0.03, 0.72, 6), 0x2c2f37, 0x15171a), px + dx, rm.base + 0.36, pz + dz));
@@ -1088,6 +1099,14 @@ function buildBroadcast(rm: Rm): void {
   rm.b.add('metal', at(cyl(0.012, 0.012, 0.5, 5), cx - 0.1, rm.base + 1.0, rm.cz - 1.2, 0, 0, 0.0));
   rm.b.add('props', at(paint(sphere(0.045, 8, 6), 0x15171a), cx - 0.1, rm.base + 1.28, rm.cz - 1.2));
   for (let k = 0; k < 3; k++) sq(rm, 0.03, 0.3, 0.42, cx - 0.4, 0.98, rm.cz - 0.8 + k * 0.8, 0x15171a);
+  // T5-2a r3 빛 한 점: 믹서 뒷단 레벨 미터 8채널(초록 3·호박 1·빨강 1, 채널마다 켜진 높이가 다르다 = 누가 방금까지 틀어 둔 음악) + 가운데 모니터 대기 화면(옅은 남색)
+  for (let c = 0; c < 8; c++) {
+    const lv = [3, 2, 4, 1, 3, 5, 2, 3][c]!;
+    for (let u = 0; u < lv; u++) rm.b.add(u < 3 ? 'exitGlow' : u < 4 ? 'warmGlow' : 'ledRed', at(box(0.012, 0.014, 0.05), cx + 0.36, rm.base + 0.9 + u * 0.022, rm.cz - 0.6 + c * 0.17));
+  }
+  rm.b.add('lidSheen', at(box(0.004, 0.24, 0.38), cx - 0.384, rm.base + 1.13, rm.cz));
+  // 방음 스펀지 결: 패널마다 가로 홈 3줄(평면 판으로 보이지 않게)
+  for (let k = 0; k < Math.floor(rm.d / 0.6); k++) for (let j = 0; j < 3; j++) for (let g = 0; g < 3; g++) sq(rm, 0.012, 0.025, 0.5, rm.x0 + 0.066, 0.62 + j * 0.6 + g * 0.15, rm.z0 + 0.4 + k * 0.6, 0x1c2128);
   inst(rm, meshChair(0x2f343c), [{ x: cx + 1.0, y: rm.base, z: rm.cz - 0.4, ry: face(-1, 0) }, { x: cx + 1.0, y: rm.base, z: rm.cz + 0.7, ry: face(-1, 0) }]);
   // 'ON AIR' 표시등(문 위 벽)
   const t = textTexture([{ text: 'ON AIR', x: 128, y: 40, size: 44, color: '#fff0ec' }], 256, 80, '#a01818');

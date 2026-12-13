@@ -8,6 +8,8 @@ import { quality, type Tier } from './quality';
 import { createCharacter as makeChar, type CharKind, type CharOpts, type Character } from './characters';
 import { SURFACE_UNIFORMS } from './surface';
 
+const SCREEN_NIGHT = new THREE.Color(0x0d1117), SCREEN_DAY = new THREE.Color(0x3a414b);
+
 export interface Art {
   readonly materials: Materials;
   readonly rig: LightRig;
@@ -93,6 +95,9 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       rig.update(dt);
       // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘
       materials.moonGlow.color.copy(rig.effective.winGlow).multiplyScalar(rig.effective.winGlowK);
+      materials.skyWin.color.copy(materials.moonGlow.color);
+      // 꺼진 TV·모니터 화면(T5-2a r3): 낮·아침에는 방 빛이 비쳐 회남색, 밤에는 거의 검정(저품질 아침에 구멍처럼 보였다)
+      materials.screen.emissive.copy(SCREEN_NIGHT).lerp(SCREEN_DAY, SURFACE_UNIFORMS.uDay.value);
       post.render(rig.effective, time);
     },
     async compile() {

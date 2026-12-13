@@ -61,6 +61,9 @@ export interface Character {
   setGym(on: boolean): void;
   /** 틴트 닦기 연출(T4-7): 1 = 다 바른 색, 0 = 지워져 원래 입술. 틴트 비트가 켜져 있을 때만 보인다 */
   setTintAmount(k: number): void;
+  /** 잡힌 뒤 물티슈 한 컷(T5-2a r3, T4-7에서 넘김): k = 닦은 정도 0~1(서버 wipe hold 진행). 0 < k < 1 동안 오른손이 흰 물티슈를 들고 입가를 좌우로 닦고,
+   *  틴트는 1 − k 로 옅어진다. 0 또는 1 이면 손을 내린다(1 = 다 지워짐). 교무부장님은 무시. 물티슈 메시는 처음 부를 때 만든다(드로콜 +1, 닦는 동안만) */
+  setWipe(k: number): void;
   /** speed = 실제 이동 속도(m/s). 걸음 주기를 맞춘다 */
   update(dt: number, speed: number): void;
   /** art 내부용(index.ts tierChar): 저품질이면 앉은 사람의 외곽선을 끈다(대기석 8명이 저품질 드로콜 150 안) */
@@ -775,7 +778,7 @@ function aimArm(arm: THREE.Group, from: THREE.Vector3, to: THREE.Vector3): void 
 }
 const ease = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 
-const RAISE = new THREE.Vector3(), THRUST = new THREE.Vector3(), LOWER = new THREE.Vector3();
+const RAISE = new THREE.Vector3(), THRUST = new THREE.Vector3(), LOWER = new THREE.Vector3(), WIPE = new THREE.Vector3();
 /** 코코아 김: 두 줄기 물결(캔버스 한 장, 모든 머그 공용) */
 let steamM: THREE.MeshBasicMaterial | null = null;
 function steamMat(): THREE.MeshBasicMaterial {
@@ -896,6 +899,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const ta = { ...wa };
   let lightBase = BASE_INT;
   let wasSit = false, lowTier = false;
+  let wipeT = 0, wipeW = 0, tissue: THREE.Mesh | null = null;
   const refreshOutline = () => { const off = lowTier && wasSit; root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material === outlineMat) m.visible = !off; }); };
 
   const ch: Character = {
@@ -932,6 +936,17 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     setLowTier(low) { if (low !== lowTier) { lowTier = low; refreshOutline(); } },
     setTintAmount(k) { r.style?.tint(k); },
     setGym(on) { r.style?.gym(on); },
+    setWipe(k) {
+      if (chaser) return;
+      const v = Math.max(0, Math.min(1, k));
+      wipeT = v > 0 && v < 1 ? 1 : 0;
+      r.style?.tint(1 - v);
+      if (wipeT && !tissue) {
+        const g = new THREE.BoxGeometry(0.07, 0.05, 0.012); g.rotateX(0.3);
+        tissue = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.9 }));
+        tissue.visible = false; r.torso.add(tissue);
+      }
+    },
     setWarmth(v) {
       warmth = Math.min(1, Math.max(0, v));
       if (warmLight) {
@@ -973,6 +988,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       }
       target.move = Math.min(1, speed / 1.2);
       const k = 1 - Math.exp(-dt * 8);
+      wipeW += (wipeT - wipeW) * k;
       for (const key of Object.keys(w) as (keyof typeof w)[]) w[key] += (target[key] - w[key]) * k;
       // 상태 자세는 조금 더 천천히(약 0.3~0.4초): 랜턴이 '휙' 순간이동하지 않고 들려 올라가는 게 보이게
       const ka = 1 - Math.exp(-dt * 6.5);
@@ -1059,6 +1075,11 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
           .lerp(pump, ease(w.run)).lerp(pray, ease(w.pray * (1 - w.run))).lerp(crouchHug, ease(w.crouch))
           .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch)).lerp(opening, opK).lerp(offer, ofK)
           .lerp(cup, Math.max(sitK, hasMug ? 1 - w.move : 0));
+        // 물티슈(setWipe): 오른손이 입가로 올라와 좌우로 문지른다. 물티슈는 손끝 바로 앞
+        if (side === 1 && wipeW > 0.001) {
+          p.lerp(WIPE.set(0.03 + Math.sin(t * 9) * 0.03, sy + 0.2, 0.3), ease(wipeW));
+          if (tissue) { tissue.visible = wipeW > 0.3; tissue.position.set(p.x - 0.01, p.y + 0.015, p.z + 0.035); }
+        }
         if (hasLantern && side === 1) {
           // 의심: 머리 위로 들어 비춘다. 팔이 짧은 2.5등신이라 팔을 늘리고, 랜턴은 손 위에 받쳐 든다(아래 오프셋)
           p.lerp(RAISE.set(sx + 0.2, sy + 0.56, 0.08), aR);   // 옆으로 비껴 올려야 팔이 머리에 가리지 않는다
@@ -1067,7 +1088,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         }
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
         aimArm(arm, from, p);
-        arm.scale.y = 1 + Math.max(0, Math.min(0.5, p.distanceTo(from) / L - 1)) * Math.max(ease(w.hide), side === 1 && hasLantern ? aR : 0, side === -1 ? ofK : opK);
+        arm.scale.y = 1 + Math.max(0, Math.min(0.5, p.distanceTo(from) / L - 1)) * Math.max(ease(w.hide), side === 1 && hasLantern ? aR : 0, side === -1 ? ofK : opK, side === 1 ? ease(wipeW) : 0);
         if (hasLantern && side === 1) handR.copy(p);
       }
       if (r.bag) {
