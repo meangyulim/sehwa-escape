@@ -4,6 +4,7 @@ import type { fakeNet } from './fakeNet';
 import type { GameStart } from './game';
 import { full, label, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
+import { waitMusic } from '../audio/scenes';
 
 export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
   const { signal } = net;
@@ -18,13 +19,14 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const people = cover.querySelector<HTMLElement>('.count')!;
   const noteEl = cover.querySelector<HTMLElement>('.wait-note')!;
   const board = cover.querySelector<HTMLElement>('.wait-note + div')!;
-  signal.addEventListener('abort', () => clearTimeout(noteTimer), { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(noteTimer); waitMusic(false); }, { once: true });
   function say(text: string) {
     note = text; noteEl.textContent = text;
     clearTimeout(noteTimer);
     noteTimer = window.setTimeout(() => { note = ''; noteEl.textContent = ''; }, 2600);
   }
   function render() {
+    waitMusic(phase === 'lobby');     // SOUND.md: wait music only for the earphone copy (the class speaker is the teacher screen)
     title.textContent = phase === 'ended' ? ui.phase.ended : mine() ? ui.waitStart : ui.pickTeam;
     people.textContent = label(ui.connected, players.length);
     noteEl.textContent = note;

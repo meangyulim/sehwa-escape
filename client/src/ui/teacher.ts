@@ -3,6 +3,7 @@ import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
+import { broadcastChime, dayCut, nightOpen, results, stopAllScenes, waitMusic } from '../audio/scenes';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
 import { teacherWatch } from './teacherWatch';
@@ -68,6 +69,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     dialog.showModal();
   }
   function render() {
+    waitMusic(phase === 'lobby');     // the class speaker plays the waiting music (SOUND.md); the sound button turns it on
     get('strong').textContent = phase === 'intro' ? ui.day : ui.phase[phase];
     start.textContent = phase === 'ended' ? ui.newRound : ui.start;
     start.disabled = phase !== 'lobby' && phase !== 'ended';
@@ -142,11 +144,17 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   net.on('roster', m => { players = m.players; map?.draw(); render(); });
   net.on('phase', m => {
     if (phase === 'lobby' && m.phase !== 'lobby') ensureMap();
+    if (m.phase === 'playing' && (phase === 'intro' || phase === 'lobby')) nightOpen(false);
     phase = m.phase; endsAt = m.endsAt; tick(); render();
   });
   net.on('board', m => { board = m.teams; render(); });
   net.on('error', m => { get('[role=alert]').textContent = ui[m.code]; });
-  net.on('end', m => { board = m.teams; phase = 'ended'; clearInterval(timer); tick(); render(); });
+  // class speaker: the day cut's bell and air, the five-minute chime, then the result sheet's pen (SOUND.md; no music at the end)
+  let stopCut = () => {};
+  net.on('intro', m => { stopCut(); stopCut = dayCut((m.ts - m.at) / 1000); });
+  net.on('announce', m => { if (m.kind === 'timeWarn') broadcastChime(); });
+  net.signal.addEventListener('abort', () => { stopCut(); stopAllScenes(); }, { once:true });
+  net.on('end', m => { board = m.teams; phase = 'ended'; results(m.teams.filter(t => t.escapedRank !== null).length); clearInterval(timer); tick(); render(); });
   tick();
   render();
 }

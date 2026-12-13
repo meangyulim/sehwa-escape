@@ -4,6 +4,7 @@ import './ui/noZoom';
 const query = new URLSearchParams(location.search);
 const mode = query.get('teacher') === '1' ? 'teacher' : query.get('mode') ?? 'lookdev';
 if (mode === 'teacher' || mode === 'lobby') void import('./ui/entry').then(m => m.enter(mode, query));
+if (mode === 'sound') void import('./audio/soundTest').then(m => m.soundTest());
 if (mode === 'world') void import('./world/dev');
 if (mode === 'player') void import('./player/demo');
 if (mode === 'lookdev') void import('./art/lookdev/lookdev');

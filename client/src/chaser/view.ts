@@ -7,6 +7,7 @@ import { CHASER_STATE } from '@sehwa/shared/protocol';
 import type { Art, Character, CharState } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { layout } from '../ui/session';
+import { surfaceAt } from '../audio/surface';
 
 export interface ChaserPose {
   floor: FloorId; x: number; z: number;
@@ -163,7 +164,7 @@ export class ChaserView {
       const run = this.speed > 3;
       this.stepAcc += moved;
       const stride = run ? STRIDE_RUN : STRIDE_WALK;
-      if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }); }
+      if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }, { surface: stair !== null ? 'stair' : surfaceAt(p.floor, this.x, this.z) }); }
     } else this.stepAcc = 0;
 
     if (!DEBUG_ICON) return;

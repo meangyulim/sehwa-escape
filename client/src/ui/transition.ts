@@ -12,7 +12,7 @@ import type { Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import type { World } from '../world';
 import { createChalkBoard } from './chalk';
-import { unlockHudAudio } from './hudAudio';
+import { dayCut } from '../audio/scenes';
 import type { RemoteView } from './remote';
 import { layout, ui, type Message, type Phase, type RoundNet } from './session';
 
@@ -38,21 +38,6 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpAngle = (a: number, b: number, u: number) => a + wrap(b - a) * u;
 /** Camera yaw (forward = (-sin, -cos)) that looks from (sx, sz) at (x, z). */
 const yawTo = (sx: number, sz: number, x: number, z: number) => Math.atan2(-(x - sx), -(z - sz));
-
-function ring() {
-  const ctx = unlockHudAudio();
-  if (!ctx) return;
-  [659, 523, 587, 392].forEach((hz, i) => {
-    const start = ctx.currentTime + i * .34;
-    const tone = ctx.createOscillator(), gain = ctx.createGain();
-    tone.frequency.value = hz;
-    gain.gain.setValueAtTime(.001, start);
-    gain.gain.exponentialRampToValueAtTime(.15, start + .015);
-    gain.gain.exponentialRampToValueAtTime(.0001, start + 1.3);
-    tone.connect(gain).connect(ctx.destination);
-    tone.start(start); tone.stop(start + 1.35);
-  });
-}
 
 /** The classroom the server seated me in (or, for a late joiner at the door, the nearest one). */
 function startRoom(x: number, z: number): RoomLayout | undefined {
@@ -99,7 +84,8 @@ export function startFlow(c: FlowCtx) {
   let cutting = false, dusk = false, done = false, showStory = true, cutOver = false;
   let board = null as ReturnType<typeof createChalkBoard> | null;
   let geo = null as ReturnType<typeof prepare> | null;
-  let lineUntil = 0, stepsDone = 0, nextStep = 0, belled = false, opened = false, cover = c.cover;
+  let lineUntil = 0, stepsDone = 0, nextStep = 0, opened = false, cover = c.cover;
+  let stopScore = () => {};     // the cut's bell and air (audio/scenes.ts), started with the cut clock
   const saidKeys = new Set<string>();
   const lineQueue: string[] = [];
   let lineFrom = 0;
@@ -151,6 +137,7 @@ export function startFlow(c: FlowCtx) {
     if (!s || !geo) { cutOver = true; return; }
     t0 = performance.now() - elapsed;
     cutting = true;
+    stopScore = dayCut(elapsed / 1000);
     ensureBoard(s);
     board?.setMode('day');
     art.setAct(1, true);
@@ -183,7 +170,6 @@ export function startFlow(c: FlowCtx) {
     if (!cutting || !geo) return;
     const t = (now - t0) / 1000;
     const s = seat ?? (c.welcome.pos ? { x: c.welcome.pos.x, z: c.welcome.pos.z } : { x: 0, z: 0 });
-    if (!belled && t < 1) { belled = true; ring(); }
     if (t < A0.open) { if (!caption.textContent) say(ui.dismissal, (A0.open - t) * 1000); saidKeys.add('dismissal'); }
     else if (!opened) {
       opened = true;
@@ -255,7 +241,7 @@ export function startFlow(c: FlowCtx) {
       root.classList.add('blackout');
     }
     if (t >= RULES.INTRO_S) { cutting = false; cutOver = true; }
-    if (!cutting) { remote.chaser.set(null); restoreDoor(); toNight(); }
+    if (!cutting) { remote.chaser.set(null); restoreDoor(); stopScore(); toNight(); }
   }
 
   // ---------- night ----------
@@ -326,6 +312,6 @@ export function startFlow(c: FlowCtx) {
       if (afterMs) setTimeout(() => { if (!net.signal.aborted) caption.textContent = ''; }, afterMs);
       else caption.textContent = '';
     },
-    dispose() { board?.dispose(); board = null; },
+    dispose() { stopScore(); board?.dispose(); board = null; },
   };
 }

@@ -20,7 +20,7 @@ export function createSpectatorScene(panel: HTMLElement) {
   scene.add(world.root);
   panel.prepend(renderer.domElement);
   const groundAt = (x:number,z:number,y?:number) => world.groundAt(x,z,y);
-  const remote = new RemoteView(art,scene,new GameAudio(),f => getFloor(layout,f).y,groundAt);
+  const remote = new RemoteView(art,scene,new GameAudio({ silent:true }),f => getFloor(layout,f).y,groundAt);
   let floor: FloorId | undefined, day: boolean | undefined, preset = '';
   let revision = -1, walls: Segment[] = [];
   let width = 0, height = 0;

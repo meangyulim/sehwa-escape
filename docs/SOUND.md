@@ -101,3 +101,21 @@ R-3 답변 전 기본안은 교실 스피커 한 곳과 학생 기기 30대다. 
 4. **겹침** — 학생 기기당 동시 12개, P0 두 자리 확보. 가까운 순으로 남기고 먼 P3부터 30 ms에 내린다. 같은 방의 형광등 여러 개는 하나로 묶는다. 걸음은 실제 이동 박에 맞추고 멈추면 다음 발 예약을 취소한다. 펜이 촘촘할 때는 앞 획 꼬리만 줄인다. 결과 진입 시 허용 목록을 펜·귀뚜라미 둘로 바꾼다.
 5. **로딩** — 첫 입력에서 오디오를 깨운다. 입장 필수 음원 0 B. 대기 중 각 경로에 필요한 낮 컷부터 받는다. `school, wait, paper, bell, heel-hall-a/b, step-tile-a/b, switch-off, fabric`을 모두 합쳐도 1,129,256 B다. 나머지는 장면별로 준비한다. 누락 시 컷이나 게임 시계를 늦추지 않는다. 일시정지·재접속 때 지난 신호는 재생하지 않는다.
 6. **다음 검증** — 교사와 학생 한 대씩으로 공통 종이 한 번만 나는지, 이어폰·끔에서 같은 전환을 따라가는지, 20초 경계의 구두와 계단 양층·승강기 한 층이 구분되는지 듣는다. 먼저 탈출한 조와 남은 조를 동시에 두고 B5·B6에 다른 소리가 새지 않는지 확인한다. 실제 30대의 음량은 R-3 답과 교실 청취 뒤 조정한다.
+
+## 구현 (H-24b · client-dev · 2026-12-13)
+
+**구조** `client/src/audio/` — `manifest.ts`(소리 표: 파일·버스·채널·dB·우선순위·가청 거리), `engine.ts`(AudioContext 하나, 표본 받기, 동시 12개·P0 2자리, 소프트 리미터, 모드별 허용, 선언한 반복음 유지), `gameAudio.ts`(`audio.play(name, pos?, opts?)` + `audio.sample(표본, pos?)`, 거리 감쇠·좌우·먹먹함, 파일이 없을 때의 구두·코코아 합성, 순찰 콧노래 합성), `scenes.ts`(장면별 한 줄 호출), `surface.ts`(바닥 재질), `soundTest.ts`. 화면 쪽은 `ui/soundButton.ts`(소리 버튼과 `data-sfx="paper"` 종이 소리), `ui/hudAudio.ts`(숨소리).
+
+**파일** `client/public/audio/*.mp3` 45개, 모노 24 kHz 64 kbps, 합계 821,289 B. 첫 로딩에는 넣지 않는다(첫 입력 뒤 `engine.preload()`: 컷에 필요한 `early` 표본 먼저, 나머지는 순서대로). 기기가 낼 수 없는 채널(학생 스피커의 공통 음악, 교사의 개인 소리)은 받지 않는다. 받기 실패·늦음은 무음이고 장면 시계를 늦추지 않는다. 원본은 저장소 밖 `sehwa-sound-src\trial\*.wav`를 `ffmpeg -ac 1 -ar 24000 -c:a libmp3lame -b:a 64k`로 변환했다.
+
+**누가 듣나** 채널 `personal`(학생 기기, 스피커·이어폰), `common`(교사 화면 = 교실 스피커, 학생은 이어폰일 때만 동기 사본), `both`(결과 펜·귀뚜라미·열쇠: 교사와 끄지 않은 학생). 학생 기본 = 스피커, 버튼으로 스피커 → 이어폰 → 끔. 교사 기본 = 꺼짐, 버튼으로 켜고 끈다. 설정은 기기의 localStorage `sehwa.sound`. 끔이면 master 0 + 반복음 중단, 복귀하면 선언된 반복음만 다시 튼다. 관전 화면의 `GameAudio({silent:true})`는 아무것도 내지 않는다. 교실 공통 음악은 벽시계(Date.now)에 맞춰 시작 위치를 정해 30대가 어긋나지 않게 했다(`wait` 20초 켜고 20초 쉼).
+
+**장면 연결**(호출 위치) 대기 `lobby.ts`·`teacher.ts` → `waitMusic` · 낮 컷 `transition.ts`/`teacher.ts` → `dayCut`(종 두 음, school·fluor, 종이·분필, 13초 소등; 늦으면 지난 일회음은 건너뛰고 켜져 있어야 할 공기만 합류) · 밤 시작 `night.start` → `nightOpen`(천, school 낮게, wind, 60초 뒤 night 앞 5초) · 막 전환 `game.ts` onFloorChange → `actMusic`(2막 night, 3막 home, 한 번씩) · 숨음·추격 대상 → `tension`(음악·공기 −14 dB) · 잡힘 → `caughtOffice`(머그, 포트), 풀림 → `leaveOffice`(+구출 key) · 5분 전 `announce timeWarn` → `broadcastChime`(공통), 유인 방송은 대상 층 기기에서만 · 조 탈출 `teamStatus escapedRank` → `escaped` · 끝 `end` → `results`(음악 없음, 펜 + 귀뚜라미).
+
+**서버 신호를 그대로 따른 소리** `game.ts`: S `noise`(같은 층·세계 전원에게 옴) → door=slide, doorSlam=rail+slam(0.8초 뒤), blind, chair, chalk=chalk-hit, elevator=ding, puzzleFail=drum, land(남의 착지만); S `obj` → lightSwitch, snack, faucet(틀면 `tap` 반복, 끄거나 층을 바꾸면 중단). 퍼즐 성공 `puzzleResult.ok` → key (정답 음을 들려주지 않는다). 본인 발소리는 서버와 무관하게 클라에서 한 보폭마다(`night.ts ownSteps`, 웅크림·은신·공중 무음), 남의 발소리는 달리기 자세만 1.1 m마다(`remote.ts`, 12 m), 구두는 `view.ts`가 재질(복도·마루·계단)을 골라 보낸다.
+
+**허용한 구역 밖 수정(audio.play 호출 줄 등)** `chaser/view.ts` 구두 호출에 재질 인자, `ui/remote.ts`(남의 달리기 발소리), `ui/night.ts`·`ui/game.ts`·`ui/transition.ts`·`ui/lobby.ts`·`ui/teacher.ts`·`ui/entry.ts`·`ui/spectatorScene.ts`(위 연결). player·world·server·shared·net은 손대지 않았다. `data/lines.json`에 `ui.sound` 5줄(소리 버튼 이름)을 더했다.
+
+**확인** 소리 시험장 `?mode=sound`(파일 45개를 하나씩, 장면 큐, 구두 거리·좌우, 모드 전환). 시험: 모드·역할별 허용(학생 스피커 40개·교사 공통 5+개 받음), 이어폰 대기 음악 선언·시작, 교사 대기 음악 → 시작 → 종 두 음·교실 공기, 끔에서 모든 반복음 중단, 콘솔 오류 0.
+
+**아직 못 한 것** 실제 귀로 듣는 검수(Astra 짧은 청취: 음량 균형·mp3 반복 이음새, 특히 `wind`·`school`·`wait`), 학생 탭의 밤 단계 소리(이 개발 환경은 렌더 루프가 돌지 않아 낮 컷을 끝까지 못 돌렸다), iOS 실기기, 30대 동시 재생, R-3 답에 따른 기본 모드. 소리 버튼 문구에 쓰인 새 글자가 손글씨 글꼴에 없을 수 있다(fonts 다시 만들기 확인 필요).

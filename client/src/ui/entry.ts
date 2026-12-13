@@ -3,6 +3,8 @@ import { label, roundNet, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
 import { mountFullscreenButton, tryFullscreen } from './fullscreen';
+import { mountSoundButton, wireButtonSounds } from './soundButton';
+import { engine } from '../audio/engine';
 import './stage.css';
 import './entry.css';
 
@@ -91,6 +93,9 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   rotate.textContent = ui.rotate;
   document.body.append(root, rotate);
   mountFullscreenButton();
+  engine.setRole(teacher ? 'teacher' : 'student');
+  mountSoundButton();
+  wireButtonSounds();
 
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span><em>${texts[i]}</em></span></label>`).join('');

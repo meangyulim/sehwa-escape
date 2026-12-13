@@ -7,6 +7,7 @@ import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { ChaserView } from '../chaser/view';
+import { surfaceAt } from '../audio/surface';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from '../world/hold';
 import { layout } from './session';
 
@@ -17,11 +18,12 @@ export interface Viewer { floor: FloorId; x: number; z: number; self: number; fl
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean }
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
 const JUMP_M = 2;
+const RUN_STRIDE = 1.1;      // metres between two audible running steps of another student
 const SEAT_SNAP = 1.2;      // a caught student this close to a waiting-room seat is drawn sitting on it, facing the table
 const holdRoom = layout.floors.flatMap(f => f.rooms).find(r => isHoldRoom(r.id));
 const seats = holdRoom ? holdSeatsIn(holdRoom) : [];
@@ -35,7 +37,7 @@ export class RemoteView {
   private info: ChaserInfo | null = null;
   private last: Snapshot | null = null;
 
-  constructor(private readonly art: Art, private readonly scene: THREE.Scene, audio: GameAudio, private readonly floorY: (f: FloorId) => number,
+  constructor(private readonly art: Art, private readonly scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number,
     groundAt?: (x: number, z: number, nearY?: number) => number) {
     this.chaser = new ChaserView(art, scene, audio, floorY, groundAt);
   }
@@ -74,7 +76,7 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true, sat: false };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
@@ -108,6 +110,11 @@ export class RemoteView {
         ch.root.visible = state !== STATE_CODE.hidden && state !== STATE_CODE.escaped
           && (state !== STATE_CODE.asleep || id === v.spectator?.student)
           && Math.hypot(v.x - x, v.z - z) < SHOW_DIST;
+        // someone else's footsteps: only a run is heard (12 m, SOUND.md); a walk or a crouch is not
+        if (posture === 1 && !seat && ch.root.visible && step < JUMP_M) {
+          r.acc += step;
+          if (r.acc >= RUN_STRIDE) { r.acc -= RUN_STRIDE; this.audio.play('step', { x, z }, { surface: surfaceAt(v.floor, x, z), self: false }); }
+        } else r.acc = 0;
         ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
         ch.update(dt, seat ? 0 : speed);
       }

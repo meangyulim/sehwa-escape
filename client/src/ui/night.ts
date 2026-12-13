@@ -12,6 +12,8 @@ import lines from '../../../data/lines.json';
 import { actOf, type Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
+import { surfaceAt } from '../audio/surface';
+import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
 import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import type { World } from '../world';
@@ -71,6 +73,8 @@ export function createNight(c: NightCtx) {
   // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
   let hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
   let hintFrom: { x: number; z: number; yaw: number } | null = null;
+  // own footsteps (SOUND.md): one step per stride, none while crouching, hidden or in the air; tension music while hiding or chased
+  let stepAt: { x: number; z: number } | null = null, stepAcc = 0, tense = false, escapedHeard = false;
 
   const serverNow = () => offset === null ? Date.now() + skew : performance.now() + offset + skew;
   const team = () => c.players().find(p => p.id === me)?.team ?? 0;
@@ -174,6 +178,8 @@ export function createNight(c: NightCtx) {
     if (m.id === me) {
       caught = { releaseAt: m.releaseAt };
       standPending = false;
+      tension(false); tense = false; stepAt = null;
+      caughtOffice();
       cocoa.setRelease(m.releaseAt);
       return;
     }
@@ -190,12 +196,14 @@ export function createNight(c: NightCtx) {
     if (m.id === me) {
       caught = null; standPending = false;
       cocoa.hide();
+      leaveOffice();
+      if (m.by !== null) c.audio.sample('key');
       if (active && m.by !== null) speak(lines.rescueTalk[0]?.rescued ?? '');
       return;
     }
     if (!active || m.by === null) return;
     const info = c.players().find(p => p.id === m.id);
-    if (m.by === me) speak(lines.rescueTalk[0]?.rescuer ?? '');
+    if (m.by === me) { speak(lines.rescueTalk[0]?.rescuer ?? ''); c.audio.sample('key'); }
     else if (info && info.team === team()) {
       notify(noticeParts(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
     }
@@ -207,7 +215,19 @@ export function createNight(c: NightCtx) {
     if (!ci || Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) > CHASER.SIGHT) return;
     speak(m.line);
   });
-  net.on('announce', m => { if (active && m.kind !== 'story') notify(m.text, 2); });
+  net.on('announce', m => {
+    if (!active || m.kind === 'story') return;
+    notify(m.text, 2);
+    // B4 five-minute chime = common (class speaker / earphone). A lure broadcast rings only on the devices of the floor it names.
+    if (m.kind === 'timeWarn') broadcastChime();
+    else if (m.kind === 'broadcast' && (!m.floor || m.floor === player.floorId)) broadcastChime(true);
+  });
+  net.on('puzzleResult', m => { if (m.ok) c.audio.sample('key'); });     // a wrong answer is the drum at the object (server noise puzzleFail); the right sound never teaches the answer
+  net.on('teamStatus', ({ status }) => {
+    if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
+    escapedHeard = true; escaped();
+  });
+  net.on('end', m => { if (active) results(m.teams.find(t => t.team === team())?.escapedRank != null ? 1 : 0); });
   net.on('error', m => {
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {
@@ -245,6 +265,21 @@ export function createNight(c: NightCtx) {
     edge.set(false);
   }, { once:true });
 
+  /** The player's own shoes: one sample per stride on the floor they are on (the server never needs to know). */
+  function ownSteps() {
+    const p = player.pos, last = stepAt;
+    stepAt = { x: p.x, z: p.z };
+    if (!last || player.hiddenIn || player.crouching || player.airborne) { stepAcc = 0; return; }
+    const moved = Math.hypot(p.x - last.x, p.z - last.z);
+    if (moved > 2) { stepAcc = 0; return; }       // teleport (server correction, floor change)
+    stepAcc += moved;
+    const stride = player.running ? .95 : .72;
+    if (stepAcc < stride) return;
+    stepAcc -= stride;
+    const room = world.roomAt(p.x, p.z);
+    c.audio.play('step', undefined, { surface: room.type === 'stair' ? 'stair' : surfaceAt(player.floorId, p.x, p.z), self: true, extraDb: player.running ? 0 : -3 });
+  }
+
   /** A caught teammate within reach, while I stand free in the waiting room. */
   function findRescueTarget(): number {
     const snap = remote.snapshot;
@@ -276,6 +311,7 @@ export function createNight(c: NightCtx) {
     if (ci.mode === CHASER_STATE.PATROL && near && clock >= humAt) {
       humAt = clock + 12 + Math.random() * 8;
       speak(pick(chaserLines.patrolHum));
+      c.audio.play('chaserHum', { x: ci.x, z: ci.z });
     }
     if (!seenOnce && near && d > 0.01) {
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
@@ -304,6 +340,7 @@ export function createNight(c: NightCtx) {
       const s = spawn ?? (welcome.pos ? { ...welcome.pos } : null);
       if (s) place(s);
       c.hint.textContent = '';
+      nightOpen(late);
       // B0 keeps the screen black while the prologue is read; a late joiner just opens from black with one line (lines.lateJoin).
       const black = late ? LATE_BLACK_MS : FEEL.NIGHT_FADE_MS;
       openedAt = (black + 600) / 1000;
@@ -346,6 +383,9 @@ export function createNight(c: NightCtx) {
 
       const ci = remote.chaserInfo;
       edge.set(!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
+      const tenseNow = !!player.hiddenIn || (!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
+      if (tenseNow !== tense) { tense = tenseNow; tension(tense); }
+      ownSteps();
       chaserLinesStep();
 
       const target = findRescueTarget();

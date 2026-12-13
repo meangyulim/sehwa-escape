@@ -6,7 +6,9 @@ import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { actOf, createArt } from '../art';
-import { GameAudio } from '../audio/gameAudio';
+import { GameAudio, gainAt } from '../audio/gameAudio';
+import { engine } from '../audio/engine';
+import { actMusic } from '../audio/scenes';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
@@ -91,6 +93,48 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('obj', m => change(m.id,m.state));
   net.on('objs', m => m.s.forEach(([id,s])=>change(id,s)));
 
+  // ---------- sounds that follow the server (docs/SOUND.md): obj = light switch, tap, snack; noise = doors, blinds, chairs, chalk, lift, failed puzzles ----------
+  const objAt = new Map<string,{ kind:string; f:FloorId; x:number; z:number }>();
+  for (const f of layout.floors) for (const o of f.objects) objAt.set(o.id,{ kind:o.kind, f:f.id, x:o.pos.x, z:o.pos.z });
+  const taps = new Set<string>();
+  function stopTaps() { for (const k of taps) engine.clearLoop(k,.3); taps.clear(); }
+  net.on('obj', m => {
+    const o = objAt.get(m.id);
+    if (!o || o.f !== player.floorId) return;
+    const at = { x:o.x, z:o.z };
+    if (o.kind === 'lightSwitch') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
+    else if (o.kind === 'snack' && m.state === 'taken') audio.sample('snack');
+    else if (o.kind === 'faucet') {
+      const key = `tap:${m.id}`;
+      if (m.state === 'on') {
+        const level = gainAt(Math.hypot(o.x - player.pos.x, o.z - player.pos.z),8);
+        if (level > .02) { taps.add(key); engine.setLoop(key,{ name:'tap', level, fade:.1 }); }
+      } else { taps.delete(key); engine.clearLoop(key,.2); }
+    }
+  });
+  net.on('noise', m => {
+    if (m.f !== player.floorId) return;
+    const at = { x:m.x, z:m.z };
+    switch (m.kind) {
+      case 'door': audio.sample('slide', at); break;
+      case 'doorSlam': audio.sample('rail', at); audio.sample('slam', at, { delay:.8 }); break;
+      case 'blind': audio.sample('blind', at); break;
+      case 'chair': audio.sample('chair', at); break;
+      case 'chalk': audio.sample('chalk-hit', at); break;
+      case 'elevator': audio.sample('ding', at); break;
+      case 'puzzleFail': audio.sample('drum', at); break;
+      case 'land': if (Math.hypot(m.x - player.pos.x, m.z - player.pos.z) > .6) audio.sample('land', at); break;
+      default: break;
+    }
+  });
+  function hideSound(spot: string | null) {
+    if (spot === null) { audio.sample('fabric', undefined, { db:-4 }); return; }
+    const room = layout.floors.flatMap(f => f.rooms).find(r => spot.startsWith(`${r.id}-h`));
+    // classroom -h2 = the cleaning-tool cabinet, wc = stall door: a locker; the rest (lectern, bench, shelves, curtain) is cloth
+    if (room && ((room.type === 'classroom' && spot.endsWith('-h2')) || room.type === 'wc')) { audio.sample('locker-open'); audio.sample('locker-close',undefined,{ delay:.7 }); }
+    else audio.sample('fabric');
+  }
+
   const input = new InputState();
   const touch = new TouchControls(input,ui,root);
   const unbind = bindKeyboardMouse(input,canvas);
@@ -102,8 +146,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     renderer.forceContextLoss();
   }, { once:true });
   const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
-    onHide: spot => net.send({t:'hide',spot}), onLand: () => net.send({t:'land'}),
-    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); }
+    onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); }, onLand: () => { net.send({t:'land'}); audio.sample('land'); },
+    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); stopTaps(); }
   });
   player.setTerrain(world);
 
