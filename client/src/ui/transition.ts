@@ -40,7 +40,7 @@ const lerpAngle = (a: number, b: number, u: number) => a + wrap(b - a) * u;
 const yawTo = (sx: number, sz: number, x: number, z: number) => Math.atan2(-(x - sx), -(z - sz));
 
 /** The classroom the server seated me in (or, for a late joiner at the door, the nearest one). */
-function startRoom(x: number, z: number): RoomLayout | undefined {
+export function startRoom(x: number, z: number): RoomLayout | undefined {
   const rooms = layout.floors.find(f => f.id === START_FLOOR)?.rooms.filter(r => r.type === 'classroom') ?? [];
   let best: RoomLayout | undefined, bd = Infinity;
   for (const r of rooms) {

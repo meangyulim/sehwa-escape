@@ -345,7 +345,7 @@ export function createNight(c: NightCtx) {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
     escapedHeard = true; escaped();
   });
-  net.on('end', m => { ended = true; memo.setShown(false); if (active) results(m.teams.find(t => t.team === team())?.escapedRank != null ? 1 : 0); });
+  net.on('end', m => { ended = true; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {
@@ -474,7 +474,7 @@ export function createNight(c: NightCtx) {
       const black = late ? LATE_BLACK_MS : FEEL.NIGHT_FADE_MS;
       openedAt = (black + 600) / 1000;
       setTimeout(() => {
-        if (signal.aborted) return;
+        if (signal.aborted || ended) return;
         c.root.classList.remove('blackout', 'dismissed');
         if (late) {
           c.root.querySelector('.caption')!.textContent = lines.lateJoin[0] ?? '';

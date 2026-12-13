@@ -18,6 +18,8 @@ import { startFlow } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
 import { createWorldPrompt } from './worldPrompt';
+import { createFinale } from './finale';
+import { createMorning } from './morning';
 import { RemoteView, type Snapshot } from './remote';
 
 const START_FLOOR: FloorId = '5F';
@@ -179,8 +181,21 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     root, net, welcome, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
     hideStory: after => flow.hideStory(after), players: () => players, stateOf: id => states.get(id)!
   });
+  // T4-3: the ending (B5 door, B6 checklist, B7 epilogue) is a 2D paper layer; the morning cut is the only 3D part after the end
+  let seatPos: { x: number; z: number } | null = start.seat ? { x: start.seat.x, z: start.seat.z } : welcome.pos ? { x: welcome.pos.x, z: welcome.pos.z } : null;
+  net.on('correct', m => { if (m.why === 'spawn') seatPos = { x: m.x, z: m.z }; });
+  const fadeEl = root.querySelector<HTMLElement>('.fade')!;
+  const morning = createMorning({
+    scene, camera, art, world, remote, audio, seat: () => seatPos, self: welcome.you, players: () => players,
+    fade: (black, seconds) => { fadeEl.style.transitionDuration = `${seconds}s`; root.classList.toggle('blackout', black); },
+  });
+  const finale = createFinale({
+    root, net, audio, me: welcome.you, team, players: () => players, signal,
+    notesMax: new Set((welcome.memo ?? []).map(s => s.note).filter(Boolean)).size || 7,
+    morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; morning.start(buns, done); },
+  });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
-  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow } });
+  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow, finale, morning } });
 
   // T3-21d: compile every shader now, in parallel (KHR_parallel_shader_compile), while the 2D cover / black screen is in front.
   //  Drawing a material whose shader is not ready blocks the main thread until it is (3~4 s on the first cut frame), so nothing is
@@ -196,8 +211,12 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   function frame(now:number) {
     const dt = Math.min(.1,(now-prev)/1000);
     prev = now;
-    if (signal.aborted || flow.ended) return;
+    if (signal.aborted) return;
     requestAnimationFrame(frame);
+    if (flow.ended) {     // after the end only the morning cut draws (finale.ts); the rest is paper over black
+      if (morning.active && warm) { time += dt; morning.tick(dt,now); world.update(dt,time,camera.position); art.frame(dt,time); }
+      return;
+    }
     if (flow.paused) return;      // the paused sound is handled by the flow (pauseSound)
     if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
