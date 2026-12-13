@@ -1,7 +1,8 @@
 import { RULES } from '@sehwa/shared/constants';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
-import { clock, colors, duration, full, label, members, teamName, ui, type Message, type RoundNet } from './session';
+import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
+import { renderBoard } from './teamBoard';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
 import { teacherWatch } from './teacherWatch';
@@ -14,13 +15,19 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   let players = welcome.players;
   let { phase, endsAt } = welcome;
   let board: TeamStatus[] = [];
-  const count = welcome.teams;
-  const teams = Array.from({ length: count }, (_, i) => i+1);
+  let count = welcome.teams, mode = welcome.mode ?? 'shared';
+  const teams = () => Array.from({ length: count }, (_, i) => i+1);
   root.innerHTML = `<div class="desk">
     <header><strong class="stamp"></strong><time></time>
       <div><button class="key amber" data-sfx="paper">${ui.start}</button><button class="key" data-sfx="paper">${ui.pause}</button><button class="key" data-sfx="paper">${ui.end}</button></div>
     </header>
     <div class="desk-sheets">
+    <section class="paper tape two lobbyboard" hidden>
+      <h2><span class="attendance"></span><span class="unassigned"></span><span role="alert"></span></h2>
+      <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend>${[4,5,6].map(n => `<button type="button" class="key" data-teams="${n}">${label(ui.teamName,n)}</button>`).join('')}</fieldset>
+      <fieldset class="mode"><legend>${ui.mode}</legend>${(['shared','separate'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset></div>
+      <div class="lobby-board"></div>
+    </section>
     <section class="paper tape two map">
       <h2>${ui.section}<span class="attendance"></span><span class="status">${ui.noPositions}</span></h2>
       <div class="storeys"></div>
@@ -40,22 +47,22 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   const move = get<HTMLButtonElement>('.move-team');
   move.onclick = () => move.setAttribute('aria-pressed', String(move.getAttribute('aria-pressed') !== 'true'));
   function student(id: number) {
-    if (!spectator || move.getAttribute('aria-pressed') === 'true') choose(id);
+    if (phase === 'lobby' || !spectator || move.getAttribute('aria-pressed') === 'true') choose(id);
     else spectator.watch({ p:id });
   }
   dialog.onclose = () => move.setAttribute('aria-pressed','false');
   function choose(id: number) {
     const player = players.find(p => p.id === id);
-    if (!demo || !player || phase !== 'lobby') return;
+    if (!player || phase === 'ended' || phase === 'intro') return;
     dialog.innerHTML = `<h2>${ui.moveTeam}<span></span><button class="key" aria-label="${ui.close}">×</button></h2>`;
     dialog.querySelector('span')!.textContent = player.name;
     dialog.querySelector('button')!.onclick = () => dialog.close();
-    for (const n of teams) {
+    for (const n of teams()) {
       const opt = document.createElement('button');
       opt.className = 'key';
       opt.innerHTML = badge(n);
-      opt.disabled = player.team === n || full(players,n,count);
-      opt.onclick = () => { dialog.close(); demo.move(id,n); };
+      opt.disabled = player.team === n;
+      opt.onclick = () => { dialog.close(); (net.live ?? demo)?.move(id,n); };
       dialog.append(opt);
     }
     dialog.showModal();
@@ -67,11 +74,18 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     pause.disabled = phase !== 'playing' && phase !== 'paused';
     pause.textContent = phase === 'paused' ? ui.resume : ui.pause;
     end.disabled = phase === 'ended';
-    move.hidden = !spectator || phase !== 'lobby';
+    move.hidden = !spectator || phase === 'lobby' || phase === 'ended' || phase === 'intro';
+    const lobby = phase === 'lobby';
+    get('.lobbyboard').hidden = !lobby; get('.map').hidden = lobby; get('.ranks').hidden = lobby;
+    get('.desk-sheets').classList.toggle('waiting', lobby);
     if (phase !== 'lobby') { dialog.close(); move.setAttribute('aria-pressed','false'); }
-    get('.attendance').textContent = label(ui.people,players.length);
-    get('.unassigned').textContent = label(ui.teamUnset,members(players,0).length);
-    const rows = teams.map(team => board.find(t => t.team === team) ??
+    const unset = label(ui.teamUnset,members(players,0).length);
+    root.querySelectorAll('.attendance').forEach(e => e.textContent = label(ui.connected,players.length));
+    root.querySelectorAll('.unassigned').forEach(e => e.textContent = unset);
+    root.querySelectorAll<HTMLButtonElement>('[data-teams]').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.teams! === count)); b.disabled = phase !== 'lobby'; });
+    root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); b.disabled = phase !== 'lobby'; });
+    if (lobby) renderBoard(get('.lobby-board'), { count, players, pickPlayer: student, ignoreLimit: true });
+    const rows = teams().map(team => board.find(t => t.team === team) ??
       { team, score:0, keys:[], solved:[], escapedRank:null });
     const compare = (a:TeamStatus,b:TeamStatus) =>
       (a.escapedRank ?? Infinity) - (b.escapedRank ?? Infinity) || b.score - a.score;
@@ -91,14 +105,19 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
         cell.append(el);
       }
     }
-    const pending = get('.unassigned');
-    if ((demo && phase === 'lobby') || (spectator && phase !== 'ended')) {
+    const pending = get('.ranks .unassigned');
+    if (spectator && phase !== 'ended' && phase !== 'lobby') {
       for (const p of members(players,0)) {
         const b = document.createElement('button');
         b.textContent = p.name;
         b.onclick = () => student(p.id);
         pending.append(b);
       }
+    }
+    if (lobby) for (const p of members(players,0)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = p.name; b.onclick = () => student(p.id);
+      get('.lobbyboard .unassigned').append(b);
     }
   }
   function tick() {
@@ -108,15 +127,21 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   get('time').textContent = clock(duration);
   const timer = setInterval(tick, 500);
   net.signal.addEventListener('abort', () => clearInterval(timer), { once:true });
-  const map = teacherMap(get('.map'), count, phase, () => players, spectator?.watch);
-  net.on('overview', map.update);
+  // The map is built when the night's team count is final (the count can still change while waiting).
+  let map: ReturnType<typeof teacherMap> | null = null;
+  const ensureMap = () => map ??= teacherMap(get('.map'), count, phase === 'lobby' ? 'playing' : phase, () => players, spectator?.watch);
+  if (phase !== 'lobby') ensureMap();
+  root.querySelectorAll<HTMLElement>('[data-teams]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'teams', arg:+b.dataset.teams! }));
+  root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'mode', arg:b.dataset.mode! }));
+  net.on('setup', m => { count = m.teams; mode = m.mode; render(); });
+  net.on('overview', m => ensureMap().update(m));
   // Only fakeNet sends single-floor snapshots to a teacher.
   if (new URLSearchParams(location.search).get('fake') === '1') {
-    net.on('snap', m => map.update(previewOverview(m, phase)));
+    net.on('snap', m => ensureMap().update(previewOverview(m, phase)));
   }
-  net.on('roster', m => { players = m.players; map.draw(); render(); });
+  net.on('roster', m => { players = m.players; map?.draw(); render(); });
   net.on('phase', m => {
-    if (phase === 'lobby' && m.phase === 'playing') map.expand(null);
+    if (phase === 'lobby' && m.phase !== 'lobby') ensureMap();
     phase = m.phase; endsAt = m.endsAt; tick(); render();
   });
   net.on('board', m => { board = m.teams; render(); });

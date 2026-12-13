@@ -129,16 +129,11 @@ export function startFlow(c: FlowCtx) {
       window: aim(s.x - 0.4, windowZ, 2.0), desk: { yaw: yawTo(s.x, s.z, r.x0, cz), pitch: -0.62 },
     };
   }
-  /** The night spawn faces the blackboard: the server's spot is in the right place, but its yaw uses another convention (reported to server-dev). */
-  function boardYaw(s: { x: number; z: number }) {
-    const g = prepare(s);
-    return g ? g.board.yaw : undefined;
-  }
   function dropBoard() { board?.dispose(); board = null; }
   function ensureBoard(s: { x: number; z: number }) {
     if (board) return;
     const room = startRoom(s.x, s.z);
-    if (room) board = createChalkBoard(c.scene, room, world.floorY, c.myTeam, intro?.clue);
+    if (room) board = createChalkBoard(c.scene, room, world.floorY, c.myTeam, intro?.clue ?? c.welcome.clue);
   }
 
   // ---------- decide cut or skip ----------
@@ -273,7 +268,7 @@ export function startFlow(c: FlowCtx) {
       board?.setMode('night');
       dropCover();
       caption.textContent = late ? '' : story;
-      c.onNight(s && !late ? { ...s, yaw: boardYaw(s) ?? s.yaw } : s, late);
+      c.onNight(s, late);
     }, 300);
   }
 

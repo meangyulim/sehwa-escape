@@ -6,7 +6,7 @@ import lines from '../../../data/lines.json';
 import type { C2S, PlayerInfo, PoseTuple, S2C, TeamStatus } from '@sehwa/shared/protocol';
 import { duration, floor, full, label, members, ui, type Message, type Net, type Phase } from './session';
 
-type DemoEvent = Message<'phase' | 'roster'> | { t: 'count'; count: number } |
+type DemoEvent = Message<'phase' | 'roster' | 'intro'> | { t: 'count'; count: number } |
   { t: 'position'; point: PoseTuple } | { t: 'sync' } | { t: 'new'; room: string };
 const door = floor.rooms.find(r => r.id === '2-1')!.doors[0]!.pos;
 const spawn = { f: floor.id, x: door.x - .68, z: -.65, yaw: -2.83 };
@@ -18,7 +18,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   const events = new EventTarget();
   let players = sample();
   let phase: Phase = 'lobby', endsAt: number | null = null, remaining = duration * 1000;
-  let teacher = false;
+  let teacher = false, mode: 'shared' | 'separate' = 'shared', introTimer = 0;
   let room = '3026';
   let point: PoseTuple = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
   const objects = new Map(floor.objects.map(o => [o.id, { ...o }]));
@@ -48,6 +48,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     phase = 'lobby';
     remaining = duration * 1000;
     endsAt = null;
+    clearTimeout(introTimer);
     players = players.map(p => ({ ...p, team: 0 }));
     point = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
     for (const o of floor.objects) objects.set(o.id, { ...o });
@@ -57,10 +58,11 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     if (m.t === 'sync') { if (teacher) sync(); }
     else if (m.t === 'new') newRound(m.room);
     else if (m.t === 'position') point = m.point;
-    else if (m.t === 'count') net.count = m.count;
+    else if (m.t === 'count') { net.count = m.count; emit({ t: 'setup', teams: m.count, mode }); }
+    else if (m.t === 'intro') emit(m);
     else if (m.t === 'roster') { players = m.players; emit(m); }
     else {
-      const start = phase === 'lobby' && m.phase === 'playing';
+      const start = phase !== 'playing' && phase !== 'paused' && m.phase === 'playing';
       phase = m.phase; endsAt = m.endsAt; emit(m);
       if (start) emit({ t:'announce', kind:'story', text:lines.prologue[0]! });
       if (phase === 'ended') finish();
@@ -76,11 +78,24 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     players = players.map(student => student.id === id ? { ...student, team } : student);
     publish({ t: 'roster', players });
   }
-  function admin(cmd: Extract<C2S, { t: 'admin' }>['cmd']) {
+  function admin(cmd: Extract<C2S, { t: 'admin' }>['cmd'], arg?: string | number) {
     if (!teacher) return;
     if (cmd === 'new' && phase === 'ended') {
       newRound(String(Number(room) + 1));
       post({ t:'new', room });
+      return;
+    }
+    if (cmd === 'teams' && phase === 'lobby') {
+      net.count = Math.min(RULES.MAX_TEAMS, Math.max(4, Number(arg) || RULES.MAX_TEAMS));
+      players = players.map(p => p.team > net.count ? { ...p, team: 0 } : p);
+      post({ t: 'count', count: net.count });
+      emit({ t: 'setup', teams: net.count, mode });
+      publish({ t: 'roster', players });
+      return;
+    }
+    if (cmd === 'mode' && phase === 'lobby') {
+      mode = arg === 'separate' ? 'separate' : 'shared';
+      emit({ t: 'setup', teams: net.count, mode });
       return;
     }
     if (cmd === 'start' && phase === 'lobby') {
@@ -88,6 +103,19 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
         p.team = board().sort((a,b) => members(players,a.team).length - members(players,b.team).length)[0]!.team;
       }
       publish({ t: 'roster', players });
+      // GDD 3-2: waiting screen -> day cut (INTRO_S) -> night. The real server sends intro, then phase playing at nightAt.
+      const now = Date.now(), nightAt = now + RULES.INTRO_S * 1000;
+      const intro: Message<'intro'> = { t: 'intro', ts: now, at: now, nightAt };
+      phase = 'intro'; endsAt = null;
+      post(intro); emit(intro);
+      publish({ t: 'phase', phase, endsAt });
+      clearTimeout(introTimer);
+      introTimer = window.setTimeout(() => {
+        if (phase !== 'intro') return;
+        phase = 'playing'; endsAt = Date.now() + remaining;
+        publish({ t: 'phase', phase, endsAt });
+      }, RULES.INTRO_S * 1000);
+      return;
     } else if (cmd === 'pause' && phase === 'playing') {
       remaining = endsAt! - Date.now();
     } else if (!(cmd === 'resume' && phase === 'paused') && cmd !== 'end') return;
@@ -128,7 +156,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
           setInterval(snapshot, 1000 / NET.TICK_HZ);
           break;
         case 'team': move(1, m.team); break;
-        case 'admin': admin(m.cmd); break;
+        case 'admin': admin(m.cmd, m.arg); break;
         case 'pose':
           point = [1, m.x, m.z, m.yaw, 0, 0];
           post({ t: 'position', point });

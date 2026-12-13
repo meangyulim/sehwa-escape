@@ -42,8 +42,9 @@ export const teamOf = (id: string, count: number) => {
   return n <= count ? n : 0;
 };
 export const members = (players: PlayerInfo[], n: number) => players.filter(p => p.team === n);
+export const capacity = (players: PlayerInfo[], count: number) => Math.max(4, Math.ceil(players.length / count));
 export const full = (players: PlayerInfo[], n: number, count: number) =>
-  members(players, n).length >= Math.max(4, Math.ceil(players.length / count));
+  members(players, n).length >= capacity(players, count);
 
 export function clock(seconds: number) {
   const s = Math.max(0, Math.ceil(seconds));
