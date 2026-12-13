@@ -13,9 +13,12 @@ export type CharKind = 'student' | 'chaser';
  * idle 서 있기 · walk/run 이동 · crouch 웅크림 · hide 웅크리고 입 막기(학생) · pray 합장(엔딩, 랜턴은 발치에)
  * chase 몸을 앞으로(달려들지 않는다) · peek 멈춰 서서 랜턴을 들어 올려 들여다보기 · sigh 놓쳤을 때 어깨가 내려감
  * catch 잡을 때 어깨에 손을 얹음(왼손을 앞으로)
+ * open 은신처를 연다(Q-15, ART 3-5): 멈춰 서서 허리를 조금 숙이고 랜턴을 그쪽으로 내민다(일렁임 없이 고요하게)
+ * openLow 문 없는 낮은 은신처(교탁·실험대 밑): 더 숙이고 랜턴을 내려 들여다본다
+ * offer 다 열린 뒤: 랜턴은 허리 높이로 내리고 빈손(왼손)을 손바닥이 위로 오게 내민다(끌어내지 않는다)
  */
 /** sit = 교무실 대기석 소파에 앉기(T3-5, 잡힌 학생). 엉덩이를 좌석 높이(약 0.42m)에 두고 짧은 다리를 앞으로 내민다. 캐릭터 원점 = 좌석 앞쪽 가운데 바닥 */
-export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch' | 'sit';
+export type CharState = 'idle' | 'walk' | 'run' | 'crouch' | 'hide' | 'pray' | 'chase' | 'peek' | 'sigh' | 'catch' | 'sit' | 'open' | 'openLow' | 'offer';
 
 /** lantern·folder = 교무부장님(밤·낮). mug = 학생이 두 손으로 감싸 든 코코아 머그(T3-5 대기석, GDD 4절 코코아). none = 빈손 */
 export type Carry = 'lantern' | 'folder' | 'mug' | 'none';
@@ -885,7 +888,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   let expr: ChaserExpr = 'smile', blinkT = 0, nextBlink = 2 + Math.random() * 3;
   const setExpr = (e: ChaserExpr) => { if (!r.face || e === expr) return; expr = e; blinkT = 0.09; r.face.set('blink'); };
   // 부드러운 가중치 (이징)
-  const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0, sit: 0 };
+  const w = { move: 0, run: 0, crouch: 0, pray: 0, lean: 0, hide: 0, peek: 0, sigh: 0, catch: 0, sit: 0, open: 0, low: 0, offer: 0 };
   const target = { ...w };
   // 상태 자세 층(P-23): 랜턴 높이. patrol은 셋 다 0
   const wa = { raise: 0, thrust: 0, lower: 0 };
@@ -906,6 +909,9 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       target.sigh = s === 'sigh' ? 1 : 0;
       target.catch = s === 'catch' ? 1 : 0;
       target.sit = s === 'sit' ? 1 : 0;
+      target.open = s === 'open' || s === 'openLow' ? 1 : 0;
+      if (s === 'open' || s === 'openLow') target.low = s === 'openLow' ? 1 : 0;   // offer 는 직전 높이를 그대로 이어 받는다
+      target.offer = s === 'offer' ? 1 : 0;
       // 앉은 사람(교무실 대기석)은 달빛 그림자를 드리우지 않는다: 8명이 앉아도 드로콜 한도 안(STYLE 7절)
       const sitting = s === 'sit';
       if (sitting !== wasSit) {
@@ -913,7 +919,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         if (r.bag) r.bag.visible = !sitting;
         foot.visible = !sitting;
         wasSit = sitting; refreshOutline(); root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (sitting) { m.userData.cast = m.castShadow; m.castShadow = false; } else if (m.userData.cast !== undefined) m.castShadow = m.userData.cast as boolean; }); }
-      setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' ? 'eyesmile' : 'smile');
+      setExpr(s === 'chase' ? 'surprised' : s === 'catch' || s === 'pray' || s === 'offer' ? 'eyesmile' : 'smile');
     },
     setAlert(a) {
       ta.raise = a === 'suspect' ? 1 : 0;
@@ -985,30 +991,36 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       const kneel = w.hide;
       // 앉기: 허벅지(통다리)를 앞으로 거의 수평. 2.5등신이라 소파 끝에 발이 뜨는 아이처럼 보인다(의도). 발끝을 가끔 까딱인다
       const sitK = ease(w.sit), dangle = Math.sin(t * 1.7) * 0.06 * sitK;
-      r.legL.rotation.x = (sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.2) * (1 - sitK) - sitK * 1.32 + dangle;
-      r.legR.rotation.x = (-sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.3) * (1 - sitK) - sitK * 1.36 - dangle;
+      // 여는 연기(Q-15): 낮은 은신처(교탁·실험대 밑)는 한쪽 무릎을 꿇고 앉아 들여다본다(왼다리 앞, 오른다리 뒤)
+      const opK = ease(w.open), ofK = ease(w.offer), lowK = w.low, squat = Math.max(opK, ofK) * lowK;
+      r.legL.rotation.x = (sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.2) * (1 - sitK) - sitK * 1.32 + dangle - squat * 1.0;
+      r.legR.rotation.x = (-sw * amp - w.crouch * 1.1 * (1 - kneel) + kneel * 1.3) * (1 - sitK) - sitK * 1.36 - dangle + squat * 1.15;
       r.legL.rotation.z = -0.03 * shift; r.legR.rotation.z = -0.03 * shift;
-      r.hips.position.y = (r.hipY - w.crouch * 0.2 + w.move * bob * (0.025 + 0.03 * w.run) + Math.sin(t * 2.1) * 0.006 * idle - w.sigh * 0.015) * (1 - sitK)
+      r.hips.position.y = (r.hipY - w.crouch * 0.2 - squat * 0.32 + w.move * bob * (0.025 + 0.03 * w.run) + Math.sin(t * 2.1) * 0.006 * idle - w.sigh * 0.015) * (1 - sitK)
         + sitK * (0.47 + Math.sin(t * 1.4) * 0.004);   // 좌석 0.42m + 허벅지 두께. 숨 쉬듯 아주 조금
       r.hips.position.z = -0.16 * sitK;                 // 엉덩이는 좌석 깊숙이(원점 = 좌석 앞쪽)
       r.hips.position.x = shift * 0.018;
       r.hips.rotation.y = sw * 0.06 * w.move;
       r.hips.rotation.z = shift * 0.03;
-      r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1 - sitK * 0.12;   // 앉으면 등받이에 살짝 기댄다
+      // 여는 연기(Q-15): 허리를 조금 숙인다(낮은 은신처는 더) → 손을 내밀 때는 조금 펴서 얼굴이 은신처 쪽으로 보이게
+      r.torso.rotation.x = w.lean * 0.32 + w.crouch * 0.35 + w.move * 0.04 + w.peek * 0.12 + w.sigh * 0.12 + w.hide * 0.1 - sitK * 0.12   // 앉으면 등받이에 살짝 기댄다
+        + opK * (0.14 + 0.36 * lowK) + ofK * (0.08 + 0.26 * lowK);
       r.torso.rotation.z = Math.sin(phase) * 0.035 * w.move - shift * 0.045;
       r.torso.rotation.y = w.peek * -0.12;
       // 의심: 살짝 뒤로 젖혀 올려다보며 고개를 좌우로 돌린다 / 놓침: 고개를 떨군다
       r.torso.rotation.x += -eR * 0.06 + eL * 0.08 + eT * 0.1 * (1 - w.crouch);   // 추격: 몸을 조금 더 앞으로
-      r.head.rotation.x = sitK * (0.16 + Math.sin(t * 0.6) * 0.03) - w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2 - eR * 0.12 + eL * 0.22;
+      r.head.rotation.x = sitK * (0.16 + Math.sin(t * 0.6) * 0.03) - w.lean * 0.2 - w.crouch * 0.15 + Math.sin(t * 1.3) * 0.02 + w.sigh * 0.3 - w.peek * 0.05 + w.hide * 0.2 - eR * 0.12 + eL * 0.22
+        - opK * (0.32 + 0.12 * lowK) - ofK * (0.36 + 0.14 * lowK);   // 숙여도 고개는 들어 은신처 안(학생 눈)을 올려다본다: 얼굴이 안쪽을 향하게
       r.head.rotation.z = Math.sin(phase + 0.6) * 0.04 * w.move + (chaser ? Math.sin(t * 0.9) * 0.05 * (1 - w.run) : 0) + shift * 0.04;
       r.head.rotation.y = w.peek * 0.25 * (1 - eR) + (w.hide ? Math.sin(t * 0.7) * 0.08 * w.hide : 0)   // 손이 입에서 떨어지지 않을 만큼만 살핀다
         + eR * Math.sin(t * 1.6) * 0.45;
       // 손 목표 위치 (몸통 로컬)
       const handR = new THREE.Vector3();
       // 교무부장님 대기 자세: 두 손을 앞에 모은다(합장, P-6 4). 랜턴은 오른손에 건 채 앞에 매달린다
-      const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) * (1 - eR) * (1 - eT) * (1 - eL) : 0;
+      const clasp = chaser ? (1 - w.move) * (1 - w.peek) * (1 - w.sigh) * (1 - w.catch) * (1 - w.pray) * (1 - w.crouch) * (1 - w.run) * (1 - eR) * (1 - eT) * (1 - eL) * (1 - w.open) * (1 - w.offer) : 0;
       // 상태 자세는 합장·숨기·웅크림이 이긴다(엔딩 합장 때 랜턴은 발치)
-      const ga = (1 - w.pray) * (1 - w.hide) * (1 - w.crouch);
+      // 여는 동안·손 내밀 때는 상태 층(추격 일렁임·내밂)을 끈다: 은신처 안에서 보는 빛이 흔들리지 않게(ART 3-5)
+      const ga = (1 - w.pray) * (1 - w.hide) * (1 - w.crouch) * (1 - w.open) * (1 - w.offer);
       const aR = eR * ga, aT = eT * ga, aL = eL * ga;
       const sy = r.shoulderY - w.sigh * 0.04 - aL * 0.035, sx = r.shoulderX, L = r.armLen + 0.05;
       const hasLantern = !!lantern && carry === 'lantern', hasFolder = !!folder && carry === 'folder';
@@ -1033,12 +1045,19 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         const lift = side === 1 && hasLantern ? new THREE.Vector3(sx + 0.02, sy - 0.06, 0.34) : hang.clone();   // r2: 수평으로 뻗으면 뻣뻣해 보였다 → 조금 낮고 몸 가까이
         // 잡기: 빈손(왼손)을 앞사람 어깨 높이로 얹는다
         const reach = side === -1 ? new THREE.Vector3(-0.1, sy - 0.08, 0.42) : hang.clone();
+        // 열기: 랜턴(오른손)을 은신처 쪽으로 내민다 — 문 있는 곳은 가슴 앞, 낮은 곳은 무릎 높이 앞. 빈손은 몸 옆에 가볍게
+        //  랜턴은 얼굴 옆으로 비껴 든다: 은신처 안(위)에서 보면 큰 머리에 가리지 않고 얼굴 옆에서 빛이 든다(옆에서 비추는 따뜻한 키 라이트)
+        const opening = side === 1 && hasLantern ? new THREE.Vector3(sx + 0.24, sy - 0.02 - 0.06 * lowK, 0.3 + 0.1 * lowK) : new THREE.Vector3(-sx - 0.02, sy - L * 0.78, 0.1);
+        // 내밀기: 랜턴은 허리 높이(순찰 자세), 빈손(왼손)은 손바닥이 위로 가슴 아래 앞으로
+        //  안에 숨은 학생 쪽(위)으로 — 문 있는 곳은 어깨 높이 앞, 낮은 곳은 무릎 앞. 팔이 짧은 2.5등신이라 팔을 조금 늘린다(아래 stretch)
+        const offer = side === -1 ? new THREE.Vector3(-sx - 0.14, sy + 0.36 - 0.36 * lowK, 0.24 + 0.12 * lowK) : hang.clone();   // 위로(숨은 학생 쪽), 머리에 가리지 않게 얼굴 옆으로
         // 머그: 두 손으로 감싸 가슴 앞에(대기석의 코코아). 빈손으로 앉으면 무릎 위에
         const hasMug = studentCarry === 'mug';
         const cup = hasMug ? new THREE.Vector3(side * 0.085, mugY - 0.025 + Math.sin(t * 0.9) * 0.004, mugZ - 0.03) : new THREE.Vector3(side * 0.1, sy - 0.3, 0.24);
         const p = hang.clone().lerp(fold, ease(clasp))
           .lerp(pump, ease(w.run)).lerp(pray, ease(w.pray * (1 - w.run))).lerp(crouchHug, ease(w.crouch))
-          .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch)).lerp(cup, Math.max(sitK, hasMug ? 1 - w.move : 0));
+          .lerp(mouth, ease(w.hide)).lerp(lift, ease(w.peek)).lerp(reach, ease(w.catch)).lerp(opening, opK).lerp(offer, ofK)
+          .lerp(cup, Math.max(sitK, hasMug ? 1 - w.move : 0));
         if (hasLantern && side === 1) {
           // 의심: 머리 위로 들어 비춘다. 팔이 짧은 2.5등신이라 팔을 늘리고, 랜턴은 손 위에 받쳐 든다(아래 오프셋)
           p.lerp(RAISE.set(sx + 0.2, sy + 0.56, 0.08), aR);   // 옆으로 비껴 올려야 팔이 머리에 가리지 않는다
@@ -1047,7 +1066,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         }
         if (w.sigh > 0.01) p.y -= 0.03 * w.sigh;
         aimArm(arm, from, p);
-        arm.scale.y = 1 + Math.max(0, Math.min(0.5, p.distanceTo(from) / L - 1)) * Math.max(ease(w.hide), side === 1 && hasLantern ? aR : 0);
+        arm.scale.y = 1 + Math.max(0, Math.min(0.5, p.distanceTo(from) / L - 1)) * Math.max(ease(w.hide), side === 1 && hasLantern ? aR : 0, side === -1 ? ofK : opK);
         if (hasLantern && side === 1) handR.copy(p);
       }
       if (r.bag) {
@@ -1074,11 +1093,14 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
         if (glowDecal) glowDecal.uniforms.uK!.value = (1 - 0.5 * aR + 0.25 * aL) * (1 + 0.35 * flick * ga);
         if (warmLight) {
           // 들어 올리면 빛 중심을 랜턴 몸통으로 내려 얼굴이 하얗게 타지 않게. 합장 때 랜턴이 손 바로 아래라 손이 하얗게 타지 않게
-          warmLight.position.y = 0.2 - 0.16 * peekOnly - 0.1 * clasp - 0.15 * aR;
-          warmLight.position.z = 0.12 + 0.1 * aT;
+          // 여는 연기: 빛 중심을 얼굴 앞 높이로 올린다 — 아래에서 올려 비추는 '공포 조명'이 되지 않게, 은신처 안에서 표정이 읽히게(ART 3-5)
+          const faceLit = Math.max(opK, ofK);
+          warmLight.position.y = 0.2 - 0.16 * peekOnly - 0.1 * clasp - 0.15 * aR + faceLit * (0.3 + 0.15 * ofK);
+          warmLight.position.z = 0.12 + 0.1 * aT + 0.12 * faceLit;
           warmLight.intensity = lightBase * (1 + 0.15 * aT) * (1 + 0.22 * flick * ga);   // 추격: 다가오는 빛이 조금 더 세다(색은 그대로)
         }
-        if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth) * (1 + 0.25 * flick * ga));
+        // 여는 동안 랜턴 몸통은 눈앞이라 덜 빛나게(호박색이 하얗게 날아가지 않게)
+        if (coreMat) coreMat.color.set(PAL.warm).multiplyScalar(2.2 * (1 + 0.1 * warmth) * (1 + 0.25 * flick * ga) * (1 - 0.45 * Math.max(opK, ofK)));
       }
     },
   };

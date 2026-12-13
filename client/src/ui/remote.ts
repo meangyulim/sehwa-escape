@@ -6,7 +6,7 @@ import { CHASER_STATE, STATE_CODE, type ChaserTuple, type PlayerInfo, type PoseT
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
-import { ChaserView } from '../chaser/view';
+import { ChaserView, type ChaserPose } from '../chaser/view';
 import { surfaceAt } from '../audio/surface';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from '../world/hold';
 import { layout } from './session';
@@ -24,7 +24,10 @@ const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
 const JUMP_M = 2;
 const RUN_STRIDE = 1.1;      // metres between two audible running steps of another student
-const SEAT_SNAP = 1.2;      // a caught student this close to a waiting-room seat is drawn sitting on it, facing the table
+const SEAT_SNAP = 1.2;
+const OFFER_S = 1.8;
+const OPEN_STAND = 1.15;    // 여는 자리: 은신처 안 눈에서 이만큼(m). 교실 뒤 통로(마지막 줄 의자 앞)에 서고, 얼굴이 화면 가운데에 읽힌다
+const OPEN_STAND_LOW = 1.4;        // 다 열린 뒤 빈손을 내밀고 있는 시간(s) — 잡힘 컷이 그 전에 덮는다      // a caught student this close to a waiting-room seat is drawn sitting on it, facing the table
 const holdRoom = layout.floors.flatMap(f => f.rooms).find(r => isHoldRoom(r.id));
 const seats = holdRoom ? holdSeatsIn(holdRoom) : [];
 const table = holdCenter(seats);           // a bigger step between frames is a teleport, not walking
@@ -44,6 +47,11 @@ export class RemoteView {
   private bowLeft = 0;
   private info: ChaserInfo | null = null;
   private last: Snapshot | null = null;
+  /** 은신처를 여는 연기(T3-71, ART 3-5): open = 랜턴을 내밀고 숙임(toOffer 초 뒤 손 내밀기로 — 본 은신처만), offer = 빈손을 내밂 */
+  private opening: { x: number; z: number; sx: number; sz: number; low: boolean; phase: 'open' | 'offer'; toOffer: number; left: number } | null = null;
+  /** 잡힘 컷 전 잠깐(내가 열린 은신처에서 찾아졌을 때): 서버가 나를 교무실로 옮겨도 이 동안은 그 자리 장면을 그대로 그린다 */
+  private holdLeft = 0;
+  private lastPose: ChaserPose | null = null;
 
   constructor(private readonly art: Art, private readonly scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number,
     groundAt?: (x: number, z: number, nearY?: number) => number) {
@@ -68,11 +76,52 @@ export class RemoteView {
     return !!c && c.mode === CHASER_STATE.DAY && Math.hypot(c.x - x, c.z - z) <= dist;
   }
 
+  /** 그 층에서 교무부장님이 은신처를 열기 시작했다. (x, z) = 은신처 안 눈 자리(바라볼 곳), (fx, fz) = 은신처가 트인 쪽(안에서 본 정면),
+   *  low = 문 없는 낮은 곳(교탁·실험대 밑), offerIn = 이만큼(s) 뒤 손을 내민다(본 은신처 = 다 열리기 조금 전, 수색 = 모르니 Infinity).
+   *  서는 자리는 그림으로 정한다(ART 3-5): 눈 자리에서 트인 쪽으로 OPEN_STAND — 안에서 보면 화면 가운데, 얼굴이 잘리지 않는 거리.
+   *  서버 자리(은신처 점 + 0.5m)와 1m 안쪽 차이라 판정과 어긋나 보이지 않는다 */
+  openSpot(x: number, z: number, fx: number, fz: number, low: boolean, offerIn: number): void {
+    const d = low ? OPEN_STAND_LOW : OPEN_STAND;
+    this.opening = { x, z, sx: x + fx * d, sz: z + fz * d, low, phase: 'open', toOffer: offerIn, left: Infinity };
+  }
+  /** 다 열렸다: 누군가 찾았으면 손을 내민 채 잠시, 비었으면 연기를 끝낸다 */
+  openEnd(found: boolean): void {
+    const o = this.opening;
+    if (!o) return;
+    if (!found) { this.opening = null; return; }
+    o.phase = 'offer'; o.left = OFFER_S;
+  }
+  /** 이만큼(s) 교무부장님·학생을 마지막 모습 그대로 그린다(잡힘 컷 전 '찾았다~' 한 박자) */
+  holdScene(seconds: number): void { this.holdLeft = Math.max(this.holdLeft, seconds); }
+
+  private stepOpening(dt: number): void {
+    const o = this.opening;
+    if (!o) return;
+    o.toOffer -= dt;
+    if (o.phase === 'open' && o.toOffer <= 0) { o.phase = 'offer'; o.left = OFFER_S + 1; }
+    if (o.phase === 'offer' && (o.left -= dt) <= 0) this.opening = null;
+  }
+
+  /** 여는 연기 중이면 자세와 바라보는 방향(은신처 안)을 덮어쓴다 */
+  private withOpening(p: ChaserPose): ChaserPose {
+    const o = this.opening;
+    if (!o || p.pose) return p;
+    return { ...p, x: o.sx, z: o.sz, yaw: Math.atan2(o.z - o.sz, o.x - o.sx), pose: o.phase === 'offer' ? 'offer' : o.low ? 'openLow' : 'open' };
+  }
+
   /** Server said the chaser bows (chaserSay dayBow): fold hands for a while. */
   bow(seconds: number): void { this.bowLeft = seconds; }
 
   update(dt: number, snap: Snapshot | null, v: Viewer, players: readonly PlayerInfo[]): void {
     this.bowLeft = Math.max(0, this.bowLeft - dt);
+    this.stepOpening(dt);
+    if (this.holdLeft > 0) {
+      this.holdLeft = Math.max(0, this.holdLeft - dt);
+      const lp = this.lastPose;
+      if (lp) { this.chaser.set(this.withOpening(lp)); this.chaser.update(dt, lp.floor); }
+      for (const r of this.others.values()) if (r.ch.root.visible) r.ch.update(dt, 0);
+      return;
+    }
     const cur = snap && snap.f === v.floor ? snap : null;
     this.last = cur;
     for (const r of this.others.values()) r.seen = false;
@@ -131,11 +180,12 @@ export class RemoteView {
 
     const c = cur?.c ?? null;
     this.info = c ? { x: c[0], z: c[1], mode: c[3], target: c[4] } : null;
-    if (!cur || !c) { this.chaser.set(null); this.chaser.update(dt, v.floor); return; }
+    if (!cur || !c) { this.lastPose = null; this.chaser.set(null); this.chaser.update(dt, v.floor); return; }
     const carry = c[3] === CHASER_STATE.DAY ? 'folder' : 'lantern';
     if (carry !== this.carry) { this.carry = carry; this.chaser.character.setCarry(carry); }
-    this.chaser.set({ floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null,
-      y: this.floorY(v.chaserFloor ?? cur.f), cross: (cur.cf ?? 0) !== 0 });
+    this.lastPose = { floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null,
+      y: this.floorY(v.chaserFloor ?? cur.f), cross: (cur.cf ?? 0) !== 0 };
+    this.chaser.set(this.withOpening(this.lastPose));
     this.chaser.update(dt, v.floor);
   }
 }

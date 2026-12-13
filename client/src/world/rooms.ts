@@ -8,7 +8,7 @@ import { PAL } from '../art/palette';
 import { box, rbox, paint, at, textTexture, Batch } from '../art/geo';
 import * as P from '../art/props';
 import { wcRoom, slidingWindow } from '../art/prefabs';
-import { registerStallDoor } from '../art/stallDoor';
+import { registerDoorRig, registerStallDoor } from '../art/stallDoor';
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
@@ -103,8 +103,22 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x1 - 0.47, FY, lz - 3.225), new THREE.Vector3(x1, Y(1.8), lz + 3.225)));
   if (hs[1]) {
     const cabZ = hs[1].pos.z + 0.1;
-    P.place(b, P.cleaningCabinet(), x1, FY, cabZ, Math.PI);
+    P.place(b, P.cleaningCabinet(false), x1, FY, cabZ, Math.PI);
     ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x1 - 0.47, FY, cabZ - 0.4), new THREE.Vector3(x1, Y(1.8), cabZ + 0.4)));
+    // 양문(T3-71): 교무부장님이 여는 장면·드나들 때 돈다. 조작은 art/stallDoor.ts(registerDoorRig), 평소 닫힘(ajar 0)
+    const cab = new THREE.Group();
+    cab.position.set(x1, FY, cabZ); cab.rotation.y = Math.PI;
+    const leaves = ([1, -1] as const).map((side) => {
+      const lb = new Batch();
+      for (const q of P.cabinetLeaf(side)) lb.add(q.key, q.g);
+      const g = new THREE.Group();
+      g.add(lb.build(ctx.M));
+      g.position.set(0.45, 0, side * P.CAB_LEAF.HINGE);
+      cab.add(g);
+      return { g, side };
+    });
+    ch.innerGroup.add(cab);
+    registerDoorRig(hs[1].id, (a) => { for (const l of leaves) l.g.rotation.y = -l.side * a; }, 0, P.CAB_LEAF.WIDE);
   }
 
   // 천장 형광등(꺼짐) + 켜졌을 때 보이는 발광 막대

@@ -127,14 +127,31 @@ export function classLockers(n: number, cw: number): Part[] {
   return p;
 }
 
-/** 청소도구함 (숨기 지점): 회색 철제, 0.8×1.8×0.45 */
-export function cleaningCabinet(): Part[] {
+/** 청소도구함 (숨기 지점): 회색 철제 양문, 0.8×1.8×0.45. 앞면 = +x(벽면 x=0).
+ *  doors=false: 몸통 + 열렸을 때 보이는 어두운 안쪽만(문짝은 cabinetLeaf 로 따로 돌린다, T3-71 은신처 열기) */
+export function cleaningCabinet(doors = true): Part[] {
+  const p: Part[] = [P('props', at(paint(rbox(0.45, 1.8, 0.8, 0.015), 0x9aa0a6, 0x7c8288), 0.225, 0.9, 0))];
+  if (!doors) {
+    // 안쪽: 어두운 판(바깥만 보는 한 면 — 안에 숨은 눈에는 안 보인다) + 뒷벽에 기댄 대걸레·파란 양동이(이야기 소품, 문이 열리면 보인다).
+    //  소품은 안쪽 깊이 0.12m 안에 둔다(숨은 눈 = 앞면에서 약 0.2m 안, 시야를 가리지 않게)
+    p.push(P('props', at(paint(new THREE.PlaneGeometry(0.77, 1.68), 0x1a1d22, 0x0e1014), 0.4515, 0.9, 0, Math.PI / 2)));
+    p.push(P('props', at(paint(cyl(0.012, 0.012, 1.3, 6), 0xb08a5c), 0.06, 0.7, 0.24, 0, 0, 0.06)));
+    p.push(P('props', at(paint(rbox(0.05, 0.14, 0.22, 0.01), 0xc9c4b8, 0x8a857a), 0.08, 0.08, 0.24)));
+    p.push(P('props', at(paint(rbox(0.22, 0.24, 0.22, 0.02), 0x3a78d8, 0x2a5aa8), 0.13, 0.12, -0.2)));   // 파란 양동이
+    return p;
+  }
+  for (const s of [1, -1] as const) for (const q of cabinetLeaf(s)) { q.g.translate(0.45, 0, s * CAB_LEAF.HINGE); p.push(q); }
+  return p;
+}
+
+/** 도구함 문짝 하나: 경첩 = 원점, 문짝은 경첩에서 −side·z 쪽으로 뻗는다(side 1 = +z 경첩). 바깥면 = +x */
+export const CAB_LEAF = { HINGE: 0.397, W: 0.394, WIDE: 1.85 } as const;
+export function cabinetLeaf(side: 1 | -1): Part[] {
+  const W = CAB_LEAF.W, zc = -side * W / 2;
   return [
-    P('props', at(paint(rbox(0.45, 1.8, 0.8, 0.015), 0x9aa0a6, 0x7c8288), 0.225, 0.9, 0)),
-    P('props', at(paint(rbox(0.01, 1.7, 0.005, 0.002), 0x5c6168), 0.455, 0.9, 0)),
-    P('props', at(paint(rbox(0.02, 0.12, 0.02, 0.005), 0x3a3f47), 0.465, 1.05, 0.05)),
-    P('props', at(paint(rbox(0.02, 0.12, 0.02, 0.005), 0x3a3f47), 0.465, 1.05, -0.05)),
-    ...[0, 1, 2, 3, 4].map((i) => P('props', at(paint(box(0.005, 0.012, 0.3), 0x6a7077), 0.455, 1.55 - i * 0.03, 0.2))),
+    P('props', at(paint(rbox(0.012, 1.7, W, 0.003), 0x9ca2a8, 0x7e848a), 0.006, 0.9, zc)),
+    P('props', at(paint(rbox(0.02, 0.12, 0.02, 0.005), 0x3a3f47), 0.02, 1.05, -side * (W - 0.05))),
+    ...[0, 1, 2, 3, 4].map((i) => P('props', at(paint(box(0.005, 0.012, 0.26), 0x6a7077), 0.0125, 1.55 - i * 0.03, zc))),
   ];
 }
 

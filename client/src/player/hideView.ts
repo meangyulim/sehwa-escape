@@ -2,7 +2,7 @@
 // 판정은 서버 몫이고 여기는 연출만 한다. DOM 은 attach() 를 불러야 생긴다(시험·서버에서는 없어도 된다).
 import type { InteractableDef, RoomLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
-import { setStallDoor, stepStallDoors } from '../art/stallDoor';
+import { doorAngle, setStallDoor, stepStallDoors } from '../art/stallDoor';
 
 export type HideKind = 'podium' | 'cabinet' | 'stall' | 'bench' | 'shelf' | 'curtain';
 /** spot = 따로 움직이는 칸 문이 있으면 그 은신처 id(T3-62), range = 틈 방향 좌우 시선 한계(없으면 HIDE.YAW_RANGE) */
@@ -35,7 +35,7 @@ export function hideProfile(def: InteractableDef, room: RoomLayout | undefined):
   switch (room.type) {
     case 'classroom':
       // 둘째 = 뒷벽(동쪽) 청소도구함(안쪽 깊이 0.47), 첫째 = 교탁(은신처 점에서 −z 0.95 에 교탁 중심)
-      if (n >= 2) return { kind: 'cabinet', x: x1 - HIDE.WALL_IN - 0.24, z: p.z + 0.1, eye: 1.55, yaw: Math.PI / 2 };
+      if (n >= 2) return { kind: 'cabinet', x: x1 - HIDE.WALL_IN - 0.24, z: p.z + 0.1, eye: 1.55, yaw: Math.PI / 2, spot: def.id };   // 양문(T3-71)
       return { kind: 'podium', x: p.x + 0.08, z: p.z - 0.7, eye: 0.72, yaw: -Math.PI / 2 };
     // 칸은 동쪽 벽 쪽, 문판이 서쪽(shared hideSpotsFor 의 칸 점 = 칸 가운데). 눈은 문 안쪽 0.8m·경첩 쪽으로 조금(닫히는 문짝이 쓸고 가는 반경 0.70m 밖),
     // 시선은 경첩 쪽 세로 문틈(칸 가운데 +0.355 지점)을 향한다(T3-62, prefabs STALL_DOOR)
@@ -59,9 +59,14 @@ function slits(x0: number, x1: number, y0: number, count: number, h: number, gap
   return { bars };
 }
 
+/** 안에서 본 양문(청소도구함): 왼쪽·오른쪽 문짝(경첩 = 바깥 가장자리), 가운데 맞닿는 곳이 '틈'이다. 문 환기 틈 가로 4줄은 문짝마다 */
+const LEAF_SLITS: R[] = slits(0.16, 0.92, 0.33, 4, 0.034, 0.03).bars;
+/** 문짝 뒤에 남는 도구함 몸통(문이 열려도 보이는 안쪽 벽 테두리) */
+const CAB_FRAME: R[] = [[0, 0, 1, 0.07], [0, 0.07, 0.035, 0.95], [0.965, 0.07, 1, 0.95], [0, 0.95, 1, 1]];
+
 const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
-  // 청소도구함: 어두운 철판, 문 환기 틈 가로 4줄
-  cabinet: { cls: 'hv-steel', bars: slits(0.14, 0.86, 0.33, 4, 0.034, 0.03).bars },
+  // 청소도구함: 어두운 철판 양문(문짝 그림은 paint 에서 따로), 여기 bars = 몸통 테두리
+  cabinet: { cls: 'hv-steel', bars: CAB_FRAME },
   // 교탁 밑: 위·양옆·아래를 판이 가리고 앞만 트인다
   podium: { cls: 'hv-wood', bars: [[0, 0, 1, 0.3], [0, 0.3, 0.12, 1], [0.88, 0.3, 1, 1], [0.12, 0.84, 0.88, 1]] },
   // 화장실 칸: 문은 3D 로 닫히니 가리개는 문 아래 틈으로 새는 바닥 빛 한 줄뿐
@@ -75,8 +80,13 @@ const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
 };
 
 const CSS = `
-.hv-root{position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0}
+.hv-root{position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0;perspective:60vw;perspective-origin:50% 50%}
 .hv-root>i{position:absolute;display:block}
+.hv-root>b{position:absolute;top:0;bottom:0;width:50%;display:block;backface-visibility:hidden}
+.hv-root>b.l{left:0;transform-origin:0 50%}
+.hv-root>b.r{right:0;transform-origin:100% 50%}
+.hv-root>b>i{position:absolute;display:block}
+.hv-steel>b>i{background:linear-gradient(90deg,#14181c,#222a30 50%,#14181c);box-shadow:inset 0 0 14px #000}
 .hv-root>.hv-vig{inset:0;box-shadow:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 38%,rgba(0,0,0,.72) 100%)}
 .hv-steel>i{background:linear-gradient(90deg,#14181c,#222a30 50%,#14181c);box-shadow:inset 0 0 14px #000}
 .hv-wood>i{background:linear-gradient(180deg,#2b1f16,#3b2a1c);box-shadow:inset 0 0 18px #000}
@@ -104,6 +114,8 @@ export class HideView {
   /** 칸 문 진행: in = 들어가는 중(활짝), shut = 닫음, out = 나오는 중(활짝→조금 열림) */
   private door: 'in' | 'shut' | 'out' | null = null;
   private hold = 0;
+  /** 양문 가리개(청소도구함): 3D 문 각도를 따라 돈다 */
+  private leaves: HTMLElement[] = [];
 
   /** 화면에 가리개·꼬리표를 붙인다(한 번). 게임 화면 쪽에서 부른다 */
   attach(): void {
@@ -172,6 +184,7 @@ export class HideView {
     if (k !== this.shownKind) {
       this.shownKind = k;
       r.replaceChildren();
+      this.leaves = [];
       if (k) {
         const c = COVER[k]; r.className = `hv-root ${c.cls}`;
         for (const [l, t, rr, b] of c.bars) {
@@ -179,9 +192,31 @@ export class HideView {
           el.style.cssText = `left:${l * 100}%;top:${t * 100}%;width:${(rr - l) * 100}%;height:${(b - t) * 100}%`;
           r.append(el);
         }
+        if (k === 'cabinet') {
+          // 문짝 둘: 화면 반씩, 환기 틈 그림은 문짝 안 좌표(가운데 맞닿는 쪽이 화면 가운데)
+          for (const side of ['l', 'r'] as const) {
+            const leaf = document.createElement('b'); leaf.className = side;
+            for (const [l, t, rr, b] of LEAF_SLITS) {
+              const [a0, a1] = side === 'l' ? [l, rr] : [1 - rr, 1 - l];
+              const el = document.createElement('i');
+              el.style.cssText = `left:${a0 * 100}%;top:${t * 100}%;width:${(a1 - a0) * 100}%;height:${(b - t) * 100}%`;
+              leaf.append(el);
+            }
+            r.append(leaf); this.leaves.push(leaf);
+          }
+        }
         const v = document.createElement('i'); v.className = 'hv-vig'; r.append(v);
         this.tag.textContent = labelOf(k);
       }
+    }
+    if (this.leaves.length) {
+      // 문짝은 바깥으로 열린다(안에서 보면 가운데 가장자리가 멀어지며 양옆으로): 3D 문 각도 그대로, 90°에 가까우면 옆면이라 지운다
+      const a = this.hidden && this.profile?.spot ? (doorAngle(this.profile.spot) ?? 0) : 0;
+      const deg = Math.min(89, a * 180 / Math.PI);
+      this.leaves.forEach((el, i) => {
+        el.style.transform = `rotateY(${i === 0 ? deg : -deg}deg)`;
+        el.style.visibility = deg > 86 ? 'hidden' : '';
+      });
     }
     // 가리개는 들어가는 길 후반에 나타나고, 나올 때는 먼저 사라진다
     r.style.opacity = String(Math.max(0, Math.min(1, (this.w - 0.35) / 0.65)));
