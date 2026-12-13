@@ -5,9 +5,10 @@ import { LAYOUT, SEAT } from '@sehwa/shared/constants';
 import { classroomSeats } from '@sehwa/shared/layout';
 import type { RoomLayout } from '@sehwa/shared/types';
 import { PAL } from '../art/palette';
-import { box, rbox, paint, at, textTexture } from '../art/geo';
+import { box, rbox, paint, at, textTexture, Batch } from '../art/geo';
 import * as P from '../art/props';
 import { wcRoom, slidingWindow } from '../art/prefabs';
+import { registerStallDoor } from '../art/stallDoor';
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
@@ -259,6 +260,16 @@ export function buildWc(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const { x0, x1, z0 } = r.rect;
   const wc = wcRoom(r.rect, door.pos.x, CEIL_CORR, T);
   P.place(ch.inner, wc.parts, 0, FY, 0);
+  // 숨는 칸 문(T3-62): 따로 돌리는 메시(경첩 기준 그룹). 조작은 art/stallDoor.ts, 부르는 쪽은 player/hideView.ts
+  for (const sd of wc.stallDoors) {
+    const b = new Batch();
+    for (const sp of sd.parts) b.add(sp.key, sp.g.clone());
+    const g = new THREE.Group();
+    g.add(b.build(ctx.M));
+    g.position.set(sd.x, FY, sd.z);
+    ch.innerGroup.add(g);
+    registerStallDoor(`${r.id}-h${sd.spot}`, g, sd.ajar);
+  }
   for (const w of wc.walls) ctx.extraWalls.push(w);
   for (const bx of wc.boxes) ctx.boxes.push(new THREE.Box3(bx.min.clone().setY(FY), bx.max.clone().add(new THREE.Vector3(0, FY, 0))));
   // 칸 앞 '청소 중' A자 표지(prefabs.wcRoom 의 ax·az 와 같은 식) — T3-30

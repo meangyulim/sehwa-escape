@@ -2,9 +2,11 @@
 // 판정은 서버 몫이고 여기는 연출만 한다. DOM 은 attach() 를 불러야 생긴다(시험·서버에서는 없어도 된다).
 import type { InteractableDef, RoomLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
+import { setStallDoor, stepStallDoors } from '../art/stallDoor';
 
 export type HideKind = 'podium' | 'cabinet' | 'stall' | 'bench' | 'shelf' | 'curtain';
-export interface HideProfile { kind: HideKind; x: number; z: number; eye: number; yaw: number }
+/** spot = 따로 움직이는 칸 문이 있으면 그 은신처 id(T3-62), range = 틈 방향 좌우 시선 한계(없으면 HIDE.YAW_RANGE) */
+export interface HideProfile { kind: HideKind; x: number; z: number; eye: number; yaw: number; spot?: string; range?: number }
 export interface CamPose { x: number; y: number; z: number; yaw: number; pitch: number }
 
 export const HIDE = {
@@ -13,6 +15,8 @@ export const HIDE = {
   PITCH_RANGE: 0.35,
   DIP: 0.22,             // 들어가는 동안 몸을 숙이는 시선 처짐(rad)
   WALL_IN: 0.1,          // 방 rect 에서 안쪽 벽면까지(벽 두께 절반)
+  STALL_RANGE: 0.436,    // ★ 화장실 칸: 문틈 쪽으로 좁게 ±25°
+  STALL_EXIT_HOLD: 0.18, // 나올 때 문이 먼저 활짝 열릴 때까지 카메라가 기다리는 시간(s)
 } as const;
 
 /** 시선 방향 (dx,dz) 를 카메라 yaw 로 (앞 = (-sin, -cos)) */
@@ -33,7 +37,9 @@ export function hideProfile(def: InteractableDef, room: RoomLayout | undefined):
       // 둘째 = 뒷벽(동쪽) 청소도구함(안쪽 깊이 0.47), 첫째 = 교탁(은신처 점에서 −z 0.95 에 교탁 중심)
       if (n >= 2) return { kind: 'cabinet', x: x1 - HIDE.WALL_IN - 0.24, z: p.z + 0.1, eye: 1.55, yaw: Math.PI / 2 };
       return { kind: 'podium', x: p.x + 0.08, z: p.z - 0.7, eye: 0.72, yaw: -Math.PI / 2 };
-    case 'wc': return { kind: 'stall', x: p.x, z: p.z, eye: 1.45, yaw: Math.PI / 2 };   // 칸은 동쪽 벽 쪽, 문판이 서쪽(shared hideSpotsFor 의 칸 점 = 칸 가운데)
+    // 칸은 동쪽 벽 쪽, 문판이 서쪽(shared hideSpotsFor 의 칸 점 = 칸 가운데). 눈은 문 안쪽 0.8m·경첩 쪽으로 조금(닫히는 문짝이 쓸고 가는 반경 0.70m 밖),
+    // 시선은 경첩 쪽 세로 문틈(칸 가운데 +0.355 지점)을 향한다(T3-62, prefabs STALL_DOOR)
+    case 'wc': return { kind: 'stall', x: p.x + 0.25, z: p.z + 0.1, eye: 1.45, yaw: Math.PI / 2 + Math.atan2(0.255, 0.8), spot: def.id, range: HIDE.STALL_RANGE };
     case 'lab': return { kind: 'bench', x: p.x, z: p.z, eye: 0.55, yaw: toDoor };
     case 'library': return { kind: 'shelf', x: p.x, z: p.z, eye: 1.5, yaw: yawTo(0, door && door.pos.z < p.z ? -1 : 1) };
     case 'hall': return { kind: 'curtain', x: p.x, z: p.z, eye: 1.5, yaw: Math.PI };   // 무대 옆 커튼 통로(서쪽 벽과 무대 계단 사이), 트인 쪽 = 남쪽 홀
@@ -58,8 +64,8 @@ const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
   cabinet: { cls: 'hv-steel', bars: slits(0.14, 0.86, 0.33, 4, 0.034, 0.03).bars },
   // 교탁 밑: 위·양옆·아래를 판이 가리고 앞만 트인다
   podium: { cls: 'hv-wood', bars: [[0, 0, 1, 0.3], [0, 0.3, 0.12, 1], [0.88, 0.3, 1, 1], [0.12, 0.84, 0.88, 1]] },
-  // 화장실 칸: 문 안쪽 판, 가운데 세로 틈과 문 아래 틈으로 빛
-  stall: { cls: 'hv-stall', bars: [[0, 0, 0.47, 0.72], [0.485, 0, 1, 0.72], [0, 0.72, 0.1, 1], [0.9, 0.72, 1, 1]] },
+  // 화장실 칸: 문은 3D 로 닫히니 가리개는 문 아래 틈으로 새는 바닥 빛 한 줄뿐
+  stall: { cls: 'hv-stall', bars: [[0, 0.95, 1, 1]] },
   // 실험대 밑: 대 상판 아래면이 위를 덮고 다리가 양옆
   bench: { cls: 'hv-lab', bars: [[0, 0, 1, 0.38], [0, 0.38, 0.09, 1], [0.91, 0.38, 1, 1]] },
   // 서가 사이: 책장 옆면이 양옆
@@ -74,7 +80,7 @@ const CSS = `
 .hv-root>.hv-vig{inset:0;box-shadow:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 38%,rgba(0,0,0,.72) 100%)}
 .hv-steel>i{background:linear-gradient(90deg,#14181c,#222a30 50%,#14181c);box-shadow:inset 0 0 14px #000}
 .hv-wood>i{background:linear-gradient(180deg,#2b1f16,#3b2a1c);box-shadow:inset 0 0 18px #000}
-.hv-stall>i{background:linear-gradient(90deg,#2c3a3d,#3a4b4e 50%,#2c3a3d);box-shadow:inset 0 0 12px #000}
+.hv-stall>i{background:linear-gradient(0deg,rgba(214,232,238,.5),rgba(214,232,238,0))}
 .hv-lab>i{background:linear-gradient(180deg,#1d2124,#2d3236);box-shadow:inset 0 0 16px #000}
 .hv-books>i{background:repeating-linear-gradient(180deg,transparent 0 calc(20vh - 7px),#17110c calc(20vh - 7px) 20vh),repeating-linear-gradient(90deg,#2e231b 0 9px,#3a3026 9px 14px,#252f3a 14px 22px,#432427 22px 27px);box-shadow:inset 0 0 22px #000}
 .hv-cloth>i{background:repeating-linear-gradient(90deg,rgba(0,0,0,.42) 0,rgba(0,0,0,0) 22px,rgba(255,255,255,.04) 34px,rgba(0,0,0,.42) 62px),#3c1016;box-shadow:inset 0 0 26px #000}
@@ -95,6 +101,9 @@ export class HideView {
   private root: HTMLElement | null = null;
   private tag: HTMLElement | null = null;
   private shownKind: HideKind | null = null;
+  /** 칸 문 진행: in = 들어가는 중(활짝), shut = 닫음, out = 나오는 중(활짝→조금 열림) */
+  private door: 'in' | 'shut' | 'out' | null = null;
+  private hold = 0;
 
   /** 화면에 가리개·꼬리표를 붙인다(한 번). 게임 화면 쪽에서 부른다 */
   attach(): void {
@@ -109,22 +118,34 @@ export class HideView {
 
   begin(p: HideProfile, from: CamPose, yaw: number): void {
     this.profile = p; this.hidden = true; this.from = { ...from }; this.inYaw = p.yaw; void yaw;
+    this.hold = 0;
+    if (p.spot) { this.door = 'in'; setStallDoor(p.spot, 'wide'); }   // 드나들 길을 활짝 열고, 다 들어오면 닫는다
   }
-  end(): void { this.hidden = false; }
+  end(): void {
+    if (this.hidden && this.profile?.spot) { this.door = 'out'; this.hold = HIDE.STALL_EXIT_HOLD; setStallDoor(this.profile.spot, 'wide'); }
+    this.hidden = false;
+  }
   get kind(): HideKind | null { return this.hidden || this.w > 0 ? this.profile?.kind ?? null : null; }
   get base(): number { return this.profile?.yaw ?? 0; }
 
   /** 숨은 동안 시선을 틈 방향 ±60°·위아래 제한 안으로 */
   clampLook(yaw: number, pitch: number): { yaw: number; pitch: number } {
-    const b = this.base;
-    const d = Math.max(-HIDE.YAW_RANGE, Math.min(HIDE.YAW_RANGE, wrap(yaw - b)));
+    const b = this.base, rg = this.profile?.range ?? HIDE.YAW_RANGE;
+    const d = Math.max(-rg, Math.min(rg, wrap(yaw - b)));
     return { yaw: b + d, pitch: Math.max(-HIDE.PITCH_RANGE, Math.min(HIDE.PITCH_RANGE, pitch)) };
   }
 
   /** 진행도와 가리개 갱신 */
   step(dt: number, yaw: number): void {
     const dw = dt / HIDE.ENTER_S;
-    this.w = this.hidden ? Math.min(1, this.w + dw) : Math.max(0, this.w - dw);
+    if (this.hold > 0) this.hold -= dt;   // 나올 때 문이 열릴 때까지 안에서 기다린다
+    else this.w = this.hidden ? Math.min(1, this.w + dw) : Math.max(0, this.w - dw);
+    const sp = this.profile?.spot;
+    if (sp) {
+      if (this.door === 'in' && this.hidden && this.w >= 0.9) { this.door = 'shut'; setStallDoor(sp, 'closed'); }
+      else if (this.door === 'out' && !this.hidden && this.hold <= 0 && this.w <= 0.55) { this.door = null; setStallDoor(sp, 'ajar'); }
+    }
+    stepStallDoors(dt);
     if (this.hidden) this.inYaw = yaw;
     this.paint();
   }
