@@ -116,3 +116,39 @@ Chrome의 Web Audio로 디코딩한 7개 모두 `manifest.ts`의 길이보다 52
 | `mug.mp3` + `kettle.mp3` | 잡힘 장면의 음색은 문제 없음. 잔을 내려놓는 소리와 물 끓는 소리가 교무실에서 긴장을 풀어 준다. 포트의 반복 경계는 위 참조. |
 | `key.mp3` / `mug.mp3` | 풀림 장면은 문제 없음. 구출 때의 짧은 열쇠 소리와 혼자 일어날 때의 잔 소리가 구별된다. |
 | `bell.mp3` | 문제 없음. 맑은 한 음이 학교 방송을 떠올리게 하고 5분 전 안내가 이어질 여유가 있다. |
+
+## H-28
+
+**결과** — 8종을 각각 2~3개 후보로 비교해 9개 음원을 채택하고 10개를 제외했다. 다이얼 3종을 포함한 시험 WAV 10개(134,840 B)를 `C:\Users\LIM\sehwa-sound-src\h28\trial\`에 저장하고 다시 들었다. 게임 연결은 T3-40b에서 진행한다.
+
+- 2026-12-13에 Freesound 개별 작품 페이지에서 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode) 표시와 상업적 복제·수정·배포 허용 안내를 확인했다. 저작자 표기 의무가 없고 작품 설명에 별도 제한이 없었다. 로그인 없이 공개된 HQ MP3만 사용했다.
+- `h28\fs-작품번호\`에 새로 받은 15개(939,521 B)와 H-24a에서 복사한 4개(170506·646664·398491·475440, 1,050,048 B)가 있다. MP3 1,989,569 B와 WAV를 합쳐 **2,124,409 B**다. 표의 게시자는 작품 페이지, 파일명은 공개 MP3로 연결된다.
+- 입력은 44.1 또는 48 kHz다. 아래 구간은 입력 파일 기준 초 단위다. 무음을 자르고 양끝을 감쇠해 모노 24 kHz, 16비트 PCM으로 저장했다. 가장 큰 50 ms 구간의 RMS를 −26~−22 dBFS로 맞췄다. 피크는 저장한 WAV 기준이다.
+
+### 채택한 소리
+
+| 동작 · 시험본 | 게시자 · 작품 번호 | 라이선스 | 입력 파일 · 크기 | 구간 → 길이 | 피크(dBFS) | 청취 판단 |
+|---|---|---|---|---|---:|---|
+| N1 잠긴 문<br>`door-locked.wav` · 24,044 B | [tvilgiat · 472674](https://freesound.org/people/tvilgiat/sounds/472674/) | CC0 | [`472674_8992398-hq.mp3`](https://cdn.freesound.org/previews/472/472674_8992398-hq.mp3) · 156,844 B | 2.659–3.159 → 0.50초 | −10.87 | 문짝이 두 번 걸리고 곧 멎는다. 같은 학교에서 녹음한 `school`의 빈 방 울림과 `slide` 끝의 낮은 충격에 잘 이어진다. |
+| N2 점프 이륙<br>`jump-off.wav` · 7,244 B | [SoundDesignForYou · 646664](https://freesound.org/people/SoundDesignForYou/sounds/646664/) | CC0 | [`646664_13085623-hq.mp3`](https://cdn.freesound.org/previews/646/646664_13085623-hq.mp3) · 22,272 B | 0.141–0.291 → 0.15초 | −8.57 | `land`의 착지 전에 밑창과 옷이 가볍게 스친다. 뛰어오를 때 발을 또 구르는 느낌이 없다. |
+| N3 분필 줍기<br>`chalk-pickup.wav` · 12,044 B | [Anthousai · 398491](https://freesound.org/people/Anthousai/sounds/398491/) | CC0 | [`398491_5923045-hq.mp3`](https://cdn.freesound.org/previews/398/398491_5923045-hq.mp3) · 151,200 B | 0.432–0.613 · 0.725배속 → 0.25초 | −6.48 | 첫 톡 뒤 가루가 쓸리는 부분만 남겼다. `chalk-hit`처럼 바닥에 여러 번 튀지 않는다. |
+| N4 분필 던지기<br>`chalk-throw.wav` · 14,444 B | [FartCTO · 789840](https://freesound.org/people/FartCTO/sounds/789840/) | CC0 | [`789840_16960853-hq.mp3`](https://cdn.freesound.org/previews/789/789840_16960853-hq.mp3) · 14,976 B | 0.057–0.504 · 1.49배속 → 0.30초 | −15.10 | 저음을 덜고 빠르게 재생하면 가볍게 공기만 가른다. 뒤에 이어지는 `chalk-hit`의 첫 타격이 묻히지 않는다. |
+| N5 다이얼<br>`dial-tick-1.wav` · 4,844 B<br>`dial-tick-2.wav` · 4,844 B<br>`dial-tick-3.wav` · 4,844 B | [hmilleo · 412546](https://freesound.org/people/hmilleo/sounds/412546/) | CC0 | [`412546_3482955-hq.mp3`](https://cdn.freesound.org/previews/412/412546_3482955-hq.mp3) · 167,619 B | 0.954부터 0.964 / 1 / 1.041배속 · 각 0.10초 | −5.93 / −5.69 / −5.32 | 카메라 다이얼의 얇은 한 칸을 반음 이내로 낮추고 높였다. 연달아 돌려도 `key`의 긴 금속 떨림과 구별된다. |
+| N6 자물쇠 열기<br>`lock-open.wav` · 19,244 B | [NachtmahrTV · 553258](https://freesound.org/people/NachtmahrTV/sounds/553258/) | CC0 | [`553258_5620304-hq.mp3`](https://cdn.freesound.org/previews/553/553258_5620304-hq.mp3) · 128,166 B | 2.997–3.397 → 0.40초 | −9.04 | 작은 금속 마찰 다음에 걸쇠가 한 번 크게 풀린다. 다이얼보다 두껍고 `locker-open`의 문짝 울림보다 짧다. |
+| N9 물티슈<br>`wipe.wav` · 28,844 B | [polyn · 540972](https://freesound.org/people/polyn/sounds/540972/) | CC0 | [`540972_11651516-hq.mp3`](https://cdn.freesound.org/previews/540/540972_11651516-hq.mp3) · 116,776 B | 0.079–0.339 / 0.908–1.190 · 두 번째는 0.303초에 시작 → 0.60초 | −14.48 | 높은 마찰음을 누르고 두 번째 획을 조금 작게 했다. `paper`의 각진 구김과 다른 부드러운 왕복 동작이 들린다. |
+| N10 방송 마이크<br>`mic-click.wav` · 14,444 B | [cb9382 · 869755](https://freesound.org/people/cb9382/sounds/869755/)<br>[carroll27 · 151903](https://freesound.org/people/carroll27/sounds/151903/) | CC0 | [`869755_19181807-hq.mp3`](https://cdn.freesound.org/previews/869/869755_19181807-hq.mp3) · 12,768 B<br>[`151903_2094213-hq.mp3`](https://cdn.freesound.org/previews/151/151903_2094213-hq.mp3) · 45,792 B | 팝 0.207–0.297 + 잡음 0.517–0.797을 0.020초 뒤에 겹침 → 0.30초 | −12.10 | 마이크 단자의 낮은 퍽 뒤로 라디오 잡음이 짧게 사라진다. `bell` 앞에서 음성이나 긴 지직거림이 남지 않는다. |
+
+### 제외한 후보
+
+| 동작 | 게시자 · 작품 번호 | 라이선스 | 입력 파일 · 크기 | 제외 이유 |
+|---|---|---|---|---|
+| N1 | [MasterSuite · 667392](https://freesound.org/people/MasterSuite/sounds/667392/) | CC0 | [`667392_14357477-hq.mp3`](https://cdn.freesound.org/previews/667/667392_14357477-hq.mp3) · 13,673 B | 손잡이가 높게 한 번 튄다. 레일에 걸려 되밀리는 두 번째 충격이 약하다. |
+| N2 | [SpliceSound · 170506](https://freesound.org/people/SpliceSound/sounds/170506/) | CC0 | [`170506_1480854-hq.mp3`](https://cdn.freesound.org/previews/170/170506_1480854-hq.mp3) · 522,720 B | 타일을 딛는 두 타격이 또렷해 연속 걸음처럼 들린다. |
+| N3 | [Soundscape_Leuphana · 210294](https://freesound.org/people/Soundscape_Leuphana/sounds/210294/) | CC0 | [`210294_3844637-hq.mp3`](https://cdn.freesound.org/previews/210/210294_3844637-hq.mp3) · 30,634 B | 탁자에서 빠르게 튀어 낙하음과 헷갈린다. |
+| N4 | [ironcross32 · 582896](https://freesound.org/people/ironcross32/sounds/582896/) | CC0 | [`582896_5965684-hq.mp3`](https://cdn.freesound.org/previews/582/582896_5965684-hq.mp3) · 17,520 B | 끝에 음높이가 꺾이는 전자음이 남는다. |
+| N4 | [Evan_McLoud · 850166](https://freesound.org/people/Evan_McLoud/sounds/850166/) | CC0 | [`850166_3552348-hq.mp3`](https://cdn.freesound.org/previews/850/850166_3552348-hq.mp3) · 9,264 B | 대나무의 속 빈 퍽 소리가 분필이 부딪히는 소리처럼 들린다. |
+| N5 | [el_boss · 643563](https://freesound.org/people/el_boss/sounds/643563/) | CC0 | [`643563_9129912-hq.mp3`](https://cdn.freesound.org/previews/643/643563_9129912-hq.mp3) · 176,204 B | 손끝으로 누르는 낮은 탁 소리가 커서 여러 칸 돌리면 버튼을 누르는 듯하다. |
+| N6 | [Rudmer_Rotteveel · 536414](https://freesound.org/people/Rudmer_Rotteveel/sounds/536414/) | CC0 | [`536414_4921277-hq.mp3`](https://cdn.freesound.org/previews/536/536414_4921277-hq.mp3) · 8,245 B | 짧은 딱 한 번이라 다이얼 한 칸과 비슷하다. |
+| N6 | [JPolito · 391704](https://freesound.org/people/JPolito/sounds/391704/) | CC0 | [`391704_149792-hq.mp3`](https://cdn.freesound.org/previews/391/391704_149792-hq.mp3) · 15,168 B | 쇠가 여러 번 맞닿아 풀림보다 잠긴 채 흔드는 동작에 가깝다. |
+| N9 | [o_ciz · 475440](https://freesound.org/people/o_ciz/sounds/475440/) | CC0 | [`475440_7009965-hq.mp3`](https://cdn.freesound.org/previews/475/475440_7009965-hq.mp3) · 353,856 B | 두꺼운 천이 넓게 펄럭여 얼굴을 가볍게 닦는 동작보다 크다. |
+| N10 | [AnLorenzo · 341342](https://freesound.org/people/AnLorenzo/sounds/341342/) | CC0 | [`341342_2180480-hq.mp3`](https://cdn.freesound.org/previews/341/341342_2180480-hq.mp3) · 25,872 B | 저음이 여러 번 울렁여 스위치를 켜기보다 마이크를 문지르는 것처럼 들린다. |
