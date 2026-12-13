@@ -141,8 +141,9 @@ function buildPine(rm: Rm): void {
   put(rm, P.workbook(), xs[1]!, rows[0]! - 0.02, face(0, 1), 0.74); put(rm, P.workbook(), xs[5]!, rows[2]!, face(0, 1) + 0.3, 0.74);
   put(rm, P.bottle(), xs[2]! + 0.3, rows[1]! - 0.1, 0, 0.74);
   // 먼(남쪽) 벽: 벽시계 + 지난 시험 일정표(한 가지). 서쪽 벽: 소나무 산수 액자, 동쪽: 정수기
-  put(rm, examSchedule(1.9, 1.1), rm.cx - 1.0, rm.z1, WALL.s);
-  put(rm, P.clock(10, 10), rm.cx + 1.3, rm.z1, Math.PI / 2, 2.2);
+  // 벽 덧칠 층 안에 묻히지 않게 벽 면에서 3cm 띄운다(ROOM_BRIEFS 넘김 ①): 시계에는 짙은 회색 테 4cm 를 둘러 흰 벽과 가른다
+  put(rm, examSchedule(1.9, 1.1), rm.cx - 1.0, rm.z1 - 0.03, WALL.s);
+  put(rm, [...P.clock(10, 10), pp(at(cyl(0.2, 0.2, 0.03, 20), 0.015, 0, 0, 0, 0, Math.PI / 2), 0x2a2d33)], rm.cx + 1.3, rm.z1 - 0.03, Math.PI / 2, 2.2);
   put(rm, inkPainting(1.3, 0.75), rm.x0, rm.cz, WALL.w, 1.7);
   put(rm, waterPurifier(), rm.x1 - 0.22, 2.4, 0); solid(rm, rm.x1 - 0.22, 2.4, 0.4, 0.36, 1.0);
   rm.b.add('exitGlow', at(box(0.4, 0.14, 0.03), (doorXs(rm)[1] ?? rm.cx), rm.base + 2.35, rm.z0 + 0.02));
@@ -259,7 +260,7 @@ function buildRecycle(rm: Rm): void {
 function buildPower(rm: Rm): void {
   const d = rm.r.doors[0];
   if (d) {
-    P.place(rm.ch.batch, hazardSign(), d.pos.x - 0.8, rm.ctx.FY, rm.r.rect.z1 + 0.09, face(0, 1));
+    P.place(rm.ch.batch, hazardSign(), d.pos.x - 0.7, rm.ctx.FY, rm.r.rect.z1 + 0.09, face(0, 1));
     rm.ch.batch.add('moonGlow', at(box(0.6, 0.006, 0.012), d.pos.x, rm.ctx.FY + 0.02, rm.r.rect.z1 + 0.1));   // 문틈 아래 기계 표시등 새어 나온 줄
   }
   lights(rm, 1, 1, CEIL_CLASS, 1);

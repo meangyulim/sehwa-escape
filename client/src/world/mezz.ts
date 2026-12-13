@@ -131,7 +131,7 @@ function buildCafeteria(rm: Rm): void {
   }
   // 배식대(북쪽 벽): 스테인리스 카운터 + 아크릴 가드 + 식판 쌓기
   const cz = rm.z0 + 1.2;
-  blk(rm, rm.w - 8, 0.95, 1.0, rm.cx, 0, cz, 0xc9ced4, 0x9aa0a8); solid(rm, rm.cx, cz, rm.w - 8, 1.0, 1.0);   // 북쪽 벽을 따라 가로(x)로 긴 카운터 — 가로·세로가 바뀌어 방을 세로로 가로질렀다(T3-34)
+  blk(rm, rm.w - 8, 0.95, 1.0, rm.cx, 0, cz, 0xc9ced4, 0x9aa0a8); solid(rm, rm.cx, cz, rm.w - 8, 1.0, 0.95);   // 북쪽 벽을 따라 가로(x)로 긴 카운터 — 가로·세로가 바뀌어 방을 세로로 가로질렀다(T3-34)
   rm.b.add('glass', at(box(rm.w - 8, 0.5, 0.02), rm.cx, rm.base + 1.2, cz + 0.4));
   for (let k = 0; k < 6; k++) sq(rm, 0.3, 0.12, 0.4, rm.x0 + 5.5 + k * 3.8, 0.95, cz - 0.1, 0xb4b8bc);
   // 문 쪽 벽 급식표 · 시계

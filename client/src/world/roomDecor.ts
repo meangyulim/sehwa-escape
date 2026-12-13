@@ -9,7 +9,7 @@ export const ROOM_DECOR: Record<string, DecorState> = {
   '1f-meeting': 'done', '1f-admin': 'done', '1f-library': 'done', '1f-counsel': 'done', '1f-health': 'done', '1f-broadcast': 'done', '1f-art': 'done', '1f-bio': 'done',
   '1f-sci-prep': 'done', '1f-chem': 'done', '1f-print': 'done', '1f-office': 'done', '1f-data': 'done',
   '2f-chair': 'done', '2f-principal': 'type', '2f-g2-office': 'done', '2f-computer': 'type', '2f-info': 'done', '2f-main-office': 'type', '2f-vice': 'type',
-  '2f-lounge-m': 'done', '2f-lounge-f': 'done', '2f-g1-office': 'done', '2f-meeting': 'done', '2f-exam': 'done', '2f-teach-data': 'pending',
+  '2f-lounge-m': 'done', '2f-lounge-f': 'done', '2f-g1-office': 'done', '2f-meeting': 'done', '2f-exam': 'done', '2f-teach-data': 'done',
   '3f-blank1': 'done', '3f-blank2': 'done', '3f-rights': 'done',
   '4f-music': 'done', '4f-g3-office': 'done', '4f-council': 'done',
   '5f-study': 'type', '5f-career': 'done', '6f-study': 'type', '6f-cafe': 'done',

@@ -13,12 +13,12 @@ const lit = (key: 'exitGlow' | 'moonGlow' | 'ledRed', s: number, x: number, y: n
 export const darker = (c: number, k = 0.72): number => new THREE.Color(c).multiplyScalar(k).getHex();
 
 /** 벽걸이 TV(검은 판 + 대기 붉은 점). 원점 = 벽 면, 높이 1.5 가운데. w = 화면 폭 */
-export function wallTV(w = 1.3): P.Part[] {
+export function wallTV(w = 1.3, dot = true): P.Part[] {
   const h = w * 0.56, y = 1.5;
   return [
     pp(at(rbox(0.04, h + 0.05, w + 0.05, 0.01), -0.02, y, 0), 0x16181c),
     part('screen', at(box(0.008, h, w), -0.046, y, 0)),
-    lit('ledRed', 0.014, -0.05, y - h / 2 - 0.015, w / 2 - 0.06),
+    ...(dot ? [lit('ledRed', 0.014, -0.05, y - h / 2 - 0.015, w / 2 - 0.06)] : []),   // dot=false: 방에서 블룸 없는 작은 점을 따로 둔다(T3-65 넘김 ④)
   ];
 }
 
@@ -140,8 +140,8 @@ export function whiteboard(w: number, h: number, mode: 'erased' | 'plan', accent
 }
 
 /** 출석부 꽂이(벽걸이 5×2칸, 폭 1.05): 원목 칸 + 칸마다 출석부 등(색 줄). 원점 = 벽 면, 가운데 높이 1.35. accent = 학년 색 */
-export function attendanceRack(accent = 0x4a78b8): P.Part[] {
-  const w = 1.05, h = 0.52, y = 1.35, WOOD = 0xb08a60;
+export function attendanceRack(accent = 0x4a78b8, y = 1.35): P.Part[] {
+  const w = 1.05, h = 0.52, WOOD = 0xb08a60;
   const p: P.Part[] = [
     pp(at(box(0.02, h, w), -0.01, y, 0), darker(WOOD, 0.8)),
     pp(at(box(0.12, 0.02, w + 0.04), -0.07, y + h / 2, 0), WOOD),
@@ -407,7 +407,7 @@ export function lockerRow(n: number, open: number[] = [], seed = 0, w = 0.42): P
   const tone = [0x93a0ab, 0x8794a0, 0x9aa7b2];
   const p: P.Part[] = [
     bx(0.5, H - 0.1, len, 0x78828d, 0, 0.1 + (H - 0.1) / 2, 0),
-    bx(0.5, 0.1, len, 0x3a4048, 0, 0.05, 0),
+    bx(0.52, 0.1, len, 0x3a4048, -0.01, 0.05, 0),   // 받침대: 앞 문짝 아래면(0.1)이 얹히게 앞으로 2cm 내민다(T3-65)
     bx(0.52, 0.03, len + 0.02, 0x6a737d, 0, H + 0.015, 0),
   ];
   for (let i = 0; i < n; i++) {
@@ -415,11 +415,11 @@ export function lockerRow(n: number, open: number[] = [], seed = 0, w = 0.42): P
     if (open.includes(i)) {
       p.push(bx(0.02, 1.62, dw - 0.04, 0x15181c, -0.252, 0.97, z));                                       // 열린 칸의 어두운 속
       p.push(bx(0.14, 0.5, dw * 0.55, [0xc4452f, 0x3a78d8, 0xe9e6dc][(i + seed) % 3]!, -0.19, 1.3, z));   // 걸린 운동복
-      const g = box(0.02, 1.66, dw); g.translate(0, 0, dw / 2);                                           // 경첩 쪽 끝이 원점
-      p.push(pp(at(g, -0.26, 0.97, z - dw / 2, -1.15), tone[(i + seed) % 3]!));
+      const g = box(0.02, 1.7, dw); g.translate(0, 0, dw / 2);                                           // 경첩 쪽 끝이 원점
+      p.push(pp(at(g, -0.26, 0.95, z - dw / 2, -1.15), tone[(i + seed) % 3]!));
       continue;
     }
-    p.push(bx(0.02, 1.66, dw, tone[(i + seed) % 3]!, -0.26, 0.97, z));
+    p.push(bx(0.02, 1.7, dw, tone[(i + seed) % 3]!, -0.26, 0.95, z));   // 문짝 아래면 = 받침대 윗면 0.1(T3-65: 0.14 뜸 해소)
     p.push(bx(0.004, 0.12, dw - 0.1, 0x2c3238, -0.272, 1.62, z));                                         // 환기 줄
     p.push(bx(0.024, 0.12, 0.02, 0xc9ced4, -0.28, 0.98, z + dw / 2 - 0.05));                              // 손잡이
   }
@@ -679,12 +679,14 @@ export function shoeRack(w = 2.4): P.Part[] {
 
 /** 노란 위험 표지(원점 = 벽 면, 벽이 +x, 높이 1.55): 노란 마름모 판 + 검은 테 + 느낌표 + 아래 검정·노랑 줄 띠 */
 export function hazardSign(): P.Part[] {
+  // T3-65(ROOM_BRIEFS 넘김 ②): 판 0.5→0.68, 노랑 #FFD23A(발광 없음), 아래 줄 띠 9칸 — 복도 먼 시점에서 손전등이 닿으면 가장 먼저 튀는 색
+  const Y = 0xffd23a;
   const p: P.Part[] = [
-    pp(at(box(0.012, 0.5, 0.5), -0.006, 1.55, 0, 0, Math.PI / 4), 0x15171a),
-    pp(at(box(0.012, 0.44, 0.44), -0.013, 1.55, 0, 0, Math.PI / 4), 0xf2c200),
-    bx(0.006, 0.15, 0.04, 0x15171a, -0.021, 1.59, 0), bx(0.006, 0.04, 0.04, 0x15171a, -0.021, 1.45, 0),
+    pp(at(box(0.012, 0.68, 0.68), -0.006, 1.6, 0, 0, Math.PI / 4), 0x15171a),
+    pp(at(box(0.012, 0.6, 0.6), -0.013, 1.6, 0, 0, Math.PI / 4), Y),
+    bx(0.006, 0.22, 0.055, 0x15171a, -0.021, 1.66, 0), bx(0.006, 0.055, 0.055, 0x15171a, -0.021, 1.48, 0),
   ];
-  for (let k = 0; k < 7; k++) p.push(bx(0.012, 0.07, 0.08, k % 2 ? 0x15171a : 0xf2c200, -0.006, 1.12, (k - 3) * 0.08));
+  for (let k = 0; k < 9; k++) p.push(bx(0.012, 0.08, 0.08, k % 2 ? 0x15171a : Y, -0.006, 1.0, (k - 4) * 0.08));
   return p;
 }
 
