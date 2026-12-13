@@ -12,6 +12,8 @@ const KEY = 'sehwa.sound';
 const MAX_VOICES = 12, P0_SLOTS = 2;
 /** Tablet speakers are small: everything is lifted a little before the limiter, while the samples are mastered at -22 dBFS RMS. */
 const MAKEUP = 1.7;
+/** extra dB on common music/air when a student plays them from the device speaker (not earphones) */
+const SPEAKER_COMMON_DB = -5;
 const load = (): Stored => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>;
@@ -97,14 +99,17 @@ class Engine {
   /** is this device allowed to make a sound of this channel right now */
   allows(ch: Channel): boolean {
     if (this.role === 'teacher') return this.stored.teacher && ch !== 'personal';
-    if (this.stored.mode === 'off') return false;
-    return ch !== 'common' || this.stored.mode === 'earphone';
+    return this.stored.mode !== 'off';
+  }
+  /** 30 devices share one room: in speaker mode the common music and air sit lower than in earphones (SOUND.md). Bells/chimes stay. */
+  private trim(name: SampleName): number {
+    const d = SAMPLES[name];
+    return this.role === 'student' && this.stored.mode === 'speaker' && d.ch === 'common' && d.bus !== 'sfx' ? SPEAKER_COMMON_DB : 0;
   }
   /** why a file of this channel cannot be heard on this device right now (null = audible); short dev token for the sound test */
   whyMuted(ch: Channel): string | null {
     if (this.role === 'teacher') return !this.stored.teacher ? 'speaker off' : ch === 'personal' ? 'personal: student only' : null;
-    if (this.stored.mode === 'off') return 'muted';
-    return ch === 'common' && this.stored.mode !== 'earphone' ? 'common: earphone only' : null;
+    return this.stored.mode === 'off' ? 'muted' : null;
   }
   /** play now, or load the file first and play when it arrives (for clicks on a not-yet-loaded file) */
   playSoon(name: SampleName, o: PlayOpts = {}): void {
@@ -119,6 +124,7 @@ class Engine {
   private changed() {
     this.applyMaster();
     this.reconcile();
+    this.relevel();
     void this.preload();
     for (const fn of [...this.listeners]) fn();
   }
@@ -200,7 +206,7 @@ class Engine {
     const src = ctx.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = o.rate ?? 1;
     const g = ctx.createGain();
-    g.gain.value = dbToGain(def.db + (o.db ?? 0)) * level;
+    g.gain.value = dbToGain(def.db + (o.db ?? 0) + this.trim(name)) * level;
     let tail: AudioNode = src;
     if (o.open !== undefined && o.open < .995) {
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
@@ -276,7 +282,7 @@ class Engine {
 
   private level(key: string, spec: LoopSpec) {
     const r = this.running.get(key);
-    if (r?.gain && this.ctx) r.gain.gain.setTargetAtTime(dbToGain(SAMPLES[spec.name].db) * (spec.level ?? 1), this.ctx.currentTime, .15);
+    if (r?.gain && this.ctx) r.gain.gain.setTargetAtTime(dbToGain(SAMPLES[spec.name].db + this.trim(spec.name)) * (spec.level ?? 1), this.ctx.currentTime, .15);
     if (r) r.spec = spec;
   }
   private halt(key: string, fade: number) {
@@ -306,6 +312,8 @@ class Engine {
     }
     for (const key of [...this.running.keys()]) if (!this.wanted.has(key)) this.halt(key, .3);
   }
+  /** a mode change re-levels loops that are already sounding (speaker <-> earphone trim) */
+  private relevel() { for (const [key, r] of this.running) if (r.gain && r.src) this.level(key, r.spec); }
   /** Seamless loop window. mp3 decoders prepend encoder delay, so the decoded buffer is longer than the manifest length (`sec`);
    *  the extra samples sit at the FRONT, so loop from (duration - sec) to the end. Works the same on iOS (WebAudio loopStart/loopEnd). */
   loopPoints(name: SampleName): { start: number; end: number } {
@@ -322,7 +330,7 @@ class Engine {
     const begin = (offset: number, remaining: number) => {
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !spec.once && !!def.loop && !spec.length;
       if (src.loop) { const lp = this.loopPoints(spec.name); src.loopStart = lp.start; src.loopEnd = lp.end; }
-      const g = ctx.createGain(), peak = dbToGain(def.db) * (spec.level ?? 1), fade = spec.fade ?? 1.2, t = ctx.currentTime;
+      const g = ctx.createGain(), peak = dbToGain(def.db + this.trim(spec.name)) * (spec.level ?? 1), fade = spec.fade ?? 1.2, t = ctx.currentTime;
       g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(fade, remaining / 2));
       src.connect(g); g.connect(this.buses[def.bus]);
       const len = Math.min(remaining, spec.length ?? Infinity, spec.once ? buf.duration - offset : Infinity);
