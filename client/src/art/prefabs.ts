@@ -169,8 +169,14 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   const zp = z1 - 1.35, gapX = x0 + 1.9;
   p.push(P('props', at(paint(box(ix1 - gapX, ceil, 0.12), CREAM, CREAM_D), (gapX + ix1) / 2, ceil / 2, zp)));
   walls.push({ a: { x: gapX, z: zp }, b: { x: x1, z: zp } });
-  // 입구 표지는 바깥(복도) 쪽 돌출형 팻말이 맡는다. 가림벽 복도 쪽 면에 픽토그램 판 대신 작은 화살표 띠
-  p.push(P('props', at(paint(rbox(0.5, 0.02, 0.01, 0.004), 0x6a6f76), doorX - 0.1, 1.6, zp + 0.066)));
+  // 입구 표지는 바깥(복도) 쪽 돌출형 팻말이 맡는다. 가림벽 복도 쪽 면에는 통로(서쪽)를 가리키는 작은 안내판
+  //   (T3-74: 예전 2cm 짙은 띠는 문 앞에서 보면 용도 모를 검은 가로 띠로 읽혔다 → 밝은 판 + 화살표로 '안내판'임이 읽히게)
+  {
+    const sy = 1.5, sz = zp + 0.06;
+    p.push(P('props', at(paint(rbox(0.4, 0.15, 0.012, 0.01), 0xf2efe6, 0xd8d3c6), doorX - 0.1, sy, sz + 0.006)));
+    p.push(P('props', at(paint(box(0.17, 0.028, 0.004), 0x4a5058), doorX - 0.1 + 0.03, sy, sz + 0.014)));
+    p.push(P('props', at(paint(cyl(0.045, 0.045, 0.004, 3).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2), 0x4a5058), doorX - 0.1 - 0.07, sy, sz + 0.014)));
+  }
 
   // 세면 공간 벽: 크림색 세로 줄무늬(플루티드) 타일 — 서쪽 벽 전체와 가림벽 북쪽 면
   const flutes = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number) => {
@@ -245,10 +251,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
       strip(za - 0.04, za + 0.04, 1.04, 2.2, 0x8f99aa, 0x7a8496);                          // 칸 사이 틈(밝은 앞판 모서리)
     }
     strip(iz0, s0m - sLm * 3, 1.04, 2.2, 0xb4bccb, 0x9aa3b3);                              // 맨 끝 벽
-    for (const fz of [0.3, 0.7]) {                                                          // 천장 등 번짐
-      const zc2 = iz0 + D * fz; const [a, b] = clampZ(zc2 - 0.1, zc2 + 0.1);
-      if (b - a > 0.05) p.push(P('mirror', at(paint(new THREE.CylinderGeometry(0.1, 0.1, 0.002, 14).rotateZ(Math.PI / 2), 0xf0e6d2), rx + 0.0005, 2.12, (a + b) / 2)));
-    }
+    // 천장 등 번짐 원판은 뺐다(T3-74: 거울 윗변 LED 테두리에 걸쳐 회색 단추처럼 읽히고, 한쪽은 거울 밖 타일로 나갔다). 등 반사는 점광 하이라이트가 맡는다
     strip(zlo, zhi, 2.18, 2.22, 0xe6e4dc, 0xe6e4dc);                                       // 천장 가장자리 띠
   }
   // 오픈 선반 (그레이지, 칸 6개): 거울 옆
@@ -320,9 +323,11 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   p.push(P('props', at(paint(rbox(0.3, 0.38, 0.12, 0.03), 0xd9dbde, 0xb0b3b8), bx + 0.6, 1.3, iz0 + 0.07)));
   p.push(P('props', at(paint(box(0.2, 0.012, 0.06), 0xf4f2ea), bx + 0.6, 1.11, iz0 + 0.1)));
   // 손 씻기 안내(창틀 아래, r2: 창틀을 덮었다): 그림 칸 3 + 인쇄 줄
-  p.push(P('props', at(paint(box(0.3, 0.42, 0.005), 0xf3efe2), bx + 0.3, 1.7, iz0 + 0.015)));
-  for (let k = 0; k < 3; k++) p.push(P('props', at(paint(box(0.08, 0.08, 0.004), [0x7fb2d8, 0x9fcf9a, 0xf2c27a][k]!), bx + 0.2 + k * 0.1, 1.8, iz0 + 0.019)));
-  for (let k = 0; k < 4; k++) p.push(P('props', at(paint(box(0.22 - (k % 2) * 0.06, 0.008, 0.004), 0x8a8a8a), bx + 0.29 - (k % 2) * 0.03, 1.69 - k * 0.04, iz0 + 0.019)));
+  //   T3-74: 손건조기(윗변 1.56, 오른쪽 끝 bx+0.17)와 종이(왼쪽 아래 bx+0.15·1.49)가 겹쳤다 → 종이를 건조기·수건함 사이 위로(아래 1.60, 위 1.94 — 창 아래 2.0과도 떨어짐)
+  const nx = bx + 0.31, ny = 1.77;
+  p.push(P('props', at(paint(box(0.26, 0.34, 0.005), 0xf3efe2), nx, ny, iz0 + 0.015)));
+  for (let k = 0; k < 3; k++) p.push(P('props', at(paint(box(0.07, 0.07, 0.004), [0x7fb2d8, 0x9fcf9a, 0xf2c27a][k]!), nx - 0.08 + k * 0.08, ny + 0.08, iz0 + 0.019)));
+  for (let k = 0; k < 4; k++) p.push(P('props', at(paint(box(0.19 - (k % 2) * 0.05, 0.008, 0.004), 0x8a8a8a), nx - (k % 2) * 0.025, ny - 0.02 - k * 0.035, iz0 + 0.019)));
   const light = new THREE.Vector3(ix0 + W * 0.3, ceil - 0.55, iz0 + D * 0.5);
   const highWindow = hw;
   return { parts: p, walls, boxes, light, highWindow, stallDoors };
