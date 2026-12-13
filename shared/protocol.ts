@@ -2,6 +2,7 @@
 import type { FloorId, ObjAction, ObjState } from './types';
 import type { LootKind, NoiseKind } from './interactables';
 import type { Difficulty } from './constants';
+import type { MemoStep } from './memo';
 
 export type { Difficulty } from './constants';
 
@@ -66,14 +67,20 @@ export type C2S =
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
 export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
 // broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
-export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number }
+// items(T4-0 ⑧): 조가 가진 퍼즐 보상 아이템(PuzzleDef.reward.item — flashlight·officePass·safeHint·broadcastKey 등). **조 공동 소지**:
+//   조원 누가 풀어도 조원 모두가 쓴다(손전등도 조원 모두 켜짐, 방송 requiresItem 도 조 기준, GDD 8절). 주운 물건(분필·간식)은 개인이라 여기 없다.
+// notes(T4-0 ⑦): 조가 모은 쪽지 id(notes.json 키, 모은 순서) — 할 일 메모의 '쪽지 n/7'과 쪽지 뷰어(T4-2)가 쓴다.
+//   items·notes 는 T4-1a 부터 서버가 늘 싣는다(없으면 옛 서버 — 클라는 빈 배열로 본다)
+export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number; items?: string[]; notes?: string[] }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
   // lobby 의 학생 pos 는 자리 표시일 뿐 의미 없다(대기 화면은 3D 를 그리지 않는다, T3-20). late: 밤(playing·paused)에 처음 들어온 학생 — 컷·B0 없이 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, 클라는 lines.lateJoin
   // difficulty: 이 판의 난이도(T3-28). 서버는 늘 싣는다(없으면 옛 서버 = 'normal'). 학생 클라는 DIFFICULTY[difficulty] 의 STAMINA_S·STAMINA_REGEN_S 를 체력에 쓴다
   // clue: 밤(playing·paused) 학생 welcome 에 늘 — 자기 조 주번 clue(S intro.clue 와 같은 값, T3-21b). 컷을 못 본 late·새로고침 재접속용. 없으면 생략
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string }
+// memo(T4-0 ⑥): 할 일 메모 뼈대 = memoSkeleton(puzzles.json) — 학생 welcome 에 늘(단계 무관, 판 내내 같은 값, 정답·단서 없음). 교사는 없음.
+//   클라는 이것과 자기 조 TeamStatus 로 shared/memo.ts memoView 를 부른다(클라는 puzzles.json 을 싣지 않는다)
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[] }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
   | { t: 'setup'; teams: number; mode: RoomMode; difficulty: Difficulty }           // 대기 중 교사가 조 수·모드·난이도를 바꿨을 때 모두에게(T3-20, T3-28)
@@ -91,10 +98,13 @@ export type S2C =
   | { t: 'watching'; target: WatchTarget | null; world: number | null; gone?: true }
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
   // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
-  | { t: 'caught'; id: number; line: string; releaseAt: number }
+  // clue(T4-0 ③): 대기석 벽 달력에 보이는 그 조의 교무실 열쇠함 clue(대기 방의 code 퍼즐 — p-2f-keybox 변형의 clue). **잡힌 본인에게 가는 caught 에만**
+  //   싣는다(잡힐 때·재접속·재개 때 다시 보낼 때 모두). 다른 사람에게 가는 같은 caught 에는 없다. puzzleOpen 없이 보이는 유일한 clue(CONTRACTS 4절 예외)
+  | { t: 'caught'; id: number; line: string; releaseAt: number; clue?: string }
   | { t: 'rescued'; id: number; by: number | null }                                // by null = 코코아 다 마시고 스스로 일어남(standUp). 본인에게는 correct release 가 따로 간다
   | { t: 'puzzle'; id: string; prompt: string; clue?: string; options?: string[]; quiz?: { q: string; choices: string[] }[] }
-  | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string } }
+  // reward.lead(T4-0 ①, P-25): 보상 종이 맨 아래 '다음 갈 곳' 한 줄 = PuzzleDef.lead(있을 때만). ok 일 때 푼 본인에게
+  | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string; lead?: string } }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)
   | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story'; text: string; floor?: FloorId }
@@ -138,3 +148,7 @@ export const NO_TARGET = 0;
 /** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
 export const STYLE_BIT = { TINT: 1, HOOD: 2, EARRING: 4 } as const;
 export const STYLE_MASK = 7;
+/** PlayerInfo.style 의 8 비트(T4-0, 동작 T4-7): 사복 후드 압수 → 회색 체육복 윗도리 차림(art ch.setGym(true), 후드보다 우선).
+ *  잡혀서 후드를 지울 때 서버가 HOOD 를 끄고 이것을 켠다. 판 끝까지 꺼지지 않는다(사복은 다시 못 입음, GDD 4-2).
+ *  STYLE_MASK 밖이라 멋 부리기 개수(시야 보정·점수·별)에 들지 않는다 — 셀 때는 style & STYLE_MASK */
+export const STYLE_GYM = 8;

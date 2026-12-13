@@ -67,15 +67,22 @@ export interface Layout { floors: FloorLayout[]; nav: NavNode[]; furniture?: Par
 
 // ---- 퍼즐 ----
 export type PuzzleKind = 'code' | 'sequence' | 'quiz' | 'sync';
+export type KeyId = 'A' | 'B' | 'C' | 'BONUS';
 export interface PuzzleVariant { answer: string | string[]; clue: string }   // code: "4817" / sequence: ["도","미","솔"]
+/** 할 일 메모(GDD 8절, Q-12)에서 퍼즐이 속하는 줄: first = 맨 윗줄 / A·B·C = 열쇠 조각 줄(조마다 칠판 routes 순서로 돌림) /
+ *  spare = 여벌 줄 / extra = 풀고 나서야 ✓로 적히는 줄(퍼즐마다 한 줄). 같은 줄(extra 빼고)의 퍼즐은 파일 순서대로 그 줄의 단계 */
+export type MemoLineId = 'first' | 'A' | 'B' | 'C' | 'spare' | 'extra';
 export interface PuzzleDef {
   id: string; kind: PuzzleKind; roomId: string; title: string; prompt: string;
+  lead?: string;                  // 풀었을 때 보상 종이 맨 아래 '다음 갈 곳' 한 줄(GDD 7절, P-25). 모든 조 같은 글자
+  goal?: string;                  // 할 일 메모의 그 단계 글자(GDD 8절). 모든 조 같은 글자, 답·단서 내용 없음
+  memoLine?: MemoLineId;          // 할 일 메모의 줄(GDD 8절)
   clueRoomId?: string;            // 단서가 놓이는 방 (없으면 같은 방)
   variants?: PuzzleVariant[];     // code, sequence
   options?: string[];             // sequence: 누를 수 있는 물체 이름 전체
   quizTags?: string[]; quizCount?: number;   // quiz
   syncRoomIds?: [string, string]; // sync
-  reward: { key?: 'A' | 'B' | 'C' | 'BONUS'; item?: string; noteId?: string; score?: number };
+  reward: { key?: KeyId; item?: string; noteId?: string; score?: number };   // item 은 조 공동 소지(TeamStatus.items, GDD 8절)
   requires?: string[];            // 먼저 풀어야 하는 퍼즐 id
 }
 export interface QuizItem { id: string; tags: string[]; q: string; choices: string[]; answer: number }

@@ -1,0 +1,117 @@
+// 할 일 메모 계약(T4-0 ⑤~⑧, GDD 8절, Q-12) — 순수 함수 memoView 와 데이터(puzzles.json goal·memoLine ↔ lines.startBoard)
+import { describe, expect, it } from 'vitest';
+import puzzlesJson from '../data/puzzles.json';
+import linesJson from '../data/lines.json';
+import { keyLineOrder, memoSkeleton, memoView, type MemoTeam } from './memo';
+import { STYLE_GYM, STYLE_MASK, type S2C, type TeamStatus } from './protocol';
+import type { PuzzleDef } from './types';
+
+const PUZZLES = (puzzlesJson as unknown as { puzzles: PuzzleDef[] }).puzzles;
+const BOARD = (linesJson as unknown as { startBoard: { routes: string[]; spare: string } }).startBoard;
+const SKEL = memoSkeleton(PUZZLES);
+const team = (n: number, solved: string[] = [], keys: string[] = [], extra: Partial<MemoTeam> = {}): MemoTeam => ({ team: n, solved, keys, ...extra });
+const nowGoal = (t: MemoTeam) => { const v = memoView(t, SKEL).now; return v?.kind === 'row' ? v.row.goal : v?.kind ?? null; };
+
+describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
+  it('every puzzle has goal and memoLine, so the skeleton covers them all', () => {
+    for (const p of PUZZLES) {
+      expect(p.goal, p.id).toBeTruthy();
+      expect(['first', 'A', 'B', 'C', 'spare', 'extra']).toContain(p.memoLine);
+    }
+    expect(SKEL.map((s) => s.id)).toEqual(PUZZLES.map((p) => p.id));
+  });
+  it('the skeleton carries no answers or clues (safe to send in welcome)', () => {
+    const txt = JSON.stringify(SKEL);
+    for (const p of PUZZLES) for (const v of p.variants ?? []) expect(txt).not.toContain(v.clue);
+    for (const s of SKEL) expect(Object.keys(s).sort()).toEqual(expect.arrayContaining(['goal', 'id', 'line']));
+    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note']).toContain(k);
+  });
+  it('A·B·C first-step goals are the route words of the start board, word for word', () => {
+    const first = (l: string) => SKEL.find((s) => s.line === l)!.goal;
+    expect(BOARD.routes[0]!.split(' → ')).toEqual([first('A'), first('B'), first('C')]);
+  });
+});
+
+describe('memoView (GDD 8절 할 일 메모)', () => {
+  it('teams 1·2·3 (and 4·5·6) list key lines in the order of startBoard.routes', () => {
+    for (let n = 1; n <= 6; n++) {
+      const rows = memoView(team(n), SKEL).rows.filter((r) => r.line === 'A' || r.line === 'B' || r.line === 'C');
+      expect(rows.map((r) => r.goal), `team ${n}`).toEqual(BOARD.routes[(n - 1) % 3]!.split(' → '));
+      expect(rows.map((r) => r.line)).toEqual(keyLineOrder(n));
+    }
+    expect(keyLineOrder(0)).toEqual(['C', 'A', 'B']);   // 조 미정도 터지지 않음
+  });
+  it('rows: first → key lines → spare; extra only after solving', () => {
+    const v = memoView(team(1), SKEL);
+    expect(v.rows.map((r) => r.line)).toEqual(['first', 'A', 'B', 'C', 'spare']);
+    expect(v.rows.some((r) => r.line === 'extra')).toBe(false);
+    const w = memoView(team(1, ['p-6f-cafe']), SKEL);
+    const ex = w.rows.filter((r) => r.line === 'extra');
+    expect(ex).toHaveLength(1);
+    expect(ex[0]).toMatchObject({ id: 'p-6f-cafe', done: true });
+    expect(memoView(team(1, ['p-6f-cafe', 'p-1f-library']), SKEL).rows.filter((r) => r.line === 'extra').map((r) => r.id))
+      .toEqual(['p-1f-library', 'p-6f-cafe']);   // 파일 순서
+  });
+  it('now: first line until the locker is solved, then the first key line of that team', () => {
+    expect(nowGoal(team(1))).toBe(SKEL.find((s) => s.line === 'first')!.goal);
+    expect(nowGoal(team(1, ['p-5f-locker']))).toBe('음악실 피아노');
+    expect(nowGoal(team(2, ['p-5f-locker']))).toBe('2-3반 스위치');
+    expect(nowGoal(team(6, ['p-5f-locker']))).toBe('화학실 시약장');
+    // 권유지 강제가 아니다: 다른 줄을 먼저 끝내면 다음 끝나지 않은 줄로
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano'], ['A']))).toBe('2-3반 스위치');
+  });
+  it('line B goes 1/3 → 2/3 → 3/3 → ✓ and fills its key', () => {
+    const b = (solved: string[], keys: string[] = []) => memoView(team(2, solved, keys), SKEL).rows.find((r) => r.line === 'B')!;
+    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '2-3반 스위치', key: 'B', keyGot: false });
+    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '컴퓨터실습실' });
+    expect(b(['p-3f-switch', 'p-2f-pc'])).toMatchObject({ step: 3, total: 3, done: false, id: 'p-2f-keybox' });
+    expect(b(['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 3, total: 3, done: true, keyGot: true });
+  });
+  it('spare line: board hint before its first step, then the next step', () => {
+    const s = (solved: string[]) => memoView(team(1, solved), SKEL).rows.find((r) => r.line === 'spare')!;
+    expect(s([]).hint).toBe(true);
+    expect(s(['p-b1-circuit'])).toMatchObject({ step: 2, total: 2, goal: '지구과학실 표본 상자', key: 'BONUS' });
+    expect(s(['p-b1-circuit']).hint).toBeUndefined();
+    expect(s(['p-b1-circuit', 'p-b1-earth'])).toMatchObject({ done: true });
+    // 여벌 줄은 '지금 할 일'에 오지 않는다
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['A', 'B']))).toBe('화학실 시약장');
+  });
+  it('three keys (BONUS counts) → exitNow and head ready; escapedRank → head ✓', () => {
+    const v = memoView(team(3, ['p-5f-locker', 'p-4f-piano', 'p-b1-circuit', 'p-b1-earth'], ['A', 'BONUS']), SKEL);
+    expect(v.now).toMatchObject({ kind: 'row' });
+    expect(v.head).toEqual({ keys: 2, ready: false, escaped: false });
+    const w = memoView(team(3, [], ['A', 'B', 'BONUS']), SKEL);
+    expect(w.now).toEqual({ kind: 'exit' });
+    expect(w.head).toEqual({ keys: 3, ready: true, escaped: false });
+    expect(memoView(team(3, [], ['A', 'B', 'C'], { escapedRank: 1 }), SKEL).head.escaped).toBe(true);
+  });
+  it('notes n/max: TeamStatus.notes when present, else derived from solved', () => {
+    expect(memoView(team(1), SKEL).notes).toEqual({ n: 0, max: 7 });
+    expect(memoView(team(1, ['p-5f-locker', 'p-1f-indicator']), SKEL).notes).toEqual({ n: 1, max: 7 });
+    expect(memoView(team(1, [], [], { notes: ['n1', 'n5'] }), SKEL).notes.n).toBe(2);
+  });
+  it('same input → same output, and a TeamStatus fits MemoTeam as is', () => {
+    const st: TeamStatus = { team: 4, keys: ['A'], solved: ['p-5f-locker', 'p-4f-piano'], score: 0, escapedRank: null, items: ['flashlight'], notes: ['n1', 'n2'] };
+    expect(memoView(st, SKEL)).toEqual(memoView({ ...st }, SKEL));
+  });
+});
+
+describe('T4-0 protocol additions', () => {
+  it('welcome.memo carries the skeleton; caught.clue (self only); team items/notes', () => {
+    const w: S2C = { t: 'welcome', you: 1, role: 'student', token: 't', room: '1234', phase: 'playing', players: [], endsAt: 0, pos: null, teams: 6, memo: SKEL };
+    const c: S2C = { t: 'caught', id: 1, line: '', releaseAt: 0, clue: '교무실 달력: 9일과 17일에 동그라미' };
+    expect(w.t === 'welcome' && w.memo?.length).toBe(PUZZLES.length);
+    expect(c.t === 'caught' && c.clue).toBeTruthy();
+  });
+  it('PuzzleDef.lead rides on puzzleResult.reward.lead (P-25)', () => {
+    const withLead = PUZZLES.filter((p) => p.lead !== undefined);
+    expect(withLead.length).toBeGreaterThan(0);
+    for (const p of withLead) expect(typeof p.lead === 'string' && p.lead.length > 0, p.id).toBe(true);
+    const r: S2C = { t: 'puzzleResult', id: withLead[0]!.id, ok: true, reward: { item: 'flashlight', lead: withLead[0]!.lead } };
+    expect(r.t === 'puzzleResult' && r.reward?.lead).toBe(withLead[0]!.lead);
+  });
+  it('STYLE_GYM sits outside STYLE_MASK (not counted as a style)', () => {
+    expect(STYLE_GYM & STYLE_MASK).toBe(0);
+    expect(STYLE_GYM & (STYLE_GYM - 1)).toBe(0);
+  });
+});
