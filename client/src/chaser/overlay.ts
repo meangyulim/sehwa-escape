@@ -20,7 +20,7 @@ const CSS = `
 .cv-steam{animation:cvsteam 2.4s ease-in-out infinite;transform-origin:50% 100%}
 .cv-steam.b{animation-delay:.8s}.cv-steam.c{animation-delay:1.6s}
 @keyframes cvsteam{0%{opacity:0;transform:translateY(8px)}40%{opacity:.8}100%{opacity:0;transform:translateY(-14px)}}
-.cv-line{position:relative;min-height:2.6em;font-size:22px;font-weight:700;text-align:center;padding:0 24px;text-shadow:0 1px 6px rgba(60,30,10,.6)}
+.cv-line{position:relative;min-height:2.6em;font-size:22px;font-weight:700;text-align:center;padding:0 24px;word-break:keep-all;text-shadow:0 1px 6px rgba(60,30,10,.6)}
 .cv-btn{position:relative;min-width:160px;min-height:52px;padding:0 28px;border-radius:26px;border:2px solid rgba(255,244,224,.7);background:rgba(60,30,10,.4);color:#FFF4E0;
  font:700 19px Pretendard,system-ui,"Malgun Gothic",sans-serif;opacity:0;pointer-events:none;transition:opacity .4s;touch-action:manipulation}
 .cv-btn.on{opacity:1;pointer-events:auto}.cv-btn:active{transform:scale(.94);background:rgba(255,200,120,.5)}
@@ -139,6 +139,7 @@ export class CocoaWait {
   private readonly liquid: SVGRectElement;
   private readonly surface: SVGEllipseElement;
   private readonly secs: HTMLElement;
+  private readonly steam: SVGElement[];
   private timers: number[] = [];
   private releaseAt = 0;
   private total = 1;
@@ -164,6 +165,8 @@ export class CocoaWait {
     this.liquid = this.el.querySelector<SVGRectElement>('.cw-liq')!;
     this.surface = this.el.querySelector<SVGEllipseElement>('.cw-surf')!;
     this.secs = this.el.querySelector<HTMLElement>('.cw-secs')!;
+    this.secs.hidden = true;
+    this.steam = [this.el.querySelector('.cv-steam')!.parentElement as unknown as SVGElement];     // the group (the paths' own animation owns their opacity)
     this.line.className = 'cv-line';
     this.btn.className = 'cv-btn'; this.btn.type = 'button'; this.btn.textContent = text.leave;
     this.btn.onclick = () => this.leave();
@@ -196,7 +199,7 @@ export class CocoaWait {
     const y = 56 + (1 - frac) * 48;
     this.liquid.setAttribute('y', String(y));
     this.surface.setAttribute('cy', String(y));
-    this.secs.textContent = left > 0 ? String(Math.ceil(left / 1000)) : '';
+    this.steam.forEach(e => e.setAttribute('opacity', String(frac > 0.12 ? Math.min(1, frac * 1.4) : 0)));     // no numbers (ART_SIGNATURE 5): the cocoa sinks and the steam thins
     const ok = left <= 0 && performance.now() >= this.lockUntil;
     if (ok && !this.ready) {
       this.ready = true;

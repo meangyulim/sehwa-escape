@@ -53,7 +53,7 @@ export function createFinale(o: FinaleOpts) {
   let escapedShown = false, resultsShown = false, doorUntil = 0;
   const timers = new Set<number>();
   const later = (ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.delete(id); if (!o.signal.aborted) fn(); }, ms); timers.add(id); };
-  o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); }, { once: true });
+  o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); document.body.classList.remove('ending'); }, { once: true });
 
   const mine = () => teams.find(t => t.team === o.team());
   const notesOf = (t?: TeamStatus) => new Set(t?.notes ?? []).size;
@@ -79,6 +79,7 @@ export function createFinale(o: FinaleOpts) {
   });
 
   function open(): HTMLElement {
+    document.body.classList.add('ending');     // the fullscreen / sound buttons would sit on the paper (phone)
     // the new layer fades in over the old one (never over the last game frame and its HUD), then the old one goes
     const prev = layer;
     if (prev) window.setTimeout(() => prev.remove(), 1300);

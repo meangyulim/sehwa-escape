@@ -56,6 +56,7 @@ try {
   await sleep(4500);
   console.log('caught, wipe button', await page.locator('.sty-wipe.on').count());
   await page.screenshot({ path: join(out, 'wipe.png') });
+  console.log('cocoa sheet text', JSON.stringify(await page.locator('.cv-cut.cw').innerText()));
   const box = (await page.locator('.sty-wipe').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

@@ -72,3 +72,5 @@
 .fr-cocoa .chk { position: relative; inset: auto; display: inline-block; width: 15px; height: 15px; margin-left: 3px; vertical-align: -3px }
 .fr-cocoa .chk path { stroke-width: 2.4 }
 .fin.out > * { opacity: 0 !important; transition: opacity 1.1s ease-in !important }
+
+body.ending :is(.fs-btn, .snd-btn, .snd-hint) { display: none }
