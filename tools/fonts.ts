@@ -248,7 +248,13 @@ const uiChars = chars(uiText() + dataText('puzzles.json') + dataText('quiz.json'
 // The hand font (regular and bold) can be put on any UI heading or note, including text that lives in
 // .ts/.css template strings, so it gets every UI character plus the paper notes. A partial bold set made
 // headings mix two fonts inside one word (T3-25).
-const handChars = chars(textOf([lines, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실']) + uiText());
+// The memo band and the opened memo write each puzzle's title/goal/memoLine/lead in the hand font (T4-2a).
+function puzzleHandText(): string {
+  const doc = JSON.parse(readFileSync(join(ROOT, 'data/puzzles.json'), 'utf8'));
+  const list: Record<string, unknown>[] = Array.isArray(doc) ? doc : doc.puzzles;
+  return list.map(p => ['title', 'goal', 'memoLine', 'lead'].map(k => (typeof p[k] === 'string' ? p[k] : '')).join(' ')).join(' ');
+}
+const handChars = chars(textOf([lines, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실']) + uiText() + puzzleHandText());
 const jobs = [
   { dir: WINFONTS, src: 'NotoSansKR-VF.ttf', out: 'sehwa-sans.woff2', characters: uiChars },
   { dir: WINFONTS, src: 'NotoSerifKR-VF.ttf', out: 'sehwa-serif.woff2', characters: uiChars },
