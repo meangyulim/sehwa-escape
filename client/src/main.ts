@@ -2,9 +2,16 @@
 import './ui/noZoom';
 
 const query = new URLSearchParams(location.search);
+// 옛 혼자 해 보기 주소(?mode=player, 1단계 시제품)는 같은 층·chaser 값으로 최신 게임(?mode=solo)으로 넘긴다(T3-45). 시제품은 ?mode=proto(도구용)
+if (query.get('mode') === 'player') {
+  const next = new URLSearchParams({ mode: 'solo' });
+  for (const k of ['floor', 'chaser']) { const v = query.get(k); if (v !== null) next.set(k, v); }
+  location.replace(`${location.pathname}?${next}${location.hash}`);
+}
 const mode = query.get('teacher') === '1' ? 'teacher' : query.get('mode') ?? 'lookdev';
 if (mode === 'teacher' || mode === 'lobby') void import('./ui/entry').then(m => m.enter(mode, query));
+if (mode === 'solo') void import('./solo').then(m => m.enterSolo(query));
 if (mode === 'sound') void import('./audio/soundTest').then(m => m.soundTest());
 if (mode === 'world') void import('./world/dev');
-if (mode === 'player') void import('./player/demo');
+if (mode === 'proto') void import('./player/demo');
 if (mode === 'lookdev') void import('./art/lookdev/lookdev');

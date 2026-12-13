@@ -52,6 +52,7 @@
 - `net/` 소켓·보간 / `world/` Layout→메시, 조명, 가구 배치(SPACES.md) / `player/` 입력(터치·키보드)·이동·충돌 / `chaser/` 추격자 표시·소리 / `puzzle/` 퍼즐 UI 4종 / `ui/` HUD·로비·교사 화면 / `audio/`.
 - 렌더 예산: 현재 층 + 계단실만 그림. 반복 가구는 InstancedMesh. 화면 표현(조명·그림자·텍스처·후처리·품질 2단계)과 한계 수치는 **docs/ART.md**가 기준(승인 후에는 docs/STYLE.md).
 - 조명은 ART.md 4절의 방 단위 프리셋(JSON)으로만 배치한다.
+- `solo/` 혼자 해 보기(`?mode=solo`, T3-45): 서버의 Hub·Room·추격자를 메인 스레드에서 10Hz `setInterval`·`Date.now()`로 돌리고(1인 틱 비용이 작아 Worker 안 씀), net의 `createNet`에 메모리 소켓(queueMicrotask로 한 박자 늦춰 주고받음)을 끼운다. 그 경로에서만 dynamic import(첫 로딩 영향 없음). 탭이 숨으면 틱이 느려져도 시계는 벽시계라 타이머·풀림 시각은 그대로 흐른다.
 
 ## 7. 퍼즐 엔진 — 4가지 기본형만 구현
 | kind | 동작 | 예 |

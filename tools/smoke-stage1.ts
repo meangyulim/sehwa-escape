@@ -1,6 +1,6 @@
 // 1단계 마감 스모크 (T1-9). 명령 한 번: npx tsx tools/smoke-stage1.ts [--out <폴더>] [--url <주소>]
-// - ?mode=player(추격자 켜짐)·?mode=world 에서 콘솔 에러 0 확인(요청 중단 requestfailed 는 따로 셈)
-// - 교무부장님 순찰·의심·추격을 실제 게임 화면(?mode=player)에서 캡처: window.__player.chaser 의 두뇌 step 을 멈추고 상태를 직접 놓는다
+// - ?mode=proto(추격자 켜짐)·?mode=world 에서 콘솔 에러 0 확인(요청 중단 requestfailed 는 따로 셈)
+// - 교무부장님 순찰·의심·추격을 실제 게임 화면(?mode=proto)에서 캡처: window.__player.chaser 의 두뇌 step 을 멈추고 상태를 직접 놓는다
 // - 머리 위 아이콘: 기본 숨김, ?debug=1 에서 보임을 확인
 // - 결과: <out>/{patrol,suspect,chase}[-debug].png, world.png, result.json. dev 서버(5173)가 없으면 스스로 띄우고 끈다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -94,7 +94,7 @@ async function main(): Promise<void> {
   const results: Record<string, unknown> = {};
   try {
     // ② + ③ player 기본(아이콘 숨김)
-    for (const [tag, q, expectIcon] of [['', '?mode=player', false], ['-debug', '?mode=player&debug=1', true]] as const) {
+    for (const [tag, q, expectIcon] of [['', '?mode=proto', false], ['-debug', '?mode=proto&debug=1', true]] as const) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
       const logs = watch(page);

@@ -82,9 +82,8 @@ function setupServer(form: HTMLFormElement) {
   };
 }
 
-export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
-  const teacher = mode === 'teacher';
-  const fake = query.get('fake') === '1';
+/** The stage root with the rotate notice, fullscreen and sound buttons (login screen and solo play). */
+function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   const root = document.createElement('main');
   root.className = 'stage';
   document.documentElement.dataset.hand = query.get('hand') === 'pen' ? 'pen' : 'gaegu';
@@ -96,6 +95,32 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   engine.setRole(teacher ? 'teacher' : 'student');
   mountSoundButton();
   wireButtonSounds();
+  return root;
+}
+
+/** Student screen on a given network with no login form (T3-45 ?mode=solo): same waiting screen → day cut → night as a class. */
+export async function enterWith(net: GameNet, hello: Hello, query: URLSearchParams) {
+  const root = mountStage(false, query);
+  const { showLobby } = await import('./lobby');
+  let round: AbortController | undefined;
+  let room: string | undefined;
+  net.on('welcome', m => {
+    if (m.role !== 'student' || room === m.room) return;
+    round?.abort();
+    round = new AbortController();
+    room = m.room;
+    root.className = 'stage';
+    root.replaceChildren();
+    showLobby(root, roundNet(net, round.signal), m, net);
+  });
+  await net.connect('');
+  net.send(hello);
+}
+
+export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
+  const teacher = mode === 'teacher';
+  const fake = query.get('fake') === '1';
+  const root = mountStage(teacher, query);
 
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span><em>${texts[i]}</em></span></label>`).join('');

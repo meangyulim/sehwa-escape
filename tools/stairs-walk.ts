@@ -23,7 +23,7 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', (er) => errs.push(er.message));
-  await page.goto(`${base}?mode=player&world=1&chaser=0&floor=3F&x=16.4&z=-0.8&yaw=0`, { waitUntil: 'load' });
+  await page.goto(`${base}?mode=proto&world=1&chaser=0&floor=3F&x=16.4&z=-0.8&yaw=0`, { waitUntil: 'load' });
   await page.waitForFunction('window.__player && window.__player.world', undefined, { timeout: 90_000 });
   await sleep(3500);
   await page.waitForFunction('window.__player && window.__player.world', undefined, { timeout: 90_000 });

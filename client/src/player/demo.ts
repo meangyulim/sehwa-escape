@@ -1,4 +1,4 @@
-// 조작 시험장(?mode=player). 월드(T1-1)가 생기기 전에 3F 벽·문·책상을 상자로 그려 조작을 확인한다. 화풍 기준이 아니다.
+// 조작 시험장(?mode=proto). 월드(T1-1)가 생기기 전에 3F 벽·문·책상을 상자로 그려 조작을 확인한다. 화풍 기준이 아니다.
 import * as THREE from 'three';
 import building from '../../../data/building.json';
 import lines from '../../../data/lines.json';

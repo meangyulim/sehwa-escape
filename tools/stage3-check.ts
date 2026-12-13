@@ -173,7 +173,7 @@ async function stepWalk(): Promise<void> {
     const page = watch(await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })).newPage(), 'walk', 'player');
     const s5 = stairRect('5F');
     const startX = (s5.x0 + s5.x1) / 2 - 0.5;
-    await page.goto(`${base}?mode=player&world=1&chaser=0&floor=5F&x=${startX}&z=0&yaw=0`, { waitUntil: 'load' });
+    await page.goto(`${base}?mode=proto&world=1&chaser=0&floor=5F&x=${startX}&z=0&yaw=0`, { waitUntil: 'load' });
     await page.waitForFunction('window.__player && window.__player.world', undefined, { timeout: 120_000 });
     await sleep(3500);
     const state = () => page.evaluate(`(() => { const p = window.__player; return { f: p.pc.floorId, x: +p.pc.pos.x.toFixed(2), z: +p.pc.pos.z.toFixed(2), y: +p.pc.camY().toFixed(2) }; })()`) as Promise<{ f: string; x: number; z: number; y: number }>;
