@@ -1,6 +1,8 @@
 // TEACHER_PIN is read only from the environment. Use --local for isolated server metrics.
 // npx tsx tools/bots.ts --local --minutes 30 --start-after 180 --count 30
 // Without --local: [--url ws://127.0.0.1:8787] [--room CODE] (existing room, no teacher).
+// P-26 flow: bots pick a team card on the waiting screen (C team) -> teacher start -> 20s day cut (bots stay still, server ignores pose) -> night.
+// A bot that joins after the night started is a late join (server auto-assigns the smallest team, welcome.late).
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -36,9 +38,10 @@ const hold = getRoom(layout, def.holdRoomId)!;
 const rnd = (min: number, max: number) => min + Math.random() * (max - min);
 const send = (ws: WebSocket, m: C2S) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 const stats = {
-  welcome: 0, teamed: 0, night: 0, snap: 0, correct: 0, obj: 0, noise: 0, hidden: 0,
+  welcome: 0, teamed: 0, intro: 0, picks: 0, full: 0, night: 0, snap: 0, correct: 0, obj: 0, noise: 0, hidden: 0,
   caught: 0, rescued: 0, stood: 0, closed: 0, reconnected: 0, errors: {} as Record<string, number>,
 };
+const errorMsgs = new Set<string>();  // first texts of server errors, printed at the end to tell a P-26 flow error from a night race
 const error = (code: string) => { stats.errors[code] = (stats.errors[code] ?? 0) + 1; };
 const out = resolve(args.out ?? 'tools/out/multi');
 const log = resolve(out, 'samples.jsonl');
@@ -88,7 +91,7 @@ function connect(hello: Extract<C2S, { t: 'hello' }>, receive: (m: S2C, ws: WebS
         hello.room = m.room;
         retries = 0;
       }
-      if (m.t === 'error') error(m.code);
+      if (m.t === 'error') { if (m.code === 'full') stats.full++; else { error(m.code); errorMsgs.add(`${m.code}: ${m.msg}`); } }  // full = a team card was full when picked (expected while the room fills, the bot picks again)
       receive(m, ws);
     });
     ws.on('error', () => error('transport'));
@@ -122,11 +125,25 @@ class Bot {
   hiding = false;
   target = 0;
   started = false;
+  teams: number = RULES.MAX_TEAMS;
+  pickTimer?: ReturnType<typeof setTimeout>;
   constructor(readonly i: number, room: string) {
     connect({ t: 'hello', room, name: `봇${i}`, role: 'student' }, (m, ws) => {
       if (m.t === 'welcome') this.ws = ws;
       this.onMsg(m);
     });
+  }
+  /** Waiting screen: press a team card. A full card (error full, counted in stats.full) is retried on the next team. */
+  pickTeam(delay: number, attempt = 0) {
+    clearTimeout(this.pickTimer);
+    this.pickTimer = setTimeout(() => {
+      if (stopping || this.phase !== 'lobby' || !this.ws) return;
+      const team = (this.i + attempt) % this.teams + 1;
+      stats.picks++;
+      send(this.ws, { t: 'team', team });
+      // The roster echo sets this.team; if it did not arrive (full card) press the next card.
+      this.pickTimer = setTimeout(() => { if (!this.team && this.phase === 'lobby') this.pickTeam(0, attempt + 1); }, 1500);
+    }, delay);
   }
   reset() {
     if (this.target) claims.delete(this.target);
@@ -140,12 +157,18 @@ class Bot {
       case 'welcome':
         if (!this.id) stats.welcome++;
         this.id = m.you;
+        this.teams = m.teams;
         this.phase = m.phase;
         this.team = m.players.find(p => p.id === this.id)?.team ?? 0;
-        if (m.pos) Object.assign(this, m.pos);
+        if (m.pos && m.phase !== 'lobby') Object.assign(this, m.pos);  // lobby pos is only a placeholder (T3-20)
         this.reset();
+        if (m.phase === 'lobby' && !this.team) this.pickTeam(300 + Math.random() * 2500);
         break;
-      case 'roster': this.team = m.players.find(p => p.id === this.id)?.team ?? 0; break;
+      case 'roster':
+        this.team = m.players.find(p => p.id === this.id)?.team ?? 0;
+        break;
+      case 'setup': this.teams = m.teams; if (this.team > m.teams) this.team = 0; break;
+      case 'intro': stats.intro++; break;
       case 'snap': stats.snap++; this.chaser = m.c; break;
       case 'correct':
         if (m.why === 'speed') stats.correct++;
@@ -184,16 +207,6 @@ class Bot {
   makePlan(now: number) {
     const fl = floors.get(this.f)!;
     this.run = Math.random() < 0.35;
-    if (this.phase === 'lobby' && !this.team) {
-      const team = this.i % RULES.MAX_TEAMS + 1;
-      const r = getRoom(layout, `2-${team}`)!;
-      this.run = true;
-      const x = r.doors[0]!.pos.x;
-      this.plan = [{ floor: this.f, pos: { x, z: 0 } },
-        { floor: this.f, pos: { x, z: roomCenter(r).z }, then: () => send(this.ws!, { t: 'team', team }) },
-        { floor: this.f, pos: { x, z: 0 } }];
-      return;
-    }
     if (this.phase === 'playing') {
       const mate = bots.find(b => b.team === this.team && !b.selfRelease && b.releaseAt > now + 15000 && !claims.has(b.id));
       if (mate && Math.random() < 0.5 && this.route(hold.floor, roomCenter(hold), () => {
@@ -235,7 +248,7 @@ class Bot {
     this.route(this.f, { x: rnd(edge, floorExtent(fl) - 3), z: rnd(-0.9, 0.9) });
   }
   step(dt: number, now: number) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.phase === 'paused' || this.phase === 'ended') return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.phase === 'paused' || this.phase === 'ended' || this.phase === 'lobby' || this.phase === 'intro') return;  // the server drops pose before the night
     if (this.releaseAt) {
       if (now > this.releaseAt + 150 && now > this.waitingUntil) {
         send(this.ws, { t: 'standUp' });
@@ -299,12 +312,12 @@ if (!args.local) setInterval(() => record({}), 30000);
 setTimeout(() => {
   stopping = true;
   clearInterval(loop);
-  record({ done: true });
+  record({ done: true, errorMsgs: [...errorMsgs] });
   if (args.local && duration >= 30000 && !writeLoadReport(out)) process.exitCode = 1;
   for (const b of bots) b.ws?.close();
   teacher?.close();
   const startExpected = teacher && startAfter > 0 && startAfter < duration;
   if (stats.welcome !== count || Object.keys(stats.errors).length || stats.closed !== stats.reconnected ||
-      (startExpected && stats.night !== count)) process.exitCode = 1;
+      (startExpected && (stats.night !== count || stats.intro !== count || stats.teamed !== count))) process.exitCode = 1;
   setTimeout(() => process.exit(), 500);
 }, duration + (args.local ? 1000 : 0)); // Allow the last server interval to flush before closing sockets.

@@ -130,7 +130,7 @@ try {
   await sleep(800);
   await A.screenshot({ path: join(out, 'wait-A.png') });
   for (const p of [A, B]) {   // students pick team 1 on their own waiting screen (P-26)
-    await p.click('.wait2d .cards button >> nth=0');
+    await p.click('.wait2d .team-tag >> nth=0');
     await sleep(400);
   }
   const tStart = Date.now();

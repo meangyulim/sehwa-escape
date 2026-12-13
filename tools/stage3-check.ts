@@ -235,9 +235,9 @@ async function stepWalk(): Promise<void> {
 
 // ---------- shared student/teacher stack for steps 2 and 3 ----------
 interface Stack {
-  base: string; browser: Browser; teacher: Page; room: string; server: ReturnType<typeof startGameServer>;
+  base: string; browser: Browser; teacher: Page; room(): string; server: ReturnType<typeof startGameServer>;
   ids: Map<string, number>; hints: Map<string, { t: number; floor: FloorId }[]>;
-  enter(name: string): Promise<Page>; assignToTeam1(n: number): Promise<void>;
+  enter(name: string): Promise<Page>; pickTeam1(...pages: Page[]): Promise<void>;
 }
 async function startStack(step: string): Promise<Stack> {
   const server = startGameServer();
@@ -245,12 +245,13 @@ async function startStack(step: string): Promise<Stack> {
   const base = await startVite();
   const browser = await launch();
   const ids = new Map<string, number>();
+  let roomCode = '';
   const hints = new Map<string, { t: number; floor: FloorId }[]>();
   const wsUrl = `ws://127.0.0.1:${port}/`;
   const newTab = async (name: string, query: string) => {
     hints.set(name, []);
     const page = watch(await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }), step, name, m => {
-      if (m.t === 'welcome') ids.set(name, m.you);
+      if (m.t === 'welcome') { ids.set(name, m.you); if (name === 'teacher') roomCode = m.room; }
       if (m.t === 'caught' && m.id === ids.get(name)) releaseAt.set(name, m.releaseAt);
       if (m.t === 'chaserHint') hints.get(name)!.push({ t: Date.now(), floor: m.floor });
     });
@@ -266,23 +267,20 @@ async function startStack(step: string): Promise<Stack> {
   const teacher = await newTab('teacher', '?teacher=1');
   await teacher.fill('[name=pin]', pin);
   await teacher.click('form .key');
-  await teacher.waitForSelector('.desk .code');
+  await teacher.waitForSelector('.desk');   // P-26: no room code, students join the one current class
   await sleep(300);
-  const room = (await teacher.textContent('.desk .code'))!.trim();
   return {
-    base, browser, teacher, room, server, ids, hints,
+    base, browser, teacher, room: () => roomCode, server, ids, hints,
     async enter(name) {
       const page = await newTab(name, '?mode=lobby&debug=1');
-      await page.fill('[name=room]', room);
       await page.fill('[name=nickname]', name);
       await page.click('form .key');
-      await page.waitForSelector('.lobby canvas');
+      await page.waitForSelector('.wait2d');   // 2D waiting screen with team cards
       return page;
     },
-    async assignToTeam1(n) {
-      for (let i = 0; i < n; i++) {
-        await teacher.click('.unassigned button >> nth=0');
-        await teacher.click('dialog .key:has-text("1조")');
+    async pickTeam1(...pages) {   // each student presses the team 1 card on their own waiting screen (P-26)
+      for (const p of pages) {
+        await p.click('.wait2d .team-tag >> nth=0');
         await sleep(400);
       }
     },
@@ -317,7 +315,7 @@ async function stepChase(): Promise<void> {
     st = await startStack('chase');
     const A = await st.enter('A'), B = await st.enter('B');
     await sleep(800);
-    await st.assignToTeam1(2);
+    await st.pickTeam1(A, B);
     const nightAt = await startNight(st, A, B);
     timeline.push(`night start +0s`);
     const idA = st.ids.get('A')!;
@@ -403,10 +401,10 @@ async function stepLoad(): Promise<void> {
     st = await startStack('load');
     const A = await st.enter('A'), B = await st.enter('B');
     await sleep(800);
-    await st.assignToTeam1(2);
-    // Bots join the existing room; they walk into their team rooms by themselves during the day phase.
+    await st.pickTeam1(A, B);
+    // Bots join the current class and press a team card themselves on the waiting screen (P-26).
     const botMinutes = minutes + 3;
-    bots = spawn(process.execPath, [...process.execArgv, 'tools/bots.ts', '--room', st.room, '--url', `ws://127.0.0.1:${port}`, '--count', '30', '--minutes', String(botMinutes)], {
+    bots = spawn(process.execPath, [...process.execArgv, 'tools/bots.ts', '--room', st.room(), '--url', `ws://127.0.0.1:${port}`, '--count', '30', '--minutes', String(botMinutes)], {
       cwd: root, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     children.push(bots);
@@ -430,7 +428,7 @@ async function stepLoad(): Promise<void> {
       const tw = new WebSocket(`ws://127.0.0.1:${port}`);
       const w = { snaps: 0, watching: 0, gone: 0, errors: 0, switches: 0, floors: new Set<string>() };
       let ids: number[] = [];
-      tw.on('open', () => tw.send(JSON.stringify({ t: 'hello', room: st!.room, name: '', role: 'teacher', pin })));
+      tw.on('open', () => tw.send(JSON.stringify({ t: 'hello', room: st!.room(), name: '', role: 'teacher', pin })));
       tw.on('message', (d) => {
         const m = JSON.parse(String(d)) as S2C;
         if (m.t === 'snap') { w.snaps++; w.floors.add(m.f); }

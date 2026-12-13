@@ -147,31 +147,31 @@ try {
   const teacher = await newTab('teacher', '?teacher=1');
   await teacher.fill('[name=pin]', pin);
   await teacher.click('form .key');
-  await teacher.waitForSelector('.desk .code');
+  await teacher.waitForSelector('.desk');   // P-26: no room code any more, students join the one current class
   await sleep(300);
-  const room = (await teacher.textContent('.desk .code'))!.trim();
   if (!ids.has('teacher')) throw Error('Teacher did not connect to the requested server');
 
   const enter = async (name: string) => {
     const page = await newTab(name, '?mode=lobby&debug=1');
-    await page.fill('[name=room]', room);
     await page.fill('[name=nickname]', name);
     await page.click('form .key');
-    await page.waitForSelector('.lobby canvas');
+    await page.waitForSelector('.wait2d');   // 2D waiting screen with team cards, no 3D canvas
     return page;
   };
   const A = await enter("A");
   const B = await enter("B");
   check(ids.has('A') && ids.has('B') && ids.get('A') !== ids.get('B'), 'two distinct students welcomed on the requested server');
   await sleep(800);
-  await A.screenshot({ path: join(out, 'a-day.png') });
-  for (let i = 0; i < 2; i++) {
-    await teacher.click('.unassigned button >> nth=0');
-    await teacher.click('dialog .key:has-text("1조")');
+  await A.screenshot({ path: join(out, 'a-wait.png') });
+  for (const p of [A, B]) {   // both students press the team 1 card on their own screen (P-26)
+    await p.click('.wait2d .team-tag >> nth=0');
     await sleep(400);
   }
+  check(await until('team 1 cards', async () => (await A.locator('.wait2d .team-tag').first().getAttribute('aria-pressed')) === 'true' &&
+    (await B.locator('.wait2d .team-tag').first().getAttribute('aria-pressed')) === 'true', 5000), 'both students are in team 1 (card pressed)');
   await teacher.click('header .key.amber');
-  check(await until('night active', async () => (await state(A))?.active === true && (await state(B))?.active === true, 60000), 'day -> night on both tabs');
+  // start -> 20 s day cut (3D is built then) -> night; allow the cut plus the 3D build
+  check(await until('night active', async () => (await state(A))?.active === true && (await state(B))?.active === true, 60000), 'wait -> day cut -> night on both tabs');
   // recorders: what each tab saw at any moment (the chaser may arrive while we are still walking)
   for (const page of [A, B]) await page.evaluate(() => {
     const d = (window as unknown as { __sehwa: Dbg }).__sehwa;

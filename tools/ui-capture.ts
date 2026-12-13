@@ -51,7 +51,6 @@ async function run(ctx: BrowserContext, size: string): Promise<void> {
   await sleep(700);
   await shot(teacher, 'teacher-entry');
   await teacher.fill('[name=pin]', '0000');
-  await teacher.fill('[name=room]', '');
   await teacher.evaluate(() => { document.querySelector<HTMLButtonElement>('form .key')!.disabled = true; });
   await sleep(300);
   await shot(teacher, 'teacher-entry-stamp');   // the stamp shown while connecting
@@ -63,48 +62,39 @@ async function run(ctx: BrowserContext, size: string): Promise<void> {
   const studentEntry = watch(await ctx.newPage(), `${size}:student-entry`);
   await studentEntry.goto(`${base}?mode=lobby`);
   await studentEntry.evaluate(() => document.fonts.ready);
-  await studentEntry.fill('[name=room]', '3026');
+  await studentEntry.fill('[name=nickname]', 'sample');
   await sleep(700);
   await shot(studentEntry, 'student-entry');
   await studentEntry.close();
 
+  // P-26: 2D waiting screen (team cards, no 3D) -> teacher start -> 20 s day cut -> night
   const student = watch(await ctx.newPage(), `${size}:lobby`);
   await student.goto(`${base}?mode=lobby&fake=1`);
-  await student.waitForSelector('.lobby canvas');
-  await sleep(3500);
-  await shot(student, 'lobby');
+  await student.waitForSelector('.wait2d');
+  await sleep(1500);
+  await shot(student, 'wait');
   await teacher.bringToFront();
   await sleep(600);
-  await shot(teacher, 'teacher-desk');
-  // move "you" (student 1, unassigned) to team 3 from the teacher dialog
-  await teacher.click('.unassigned button');
-  await sleep(300);
-  await shot(teacher, 'teacher-dialog');
-  await teacher.click('dialog .key:has-text("3조")');
+  await shot(teacher, 'teacher-wait');
+  // move "you" (student 1, no team) to team 3 from the teacher screen (name button -> dialog)
+  const pending = teacher.locator('.lobbyboard .unassigned button').first();
+  if (await pending.count()) {
+    await pending.click();
+    await sleep(300);
+    await shot(teacher, 'teacher-dialog');
+    await teacher.click('dialog .key:has-text("3조")');
+  }
   await student.bringToFront();
   await sleep(500);
-  await shot(student, 'lobby-team');
-  // open the door and walk into the classroom
-  await student.keyboard.press('KeyE');
-  await sleep(700);
-  await student.keyboard.down('KeyW'); await sleep(1700); await student.keyboard.up('KeyW');
-  const box = (await student.locator('.lobby canvas').boundingBox())!;
-  await student.mouse.move(box.width * .5, box.height * .5);
-  await student.mouse.down();
-  for (let i = 1; i <= 10; i++) await student.mouse.move(box.width * .5 - i * 24, box.height * .5);
-  await student.mouse.up();
-  await student.keyboard.down('KeyW'); await sleep(400); await student.keyboard.up('KeyW');
-  await sleep(600);
-  await shot(student, 'class');
-
+  await shot(student, 'wait-team');
   await teacher.bringToFront();
   await teacher.click('header .key.amber');
   await student.bringToFront();
-  await sleep(1100);
-  await shot(student, 'dismiss');
-  await sleep(1100 + 5000);
-  await shot(student, 'sunset');
-  await sleep(6000);
+  await sleep(4000);
+  await shot(student, 'cut-board');
+  await sleep(9000);
+  await shot(student, 'cut-window');
+  await sleep(10000);
   await shot(student, 'b0');
   await teacher.bringToFront();
   await sleep(500);
