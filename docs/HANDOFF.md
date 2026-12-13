@@ -303,3 +303,13 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 만들 것: ① `client/public/img/cocoa.webp` 1024×768 — 교무실 책상 위 김 나는 코코아 머그와 접힌 담요, 따뜻한 스탠드 불빛. ② `client/public/img/ending.webp` 1920×1080 — 열린 현관 유리문, 밤공기, 뒤에서 합장하고 배웅하는 선생님 **뒷모습 실루엣**.
 금지: 실제 인물·얼굴을 닮게 하지 않는다(선생님은 뒷모습 실루엣만, 얼굴 없음), 글자·로고·학교 이름 넣지 않음, 참고 사진 쓰지 않음.
 완료 기준: 두 파일 각 300KB 이하 webp, ASSETS.md 해당 줄에 '결과' 한 줄(크기·바이트·프롬프트 요지). 저장소 안 변경은 그 두 이미지와 ASSETS.md뿐.
+
+## H-34 [Antigravity Neon] 4단계 끝 이미지·배치 검수 (AUTOPILOT '화면' 단계 끝 1회) — 상태: 진행
+명령은 실행하지 않는다. 파일 읽기와 결과 파일 쓰기만.
+읽기: `docs/ART_SIGNATURE.md` 4·5절(종이·숫자 없음·따뜻한 반전), `docs/STYLE.md` 6절, 그리고 아래 캡처(이미지 파일을 직접 연다).
+- 퍼즐 종이: `tools/out/puzzle/` 의 phone-*·tablet-* (locker-open, locker-wrong, locker-reward, sequence, quiz, sync-wait, notes, lostbox, calendar, board-clue)
+- 할 일 메모: `tools/out/memo/`
+- 엔딩: `tools/out/finale-art/` (b5-door, b6-sheet, b7-lit, b7-check, phone/b6-sheet), `tools/out/morning-seat/A-morning-b.png`·`C-morning-b.png`
+- 멋 부리기: `tools/out/finale-art/style/lobby.png`, `tools/out/style2/wipe.png`
+볼 것: ① 폰(844×390)·태블릿에서 글자가 잘리거나 겹치거나 단어 중간에서 줄이 바뀌는 곳 ② 버튼이 손가락으로 누르기 작은 곳(44px 미만으로 보이는 것) ③ 화면에 숫자가 드러나 ART_SIGNATURE 5절과 어긋나는 곳 ④ 한국어 문장이 어색한 곳 ⑤ 같은 종류 종이끼리 모양이 따로 노는 곳.
+결과: `docs/reviews/2026-12-13-stage4-screens.md` 하나 — 표(사진 파일·어디·문제·제안·중요도 상/중/하). 고치지 말고 표만.
