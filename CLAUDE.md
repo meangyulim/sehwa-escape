@@ -19,6 +19,7 @@
 7. Codex CLI·Antigravity와 구역을 나눠 협업한다. 구역과 넘김 방법은 `docs/COLLAB.md`, 넘김 목록은 `docs/HANDOFF.md`. 남의 구역은 수정하지 않는다.
 8. 모델은 Opus와 Sonnet만 쓴다(Haiku·경량 모델 금지). 예외: 기획 담당 `planner` 에이전트만 Fable을 쓴다(호출 조건은 AUTOPILOT 1절, 모아서 부를 것). 에이전트 정의의 model·effort 값을 임의로 바꾸지 않는다. 노력 단계: 총괄 세션 = 높음(선생님이 세션에서 설정), server-dev·integrator·art-director = high, 나머지 = medium. 첫 위임 때 에이전트가 정의대로 도는지 한 번 확인하고, effort 설정이 적용되지 않으면 보고한다.
 9. 이미지 생성이 필요하면 Codex CLI(GPT 이미지 모델)로 만든다. 절차와 목록은 `docs/ASSETS.md`.
+10. 프로세스는 자기가 띄운 것만 PID로 끈다. `taskkill /im node.exe`·`Stop-Process -Name node`처럼 이름으로 전부 끄지 않는다 — 같은 PC에서 집 게임 서버(8787)·공용 개발 서버(5173)·다른 에이전트의 시험이 돈다. 공용 5173은 끄거나 다시 켜지 않는다(꺼져 있으면 총괄에게 알린다).
 
 ## 자율 진행 모드
 선생님 결정으로 완성까지 멈추지 않고 진행한다. **`docs/AUTOPILOT.md`를 반드시 읽는다.** 그 문서의 규칙이 TASKS의 ⛳ 확인 지점과 아래 '작업 규칙'의 멈춤 조건보다 우선한다. 세션을 시작하면 CLAUDE.md → docs/AUTOPILOT.md → docs/STATUS.md(있으면) → docs/TASKS.md 순으로 읽는다.

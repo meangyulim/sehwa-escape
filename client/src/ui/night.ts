@@ -4,7 +4,7 @@
 import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
-import { CHASER_STATE, STATE_CODE } from '@sehwa/shared/protocol';
+import { CHASER_STATE, NO_TARGET, STATE_CODE } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import building from '../../../data/building.json';
@@ -13,7 +13,8 @@ import { actOf, type Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
 import { Heart, heartMode } from '../chaser/heart';
-import { HideOpenFx } from '../chaser/hideOpen';
+import { HideOpenFx, SpotDoors } from '../chaser/hideOpen';
+import { hideProfile } from '../player/hideView';
 import { surfaceAt } from '../audio/surface';
 import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
 import type { PlayerController } from '../player';
@@ -22,6 +23,7 @@ import type { World } from '../world';
 import type { RemoteView } from './remote';
 import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
+import { createMemo } from './memo';
 import type { TouchControls } from './touchControls';
 import type { createWorldPrompt } from './worldPrompt';
 
@@ -61,7 +63,7 @@ const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
 const HINT_WINDOW_S = 60, HINT_RUN_S = 6, LATE_BLACK_MS = 700;
 /** After the spot is opened on me, the light and the '찾았다~' line hold this long before the caught cut. */
-const HOLD_FOUND_S = 1.1;
+const HOLD_FOUND_S = 1.6;   // T3-71: 다 열린 뒤 교무부장님이 빈손을 내미는 한 박자(ART 3-5)가 읽히게
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
 
 export function createNight(c: NightCtx) {
@@ -167,6 +169,26 @@ export function createNight(c: NightCtx) {
   net.on('teamStatus', ({ status }) => { if (status.team === team()) setKeys(status.keys.length); });
   net.on('board', m => setKeys(m.teams.find(t => t.team === team())?.keys.length ?? 0));
 
+  // T4-2a: 할 일 메모 = 띠 + 줄 노트. welcome.memo(뼈대) + 내 조 TeamStatus 로만 그린다(서버 판정 없음)
+  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal });
+  memo.load(welcome.memo);
+  net.on('teamStatus', ({ status }) => memo.setStatus(status));
+  net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) memo.setStatus(t); });
+  let ended = false, caughtAt = -9;
+  function memoStep() {
+    const sitting = !!caught && cocoa.isShown;     // 잡힘 연출 중에는 숨기고, 대기석에 앉아 있는 동안은 보인다
+    memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
+    if (clock - caughtAt < .5) return;
+    caughtAt = clock;
+    const names: string[] = [], snap = remote.snapshot;
+    for (const p of c.players()) {
+      if (p.team !== team() || !p.team) continue;
+      const isCaught = p.id === me ? !!caught : !!snap?.p.some(q => q[0] === p.id && q[4] === STATE_CODE.caught);
+      if (isCaught) names.push(p.name);
+    }
+    memo.setCaught(names, holdRoom?.name ?? '');
+  }
+
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.append(style);
@@ -174,6 +196,9 @@ export function createNight(c: NightCtx) {
   // T3-70: the heartbeat (own device only) and the opening hide spot (STORY B1a)
   const heart = new Heart(vol => c.audio.play('heartBeat', undefined, { level: vol }));
   const hideFx = new HideOpenFx({ latch: () => c.audio.sample('hide-latch') });
+  // T3-71: the spot's 3D door opens over the same 1.5 s for everyone on the floor; the chaser leans in with the lantern, then offers a hand
+  const doors = new SpotDoors(spot => player.hiddenIn === spot ? 'closed' : 'ajar');
+  let pendingPlace: Spawn | null = null;     // the move to the office waits until the found-beat has read
   let foundAt = -99;     // clock time the hide spot finished opening on me: the caught cut waits a beat so the line and the light read
   const cocoa = new CocoaWait(
     { lines: lines.caughtSelf, ready: ui.selfRelease[0] ?? '', leave: ui.cocoaLeave },
@@ -186,7 +211,7 @@ export function createNight(c: NightCtx) {
   c.root.append(rescue);
 
   function place(s: Spawn) {
-    if (s.f !== player.floorId) { world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
+    if (s.f !== player.floorId) { doors.clear(); world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
     player.teleport(s.f, { x: s.x, z: s.z });
     if (s.yaw !== null) { player.yaw = s.yaw; player.pitch = 0; }
     player.update(0);
@@ -199,12 +224,29 @@ export function createNight(c: NightCtx) {
   }
 
   // ---------- network ----------
-  net.on('correct', m => { if (active) place(m); });
+  net.on('correct', m => {
+    if (!active) return;
+    if (m.why === 'caught' && clock - foundAt < HOLD_FOUND_S) { pendingPlace = m; return; }
+    place(m);
+  });
   net.on('hideOpen', m => {
-    if (!active || caught || m.f !== player.floorId || player.hiddenIn !== m.spot) return;
-    if (m.step === 'start') { hideFx.start(m.spot, m.why, m.doneAt, serverNow()); return; }
+    if (!active || m.f !== player.floorId) return;
+    if (m.step === 'start') {
+      doors.start(m.spot, m.doneAt, serverNow());
+      const fl = getFloor(layout, m.f), def = fl.objects.find(o => o.id === m.spot);
+      if (def) {
+        const hp = hideProfile(def, fl.rooms.find(r => r.id === def.roomId));
+        remote.openSpot(hp.x, hp.z, -Math.sin(hp.yaw), -Math.cos(hp.yaw), hp.kind === 'podium' || hp.kind === 'bench',
+          m.why === 'seen' ? Math.max(0, (m.doneAt - serverNow()) / 1000 - 0.25) : Infinity);
+      }
+    } else {
+      doors.end(m.spot, serverNow());
+      remote.openEnd(m.found !== NO_TARGET);
+    }
+    if (caught || player.hiddenIn !== m.spot) return;
+    if (m.step === 'start') { hideFx.start(m.spot, m.why, m.doneAt, serverNow(), player.hideView.kind === 'cabinet'); return; }
     const mine = m.found === me;
-    if (mine) foundAt = clock;
+    if (mine) { foundAt = clock; remote.holdScene(HOLD_FOUND_S); }
     hideFx.end(m.spot, mine);
   });
   net.on('caught', m => {
@@ -262,7 +304,7 @@ export function createNight(c: NightCtx) {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
     escapedHeard = true; escaped();
   });
-  net.on('end', m => { if (active) results(m.teams.find(t => t.team === team())?.escapedRank != null ? 1 : 0); });
+  net.on('end', m => { ended = true; memo.setShown(false); if (active) results(m.teams.find(t => t.team === team())?.escapedRank != null ? 1 : 0); });
   net.on('error', m => {
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {
@@ -369,6 +411,8 @@ export function createNight(c: NightCtx) {
   return {
     get active() { return active; },
     get caught() { return caught !== null; },
+    /** T4-2a memo handle (debug / captures: load(skeleton), setStatus(fake team status)) */
+    memo,
     /** Put the player at a server-style spot (also used by the net test to walk routes). */
     place,
     /** The player pressed 'interact' (any object): the investigate hint has done its job. */
@@ -406,7 +450,10 @@ export function createNight(c: NightCtx) {
         if (seconds !== lastSecond) timer.textContent = formatTime(seconds);
         lastSecond = seconds;
       }
+      doors.update(serverNow());
       if (caught) {
+        if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
+        memoStep();
         c.touch.sync(1, false);
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         cocoa.update(serverNow());
@@ -416,6 +463,7 @@ export function createNight(c: NightCtx) {
       }
       player.update(dt);
       hintsStep(dt);
+      memoStep();
       doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
         net.send({ t: 'pose', ...player.getPose() });
