@@ -295,7 +295,7 @@ Q-15(보는 앞 숨기 → 교무부장님이 은신처를 연다)로 새 소리
 구역: ①②③은 **직접 고친다**(id·answer·choices 순서·키 이름은 바꾸지 않는다 — 정답 인덱스가 틀렸으면 고치지 말고 표에 적는다). ④ 교무부장님 대사는 **고치지 말고 제안 표만**. 결과 파일 `docs/reviews/2026-12-13-t45-korean.md` 하나.
 완료 기준: 결과 파일에 (가) 직접 고친 것 표(파일·id·전→후·이유) (나) 정답이 의심되는 퀴즈 표 (다) 대사 제안 표(배열·번호·지금→제안·이유) (라) 문제 없음 개수. JSON이 깨지지 않게 쉼표·따옴표 주의.
 
-## H-33 [Codex Astra 6.3] 잡힘 컷 cocoa.webp·엔딩 컷 ending.webp (T5-0 앞당김, T4-3 전) — 상태: 진행
+## H-33 [Codex Astra 6.3] 잡힘 컷 cocoa.webp·엔딩 컷 ending.webp (T5-0 앞당김, T4-3 전) — 상태: 완료(총괄 확인: 두 장 직접 봄, 얼굴 없음·글자 없음)
 Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 읽기: `docs/ASSETS.md` 목록의 cocoa·ending 줄, 공통 스타일, '실행 방법'(H-22 title.webp와 같은 절차), `docs/ART_SIGNATURE.md` 4·5절(종이·빛·따뜻한 반전), `client/public/img/title.webp`(같은 그림체로 맞출 것).
 만들 것: ① `client/public/img/cocoa.webp` 1024×768 — 교무실 책상 위 김 나는 코코아 머그와 접힌 담요, 따뜻한 스탠드 불빛. ② `client/public/img/ending.webp` 1920×1080 — 열린 현관 유리문, 밤공기, 뒤에서 합장하고 배웅하는 선생님 **뒷모습 실루엣**.
