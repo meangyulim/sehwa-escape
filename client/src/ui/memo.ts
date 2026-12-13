@@ -40,7 +40,7 @@ export function createMemo(o: MemoOpts) {
   let prevDone = new Map<string, boolean>();
   let shown = false, everShown = false;
   let shownKey: string | null = null, checking: number | null = null;
-  let caughtNames: string[] = [], caughtRoom = '', styleBits = 0;
+  let caughtNames: string[] = [], caughtRoom = '', caughtFloor = '', styleBits = 0;
 
   // ---------- 띠 ----------
   const band = el('button', 'memo-band paper');
@@ -116,7 +116,7 @@ export function createMemo(o: MemoOpts) {
     for (const r of v.rows) list.append(rowEl(r, fresh.has(r.line)));
     if (caughtNames.length) {
       const c = el('li', 'mrow mr-caught');
-      c.append(el('span', 'mr-box'), el('span', 'mr-text', fill(L.caught, { room: caughtRoom, names: caughtNames.join(' · ') })));
+      c.append(el('span', 'mr-box'), el('span', 'mr-text', fill(L.caught, { floor: caughtFloor, room: caughtRoom, names: caughtNames.join(' · ') }).trim()));
       list.append(c);
     }
     // 멋 부린 학생 본인에게만 별 한 줄(GDD 4-2): 보임 = 멋 비트 또는 WIPED, 다 지우면 줄이 그어진다
@@ -157,10 +157,10 @@ export function createMemo(o: MemoOpts) {
     load(s: readonly MemoStep[] | undefined) { skel = [...(s ?? [])]; view = null; update(); },
     /** 내 조의 TeamStatus (teamStatus·board). 다른 조 것은 무시 */
     setStatus(s: MemoTeam) { if (s.team !== o.team()) return; status = s; update(); },
-    /** 잡힌 조원(별명)과 대기 방 이름 — 띠의 작은 명찰과 펼친 메모의 맨 아랫줄 */
-    setCaught(names: readonly string[], room: string) {
-      if (names.length === caughtNames.length && names.every((n, i) => n === caughtNames[i]) && room === caughtRoom) return;
-      caughtNames = [...names]; caughtRoom = room; renderChip();
+    /** 잡힌 조원(별명)과 대기 방 이름·층 — 띠의 작은 명찰(방 이름만)과 펼친 메모의 맨 아랫줄("2층 교무실: 별명") */
+    setCaught(names: readonly string[], room: string, floor = '') {
+      if (names.length === caughtNames.length && names.every((n, i) => n === caughtNames[i]) && room === caughtRoom && floor === caughtFloor) return;
+      caughtNames = [...names]; caughtRoom = room; caughtFloor = floor; renderChip();
     },
     /** 내 PlayerInfo.style (roster 때마다). 별 한 줄이 보이거나 그어진다 */
     setStyle(bits: number) { if (bits === styleBits) return; styleBits = bits; if (view) renderSheet(view, new Set()); },

@@ -9,7 +9,7 @@
 .paper.memo-band {
   position: absolute; z-index: 30; pointer-events: none; display: none; align-items: center; gap: 9px; box-sizing: border-box;
   top: calc(max(16px, env(safe-area-inset-top)) + 52px); left: max(16px, env(safe-area-inset-left));
-  max-width: 360px; min-height: 44px; height: 44px; padding: 4px 12px 6px 10px; border: 0; border-radius: 2px; color: var(--ink); text-align: left;
+  max-width: 400px; min-height: 44px; height: 44px; padding: 4px 12px 6px 10px; border: 0; border-radius: 2px; color: var(--ink); text-align: left;
   font: 400 22px/1.1 var(--hand); transform: rotate(-.6deg); filter: brightness(.8); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   opacity: 0; translate: 0 -6px; transition: opacity .45s ease-out, translate .45s ease-out;
 }

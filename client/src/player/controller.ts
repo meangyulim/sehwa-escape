@@ -1,7 +1,7 @@
 // 1인칭 플레이어. 이동·충돌·스태미나·웅크리기·점프·사물 조작·은신. 판정은 서버 몫이라 여기서는 연출과 요청만 한다(1단계는 LocalObjects 가 서버 역할).
 import type * as THREE from 'three';
 import { PLAYER } from '@sehwa/shared/constants';
-import { getFloor } from '@sehwa/shared/layout';
+import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
 import { nextState, OBJ, sightWalls, type NoiseKind } from '@sehwa/shared/interactables';
 import type { FloorId, InteractableDef, Layout, ObjAction, Segment, Vec2, FloorLayout } from '@sehwa/shared/types';
 import { BoxGrid, boxOverlaps, deskSegments, escapeOverlap, moveCircle, type BoxLike } from './physics';
@@ -54,6 +54,7 @@ export class PlayerController {
   crouching = false;
   running = false;
   hiddenIn: string | null = null;
+  /** 들고 있는 분필(서버의 loot 가 정한다 — night.ts 가 쓴다). 들고 있으면 다른 분필은 조사 대상이 아니다(GDD 4-1 손에 든 것) */
   hasChalk = false;
   private lastLockedAt = -9;
   prompt: Prompt | null = null;
@@ -72,6 +73,9 @@ export class PlayerController {
   private runNoiseAt = 0;
   private enterPos: Vec2 | null = null;
   private colliders: Segment[] = [];
+  /** 벽·닫힌 문(시선을 막는 선분). 벽 너머 사물은 꼬리표도 조작도 없다(T5-11) */
+  private sight: Segment[] = [];
+  private floorSight: Segment[] = [];   // 층 벽만(화장실 칸 안 은신처는 칸막이에 가리지 않는다)
   private seenVersion = -1;
   private desks: Segment[] = [];
   // 가구 충돌(T3-49): 월드가 준 상자 배열(바뀌면 격자를 다시 만든다), 월드가 더한 벽, 시작할 때 몸이 이미 들어가 있던 상자(나올 때까지 안 막는다)
@@ -168,7 +172,9 @@ export class PlayerController {
   }
 
   private rebuildColliders(): void {
-    this.colliders = [...sightWalls(this.floor, (id) => this.sync.stateOf(id)), ...this.extraWalls, ...this.desks];
+    this.floorSight = sightWalls(this.floor, (id) => this.sync.stateOf(id));
+    this.sight = [...this.floorSight, ...this.extraWalls];
+    this.colliders = [...this.sight, ...this.desks];
     this.seenVersion = this.sync.version ?? 0;
     // 안전장치(T3-21d): 시작·순간이동·문 닫힘 뒤 충돌체와 겹쳐 있으면 가장 가까운 빈 자리로 (겹친 채로는 사방이 막힌다)
     if (!this.hiddenIn) {
@@ -292,9 +298,13 @@ export class PlayerController {
       const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > PLAYER.REACH) continue;
+      if (o.kind === 'chalk' && this.hasChalk) continue;
       const cos = d > 1e-6 ? (dx * fx + dz * fz) / d : 1;
       if (d > FEEL.NEAR_ANY && cos < FEEL.FACE_COS) continue;
       const score = d + (o.kind === 'chair' ? FEEL.CHAIR_BIAS : 0);
+      // 벽·닫힌 문에 가린 사물은 제외(문 자신은 0.25m 앞에서 끊어 문짝에 안 가려지게)
+      const k = d > 1e-6 ? Math.max(0, d - 0.25) / d : 0;
+      if (d > FEEL.NEAR_ANY && segmentsBlock(o.kind === 'hideSpot' ? this.floorSight : this.sight, this.pos, { x: this.pos.x + dx * k, z: this.pos.z + dz * k })) continue;
       let p: Prompt | null = null;
       if (o.kind === 'hideSpot') p = { id: o.id, key: 'hideSpot.enter', def: o, action: 'hide' };
       else {
@@ -325,8 +335,18 @@ export class PlayerController {
     this.hooks.onResult?.(p.def, p.action, r);
     if (r !== 'ok') return;
     const loot = OBJ[p.def.kind].loot;
-    if (loot === 'chalk') { this.hasChalk = true; this.hooks.onLoot?.('chalk'); }
+    if (loot === 'chalk') this.hooks.onLoot?.('chalk');
     if (loot === 'stamina') { this.stamina = 1; this.exhausted = false; this.busyUntil = this.clock + PLAYER.EAT_S; this.hooks.onLoot?.('stamina'); }
+  }
+
+  /** 던지기 목표(GDD 4-1): 화면 가운데가 가리키는 쪽으로 THROW_RANGE, 벽이 먼저면 벽 앞 0.25m. 서버가 같은 거리·벽으로 다시 판정한다 */
+  throwTarget(): Vec2 {
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), far: number = PLAYER.THROW_RANGE;
+    const at = (t: number): Vec2 => ({ x: this.pos.x + fx * t, z: this.pos.z + fz * t });
+    if (!segmentsBlock(this.floorSight, this.pos, at(far))) return at(far);
+    let lo = 0, hi: number = far;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (segmentsBlock(this.floorSight, this.pos, at(mid))) hi = mid; else lo = mid; }
+    return at(Math.max(0, lo - 0.25));
   }
 
   /** 달리다 의자에 부딪히면 넘어진다(P-13). 걷기·웅크리기는 닿아도 괜찮다 */

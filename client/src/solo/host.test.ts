@@ -52,9 +52,9 @@ function boot(q: string) {
 
 describe('solo host (T3-45)', () => {
   it('parses test options with safe defaults', () => {
-    expect(parseSolo(new URLSearchParams(''))).toEqual({ chaser: true, floor: null, difficulty: 'easy', intro: true });
+    expect(parseSolo(new URLSearchParams(''))).toEqual({ chaser: true, floor: null, difficulty: 'easy', intro: true, teams: 4 });
     expect(parseSolo(new URLSearchParams('chaser=0&floor=2F&difficulty=hard&intro=0')))
-      .toEqual({ chaser: false, floor: '2F', difficulty: 'hard', intro: false });
+      .toEqual({ chaser: false, floor: '2F', difficulty: 'hard', intro: false, teams: 4 });
     expect(parseSolo(new URLSearchParams('floor=9F&difficulty=x'))).toMatchObject({ floor: null, difficulty: 'easy' });
   });
 

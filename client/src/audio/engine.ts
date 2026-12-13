@@ -83,12 +83,16 @@ class Engine {
   stats = { played: 0, dropped: 0, silent: 0 };
 
   constructor() {
-    const go = () => this.unlock();
-    for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) addEventListener(ev, go, { passive: true });
+    // T5-16: any input unlocks, in the capture phase (buttons stop pointerdown from bubbling). iOS Safari only lets resume() win inside
+    // touchend / click on some versions, so every input of the press is tried until the context runs and the media channel is open.
+    const go = () => { if (!this.settled()) this.unlock(); };
+    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'] as const) addEventListener(ev, go, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.hidden) void this.ctx.suspend(); else if (this.unlocked) void this.ctx.resume();
+      if (document.hidden) void this.ctx.suspend(); else this.wake();
     });
+    addEventListener('pageshow', () => { this.wake(); });
+    addEventListener('focus', () => { this.wake(); });
   }
 
   // ---------- settings ----------
@@ -143,6 +147,15 @@ class Engine {
   setPaused(on: boolean): void { if (this.paused === on) return; this.paused = on; this.applyMaster(); }
 
   // ---------- context ----------
+  /** the context runs and the media channel (iOS silent switch) is open: further inputs have nothing to unlock */
+  private settled(): boolean { return !!this.ctx && this.ctx.state === 'running' && (!this.media || this.media.ok || this.silent); }
+  /** back from another tab / the lock screen / a phone call: resume if the system stopped us ('suspended' or iOS 'interrupted') */
+  private wake(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.unlocked || document.hidden) return;
+    if (ctx.state !== 'running') void ctx.resume().then(() => { this.reconcile(); }, () => { /* the next input retries */ });
+    this.applyMedia();
+  }
   unlock(): AudioContext | null {
     this.unlocked = true;
     this.applyMedia();
@@ -150,6 +163,8 @@ class Engine {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       const ctx = this.ctx = new AC();
+      // loops that were declared before the context could run start the moment it does (no need to toggle the sound button)
+      ctx.onstatechange = () => { if (ctx.state === 'running') { this.applyMaster(); this.reconcile(); } };
       // last stage: a soft limiter so overlapping voices never clip (SOUND.md: final peak <= -1 dBFS)
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .2;
@@ -167,9 +182,14 @@ class Engine {
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       void this.preload();
     }
-    if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+    const ctx = this.ctx;
+    if (ctx.state !== 'running' && !document.hidden) {
+      void ctx.resume().then(() => { this.reconcile(); }, () => { /* not allowed yet: the next input retries */ });
+      // iOS wants a sound started inside the gesture itself: one silent sample
+      try { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start(0); } catch { /* ignore */ }
+    }
     this.reconcile();
-    return this.ctx;
+    return ctx;
   }
   get running_(): boolean { return !!this.ctx && this.ctx.state === 'running'; }
   /** a one-second noise buffer for the few synthesized sounds (hum, breath fallback, shoes fallback) */

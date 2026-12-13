@@ -64,27 +64,27 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
   });
   it('now: first line until the locker is solved, then the first key line of that team', () => {
     expect(nowGoal(team(1))).toBe(SKEL.find((s) => s.line === 'first')!.goal);
-    expect(nowGoal(team(1, ['p-5f-locker']))).toBe('음악실 피아노');
-    expect(nowGoal(team(2, ['p-5f-locker']))).toBe('2-3반 스위치');
-    expect(nowGoal(team(6, ['p-5f-locker']))).toBe('화학실 시약장');
+    expect(nowGoal(team(1, ['p-5f-locker']))).toBe('4층 음악실 피아노');
+    expect(nowGoal(team(2, ['p-5f-locker']))).toBe('3층 2-3반 스위치');
+    expect(nowGoal(team(6, ['p-5f-locker']))).toBe('1층 화학실 시약장');
     // 권유지 강제가 아니다: 다른 줄을 먼저 끝내면 다음 끝나지 않은 줄로
-    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano'], ['A']))).toBe('2-3반 스위치');
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano'], ['A']))).toBe('3층 2-3반 스위치');
   });
   it('line B goes 1/3 → 2/3 → 3/3 → ✓ and fills its key', () => {
     const b = (solved: string[], keys: string[] = []) => memoView(team(2, solved, keys), SKEL).rows.find((r) => r.line === 'B')!;
-    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '2-3반 스위치', key: 'B', keyGot: false });
-    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '컴퓨터실습실' });
+    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '3층 2-3반 스위치', key: 'B', keyGot: false });
+    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 컴퓨터실습실' });
     expect(b(['p-3f-switch', 'p-2f-pc'])).toMatchObject({ step: 3, total: 3, done: false, id: 'p-2f-keybox' });
     expect(b(['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 3, total: 3, done: true, keyGot: true });
   });
   it('spare line: board hint before its first step, then the next step', () => {
     const s = (solved: string[]) => memoView(team(1, solved), SKEL).rows.find((r) => r.line === 'spare')!;
     expect(s([]).hint).toBe(true);
-    expect(s(['p-b1-circuit'])).toMatchObject({ step: 2, total: 2, goal: '지구과학실 표본 상자', key: 'BONUS' });
+    expect(s(['p-b1-circuit'])).toMatchObject({ step: 2, total: 2, goal: '지하 지구과학실 표본 상자', key: 'BONUS' });
     expect(s(['p-b1-circuit']).hint).toBeUndefined();
     expect(s(['p-b1-circuit', 'p-b1-earth'])).toMatchObject({ done: true });
     // 여벌 줄은 '지금 할 일'에 오지 않는다
-    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['A', 'B']))).toBe('화학실 시약장');
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['A', 'B']))).toBe('1층 화학실 시약장');
   });
   it('three keys (BONUS counts) → exitNow and head ready; escapedRank → head ✓', () => {
     const v = memoView(team(3, ['p-5f-locker', 'p-4f-piano', 'p-b1-circuit', 'p-b1-earth'], ['A', 'BONUS']), SKEL);

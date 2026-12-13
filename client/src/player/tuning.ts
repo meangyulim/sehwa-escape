@@ -14,7 +14,7 @@ export const FEEL = {
   LOOK_MOUSE: 0.0022,      // rad / px
   LOOK_TOUCH: 0.0045,
   FACE_COS: 0.34,          // 사물 조작: 시선 앞쪽 판정(cos 70°)
-  NEAR_ANY: 0.8,           // 이 거리 안이면 방향 무관
+  NEAR_ANY: 0.25,          // 이 거리 안(몸 바로 밑)이면 방향 무관. 등 뒤 사물은 고르지 않는다(T5-11)
   DOOR_FIRST_DIST: 1.0,    // 문을 정면으로 보고 이 거리 안이면 문이 먼저(T3-66)
   STRAIGHT_COS: 0.94,      // 다른 사물을 이 정도(약 20°)로 똑바로 보면 문보다 그 사물
   CHAIR_BIAS: 0.5,        // 의자는 다른 사물보다 후순위(거리에 더함)

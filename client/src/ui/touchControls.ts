@@ -30,6 +30,13 @@ const CSS = `
 .tc-jump{--i:var(--i-jump);right:134px;bottom:28px;width:68px;height:68px}
 .tc-run{--i:var(--i-run);right:30px;bottom:134px;width:68px;height:68px}
 .tc-crouch{--i:var(--i-crouch);right:116px;bottom:116px;width:68px;height:68px}
+/* 손에 든 것 = 분필을 들고 있을 때만 생기는 던지기 버튼(GDD 4-1). 흰 분필 그림, 찬 색(호박색 없음). 흐림 = 숨었거나 잡혀 있어 지금은 못 던짐 */
+.tc-throw{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-40 12 12)'%3E%3Crect x='9' y='2.5' width='6' height='19' rx='2.2'/%3E%3C/g%3E%3C/svg%3E");right:222px;bottom:134px;width:72px;height:72px;border-color:rgba(205,222,248,.78);color:#e6efff;
+ display:none;opacity:0;transform:scale(.6);transition:transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .3s}
+.tc-throw.show{display:flex}
+.tc-throw.in{opacity:1;transform:scale(1)}
+.tc-throw.in:active{transform:translateY(3px)}
+.tc-throw.in.dim{opacity:.45;pointer-events:none}
 .tc-breath{position:absolute;inset:0;opacity:0;backdrop-filter:blur(5px);mask-image:radial-gradient(ellipse closest-side,transparent 72%,#000 135%)}
 `;
 
@@ -39,6 +46,7 @@ export class TouchControls {
   private readonly bJump = btn('tc-jump');
   private readonly bRun = btn('tc-run');
   private readonly bCrouch = btn('tc-crouch');
+  private readonly bThrow = btn('tc-throw');
   private readonly blur = div('tc-breath');
   private readonly base = document.createElement('div');
   private readonly knob = document.createElement('div');
@@ -50,11 +58,11 @@ export class TouchControls {
     this.base.className = 'tc-base'; this.base.append(this.knob); this.knob.className = 'tc-knob'; zl.append(this.base);
     window.addEventListener('pointerdown', unlockHudAudio, { once:true });
     window.addEventListener('keydown', unlockHudAudio, { once:true });
-    this.bAct.textContent = lines.interact; this.bJump.textContent = lines.jump; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch;
-    this.root.append(this.blur, zl, zr, this.bAct, this.bJump, this.bRun, this.bCrouch);
+    this.bAct.textContent = lines.interact; this.bJump.textContent = lines.jump; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? '';
+    this.root.append(this.blur, zl, zr, this.bAct, this.bJump, this.bRun, this.bCrouch, this.bThrow);
     parent.append(this.root);
     this.bindJoystick(zl); this.bindLook(zr);
-    tap(this.bAct, () => input.pressInteract()); tap(this.bJump, () => input.pressJump()); tap(this.bCrouch, () => input.pressCrouch());
+    tap(this.bAct, () => input.pressInteract()); tap(this.bJump, () => input.pressJump()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow());
     tap(this.bRun, () => { input.runLatched = !input.runLatched; });
     this.setPrompt(null);
   }
@@ -63,6 +71,17 @@ export class TouchControls {
   setPrompt(label: string | null): void {
     this.bAct.textContent = label ?? this.lines.interact;
     this.bAct.classList.toggle('dim', label === null);
+  }
+  /** 던지기 버튼: none = 빈손(버튼 없음), ready = 들고 있음, dim = 들고 있지만 지금은 못 던짐(숨음·잡힘) */
+  setThrow(state: 'none' | 'ready' | 'dim'): void {
+    const on = state !== 'none';
+    if (on && !this.bThrow.classList.contains('show')) {
+      this.bThrow.classList.add('show');
+      void this.bThrow.offsetWidth;                 // display 가 먼저 켜져야 0.3초 전환이 돈다
+    }
+    this.bThrow.classList.toggle('in', on);
+    this.bThrow.classList.toggle('dim', state === 'dim');
+    if (!on && this.bThrow.classList.contains('show')) window.setTimeout(() => { if (!this.bThrow.classList.contains('in')) this.bThrow.classList.remove('show'); }, 320);
   }
   /** 움직이려고 미는 세기(0..1) */
   get pushMag(): number { return Math.min(1, Math.hypot(this.input.moveX, this.input.moveY)); }

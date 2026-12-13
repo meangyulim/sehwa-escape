@@ -23,23 +23,26 @@ export interface MediaChannel {
   /** on = this device is sounding. Call from a user input at least once while on (the silent-element path needs it). */
   set(on: boolean): void;
   readonly path: 'audioSession' | 'silentAudio';
+  /** true once the channel is really open (audioSession set, or the silent element is playing). false = the next input should retry (T5-16) */
+  readonly ok: boolean;
 }
 
 export function createMediaChannel(nav: NavLike, makeAudio: () => AudioElLike): MediaChannel {
   const session = nav.audioSession;
   if (session) {
     return {
-      path: 'audioSession',
+      path: 'audioSession', ok: true,
       set(on) { try { session.type = on ? 'playback' : 'auto'; } catch { /* unsupported value: keep the default */ } },
     };
   }
-  let el: AudioElLike | null = null;
+  let el: AudioElLike | null = null, ok = false;
   return {
     path: 'silentAudio',
+    get ok() { return ok; },
     set(on) {
-      if (!on) { el?.pause(); return; }
+      if (!on) { ok = false; el?.pause(); return; }
       if (!el) { el = makeAudio(); el.loop = true; el.src = silentWavUri(); }
-      try { void Promise.resolve(el.play()).catch(() => { /* not from a gesture yet: the next input retries */ }); } catch { /* ignore */ }
+      try { void Promise.resolve(el.play()).then(() => { ok = true; }, () => { ok = false; /* not from a gesture yet: the next input retries */ }); } catch { /* ignore */ }
     },
   };
 }

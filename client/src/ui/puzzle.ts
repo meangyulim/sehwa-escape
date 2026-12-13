@@ -45,12 +45,17 @@ export interface PuzzleOpts {
   /** 내 위치 · 퍼즐 소품 앞 자리(world.puzzleSpot, T4-2-2): 자리가 등록된 소품은 그 앞(r m 안)에서만 열린다 */
   pos: () => { x: number; z: number };
   spot: (key: string) => { x: number; z: number; r: number } | null;
+  /** 내 시선 방향(yaw). 주면 소품 자리는 앞 시야 원뿔 안에 있을 때만 '여기'로 친다(T5-11). 안 주면 거리만 */
+  yaw?: () => number;
   /** server clock in ms */
   now: () => number;
   /** 종이를 폈다(조사 힌트 끝내기 등) */
   onOpen?: () => void;
   signal: AbortSignal;
 }
+
+/** 소품 자리를 '보고 있다'고 치는 시선 원뿔(cos 60°)과, 이 거리 안이면 방향 무관(T5-11) */
+const FACE_COS = 0.5, FACE_NEAR = 0.5;
 
 export function createPuzzle(o: PuzzleOpts) {
   const { root, net } = o;
@@ -80,7 +85,10 @@ export function createPuzzle(o: PuzzleOpts) {
   const near = (spot: { x: number; z: number; r: number } | null) => {
     if (!spot) return true;           // 자리가 등록되지 않은 소품 = 방 안 어디서나
     const p = o.pos();
-    return Math.hypot(p.x - spot.x, p.z - spot.z) <= spot.r;
+    const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
+    if (d > spot.r) return false;
+    if (!o.yaw || d < FACE_NEAR) return true;
+    return (dx * -Math.sin(o.yaw()) + dz * -Math.cos(o.yaw())) / d >= FACE_COS;
   };
   /** 동시 스위치 = 그 방의 전등 스위치 앞 */
   const switchSpot = (room: string) => {
@@ -103,7 +111,7 @@ export function createPuzzle(o: PuzzleOpts) {
     return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;
   }
   /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처만 빼고 가져가고(전자칠판·스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없거나 의자일 때만 */
-  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || p.def.kind === 'chair' || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot'));
+  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || p.def.kind === 'chair' || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
 
   // ---------- 종이 그리기 ----------
   function render() {

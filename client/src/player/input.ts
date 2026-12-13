@@ -7,7 +7,7 @@ export class InputState {
   runHeld = false;             // Shift 누르는 동안
   runLatched = false;          // 터치 '달리기' 토글
   private lookX = 0; private lookY = 0;
-  private edgeJump = false; private edgeInteract = false; private edgeCrouch = false;
+  private edgeJump = false; private edgeInteract = false; private edgeCrouch = false; private edgeThrow = false;
 
   get moveX(): number { return clamp1(this.kbX + this.joyX); }
   get moveY(): number { return clamp1(this.kbY + this.joyY); }
@@ -18,6 +18,9 @@ export class InputState {
   pressJump(): void { this.edgeJump = true; }
   pressInteract(): void { this.edgeInteract = true; }
   pressCrouch(): void { this.edgeCrouch = true; }
+  pressThrow(): void { this.edgeThrow = true; }
+  /** 던지기 한 번 눌림(분필을 든 때만 night.ts 가 쓴다). 읽으면 지워진다 */
+  takeThrow(): boolean { const t = this.edgeThrow; this.edgeThrow = false; return t; }
   takeEdges(): { jump: boolean; interact: boolean; crouch: boolean } {
     const e = { jump: this.edgeJump, interact: this.edgeInteract, crouch: this.edgeCrouch };
     this.edgeJump = this.edgeInteract = this.edgeCrouch = false;
@@ -27,7 +30,7 @@ export class InputState {
 
 const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
 
-/** WASD/방향키 이동, Shift 달리기, C 웅크리기(토글), Space 점프, E·F 조사, 마우스 시점(클릭하면 포인터 잠금, 잠금 없이도 드래그로 시점). 해제 함수를 돌려준다. */
+/** WASD/방향키 이동, Shift 달리기, C 웅크리기(토글), Space 점프, E·F 조사, G 던지기(분필을 들었을 때), 마우스 시점(클릭하면 포인터 잠금, 잠금 없이도 드래그로 시점). 해제 함수를 돌려준다. */
 export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () => void {
   const down = new Set<string>();
   const refresh = (): void => {
@@ -43,6 +46,7 @@ export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () =>
       if (e.code === 'Space') input.pressJump();
       else if (e.code === 'KeyE' || e.code === 'KeyF') input.pressInteract();
       else if (e.code === 'KeyC') input.pressCrouch();
+      else if (e.code === 'KeyG') input.pressThrow();
     }
     down.add(e.code); refresh();
   };

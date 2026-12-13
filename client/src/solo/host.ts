@@ -24,9 +24,11 @@ export interface SoloOptions {
   difficulty: Difficulty;
   /** false = skip the day cut (night starts at once in the team classroom). */
   intro: boolean;
+  /** team count shown on the waiting screen (default 4; ?teams=6 for the 6-card layout) */
+  teams: number;
 }
 
-/** ?chaser=0 &floor=2F &difficulty=easy|normal|hard (default easy) &intro=0 */
+/** ?chaser=0 &floor=2F &difficulty=easy|normal|hard (default easy) &intro=0 &teams=4..6 */
 export function parseSolo(q: URLSearchParams): SoloOptions {
   const f = q.get('floor');
   const d = q.get('difficulty');
@@ -35,6 +37,7 @@ export function parseSolo(q: URLSearchParams): SoloOptions {
     floor: f && f in FLOOR_INDEX && FLOORS.has(f as FloorId) ? (f as FloorId) : null,
     difficulty: d && (DIFFICULTIES as readonly string[]).includes(d) ? (d as Difficulty) : 'easy',
     intro: q.get('intro') !== '0',
+    teams: Math.min(6, Math.max(2, Number(q.get('teams')) || 4)),
   };
 }
 
@@ -75,7 +78,7 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
 
   // Teacher part: a silent connection that opens the class and sets difficulty.
   const teacher = hub.open({ send: () => {}, close: () => {} }, now);
-  say(teacher, { t: 'hello', role: 'teacher', name: 'solo', pin: PIN, mode: 'shared', teams: 4 });
+  say(teacher, { t: 'hello', role: 'teacher', name: 'solo', pin: PIN, mode: 'shared', teams: opts.teams });
   const room = hub.current!;
   say(teacher, { t: 'admin', cmd: 'difficulty', arg: opts.difficulty });
 

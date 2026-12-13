@@ -1,9 +1,9 @@
 // 멋 부리기 UI (T4-7, GDD 4-2 · CONTRACTS 3절 13번). 판정은 전부 서버(C style · C wipe), 여기는 누르는 것과 보여 주는 것만.
-//   1) 대기 화면 토글 3개(틴트·사복 후드·귀걸이) + "눈에 잘 띈다" 한 줄 — createStyleToggles
+//   1) 대기 화면 멋 부리기 종이: 제목 + 토글 3개(틴트·사복 후드·귀걸이) + 좋은 점·안 좋은 점 두 줄(Q-18 ③) — createStyleToggles
 //   2) 밤 화장실 거울: 수도꼭지 손 닿는 곳에서 틴트·귀걸이만 다시 하기(2초 무방비, 서버가 묶는다) — createNightStyle.mirror
 //   3) 잡힌 뒤 물티슈: 누르고 있는 시간이 3초 차면 지워진다(C wipe hold) — createNightStyle.wipe
 // 글자는 전부 data/lines.json (ui.style · style). 사복 후드는 거울로 다시 못 입는다(서버가 후드를 건드리지 않는다).
-import { PLAYER, STYLE } from '@sehwa/shared/constants';
+import { PLAYER, SCORE, STYLE } from '@sehwa/shared/constants';
 import { STYLE_BIT, STYLE_MASK, type PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
@@ -25,10 +25,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 };
 
-/** 대기 화면: 내 조 카드 아래 토글 3개. 서버가 roster 로 돌려준 값이 원본이라 누른 뒤 그림은 render(bits)로 맞춘다 */
+/** 대기 화면: 내 조 카드 아래 멋 부리기 종이(제목·토글 3개·두 줄). 서버가 roster 로 돌려준 값이 원본이라 누른 뒤 그림은 render(bits)로 맞춘다 */
 export function createStyleToggles(host: HTMLElement, onChange: (bits: number) => void) {
   host.className = 'sty-toggles';
   const row = el('div', 'sty-row');
+  const title = el('h3', 'sty-head', L.title);
   const buttons = ITEMS.map(it => {
     const b = el('button', 'sty-toggle', it.text);
     b.type = 'button';
@@ -37,7 +38,12 @@ export function createStyleToggles(host: HTMLElement, onChange: (bits: number) =
     row.append(b);
     return b;
   });
-  host.append(row, el('p', 'sty-note', L.noticeable));
+  // 좋은 점(별 그림 + 점수)과 안 좋은 점: 늘 보이는 두 줄, 누르거나 펼치는 것 없음. 색으로 좋고 나쁨을 가르지 않는다
+  const gain = el('p', 'sty-line sty-gain'), cost = el('p', 'sty-line sty-cost', L.cost);
+  gain.append(el('i', 'sty-star', '\u2605'), L.gain.replace('{score}', String(SCORE.STYLE)));
+  const info = el('div', 'sty-info');
+  info.append(gain, cost);
+  host.append(title, row, info);
   let bits = 0;
   buttons.forEach((b, i) => b.addEventListener('click', () => { onChange((bits ^ ITEMS[i]!.bit) & STYLE_MASK); }));
   return {

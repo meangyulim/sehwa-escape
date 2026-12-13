@@ -22,6 +22,12 @@ export interface WorldPromptCtx {
   groundAt(x: number, z: number, nearY?: number): number;
   prompt: { def: InteractableDef; key: string } | null;
   pos: { x: number; z: number };
+  /** the big button's text when a puzzle claimed it (T5-11): the tag shows the same words, so tag and button are always one target */
+  label?: string | null;
+  /** furniture-top anchor for objects whose hit position is not the furniture itself (classroom podium hide spot, T5-11) */
+  anchor?(id: string): { x: number; z: number } | null;
+  /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
+  holdingChalk?: boolean;
   /** hidden inside furniture / puzzle window open / caught: show nothing */
   suppressed: boolean;
 }
@@ -39,8 +45,9 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   const v = new THREE.Vector3();
   /** screen position (px) of an object's anchor, or null when behind the camera / off screen */
   function project(ctx: WorldPromptCtx, o: InteractableDef): { x: number; y: number; faint: boolean } | null {
-    const gy = ctx.groundAt(o.pos.x, o.pos.z, camera.position.y - 1.4);
-    v.set(o.pos.x, gy + HEIGHT[o.kind], o.pos.z).project(camera);
+    const a = ctx.anchor?.(o.id) ?? o.pos;
+    const gy = ctx.groundAt(a.x, a.z, camera.position.y - 1.4);
+    v.set(a.x, gy + HEIGHT[o.kind], a.z).project(camera);
     if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
     // stop the ray 0.25 m short of the object so its own door panel / wall never hides it
     const dx = o.pos.x - ctx.pos.x, dz = o.pos.z - ctx.pos.z, len = Math.hypot(dx, dz) || 1, k = Math.max(0, len - .25) / len;
@@ -54,10 +61,12 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     const p = ctx.prompt;
     const at = p ? project(ctx, p.def) : null;
     if (p && at) {
-      if (p.key !== shownKey) {
-        shownKey = p.key;
-        tag.innerHTML = `${HAND}<span>${(ui.act as Record<string, string>)[p.key] ?? ui.interact}</span>`;
-        tag.classList.toggle('locked', p.key.endsWith('.locked'));
+      const sig = ctx.label ? `L:${ctx.label}` : p.key;
+      if (sig !== shownKey) {
+        shownKey = sig;
+        const text = document.createElement('span'); text.textContent = ctx.label ?? (ui.act as Record<string, string>)[p.key] ?? ui.interact;
+        tag.innerHTML = HAND; tag.append(text);
+        tag.classList.toggle('locked', !ctx.label && p.key.endsWith('.locked'));
       }
       tag.classList.add('on');
       tag.classList.toggle('wp-faint', at.faint);
@@ -71,6 +80,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     const near: { o: InteractableDef; d: number }[] = [];
     for (const o of ctx.floor.objects) {
       if (p && o.id === p.def.id) continue;
+      if (ctx.holdingChalk && o.kind === 'chalk') continue;
       const d = Math.hypot(o.pos.x - ctx.pos.x, o.pos.z - ctx.pos.z);
       if (d <= PLAYER.REACH) near.push({ o, d });
     }

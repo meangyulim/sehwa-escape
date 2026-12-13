@@ -4,6 +4,7 @@ import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
 import { mountFullscreenButton, tryFullscreen } from './fullscreen';
 import { mountSoundButton, wireButtonSounds } from './soundButton';
+import { waitMusic } from '../audio/scenes';
 import { engine } from '../audio/engine';
 import './stage.css';
 import './entry.css';
@@ -121,6 +122,11 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const teacher = mode === 'teacher';
   const fake = query.get('fake') === '1';
   const root = mountStage(teacher, query);
+  // T5-16: the waiting music starts on the first touch / key on the login screen (browsers cannot make a sound before an input).
+  // The engine plays it only when this device may hear it (muted student / teacher speaker off = nothing); the lobby keeps the same
+  // declaration, so moving on to the waiting screen neither cuts it nor restarts it.
+  const startMusic = () => { waitMusic(true); for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) removeEventListener(ev, startMusic, true); };
+  for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) addEventListener(ev, startMusic, { capture: true, passive: true });
 
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span><em>${texts[i]}</em></span></label>`).join('');

@@ -3,7 +3,8 @@
 // Day (낮 대기실) stays in lobby.ts. Single-player practice (?mode=player) does not use this at all.
 import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
-import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, getFloor, segmentsBlock } from '@sehwa/shared/layout';
+import { startRoomOf } from '@sehwa/shared/memo';
 import { CHASER_STATE, NO_TARGET, STATE_CODE } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
@@ -21,7 +22,7 @@ import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
-import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
+import { clock as formatTime, duration, label as fillN, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
 import { createNightStyle } from './styleUi';
@@ -65,6 +66,9 @@ const CSS = `
 `;
 
 const holdRoom: RoomLayout | undefined = layout.floors.flatMap(f => f.rooms).find(r => r.id === (building as BuildingDef).holdRoomId);
+/** 메모의 잡힌 조원 줄 '2층 교무실: 별명'(Q-18 ①): 대기 방이 있는 층. 지하는 '지하' */
+const holdFloor = holdRoom ? (holdRoom.floor === 'B1' ? ui.basement : fillN(ui.floorNumber, FLOOR_INDEX[holdRoom.floor] + 1)) : '';
+const CHALK_HINT_S = 4;
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
@@ -87,8 +91,11 @@ export function createNight(c: NightCtx) {
   let humAt = 8, seenOnce = false, prevMode = -1;
   let rescueTarget = 0, holding = 0, holdSince = 0;
   // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
-  let hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
+  let lockerDone = false, hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
   let hintFrom: { x: number; z: number; yaw: number } | null = null;
+  // 손에 든 것(GDD 4-1): 분필 하나. 서버의 loot 가 정하고(재접속 때도 다시 온다), 던지면 비운다. 처음 주웠을 때만 한 줄
+  let held = false, throwSentAt = 0, lastInteractAt = -99;
+  let chalkHint: 'idle' | 'pending' | 'shown' | 'done' = 'idle', chalkHintEnd = 0;
   // own footsteps (SOUND.md): one step per stride, none while crouching, hidden or in the air; tension music while hiding or chased
   let stepAt: { x: number; z: number } | null = null, stepAcc = 0, tense = false, wasCrouch = false, escapedHeard = false;
 
@@ -122,7 +129,7 @@ export function createNight(c: NightCtx) {
     if (caught || nightT < openedAt || nightT > HINT_WINDOW_S + openedAt) return '';
     if (corridorAt >= 0 && !player.hiddenIn && nightT - corridorAt < HINT_RUN_S) return hints[2] ?? '';
     if (hintStep === 0) return hints[0] ?? '';
-    return hintStep === 1 ? hints[1] ?? '' : '';
+    return hintStep === 1 && !lockerDone ? hints[1] ?? '' : '';     // ② 는 사물함 종이가 열리거나, 조원이 먼저 풀거나, 복도로 나서면 사라진다(시간으로는 안 사라짐). 이미 풀렸으면 건너뜀
   }
   // T3-48: pushing at a closed door for 0.4s+ -> pulse the act button + a short note (3 times a round)
   let pushT = 0, pushNotes = 0, pushX = 0, pushZ = 0;
@@ -144,10 +151,15 @@ export function createNight(c: NightCtx) {
     if (!hintFrom && nightT >= openedAt) hintFrom = { x: player.pos.x, z: player.pos.z, yaw: player.yaw };
     if (hintStep === 0 && hintFrom && (Math.hypot(player.pos.x - hintFrom.x, player.pos.z - hintFrom.z) > .5
       || Math.abs(Math.atan2(Math.sin(player.yaw - hintFrom.yaw), Math.cos(player.yaw - hintFrom.yaw))) > .5)) hintStep = 1;
-    if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; }
+    if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; if (hintStep < 2) hintStep = 2; }
     if (corridorAt >= 0 && player.hiddenIn) corridorAt = -1;
     if (noting) return;
-    const want = hintWanted();
+    let want = hintWanted();
+    if (chalkHint === 'pending' && want === '') { chalkHint = 'shown'; chalkHintEnd = nightT + CHALK_HINT_S; }
+    if (chalkHint === 'shown') {
+      if (!held || nightT >= chalkHintEnd) chalkHint = 'done';
+      else if (want === '') want = lines.ui.puzzle.itemHint.chalk;
+    } else if (chalkHint === 'pending' && !held) chalkHint = 'done';
     if (c.hint.textContent !== want) c.hint.textContent = want;
   }
 
@@ -189,7 +201,7 @@ export function createNight(c: NightCtx) {
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
-    pos: () => player.pos, spot: key => world.puzzleSpot(key),
+    pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key),
     onOpen: () => { if (hintStep < 2) hintStep = 2; },
   });
   puzzle.load(welcome.memo);
@@ -197,6 +209,9 @@ export function createNight(c: NightCtx) {
   const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => {
     memo.setStatus(st); puzzle.setStatus(st);
     if (st.team !== team()) return;
+    // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
+    lockerDone = st.solved.includes('p-5f-locker');
+    if (team()) c.world.setLockerSolved(startRoomOf(team()), st.solved.includes('p-5f-locker'));
     // 손전등 = 조 공동 보상(TeamStatus.items). items 가 없으면 옛 서버라 그대로 켜 둔다
     const on = st.items ? st.items.includes('flashlight') : true;
     if (on !== hadFlash) { if (on && hadFlash === false) c.audio.sample('switch-on', undefined, { db: -4 }); hadFlash = on; c.art.setFlashlight(on); }
@@ -230,7 +245,7 @@ export function createNight(c: NightCtx) {
       const isCaught = p.id === me ? !!caught : !!snap?.p.some(q => q[0] === p.id && q[4] === STATE_CODE.caught);
       if (isCaught) names.push(p.name);
     }
-    memo.setCaught(names, holdRoom?.name ?? '');
+    memo.setCaught(names, holdRoom?.name ?? '', holdFloor);
   }
 
   const style = document.createElement('style');
@@ -353,8 +368,9 @@ export function createNight(c: NightCtx) {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
     escapedHeard = true; escaped();
   });
-  net.on('end', () => { ended = true; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { ended = true; held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
+    if (throwSentAt && performance.now() - throwSentAt < 1500) { throwSentAt = 0; held = true; player.hasChalk = true; }     // 던질 수 없었다: 서버는 아직 들고 있다
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {
       standPending = false; skew -= 300; cocoa.retry();
@@ -363,6 +379,22 @@ export function createNight(c: NightCtx) {
     // the server's own line first (hide spot full = lines.ui.hideFull), else the generic text for the code
     notify(m.msg || ui[m.code], .75);
   });
+
+  // ---------- 손에 든 것: 분필 ----------
+  net.on('loot', m => {
+    if (m.item !== 'chalk') return;
+    held = true; player.hasChalk = true; throwSentAt = 0;
+    if (active && chalkHint === 'idle' && clock - lastInteractAt < 2) chalkHint = 'pending';     // 재접속으로 다시 온 loot 에는 안내하지 않는다
+  });
+  function throwChalk() {
+    if (!held || caught || ended || player.hiddenIn) return;
+    const to = player.throwTarget();
+    net.send({ t: 'throw', x: to.x, z: to.z });
+    held = false; player.hasChalk = false; throwSentAt = performance.now();
+    if (chalkHint === 'shown' || chalkHint === 'pending') chalkHint = 'done';
+    c.audio.sample('chalk-throw');
+  }
+  function throwState(): 'none' | 'ready' | 'dim' { return !held || ended ? 'none' : caught || player.hiddenIn ? 'dim' : 'ready'; }
 
   // ---------- rescue button (hold) ----------
   function sendHold(target: number, down: boolean) { if (target) net.send({ t: 'rescue', target, hold: down }); }
@@ -467,7 +499,7 @@ export function createNight(c: NightCtx) {
     /** Put the player at a server-style spot (also used by the net test to walk routes). */
     place,
     /** The player pressed 'interact' (any object): the investigate hint has done its job. */
-    noteInteract() { if (hintStep < 2) hintStep = 2; },
+    noteInteract() { lastInteractAt = clock; },
     /** B0 reached (screen is black): enter the night at the server's spawn. */
     start(spawn: Spawn | null | undefined, late = false) {
       if (active) return;
@@ -509,6 +541,7 @@ export function createNight(c: NightCtx) {
         memoStep();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true });
         c.touch.sync(1, false);
+        c.input.takeThrow(); c.touch.setThrow(throwState());
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
@@ -517,6 +550,7 @@ export function createNight(c: NightCtx) {
         rescue.classList.remove('on');
         return;
       }
+      if (c.input.takeThrow()) throwChalk();
       player.update(dt);
       hintsStep(dt);
       memoStep();
@@ -528,12 +562,14 @@ export function createNight(c: NightCtx) {
         lastSent = now;
       }
       const key = player.prompt?.key;
-      c.touch.setPrompt(puzzle.label(player.prompt, !!player.hiddenIn) ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
+      const claim = puzzle.label(player.prompt, !!player.hiddenIn);
+      c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
-        prompt: player.prompt, pos: player.pos, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
+        prompt: player.prompt, label: claim, anchor: id => c.world.puzzleSpot(`tag|${id}`), pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
       });
       c.touch.sync(player.stamina, player.crouching, c.audio.volume);
+      c.touch.setThrow(throwState());
 
       const ci = remote.chaserInfo;
       // T3-70: the opening spot (B1a). The light pushes the blue squeeze away; controls stay locked until the spot is open (and a beat after, until the caught cut)
