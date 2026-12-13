@@ -788,6 +788,11 @@
   ② 아침 컷(morning.ts)은 지금 소리가 없다: 결과 화면의 귀뚜라미를 걷고, 아침 학교 소리(`school` 고리, 작게, 1.5초 페이드 인)만. 대사·음악 없음. 컷이 끝나면 끈다. remote.ts·서버·protocol은 통합 담당이 고치는 중이니 건드리지 말 것.
   결과(12/14, client-dev): night.ts 잡힌 동안 body.caught(조이스틱·달리기·웅크리기 숨김, 앉기 전엔 조사도 숨김, 앉은 뒤 조사=분실물 상자는 종이 쪽지 버튼) + 물티슈·구하기 버튼을 종이 재료로(memo.css·styleUi.css). 아침 컷: scenes.ts morningOpen/End(귀뚜라미 걷고 school 0.35 1.5초 페이드 인, 컷 끝에 끔), morning.ts 연결. typecheck 통과, 폰·태블릿 캡처 미촬영(2탭 실행 필요).
 
+- [ ] **T5-7 5단계 끝 기획 검토 (AUTOPILOT 1절)** · planner(Fable) — 읽기: 아래 지표, 캡처 3장, `docs/reviews/2026-12-14-stage5-plan-astra.md`(Astra 다른 눈, 지시안 3·Q-17 의견), PLANNING_INBOX 미처리(Q-17, R-8)
+  지표(12/14 6d9f236 배포): 테스트 445 통과, fullrun 막힘 0, sim 1인당 잡힘 쉬움 1.13·보통 1.98·어려움 2.22·긴장 공백 중앙값 86초, escape-times(걷기만·6조x5명·쉬움·20판) 첫 조 중앙값 3.7분(퍼즐 0초)·9.9분(퍼즐당 60초)·퍼즐당 120초면 3판에서 6조 미탈출, 봇 30명 30분 틱 평균 0.25ms·끊김 0, 저사양 저화질 최저 36fps, 새로고침·잠자기 자동 재접속, 빌드 4.2MB.
+  캡처: tools/out/t52b/morning2/low-arrive.png(저화질 아침 — Astra 지시 ③이 본 검수 요약은 2차 손질 전 것, 2차에서 백화·노랑 번짐 고침), tools/out/t56/phone/wipe-hold.png(잡힌 학생 폰), tools/out/finale-art/b6-sheet.png(귀가 명단 17명 예시).
+  산출: Astra 지시안 채택 여부 + 리허설 전 반영할 지시 최대 3개 + Q-17 답 + R-8 처리 표시.
+
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [x] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
   ⛳ 최종: 실제 한 반 리허설.
