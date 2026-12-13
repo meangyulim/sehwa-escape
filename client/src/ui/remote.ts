@@ -29,6 +29,14 @@ const holdRoom = layout.floors.flatMap(f => f.rooms).find(r => isHoldRoom(r.id))
 const seats = holdRoom ? holdSeatsIn(holdRoom) : [];
 const table = holdCenter(seats);           // a bigger step between frames is a teleport, not walking
 
+/** Looks that are not in the contract (hair style 0~2, hood colour 0~2), derived from the player id so every client
+ *  draws the same student the same way (T3-58). Hashed, not id % 3: teams are often filled round-robin, which would give a whole team one hair style. */
+export function looksOf(id: number): { hair: 0 | 1 | 2; hoodie: number } {
+  let x = Math.imul(id ^ 2950, 0x9e3779b1);
+  x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; x >>>= 0;
+  return { hair: (x % 3) as 0 | 1 | 2, hoodie: (x >>> 8) % 3 };
+}
+
 export class RemoteView {
   readonly chaser: ChaserView;
   private readonly others = new Map<number, Remote>();
@@ -76,7 +84,7 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {

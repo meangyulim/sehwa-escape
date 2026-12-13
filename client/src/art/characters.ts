@@ -256,6 +256,23 @@ function sheen(part: Part, cy: number, color: number): Part {
   return part;
 }
 
+/** 학생 머리 결·윤기(T3-58): 정점색만 바꿔 삼각형·드로콜 0. 머리 중심(c)에서 본 방향으로
+ *  ① 세로 결 = 둘레 각도의 물결로 홈을 조금 어둡게 ② 윤기 한 줄 = 정수리 아래 둘레 띠(결에 따라 끊기게). 뒤에서 검은 공으로 보이던 것을 머릿결로 */
+function hairGrain(part: Part, c: THREE.Vector3, hi: number, ringY = 0.52): Part {
+  const pos = part.g.getAttribute('position') as THREE.BufferAttribute, col = part.g.getAttribute('color') as THREE.BufferAttribute;
+  const k = new THREE.Color(), h = new THREE.Color(hi), d = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    d.set(pos.getX(i) - c.x, pos.getY(i) - c.y, pos.getZ(i) - c.z).normalize();
+    const a = Math.atan2(d.x, -d.z);                       // 0 = 뒤통수 한가운데
+    const g = 0.5 + 0.5 * Math.cos(a * 7 + 0.7 * Math.sin(a * 3));   // 둘레 7결(28분할 구에서 결 하나 = 정점 4열, 계단 없이)
+    k.setRGB(col.getX(i), col.getY(i), col.getZ(i)).multiplyScalar(1 - 0.24 * (1 - g) * (1 - THREE.MathUtils.smoothstep(d.y, 0.2, 0.75)));
+    const ring = Math.exp(-((d.y - ringY) ** 2) / 0.016) * (0.3 + 0.7 * g);
+    k.lerp(h, ring * 0.75);
+    col.setXYZ(i, k.r, k.g, k.b);
+  }
+  return part;
+}
+
 function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; face: ChaserFace | null; style: StyleRig | null } {
   const chaser = kind === 'chaser';
   const s = chaser ? 1 : 0.93;
@@ -504,7 +521,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   head.add(partMesh([{ key: 'c', g: skin }], faceMat));
   const chaserFace = chaser ? buildChaserFace(head, skin, cy) : null;
   const hp: Part[] = [];
-  const hairCol = chaser ? 0x94705a : [0x2a211c, 0x3a2a20, 0x1e1a18][o.hair ?? 0]!;
+  const hairCol = chaser ? 0x94705a : [0x3c3842, 0x4c3c36, 0x34313d][o.hair ?? 0]!;   // T3-58: 푸른 밤빛에서 갈색은 검게 죽는다 → 차가운 흑회색 쪽으로 한 톤 올림(묶음만 흑갈색)
   const hairDark = chaser ? 0x5c4334 : dark(hairCol);   // 밤의 푸른 빛에서 갈색이 검게 죽어 실제보다 밝게(12/12)
   if (chaser) {
     // 옆 가르마의 볼륨 있는 짧은 머리 (P-6 4: 정수리 위 덩어리=상투 없음). 윤곽은 둥근 헬멧 한 덩어리 + 이마로 쓸어 넘긴 앞머리 + 귀 덮는 옆 볼륨
@@ -542,25 +559,57 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     // 머리카락과 얼굴 면 분리(T1-0k): 구 두 개가 얼굴 구와 교차하면 이마에 톱니 얼룩이 생겼다.
     //   뒤통수 덩어리는 얼굴 구 안쪽(뒤)으로 밀어 앞면이 닿지 않게 하고, 앞머리는 얼굴보다 1cm 큰 구면 모자 한 장으로 덮는다
     //   → 헤어라인이 교차선이 아니라 모자 가장자리(깨끗한 곡선)가 된다. 약간 기울여 가르마 느낌.
-    hp.push(C(at(sphere(hr * 1.06, 28, 18), 0, hr * 0.98, -0.11), hairCol, hairDark));
+    // T3-58: 세 머리 모양이 등에서 갈리게(원격 학생이 모두 같은 검은 공이었다). 형상 분할 수는 그대로라 삼각형 0 증가.
+    //   결·윤기 한 줄은 정점색(hairGrain). 묶음 = 뒤통수를 당겨 작게 + 머리끈이 표면에 보이고 꼬리가 목덜미 아래로.
+    //   긴머리 = 어깨까지 내려와 끝이 살짝 퍼지는 장막(가방의 조 색 띠는 가리지 않는다)
+    const hs = o.hair ?? 0;
+    const hc = new THREE.Vector3(0, cy, -0.04);
+    const hi = new THREE.Color(hairCol).multiplyScalar(2.6).lerp(new THREE.Color(0xaab2d4), 0.45).getHex();
+    const G = (p: Part) => { hp.push(hairGrain(p, hc, hi)); };
+    const skull = sphere(hr * 1.06, 28, 18);
+    if (hs === 1) skull.scale(0.96, 0.9, 0.86);
+    G(C(at(skull, 0, hr * (hs === 1 ? 1.04 : 0.98), hs === 1 ? -0.07 : -0.11), hairCol, hairDark));
     const fringe = new THREE.SphereGeometry(hr * 1.035, 44, 26, 0, Math.PI * 2, 0, 1.75);
-    hp.push(C(at(fringe.translate(0, 0, 0), 0, cy, 0, 0, -0.5, 0.07), hairCol, hairDark));
-    if ((o.hair ?? 0) === 0) {
+    G(C(at(fringe, 0, cy, 0, 0, -0.5, 0.07), hairCol, hairDark));
+    if (hs === 0) {
       // 단발: 열린 면 없이 닫힌 덩어리(양옆 + 뒤)로 만든다. 열린 원통은 외곽선이 안쪽에서 비쳐 검은 고리가 생겼다
       for (const sx of [-1, 1]) {
         const lock = capsule(hr * 0.3, hr * 0.62, 3, 10); lock.scale(0.85, 1, 1.25);
-        hp.push(C(at(lock, sx * hr * 0.86, hr * 0.78, -hr * 0.12, 0, 0, sx * 0.08), hairCol, hairDark));
+        G(C(at(lock, sx * hr * 0.86, hr * 0.78, -hr * 0.12, 0, 0, sx * 0.08), hairCol, hairDark));
       }
       const back = sphere(hr * 1.06, 16, 10); back.scale(1.02, 0.78, 0.72);
-      hp.push(C(at(back, 0, hr * 0.78, -hr * 0.42), hairCol, hairDark));
-    } else if (o.hair === 1) {
-      hp.push(C(at(capsule(0.07, 0.22, 3, 8), 0, hr * 0.85, -hr * 1.12, 0, 0.5), hairCol, hairDark));
-      hp.push(C(at(sphere(0.045, 8, 6), 0, hr * 1.25, -hr * 0.98), 0x3a3f4c));   // 머리끈: 조 색은 리본·가방 띠 두 곳만(Q-14)
+      G(C(at(back, 0, hr * 0.78, -hr * 0.42), hairCol, hairDark));
+    } else if (hs === 1) {
+      // 꼬리: 머리끈에서 매달려 아래로 가늘어지고 끝이 살짝 뒤로 휜다
+      const tail = capsule(0.068, 0.26, 3, 8); tail.translate(0, -0.17, 0);
+      const tp = tail.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < tp.count; i++) {
+        const t = THREE.MathUtils.clamp(-tp.getY(i) / 0.37, 0, 1);
+        tp.setXYZ(i, tp.getX(i) * (1 - 0.45 * t), tp.getY(i), tp.getZ(i) * (1 - 0.4 * t) - 0.05 * t * t);
+      }
+      tail.computeVertexNormals();
+      const ty = hr * 1.15;
+      G(C(at(tail, 0, ty, -0.335, 0, 0.16), hairCol, hairDark));
+      hp.push(C(at(sphere(0.045, 8, 6), 0, ty, -0.325), 0x3a3f4c));   // 머리끈: 조 색은 리본·가방 띠 두 곳만(Q-14)
     } else {
-      const long = rbox(hr * 2.1, hr * 1.6, hr * 0.9, 0.12, 2); hp.push(C(at(long, 0, hr * 0.45, -0.12), hairCol, hairDark));
+      const long = rbox(hr * 1.8, hr * 1.75, hr * 0.75, 0.12, 2);
+      const lp = long.getAttribute('position') as THREE.BufferAttribute, hw = hr * 0.9, hh = hr * 0.875;
+      for (let i = 0; i < lp.count; i++) {
+        const x = lp.getX(i), y = lp.getY(i), t = THREE.MathUtils.clamp((hh - y) / (2 * hh), 0, 1);   // 0 위 → 1 끝
+        const z = lp.getZ(i), bulge = z < 0 ? (0.55 + 0.45 * t) * (1 + 0.12 * (1 - (x / hw) ** 2)) : 1;   // 위는 뒤통수 안으로 숨기고(턱 없이) 등은 둥글게
+        lp.setXYZ(i, x * (0.86 + 0.2 * t), y - 0.025 * t * (1 - (x / hw) ** 2), z * bulge);          // 끝이 살짝 퍼지고 가운데가 조금 더 내려온다
+      }
+      long.computeVertexNormals();
+      G(C(at(long, 0, hr * 0.74, -0.26), hairCol, hairDark));
+      // 앞에서도 갈리게: 귀 앞으로 내려와 가슴께에서 끝나는 가는 옆머리 두 가닥(단발 옆 덩어리보다 가늘고 길다. 단발보다 삼각형 적음)
+      for (const sx of [-1, 1]) {
+        const strand = capsule(hr * 0.17, hr * 1.05, 2, 8); strand.scale(1, 1, 1.35);
+        G(C(at(strand, sx * hr * 0.9, hr * 0.5, -hr * 0.06, 0, 0.05, sx * 0.07), hairCol, hairDark));
+      }
     }
   }
-  head.add(partMesh(hp, mat));
+  // 학생 머리카락만 달빛 림을 조금 더(T3-58): 어두운 머리가 등 뒤에서 윤곽 없이 검은 공이 되던 것. 머리는 원래 따로 그리는 메시라 드로콜 그대로
+  head.add(partMesh(hp, chaser ? mat : characterMaterial(PAL.moon, 0.15, 2.4)));
 
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
   // 교무부장님의 눈·눈썹·입·홍조는 얼굴 앞면에 감긴 평면 그림(buildChaserFace). 학생은 점 눈 + 입
