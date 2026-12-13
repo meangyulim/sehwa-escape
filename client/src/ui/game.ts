@@ -1,0 +1,159 @@
+// The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). Built when the class starts, never while waiting
+// (GDD 3-1: the waiting screen is 2D and draws nothing). lobby.ts hands over here with what it already saw.
+import * as THREE from 'three';
+import { getFloor } from '@sehwa/shared/layout';
+import type { ObjState, FloorId } from '@sehwa/shared/types';
+import type { PlayerInfo } from '@sehwa/shared/protocol';
+import type { fakeNet } from './fakeNet';
+import { actOf, createArt } from '../art';
+import { GameAudio } from '../audio/gameAudio';
+import { createWorld } from '../world';
+import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
+import { TouchControls } from './touchControls';
+import { colors, label, layout, ui, type RoundNet, type Message, type Phase } from './session';
+import { startFlow } from './transition';
+import { createNight } from './night';
+import { createMinimap } from './minimap';
+import { RemoteView, type Snapshot } from './remote';
+
+const START_FLOOR: FloorId = '5F';
+
+export interface GameStart {
+  demo?: ReturnType<typeof fakeNet>;
+  /** The 2D waiting screen element; the game removes it when the 3D takes over. */
+  cover?: HTMLElement;
+  /** performance.now() when this tab first saw the class had started */
+  firstSeen: number;
+  phase: Phase;
+  players: PlayerInfo[];
+  /** messages the waiting screen already received */
+  intro?: Message<'intro'>;
+  seat?: Message<'correct'>;
+  story?: string;
+}
+
+export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart) {
+  const { signal } = net;
+  const demo = start.demo;
+  let players = start.players;
+  const team = () => players.find(p => p.id === welcome.you)?.team ?? 0;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(68,1,.04,180);
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const canvas = renderer.domElement;
+  root.classList.add('lobby','dismissed');     // dismissed = HUD hidden until the night opens
+  root.insertAdjacentHTML('beforeend', `<div class="tag team"><b></b></div>
+    <div class="fade"></div><div class="caption" role="status"></div>
+    <div class="hud-lines"><div class="speech" role="status"></div>
+      <div class="paper tape hint" role="status"></div></div>`);
+  root.prepend(canvas);
+  const art = createArt(renderer, scene, camera);
+  // The class is on the 5th floor from the first second (the cut is in the start classroom).
+  const spawn = welcome.pos && welcome.pos.f === START_FLOOR ? welcome.pos
+    : { f: START_FLOOR, ...firstClassroomCenter(), yaw: Math.PI / 2 };
+  const world = createWorld(layout, art, spawn.f);
+  scene.add(world.root);
+  art.setFloorY(world.floorY);
+  art.setAct(actOf(spawn.f),true);   // act 1 (5F) before the day preset, or the cut starts in act-2 colors
+  art.setTimeOfDay('day',true);
+  function resize() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+    art.resize(innerWidth,innerHeight);
+  }
+  resize();
+  addEventListener('resize',resize,{ signal });
+  const panel = root.querySelector<HTMLElement>('.team')!;
+  const hint = root.querySelector<HTMLElement>('.hint')!;
+  function roster() {
+    panel.style.setProperty('--color', colors[team()]!);
+    panel.querySelector('b')!.textContent = team() ? label(ui.teamName, team()) : ui.unset;
+  }
+  roster();
+  net.on('roster', m => { players = m.players; roster(); });
+
+  const states = new Map<string,ObjState>();
+  for (const f of layout.floors) for (const o of f.objects) states.set(o.id,o.state);
+  const sync: ObjectSync & { version: number } = {
+    version:0, stateOf: id => states.get(id)!,
+    request(def,action) {
+      net.send({ t:'interact', id:def.id, action });
+      night.noteInteract();
+      return 'ok';
+    }
+  };
+  function change(id:string,state:ObjState) {
+    states.set(id,state); sync.version++; world.setObjectState(id,state);
+  }
+  net.on('obj', m => change(m.id,m.state));
+  net.on('objs', m => m.s.forEach(([id,s])=>change(id,s)));
+
+  const input = new InputState();
+  const touch = new TouchControls(input,ui,root);
+  const unbind = bindKeyboardMouse(input,canvas);
+  signal.addEventListener('abort', () => {
+    unbind();
+    touch.dispose();
+    flow.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }, { once:true });
+  const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
+    onHide: spot => net.send({t:'hide',spot}), onLand: () => net.send({t:'land'}),
+    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); }
+  });
+  player.setTerrain(world);
+
+  const audio = new GameAudio();
+  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y,(x,z,nearY) => world.groundAt(x,z,nearY));
+  let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
+  net.on('chaserHint', m => { chaserFloor = m.floor; });
+  const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
+  let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
+  net.on('snap', m => { lastSnap = m; });
+  const flow = startFlow({
+    root, scene, camera, art, world, remote, audio, net, welcome, cover: start.cover,
+    firstSeen: start.firstSeen, phase: start.phase, intro: start.intro, seat: start.seat, story: start.story,
+    myTeam: team, stateOf: id => states.get(id)!,
+    onNight: (spawnMsg, late) => {
+      input.takeEdges(); input.consumeLook();     // whatever the fingers did during the cut is not the player's move
+      night.start(spawnMsg, late);
+    },
+  });
+  const night = createNight({
+    root, net, welcome, art, world, player, touch, remote, audio, hint,
+    hideStory: after => flow.hideStory(after), players: () => players, stateOf: id => states.get(id)!
+  });
+  // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
+  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow } });
+
+  let prev = performance.now(), time = 0, preset = '';
+  function frame(now:number) {
+    const dt = Math.min(.1,(now-prev)/1000);
+    prev = now;
+    if (signal.aborted || flow.ended) return;
+    requestAnimationFrame(frame);
+    if (flow.paused || (flow.waiting && !night.active)) return;   // waiting: the 2D screen is in front, draw nothing
+    time += dt;
+    if (flow.cutting) flow.tick(dt,now);
+    // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
+    const smooth = net.live?.getInterpolated(now) ?? null;
+    const eye = flow.cutting ? camera.position : { x:player.pos.x, z:player.pos.z };
+    audio.setListener(eye,flow.cutting ? camera.rotation.y : player.yaw);
+    night.update(dt,now,smooth?.ts ?? null);
+    const room = world.roomAt(eye.x,eye.z);
+    if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
+    if (!flow.cutting) remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, chaserFloor },players);
+    if (night.active) minimap.update(now, player);
+    world.update(dt,time,camera.position);
+    art.frame(dt,time);
+  }
+  player.update(0);
+  requestAnimationFrame(frame);
+}
+
+function firstClassroomCenter() {
+  const r = layout.floors.find(f => f.id === START_FLOOR)!.rooms.find(room => room.type === 'classroom')!;
+  return { x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 };
+}

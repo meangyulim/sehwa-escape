@@ -9,7 +9,7 @@ import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/t
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import building from '../../../data/building.json';
 import lines from '../../../data/lines.json';
-import type { Art } from '../art';
+import { actOf, type Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
 import type { PlayerController } from '../player';
@@ -31,8 +31,8 @@ export interface NightCtx {
   remote: RemoteView;
   audio: GameAudio;
   hint: HTMLElement;
-  /** transition.hideStory: stop re-showing the prologue caption */
-  hideStory(): void;
+  /** transition.hideStory: stop re-showing the prologue caption (after afterMs, 0 = now) */
+  hideStory(afterMs?: number): void;
   players(): PlayerInfo[];
   stateOf(id: string): ObjState;
 }
@@ -51,6 +51,8 @@ const CSS = `
 const holdRoom: RoomLayout | undefined = layout.floors.flatMap(f => f.rooms).find(r => r.id === (building as BuildingDef).holdRoomId);
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
+/** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
+const HINT_WINDOW_S = 60, HINT_RUN_S = 6, LATE_BLACK_MS = 700;
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
 
 export function createNight(c: NightCtx) {
@@ -66,6 +68,9 @@ export function createNight(c: NightCtx) {
   const sayAt: Record<string, number> = {};
   let humAt = 8, seenOnce = false, prevMode = -1;
   let rescueTarget = 0, holding = 0, holdSince = 0;
+  // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
+  let hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
+  let hintFrom: { x: number; z: number; yaw: number } | null = null;
 
   const serverNow = () => offset === null ? Date.now() + skew : performance.now() + offset + skew;
   const team = () => c.players().find(p => p.id === me)?.team ?? 0;
@@ -88,7 +93,27 @@ export function createNight(c: NightCtx) {
       name.textContent = part.nickname;
       return name;
     }));
-    noteTimer = window.setTimeout(() => { c.hint.textContent = ''; }, FEEL.SUBTITLE_MS * length);
+    noting = true;
+    noteTimer = window.setTimeout(() => { noting = false; c.hint.textContent = ''; }, FEEL.SUBTITLE_MS * length);
+  }
+  const hints = (ui as { nightHints: string[] }).nightHints;
+  /** The one hint line that should be on screen right now ('' = none). Each goes away when its action is done. */
+  function hintWanted() {
+    if (caught || nightT < openedAt || nightT > HINT_WINDOW_S + openedAt) return '';
+    if (corridorAt >= 0 && !player.hiddenIn && nightT - corridorAt < HINT_RUN_S) return hints[2] ?? '';
+    if (hintStep === 0) return hints[0] ?? '';
+    return hintStep === 1 ? hints[1] ?? '' : '';
+  }
+  function hintsStep(dt: number) {
+    nightT += dt;
+    if (!hintFrom && nightT >= openedAt) hintFrom = { x: player.pos.x, z: player.pos.z, yaw: player.yaw };
+    if (hintStep === 0 && hintFrom && (Math.hypot(player.pos.x - hintFrom.x, player.pos.z - hintFrom.z) > .5
+      || Math.abs(Math.atan2(Math.sin(player.yaw - hintFrom.yaw), Math.cos(player.yaw - hintFrom.yaw))) > .5)) hintStep = 1;
+    if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; }
+    if (corridorAt >= 0 && player.hiddenIn) corridorAt = -1;
+    if (noting) return;
+    const want = hintWanted();
+    if (c.hint.textContent !== want) c.hint.textContent = want;
   }
 
   const timer = document.createElement('time');
@@ -131,7 +156,7 @@ export function createNight(c: NightCtx) {
   c.root.append(rescue);
 
   function place(s: Spawn) {
-    if (s.f !== player.floorId) { world.setFloor(s.f); art.setFloorY(world.floorY); }
+    if (s.f !== player.floorId) { world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
     player.teleport(s.f, { x: s.x, z: s.z });
     if (s.yaw !== null) { player.yaw = s.yaw; player.pitch = 0; }
     player.update(0);
@@ -267,8 +292,10 @@ export function createNight(c: NightCtx) {
     get caught() { return caught !== null; },
     /** Put the player at a server-style spot (also used by the net test to walk routes). */
     place,
+    /** The player pressed 'interact' (any object): the investigate hint has done its job. */
+    noteInteract() { if (hintStep < 2) hintStep = 2; },
     /** B0 reached (screen is black): enter the night at the server's spawn. */
-    start(spawn: Spawn | null | undefined) {
+    start(spawn: Spawn | null | undefined, late = false) {
       if (active) return;
       active = true;
       c.root.classList.add('night');
@@ -277,11 +304,17 @@ export function createNight(c: NightCtx) {
       const s = spawn ?? (welcome.pos ? { ...welcome.pos } : null);
       if (s) place(s);
       c.hint.textContent = '';
+      // B0 keeps the screen black while the prologue is read; a late joiner just opens from black with one line (lines.lateJoin).
+      const black = late ? LATE_BLACK_MS : FEEL.NIGHT_FADE_MS;
+      openedAt = (black + 600) / 1000;
       setTimeout(() => {
         if (signal.aborted) return;
         c.root.classList.remove('blackout', 'dismissed');
-        c.hideStory();
-      }, FEEL.NIGHT_FADE_MS);
+        if (late) {
+          c.root.querySelector('.caption')!.textContent = lines.lateJoin[0] ?? '';
+          c.hideStory(FEEL.SUBTITLE_MS);
+        } else c.hideStory();
+      }, black);
     },
     /** Every frame while the night runs. smooth = net.getInterpolated() result (or null). */
     update(dt: number, now: number, serverTs: number | null) {
@@ -302,6 +335,7 @@ export function createNight(c: NightCtx) {
         return;
       }
       player.update(dt);
+      hintsStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
         net.send({ t: 'pose', ...player.getPose() });
         lastSent = now;

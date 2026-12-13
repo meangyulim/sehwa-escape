@@ -110,6 +110,7 @@
       "rescued": "…조금만 더 있다 가면 안 돼?"
     }
   ],
+  "board": {"_note": "시작 교실 칠판 글씨(STORY 4-1절). 낮 컷 칠판 가운데 한 줄. 구석 주번은 서버가 intro.clue로 보낸 글자, 밤 가운데 글씨는 startBoard.", "dayHead": "야자 22:00 종료"},
   "ui": {
     "title": "세화여고 탈출하기",
     "teacher": "교사 입장",
