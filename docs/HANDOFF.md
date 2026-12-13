@@ -250,7 +250,7 @@ Astra는 소재 전용(COLLAB 12/13). 이번은 **듣기만** 한다. 음량·�
 완료 기준: 표(파일 → 문제 없음 / 고칠 것 한 줄: 몇 초에 무엇, 어떻게 고치면 되는지). 저장소 안 변경은 SOUND_ASSETS.md 한 절뿐.
 결과(12/13, Astra → 총괄 확인): 반복 파일 7개(wait·school·wind·crickets·fluor·kettle·tap) 이음새에서 약 22ms 끊김 — mp3 인코더 앞 여백(529샘플)이 원인. 구두 3종·잡힘·풀림·5분 전 차임은 문제없음. 구역 안 변경(SOUND_ASSETS 한 절). 고치기는 T3-22b(client-dev).
 
-## H-27 [Antigravity Neon] 전 층 화면 결함 검수 (T3-31 캡처) — 상태: 대기(T3-30·T3-31 뒤 총괄이 실행)
+## H-27 [Antigravity Neon] 전 층 화면 결함 검수 (T3-31 캡처) — 상태: 진행(캡처 12/13 T3-30 커밋 39a3033 뒤 60장)
 명령은 실행하지 않는다. 캡처 파일만 읽는다.
 읽기: `tools/out/floor-review/` 의 png 전부와 manifest.json(층·장소·좌표), docs/SPACES.md에서 해당 층 절만(실제 학교 모습 기준).
 화면 구석의 조이스틱·버튼·조 표시·시계는 게임 HUD라 결함이 아니다(무시).
