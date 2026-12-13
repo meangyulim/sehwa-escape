@@ -60,6 +60,7 @@ async function ensureServers() {
 }
 
 const ids = new Map<string, number>();
+const objState = new Map<string, string>();   // last door/object states broadcast by the server
 const releases: { id: number; by: number | null }[] = [];
 const errors: Record<string, string[]> = {};
 function watch(page: Page, name: string): Page {
@@ -71,6 +72,8 @@ function watch(page: Page, name: string): Page {
     socket.on('framereceived', ({ payload }) => {
       const m = JSON.parse(payload.toString()) as S2C;
       if (m.t === 'welcome') ids.set(name, m.you);
+      if (m.t === 'obj') objState.set(m.id, String(m.state));
+      if (m.t === 'objs') for (const [id, st] of m.s) objState.set(id, String(st));
       if (m.t === 'rescued' && name === 'A') releases.push({ id: m.id, by: m.by });
       if (m.t === 'error') errors[name]!.push(m.code);
     });
@@ -106,6 +109,7 @@ const state = (p: Page) => p.evaluate(() => {
 /** Walk the player along points (nav route) at ~3.6 m/s, like a real student would, so the server accepts the moves. */
 const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[]) => p.evaluate(async (route) => {
   const d = (window as unknown as { __sehwa: Dbg }).__sehwa;
+  const trail: string[] = ['route ' + JSON.stringify(route.map(r => [r.floor, +r.pos.x.toFixed(2), +r.pos.z.toFixed(2)]))];
   for (const q of route) {
     let guard = 0;
     for (;;) {
@@ -117,7 +121,8 @@ const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[])
       const step = same ? Math.min(dist, 0.3) : 0;
       d.night.place({ f: q.floor, x: same ? d.player.pos.x + dx / dist * step : q.pos.x, z: same ? d.player.pos.z + dz / dist * step : q.pos.z, yaw: same ? Math.atan2(-dx, -dz) : null });
       await new Promise(r => setTimeout(r, 85));
-      if (++guard > 300) throw Error('Walk timed out on ' + q.floor);
+      if (guard < 6 || guard > 296) trail.push(`g${guard} target(${q.pos.x.toFixed(2)},${q.pos.z.toFixed(2)}) now(${d.player.pos.x.toFixed(2)},${d.player.pos.z.toFixed(2)})`);
+      if (++guard > 300) throw Error('Walk timed out on ' + q.floor + '\n' + trail.join('\n'));
       if (!same) break;
     }
   }
@@ -125,6 +130,26 @@ const walk = (p: Page, pts: { floor: FloorId; pos: { x: number; z: number } }[])
 }, pts);
 const routeTo = async (p: Page, to: { floor: FloorId; pos: { x: number; z: number } }) => {
   const s = (await state(p))!;
+  const inRect = (r: { x0: number; x1: number; z0: number; z1: number }, q: { x: number; z: number }) => q.x >= r.x0 && q.x <= r.x1 && q.z >= r.z0 && q.z <= r.z1;
+  // Students start at classroom seats between desk columns/rows. Desks block a straight line, so go along the aisle to the
+  // free side strip of the room (outside the desk grid), then to the door that is nearest the target, then on by nav route.
+  const room = layout.floors.find(f => f.id === s.f)!.rooms.find(r => r.doors.length && inRect(r.rect, s));
+  if (room && !(s.f === to.floor && inRect(room.rect, to.pos))) {
+    const door = room.doors.reduce((m, d) => Math.hypot(d.pos.x - to.pos.x, d.pos.z - to.pos.z) < Math.hypot(m.pos.x - to.pos.x, m.pos.z - to.pos.z) ? d : m);
+    const { x0, x1, z0, z1 } = room.rect;
+    const sideX = Math.abs(door.pos.x - x0) < Math.abs(door.pos.x - x1) ? x0 + 0.6 : x1 - 0.6;
+    const inward = door.pos.z < (z0 + z1) / 2 ? 0.6 : -0.6;
+    const rest = findPath(layout, { floor: room.floor, pos: door.pos }, to);
+    const pts = [{ x: sideX, z: s.z }, { x: sideX, z: door.pos.z + inward }, { x: door.pos.x, z: door.pos.z + inward }];
+    if (!rest || !await walk(p, pts.map(pos => ({ floor: room.floor, pos })))) return null;
+    // Doors start closed and block movement like in the game: open it the way a student does (interact), once.
+    const doorId = `${room.id}-door${room.doors.indexOf(door) + 1}`;
+    if (objState.get(doorId) !== 'open') {
+      await p.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'interact', id, action: 'open' }), doorId);
+      await until(`door ${doorId} open`, async () => objState.get(doorId) === 'open', 3000);
+    }
+    return [{ floor: room.floor, pos: door.pos }, ...rest];
+  }
   return findPath(layout, { floor: s.f as FloorId, pos: { x: s.x, z: s.z } }, to);
 };
 
@@ -237,11 +262,13 @@ try {
     await A.click('.cv-btn.on');
     check(await until('released', async () => !(await state(A))!.caught, 8000), 'A stood up by itself');
   } else {
-    await until('chaser far from B', async () => { const c = (await state(B))!.chaser; const b = (await state(B))!; return !c || Math.hypot(c.x - b.x, c.z - b.z) > 30; }, 60000);
+    const far = await until('chaser far from B', async () => { const c = (await state(B))!.chaser; const b = (await state(B))!; return !c || Math.hypot(c.x - b.x, c.z - b.z) > 30; }, 60000);
+    console.log('far', far, JSON.stringify(await state(B)));
     await B.evaluate(() => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: null }));
     const toHold = await routeTo(B, { floor: hold.floor, pos: { x: (hold.rect.x0 + hold.rect.x1) / 2, z: (hold.rect.z0 + hold.rect.z1) / 2 } });
     if (toHold) await walk(B, toHold);
     await sleep(1200);
+    console.log('B after walk', JSON.stringify(await state(B)));
     await B.screenshot({ path: join(out, 'b-in-hold.png') });
     // find A's seat from B's snapshot and stand beside it
     const mate = await B.evaluate(() => {
