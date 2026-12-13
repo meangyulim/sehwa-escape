@@ -1,5 +1,5 @@
 {
-  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, 방 이름만 쓰고 층은 쓰지 않는다. 낮 한 컷(STORY 5절 A0, P-26)은 ui.dismissal → dayHum[0] → dayHum[1] → dayRun[0] → dayHum[2] 순서로 한 번씩만 쓴다. 낮 대기실이 없어져 dayRun[1]·[2], dayBow, ui.hints는 쓰지 않는다(코드 정리 때 함께 지운다, 늘리지 않는다). 밤 첫 60초 안내는 ui.nightHints 3줄 고정, lateJoin(밤에 처음 들어온 학생의 한 줄)은 1줄 고정.",
+  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, 방 이름만 쓰고 층은 쓰지 않는다. 낮 한 컷(STORY 5절 A0, P-26)은 ui.dismissal → dayHum[0] → dayHum[1] → dayRun[0] → dayHum[2] 순서로 한 번씩만 쓴다. 낮 대기실이 없어져 dayRun[1]·[2], dayBow, ui.hints는 쓰지 않는다(코드 정리 때 함께 지운다, 늘리지 않는다). 밤 첫 60초 안내는 ui.nightHints 3줄 고정, lateJoin(밤에 처음 들어온 학생의 한 줄)은 1줄 고정. ui.memo는 밤 HUD의 '할 일 메모'(GDD 8절, Q-12) 글자다: 학생이 칠판을 베껴 쓴 메모 말투(반말, 짧게). head는 startBoard.head에서 '-학생회-'만 뺀 같은 글자, 여벌 줄은 startBoard.spare를 그대로 쓴다(따로 두지 않는다). 줄마다의 글자는 puzzles.json의 goal. 교무부장님·코코아·머그를 메모에 쓰지 않는다(잡힌 조원은 방 이름과 별명만 — STORY 5절 B2의 '코코아?'는 잡힌 사람이 직접 전하는 소식이다). 늘리지 않는다.",
   "prologue": [
     "…몇 시지?",
     "어깨에 담요가 덮여 있다. 내 건 아닌데.",
@@ -213,6 +213,16 @@
     "teamJoined": "{n}조가 되었다.",
     "teamFull": "자리가 다 찼어. 옆 반으로!",
     "hideFull": "이미 누가 있어. 다른 데로!",
+    "memo": {
+      "title": "할 일",
+      "head": "현관 = 열쇠 세 조각",
+      "exitNow": "중앙현관으로! 다 같이",
+      "exitRule": "절반 넘게 모이면 열려",
+      "caught": "{room}: {names}",
+      "caughtChip": "{room} {n}명",
+      "notes": "쪽지 {n}/{max}",
+      "style": "멋 그대로 나가기"
+    },
     "teamUnset": "조 미정 {n}명",
     "cocoaLeave": "일어나기",
     "selfRelease": [
