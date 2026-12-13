@@ -2,8 +2,9 @@
 //   npx tsx tools/intro-cut-check.ts [--out DIR] [--port 8799]
 // Checks: 4 cut scenes captured (tools/out/intro-cut/), caption time gap between the two tabs (<= 0.5s),
 // fps during the cut, time to build the 3D after the start signal (<= 3s), night hints, console errors 0.
-// TEACHER_PIN may be set in the environment; otherwise a throwaway test pin is used for this local test server only.
+// The local test server gets a random throwaway pin per run (TEACHER_PIN in the environment is ignored).
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { resolve, join } from 'node:path';
@@ -21,7 +22,7 @@ const shots = !args.noshots;
 const out = resolve(args.out ?? join(root, 'tools', 'out', args.noshots ? 'intro-cut-measure' : 'intro-cut'));
 const port = Number(args.port ?? 8799);
 if (port === 8787) throw Error('Do not use the production port');
-const pin = process.env.TEACHER_PIN ?? '4826';
+const pin = randomBytes(6).toString('hex');
 const server = new URL(`ws://127.0.0.1:${port}`);
 const base = new URL('http://127.0.0.1:5173/');
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));

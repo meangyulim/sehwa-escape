@@ -8,12 +8,14 @@ import { createInterface } from 'node:readline';
 import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import { CHASER, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
 import { annexEdge, buildLayout, findPath, floorExtent, getRoom, roomCenter, type PathPoint } from '@sehwa/shared/layout';
 import { STATE_CODE, type C2S, type S2C } from '@sehwa/shared/protocol';
 import type { BuildingDef, FloorId, ObjState, Vec2 } from '@sehwa/shared/types';
 import building from '../data/building.json' with { type: 'json' };
+import lines from '../data/lines.json' with { type: 'json' };
 import { writeLoadReport } from './multi-report.ts';
 
 const { values: args } = parseArgs({ options: {
@@ -25,7 +27,8 @@ const url = args.url ?? `ws://127.0.0.1:${port}`;
 const count = Number(args.count ?? 30);
 const duration = Number(args.minutes ?? (args.local ? 30 : 10)) * 60000;
 const startAfter = Number(args['start-after'] ?? Math.max(60, duration / 1000 - RULES.GAME_MIN * 60)) * 1000;
-const pin = process.env.TEACHER_PIN;
+// --local starts its own throwaway server: use a random pin for it (never a fixed default). Otherwise the pin comes from the environment.
+const pin = args.local ? randomBytes(6).toString('hex') : process.env.TEACHER_PIN;
 if (!args.room && !pin) throw Error('Set TEACHER_PIN in the environment');
 if (args.local && (args.url || args.room)) throw Error('--local creates its own room and server');
 if (!Number.isInteger(count) || count < 1 || count > RULES.MAX_TEAMS * RULES.MAX_PER_TEAM ||
@@ -38,9 +41,10 @@ const hold = getRoom(layout, def.holdRoomId)!;
 const rnd = (min: number, max: number) => min + Math.random() * (max - min);
 const send = (ws: WebSocket, m: C2S) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 const stats = {
-  welcome: 0, teamed: 0, intro: 0, picks: 0, full: 0, night: 0, snap: 0, correct: 0, obj: 0, noise: 0, hidden: 0,
+  welcome: 0, teamed: 0, intro: 0, picks: 0, full: 0, hideTaken: 0, night: 0, snap: 0, correct: 0, obj: 0, noise: 0, hidden: 0,
   caught: 0, rescued: 0, stood: 0, closed: 0, reconnected: 0, errors: {} as Record<string, number>,
 };
+const HIDE_TAKEN = (lines.ui as { hideFull?: string }).hideFull;  // server HIDE_FULL text (data/lines.json ui.hideFull)
 const errorMsgs = new Set<string>();  // first texts of server errors, printed at the end to tell a P-26 flow error from a night race
 const error = (code: string) => { stats.errors[code] = (stats.errors[code] ?? 0) + 1; };
 const out = resolve(args.out ?? 'tools/out/multi');
@@ -57,7 +61,7 @@ async function startServer() {
   mkdirSync(out, { recursive: true });
   writeFileSync(log, '');
   const child = spawn(process.execPath, [...process.execArgv, 'server/src/index.ts'], {
-    cwd: resolve(import.meta.dirname, '..'), env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
+    cwd: resolve(import.meta.dirname, '..'), env: { ...process.env, PORT: String(port), TEACHER_PIN: pin }, stdio: ['ignore', 'pipe', 'inherit'],
   });
   process.once('exit', () => child.kill());
   await new Promise<void>((ready, reject) => {
@@ -91,7 +95,8 @@ function connect(hello: Extract<C2S, { t: 'hello' }>, receive: (m: S2C, ws: WebS
         hello.room = m.room;
         retries = 0;
       }
-      if (m.t === 'error') { if (m.code === 'full') stats.full++; else { error(m.code); errorMsgs.add(`${m.code}: ${m.msg}`); } }  // full = a team card was full when picked (expected while the room fills, the bot picks again)
+      if (m.t === 'error') { if (m.code === 'full') stats.full++; else if (m.code === 'notAllowed' && m.msg === HIDE_TAKEN) stats.hideTaken++;  // normal game reply: the hiding spot is taken
+    else { error(m.code); errorMsgs.add(`${m.code}: ${m.msg}`); } }  // full = a team card was full when picked (expected while the room fills, the bot picks again)
       receive(m, ws);
     });
     ws.on('error', () => error('transport'));
