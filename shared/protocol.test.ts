@@ -115,7 +115,8 @@ describe('difficulty contract (T3-28)', () => {
     expect(DIFFICULTY_DEFAULT).toBe('easy');
     expect(DIFFICULTIES).toEqual(['easy', 'normal', 'hard']);
     expect(DIFFICULTY.normal).toMatchObject({ CHASE: CHASER.CHASE, SIGHT: CHASER.SIGHT, FOV_DEG: CHASER.FOV_DEG, HEAR_RUN: CHASER.HEAR_RUN,
-      MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S, SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S, SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S });
+      MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S, SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S, SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S,
+      HIDE_SEEN_S: CHASER.HIDE_SEEN_S, SEARCH_OPEN_R: CHASER.SEARCH_OPEN_R });
     // 쉬움은 들켜도 달아날 수 있다: 추격이 학생 달리기보다 느리다. 어려움은 더 빠르다
     expect(DIFFICULTY.easy.CHASE).toBeLessThan(PLAYER.RUN);
     expect(DIFFICULTY.hard.CHASE).toBeGreaterThan(DIFFICULTY.normal.CHASE);
@@ -124,5 +125,24 @@ describe('difficulty contract (T3-28)', () => {
     // @ts-expect-error 난이도는 정해진 세 가지뿐
     const badDiff: S2C = { t: 'setup', teams: 4, mode: 'shared', difficulty: 'insane' };
     expect([noDiff, badDiff]).toHaveLength(2);
+  });
+});
+
+describe('hide-open contract (T3-68, GDD 4-3)', () => {
+  it('hideOpen start carries doneAt, end carries found; values match GDD', () => {
+    const start: S2C = { t: 'hideOpen', f: '3F', spot: '3f-x-hide0', why: 'seen', step: 'start', doneAt: 1500 };
+    const empty: S2C = { t: 'hideOpen', f: '3F', spot: '3f-x-hide0', why: 'search', step: 'end', found: NO_TARGET };
+    const say: S2C = { t: 'chaserSay', f: '3F', key: 'sawHide', line: '', to: 1 };
+    expect([start.t, empty.t, say.t]).toEqual(['hideOpen', 'hideOpen', 'chaserSay']);
+    // @ts-expect-error start 에는 found 가 없고 doneAt 이 있다
+    const badStart: S2C = { t: 'hideOpen', f: '3F', spot: 's', why: 'seen', step: 'start', found: 1 };
+    // @ts-expect-error why 는 seen·search 뿐
+    const badWhy: S2C = { t: 'hideOpen', f: '3F', spot: 's', why: 'noise', step: 'end', found: 0 };
+    // @ts-expect-error foundHide 는 chaserSay 가 아니라 caught.line 으로 간다
+    const badSay: S2C = { t: 'chaserSay', f: '3F', key: 'foundHide', line: '', to: 1 };
+    expect([badStart, badWhy, badSay]).toHaveLength(3);
+    expect(CHASER.HIDE_OPEN_S).toBe(CHASER.DOOR_OPEN_S);
+    expect([DIFFICULTY.easy.HIDE_SEEN_S, DIFFICULTY.normal.HIDE_SEEN_S, DIFFICULTY.hard.HIDE_SEEN_S]).toEqual([0.5, 1.0, 1.0]);
+    expect([DIFFICULTY.easy.SEARCH_OPEN_R, DIFFICULTY.normal.SEARCH_OPEN_R, DIFFICULTY.hard.SEARCH_OPEN_R]).toEqual([3, 4, 6]);
   });
 });

@@ -105,6 +105,14 @@ export type S2C =
   // 교무부장님 대사 중 상태 변화(snap.c)로 알 수 없는 것. 교무부장님이 있는 층(같은 세계)의 플레이어에게. line 은 서버가 lines.chaser[key] 에서 고른 것,
   //  to = 대사를 들은 학생 id(dayRun: 달린 학생, dayBow: 인사한 학생 — 클라는 dayBow 에서 합장 인사 동작)
   | { t: 'chaserSay'; f: FloorId; key: ChaserSayKey; line: string; to: number }
+  // 교무부장님이 은신처를 연다(T3-68, GDD 4-3 ①②). 받는 사람: 그 세계·그 층의 플레이어(숨은 사람 포함) + 그 세계·층을 관전 중인 교사. 클라는 문 열림·'달칵'·빛·컷을 이것에 맞춘다.
+  //  step 'start' = 은신처 앞(CHASER.STAND_OFF)에 서서 열기 시작, doneAt = 다 열리는 서버 시각(ms, endsAt 과 같은 시계, 보통 + HIDE_OPEN_S×1000).
+  //   why 'seen' = 숨는 걸 본 은신처(①, 대상은 그 학생 — 이미 추격 대상이라 snap.c 대상 id 로 안다), 'search' = 수색 중 한 곳(②).
+  //  step 'end' = 다 열림. found = 데려가는 학생 id(그 뒤 평소처럼 S caught, line = lines.chaser.foundHide), 비었으면 NO_TARGET(chaserSay emptyHide 가 따로 감).
+  //  start 뒤에는 같은 spot 의 end 가 반드시 온다 — 도중에 그만두면(방송·포기) found NO_TARGET. 일시정지면 열기도 멈추고 재개 때 늦춘 doneAt 으로 start 를 다시 보낸다.
+  //  여는 도중 들어오거나 다시 붙은 사람에게는 다시 보내지 않는다(1.5초 연출). 은신처 사물 상태(obj)는 바뀌지 않는다(늘 idle)
+  | { t: 'hideOpen'; f: FloorId; spot: string; why: HideOpenWhy; step: 'start'; doneAt: number }
+  | { t: 'hideOpen'; f: FloorId; spot: string; why: HideOpenWhy; step: 'end'; found: number }
   // noClass(T3-17): 학생 hello 때 지금 수업이 없거나 끝난 판 — 기다리기(클라 net 이 다시 시도). roomNotFound 는 더 쓰지 않는다(옛 클라 호환으로 남김)
   | { t: 'error'; code: 'roomNotFound' | 'noClass' | 'full' | 'badName' | 'badPin' | 'notAllowed' | 'cooldown'; msg: string };
 
@@ -118,8 +126,12 @@ export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 400
 export const TEACHER_ID = 0;
 /** DAY = 옛 낮 대기실의 교무부장님(P-14). T3-20부터 서버는 보내지 않는다(낮 순찰 없음 — 낮 컷의 교무부장님은 클라 연출). 값은 옛 클라 호환으로 남김 */
 export const CHASER_STATE = { PATROL: 0, SUSPECT: 1, CHASE: 2, SEARCH: 3, DAY: 4 } as const;
-/** S chaserSay 의 key (lines.chaser 의 묶음 이름). 모두 옛 낮 대기실 것이라 T3-20부터 서버는 보내지 않는다(타입만 남김) */
-export type ChaserSayKey = 'dayRun' | 'dayBow' | 'dayHum';
+/** S chaserSay 의 key (lines.chaser 의 묶음 이름). dayRun·dayBow·dayHum 은 옛 낮 대기실 것이라 T3-20부터 서버는 보내지 않는다(타입만 남김).
+ *  은신처(T3-68, GDD 4-3): sawHide = 숨는 걸 본 순간(to = 그 학생), checkHide = 수색 중 은신처 앞에 서며(to = NO_TARGET), emptyHide = 열었는데 빔(to = NO_TARGET).
+ *  foundHide 는 chaserSay 로 가지 않고 그 잡힘의 S caught.line 이 된다 */
+export type ChaserSayKey = 'dayRun' | 'dayBow' | 'dayHum' | 'sawHide' | 'checkHide' | 'emptyHide';
+/** S hideOpen 의 why: 숨는 걸 본 은신처(GDD 4-3 ①) / 수색 중 한 곳 열어 보기(②) */
+export type HideOpenWhy = 'seen' | 'search';
 /** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
 export const NO_TARGET = 0;
 /** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
