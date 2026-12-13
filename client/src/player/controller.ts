@@ -280,18 +280,31 @@ export class PlayerController {
     }
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     let best: Prompt | null = null, bestScore = Infinity;
+    let straight: Prompt | null = null, straightScore = Infinity;
+    let door: Prompt | null = null, doorScore = Infinity;
     for (const o of this.objs) {
       const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > PLAYER.REACH) continue;
-      if (d > FEEL.NEAR_ANY && (dx * fx + dz * fz) / d < FEEL.FACE_COS) continue;
+      const cos = d > 1e-6 ? (dx * fx + dz * fz) / d : 1;
+      if (d > FEEL.NEAR_ANY && cos < FEEL.FACE_COS) continue;
       const score = d + (o.kind === 'chair' ? FEEL.CHAIR_BIAS : 0);
+      let p: Prompt | null = null;
+      if (o.kind === 'hideSpot') p = { id: o.id, key: 'hideSpot.enter', def: o, action: 'hide' };
+      else {
+        const a = this.actionFor(o);
+        if (a) p = { id: o.id, key: `${o.kind}.${a}`, def: o, action: a };
+        else if (this.sync.stateOf(o.id) === 'locked') p = { id: o.id, key: `${o.kind}.locked`, def: o, action: null };
+      }
+      if (!p) continue;
+      // 문 우선(T3-66): 문을 정면으로 보고 가까이 있으면 따로 기억해 둔다
+      if (o.kind === 'door' && d <= FEEL.DOOR_FIRST_DIST && cos >= FEEL.FACE_COS && score < doorScore) { door = p; doorScore = score; }
+      if (o.kind !== 'door' && cos >= FEEL.STRAIGHT_COS && score < straightScore) { straight = p; straightScore = score; }
       if (score >= bestScore) continue;
-      if (o.kind === 'hideSpot') { best = { id: o.id, key: 'hideSpot.enter', def: o, action: 'hide' }; bestScore = score; continue; }
-      const a = this.actionFor(o);
-      if (!a) { if (this.sync.stateOf(o.id) === 'locked') { best = { id: o.id, key: `${o.kind}.locked`, def: o, action: null }; bestScore = score; } continue; }
-      best = { id: o.id, key: `${o.kind}.${a}`, def: o, action: a }; bestScore = score;
+      best = p; bestScore = score;
     }
+    // 문 옆 벽 사물(블라인드·스위치)이 문 조사를 가로채지 않게. 그 사물을 똑바로 보면 그 사물.
+    if (door) best = straight ?? door;
     this.prompt = best;
   }
 

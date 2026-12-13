@@ -123,6 +123,24 @@ describe('objects and hiding', () => {
     expect(c.objs.stateOf(chair.id)).toBe('fallen');
   });
 
+  it('door wins over a wall object beside it unless that object is looked at straight on (T3-66)', () => {
+    const { door } = classDoor();
+    const side = { x: -door.dir.z, z: door.dir.x };
+    const start = { x: door.pos.x - door.dir.x * 0.8, z: door.pos.z - door.dir.z * 0.8 };
+    const wall = f3.objects.find((o) => (o.kind === 'blind' || o.kind === 'lightSwitch') && o.id !== door.id)!;
+    const at = (pc: PlayerController): void => {
+      const list = (pc as unknown as { objs: InteractableDef[] }).objs;
+      const i = list.findIndex((o) => o.id === wall.id);
+      const near = { x: start.x + door.dir.x * 0.45 + side.x * 0.7, z: start.z + door.dir.z * 0.45 + side.z * 0.7 };
+      list[i] = { ...wall, pos: near };
+    };
+    const a = make(start, yawFacing(door.dir)); at(a.pc); run(a.pc, a.objs, 0.1);
+    expect(a.pc.prompt?.def.kind).toBe('door');
+    const dirToWall = { x: door.dir.x * 0.45 + side.x * 0.7, z: door.dir.z * 0.45 + side.z * 0.7 };
+    const b = make(start, yawFacing(dirToWall)); at(b.pc); run(b.pc, b.objs, 0.1);
+    expect(b.pc.prompt?.id).toBe(wall.id);
+  });
+
   it('hides and leaves, restoring the entry position', () => {
     const spot = f3.objects.find((o) => o.kind === 'hideSpot')!;
     const start = { x: spot.pos.x + spot.dir.x * 0.7, z: spot.pos.z + spot.dir.z * 0.7 };

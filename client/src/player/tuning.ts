@@ -15,7 +15,9 @@ export const FEEL = {
   LOOK_TOUCH: 0.0045,
   FACE_COS: 0.34,          // 사물 조작: 시선 앞쪽 판정(cos 70°)
   NEAR_ANY: 0.8,           // 이 거리 안이면 방향 무관
-  CHAIR_BIAS: 0.5,         // 의자는 다른 사물보다 후순위(거리에 더함)
+  DOOR_FIRST_DIST: 1.0,    // 문을 정면으로 보고 이 거리 안이면 문이 먼저(T3-66)
+  STRAIGHT_COS: 0.94,      // 다른 사물을 이 정도(약 20°)로 똑바로 보면 문보다 그 사물
+  CHAIR_BIAS: 0.5,        // 의자는 다른 사물보다 후순위(거리에 더함)
   CHAIR_BUMP: 0.35,        // 달리다 의자에 부딪히는 거리(반지름 + 이 값)
   RUN_NOISE_S: 0.5,        // 달리는 동안 run 소리 간격
   JOY_R: 56,               // 조이스틱 반경(px)
