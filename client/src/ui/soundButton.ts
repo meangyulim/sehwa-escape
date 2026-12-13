@@ -1,17 +1,16 @@
 // Sound control on every screen (SOUND.md "교실에서 누가 무엇을 듣나"): a 44px button beside the fullscreen one.
-//   student: speaker -> earphone -> off (earphone = also plays the synced copy of the classroom music), kept on this device
+//   student: on <-> off (one mix; whatever the device is connected to plays it), kept on this device
 //   teacher: classroom speaker on / off (optional extra: every device already plays everything; off by default)
 // Also here: the paper sound for every button marked data-sfx="paper" (one delegated listener, no per-screen wiring).
 import { engine, type Mode } from '../audio/engine';
 import { ui } from './session';
 
 const ICON = {
-  speaker: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
-  earphone: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
+  on: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
   off: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
 } as const;
 const svg = (body: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const sound = ui.sound as { speaker: string; earphone: string; off: string; teacherOn: string; teacherOff: string; speakerHint: string };
+const sound = ui.sound as { on: string; off: string; teacherOn: string; teacherOff: string; hint: string };
 
 const css = `
 .snd-btn { position:fixed; z-index:60; top:max(8px,env(safe-area-inset-top)); left:calc(50% + 40px);
@@ -57,11 +56,11 @@ export function mountSoundButton(): void {
     hint.textContent = text; hint.classList.add('show');
     clearTimeout(hintTimer); hintTimer = window.setTimeout(() => hint.classList.remove('show'), 5000);
   };
-  const next: Record<Mode, Mode> = { speaker: 'earphone', earphone: 'off', off: 'speaker' };
+  const next: Record<Mode, Mode> = { on: 'off', off: 'on' };
   function sync() {
     let icon: keyof typeof ICON, text: string, off: boolean;
     if (engine.role === 'teacher') {
-      off = !engine.teacherOn; icon = off ? 'off' : 'speaker'; text = off ? sound.teacherOff : sound.teacherOn;
+      off = !engine.teacherOn; icon = off ? 'off' : 'on'; text = off ? sound.teacherOff : sound.teacherOn;
     } else { icon = engine.mode; off = icon === 'off'; text = sound[icon]; }
     const teacher = engine.role === 'teacher';
     button.innerHTML = svg(ICON[icon]);
@@ -83,7 +82,7 @@ export function mountSoundButton(): void {
     if (engine.role === 'teacher') engine.playSoon('bell', { level: .6 });
     else {
       engine.playSoon('paper', { length: .3, delay: .05 });
-      if (engine.mode === 'speaker') showHint(sound.speakerHint);
+      showHint(sound.hint);
     }
   };
 }

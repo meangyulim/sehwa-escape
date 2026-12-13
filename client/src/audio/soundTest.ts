@@ -60,7 +60,7 @@ export async function seamReport(names: SampleName[] = SAMPLE_NAMES.filter(n => 
 
 export function soundTest() {
   // the test page starts on the widest setting so nothing is silent by default (overwrites the saved choice: dev page)
-  engine.setMode('earphone');
+  engine.setMode('on');
   (window as unknown as { __seam?: typeof seamReport }).__seam = seamReport;
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
   const root = document.createElement('main'); document.body.append(root);
@@ -73,7 +73,7 @@ export function soundTest() {
   setInterval(tick, 400); tick();
 
   const dev = section(root, 'device');
-  for (const m of ['speaker', 'earphone', 'off'] as Mode[]) dev.append(btn(m, () => engine.setMode(m)));
+  for (const m of ['on', 'off'] as Mode[]) dev.append(btn(m, () => engine.setMode(m)));
   dev.append(btn('role: student', () => engine.setRole('student')), btn('role: teacher', () => engine.setRole('teacher')),
     btn('teacher speaker on/off', () => engine.setTeacherOn(!engine.teacherOn)),
     btn('load all', () => void engine.preload()), btn('stop all', () => { scenes.stopAllScenes(); }));

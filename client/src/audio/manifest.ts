@@ -1,8 +1,8 @@
 // Sound table (docs/SOUND.md, docs/SOUND_ASSETS.md). One row per file in client/public/audio/<name>.mp3.
 //   bus   sfx = one-shots, music = the one music slot, amb = looped air (ducked together with the music)
 //   ch    who may hear it (SOUND.md "who hears what"):
-//           personal  student device in speaker or earphone mode (own actions, nearby things)
-//           common    every student device that is not muted (synced copy; music/air 5 dB lower in speaker mode) + teacher screen when its speaker is on
+//           personal  student device that is on (own actions, nearby things)
+//           common    every student device that is not muted (synced copy; music/air 5 dB lower on student devices) + teacher screen when its speaker is on
 //           both      teacher screen and every student device that is not muted (results, pen)
 //   db    level against the chaser's heel (0 dB): own action -4, nearby object -8, music -10, room air -12, far air -18
 //   pri   0 must-hear .. 3 background (voice limit 12, two slots always kept for P0)

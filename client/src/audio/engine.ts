@@ -2,9 +2,10 @@
 // who-hears-what by device role/mode, and the looped music/air that scenes only *declare* (setLoop) and the engine keeps true.
 // Files are never part of the first load: preload() runs after the first input. A missing or late file is silent (callers may
 // fall back to a synth), and never delays a scene clock.
+import { createMediaChannel, normalizeMode, type MediaChannel } from './mediaChannel';
 import { SAMPLES, SAMPLE_NAMES, dbToGain, type Bus, type Channel, type SampleName } from './manifest';
 
-export type Mode = 'speaker' | 'earphone' | 'off';
+export type Mode = 'on' | 'off';
 export type Role = 'student' | 'teacher';
 interface Stored { mode: Mode; volume: number; teacher: boolean }
 
@@ -12,13 +13,13 @@ const KEY = 'sehwa.sound';
 const MAX_VOICES = 12, P0_SLOTS = 2;
 /** Tablet speakers are small: everything is lifted a little before the limiter, while the samples are mastered at -22 dBFS RMS. */
 const MAKEUP = 1.7;
-/** extra dB on common music/air when a student plays them from the device speaker (not earphones) */
-const SPEAKER_COMMON_DB = -5;
+/** one mix for every student device: common music/air sit 5 dB lower (30 devices share one room; earphone users just turn the device volume up) */
+const COMMON_TRIM_DB = -5;
 const load = (): Stored => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>;
-    return { mode: s.mode === 'earphone' || s.mode === 'off' ? s.mode : 'speaker', volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : .8, teacher: s.teacher === true };
-  } catch { return { mode: 'speaker', volume: .8, teacher: false }; }
+    return { mode: normalizeMode(s.mode), volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : .8, teacher: s.teacher === true };
+  } catch { return { mode: 'on', volume: .8, teacher: false }; }
 };
 
 export interface PlayOpts {
@@ -75,6 +76,7 @@ class Engine {
   private running = new Map<string, LoopRun>();
   private listeners = new Set<() => void>();
   private noiseBuf: AudioBuffer | null = null;
+  private media: MediaChannel | null = null;
   private unlocked = false;
   /** debug: how many sample voices were started / dropped (?mode=sound and the browser check read this) */
   stats = { played: 0, dropped: 0, silent: 0 };
@@ -101,10 +103,10 @@ class Engine {
     if (this.role === 'teacher') return this.stored.teacher && ch !== 'personal';
     return this.stored.mode !== 'off';
   }
-  /** 30 devices share one room: in speaker mode the common music and air sit lower than in earphones (SOUND.md). Bells/chimes stay. */
+  /** 30 devices share one room: the common music and air sit lower (SOUND.md). Bells/chimes stay. */
   private trim(name: SampleName): number {
     const d = SAMPLES[name];
-    return this.role === 'student' && this.stored.mode === 'speaker' && d.ch === 'common' && d.bus !== 'sfx' ? SPEAKER_COMMON_DB : 0;
+    return this.role === 'student' && d.ch === 'common' && d.bus !== 'sfx' ? COMMON_TRIM_DB : 0;
   }
   /** why a file of this channel cannot be heard on this device right now (null = audible); short dev token for the sound test */
   whyMuted(ch: Channel): string | null {
@@ -122,17 +124,25 @@ class Engine {
   onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private save() { try { localStorage.setItem(KEY, JSON.stringify(this.stored)); } catch { /* private mode: keep it for this visit */ } }
   private changed() {
+    this.applyMedia();
     this.applyMaster();
     this.reconcile();
     this.relevel();
     void this.preload();
     for (const fn of [...this.listeners]) fn();
   }
+  /** iOS: sound on the media channel (ignores the silent switch) while this device sounds; released when muted. Needs a user input to start. */
+  private applyMedia() {
+    if (!this.unlocked) return;
+    this.media ??= createMediaChannel(navigator as never, () => new Audio());
+    this.media.set(!this.silent);
+  }
   private applyMaster() { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : this.stored.volume, this.ctx.currentTime, .02); }
 
   // ---------- context ----------
   unlock(): AudioContext | null {
     this.unlocked = true;
+    this.applyMedia();
     if (!this.ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
@@ -312,7 +322,7 @@ class Engine {
     }
     for (const key of [...this.running.keys()]) if (!this.wanted.has(key)) this.halt(key, .3);
   }
-  /** a mode change re-levels loops that are already sounding (speaker <-> earphone trim) */
+  /** a mode change re-levels loops that are already sounding (trim) */
   private relevel() { for (const [key, r] of this.running) if (r.gain && r.src) this.level(key, r.spec); }
   /** Seamless loop window. mp3 decoders prepend encoder delay, so the decoded buffer is longer than the manifest length (`sec`);
    *  the extra samples sit at the FRONT, so loop from (duration - sec) to the end. Works the same on iOS (WebAudio loopStart/loopEnd). */
