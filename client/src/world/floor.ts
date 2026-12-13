@@ -18,6 +18,7 @@ import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
+import { buildPartition } from './partition';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -115,7 +116,10 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     if (Math.abs(w.a.z - w.b.z) < EPS) {
       const k = zKey(w.a.z); const l = hLines.get(k) ?? [];
       l.push([Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)]); hLines.set(k, l);
-    } else if (Math.abs(w.a.x - w.b.x) < EPS) vSegs.push(w);
+    } else if (Math.abs(w.a.x - w.b.x) < EPS) {
+      if (floor.rooms.some((q) => q.partition && Math.abs(q.partition.x - w.a.x) < EPS && Math.max(w.a.z, w.b.z) <= q.rect.z1 + EPS && Math.min(w.a.z, w.b.z) >= q.rect.z0 - EPS)) continue;   // 유리 칸막이는 partition.ts
+      vSegs.push(w);
+    }
   }
   for (const [k, l] of hLines) hLines.set(k, mergeIntervals(l));
   const inRect = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) => x >= r.x0 - EPS && x <= r.x1 + EPS && z >= r.z0 - EPS && z <= r.z1 + EPS;
@@ -368,6 +372,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     for (const g of holedWall('z', z0 - 0.03, z1 + 0.03, x, 0, H + 0.06, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
     if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, [-1, 1], [], FY);
   }
+  // 유리 칸막이(T3-42): 사무실 사이 벽
+  for (const r of floor.rooms) if (r.partition) buildPartition(ctx, chunkAt(r.partition.x + 0.1), r);
 
   // ---- 건물 바깥면: 바닥 아래·창 아래 벽돌(창으로 내려다볼 때 보이는 외벽) + 돌출부 ----
   for (const [a, bnd] of exteriorN) {

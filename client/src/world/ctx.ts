@@ -66,8 +66,9 @@ export interface FloorCtx {
   stairGlow: THREE.BufferGeometry[];
   /** 방 id → 화장실 수전 물줄기 위치(바닥 기준 월드) */
   faucetSpots: Map<string, THREE.Vector3>;
-  /** 문짝(미닫이). slide = 열렸을 때 x 방향으로 밀리는 거리(부호 있음) */
-  doorLeaves: { id: string; x: number; z: number; slide: number; y?: number }[];
+  /** 문짝(미닫이). slide = 열렸을 때 문짝 길이 방향으로 밀리는 거리(부호 있음). ry = 문짝 Y 회전(0 = 길이가 x 방향,
+   *  π/2 = z 방향, 슬라이드 +는 −z 쪽). style 'glass' = 유리 칸막이 문(partition.ts) */
+  doorLeaves: { id: string; x: number; z: number; slide: number; y?: number; ry?: number; style?: 'glass' }[];
   /** 복도 쪽 창 블라인드 자리(방 id → 창 x 구간, 벽 z, 방 쪽 부호) */
   blindWins: Map<string, { x0: number; x1: number; z: number; side: 1 | -1 }>;
   /** 벽 구멍(창·문 위 보 아래가 아닌 구멍). 줄 z(×100 반올림) → 구멍들 */

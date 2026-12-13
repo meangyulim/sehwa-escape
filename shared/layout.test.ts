@@ -182,6 +182,34 @@ describe('west end', () => {
   });
 });
 
+describe('glass partition between 교무실 and 교감실 (T3-42)', () => {
+  const f2 = layout.floors.find((f) => f.id === '2F')!;
+  const main = getRoom(layout, '2f-main-office')!, vice = getRoom(layout, '2f-vice')!;
+  const unit = WORLD.L / 10.4;   // 2F 방 폭 합(w) 10.4
+  it('교감실 is a narrow room (about 2/3 of before) with one corridor door, 교무실 took the width; others keep their x', () => {
+    expect(vice.rect.x1 - vice.rect.x0).toBeCloseTo(0.4 * unit, 3);
+    expect(vice.doors.filter((d) => Math.abs(d.pos.z - WORLD.CORRIDOR_HALF) < 1e-6)).toHaveLength(1);
+    expect(main.rect.x1).toBeCloseTo(vice.rect.x0, 6);
+    expect(getRoom(layout, '2f-lounge-m')!.rect.x0).toBeCloseTo(7.2 * unit, 3);   // 폭 합이 그대로라 뒤 방 위치는 변하지 않는다
+  });
+  it('one shared glass door; the corridor door stays doors[0] of both rooms; wall has a gap there', () => {
+    expect(main.partition).toEqual({ x: main.rect.x1, to: '2f-vice', doorZ: expect.any(Number) });
+    const side = (r: typeof main) => r.doors.filter((d) => !d.isExit && Math.abs(d.pos.z - WORLD.CORRIDOR_HALF) > 1e-6);
+    expect(side(main)).toHaveLength(1); expect(side(vice)).toHaveLength(1);
+    expect(side(main)[0]!.pos).toEqual(side(vice)[0]!.pos);
+    expect(Math.abs(main.doors[0]!.pos.z - WORLD.CORRIDOR_HALF)).toBeLessThan(1e-6);
+    expect(Math.abs(vice.doors[0]!.pos.z - WORLD.CORRIDOR_HALF)).toBeLessThan(1e-6);
+    const z = main.partition!.doorZ, x = main.rect.x1;
+    expect(segmentsBlock(f2.walls, { x: x - 1, z }, { x: x + 1, z })).toBe(false);
+    expect(segmentsBlock(f2.walls, { x: x - 1, z: z + 2 }, { x: x + 1, z: z + 2 })).toBe(true);
+    expect(f2.objects.filter((o) => o.kind === 'door' && (o.roomId === main.id || o.roomId === vice.id))).toHaveLength(4);   // 복도 문 2 + 1 + 칸막이 1
+  });
+  it('chaser path from 교감실 to 교무실 goes through the glass door, not the corridor', () => {
+    const p = findPath(layout, { floor: '2F', pos: roomCenter(vice) }, { floor: '2F', pos: roomCenter(main) })!;
+    expect(p.every((q) => q.pos.z >= WORLD.CORRIDOR_HALF - 0.01)).toBe(true);   // 복도(z<1.5)로 나가지 않는다
+  });
+});
+
 describe('nav graph', () => {
   it('links are symmetric and never cross walls on a floor', () => {
     const wallsOf = new Map(layout.floors.map((f) => [f.id, f.walls]));

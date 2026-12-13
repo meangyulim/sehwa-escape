@@ -304,6 +304,17 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w / 2, z: Z_SOUTH_BACK }, isExit: true });
     if (insideHalls.has(r.id)) r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z: SIDE_DOOR_Z }, isExit: false });   // 홀 → 계단
   }
+  // 유리 칸막이 방-방 문(T3-42): 주인 방의 동쪽 벽 = 이웃 방의 서쪽 벽. 복도 쪽 문들 뒤에 넣어 doors[0] 은 늘 복도 문이다
+  for (const r of mainRooms) {
+    const pd = fd.south.find((q) => q.id === r.id)?.partition;
+    if (!pd) continue;
+    const next = mainRooms.find((q) => q.id === pd.to);
+    if (!next || Math.abs(next.rect.x0 - r.rect.x1) > EPS) throw new Error(`partition ${r.id}: ${pd.to} is not the east neighbour`);
+    const z = r.rect.z0 + pd.v * (r.rect.z1 - r.rect.z0);
+    r.partition = { x: r.rect.x1, to: pd.to, doorZ: z };
+    r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z }, isExit: false });
+    next.doors.push({ roomId: next.id, pos: { x: r.rect.x1, z }, isExit: false });
+  }
   const elevRoom = elevRect ? makeRoom({ id: `${fd.id.toLowerCase()}-elev`, name: '엘리베이터', type: 'elevator' }, fd.id, elevRect) : null;
   if (elevRoom) elevRoom.doors.push({ roomId: elevRoom.id, pos: { x: (elevRect!.x0 + elevRect!.x1) / 2, z: Z_NORTH_WALL }, isExit: false });   // 문은 복도 쪽이지만 늘 닫혀 있다(Q-2): 벽은 막아 둔다
   for (const r of northRooms) {
@@ -335,10 +346,16 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   };
   const atA = (x: number) => A > 0 && Math.abs(x - A) < EPS;   // x=A 경계는 별동 쪽 벽이 담당
 
-  // 본관 남쪽 방: 사이 벽 + 외벽(탈출구 제외)
+  // 본관 남쪽 방: 사이 벽 + 외벽(탈출구 제외). 유리 칸막이 문(T3-42)이 난 사이 벽은 문 자리를 비운다
+  const addVG = (x: number) => {
+    const gaps = mainRooms.flatMap((q) => q.doors.filter((d) => !d.isExit && Math.abs(d.pos.x - x) < EPS && Math.abs(d.pos.z - Z_SOUTH_WALL) > EPS).map((d) => ({ c: d.pos.z, w: dw })));
+    if (gaps.length === 0) { addV(x, Z_SOUTH_WALL, Z_SOUTH_BACK); return; }
+    const key = `${x.toFixed(4)}|g`;
+    if (!seen.has(key)) { seen.add(key); walls.push(...vLineWithGaps(x, Z_SOUTH_WALL, Z_SOUTH_BACK, gaps.slice(0, 1))); }
+  };
   for (const r of mainRooms) {
-    if (!atA(r.rect.x0) && !southStairs.some((s) => Math.abs(s.x1 - r.rect.x0) < EPS)) addV(r.rect.x0, Z_SOUTH_WALL, Z_SOUTH_BACK);
-    if (!southStairs.some((s) => Math.abs(s.x0 - r.rect.x1) < EPS)) addV(r.rect.x1, Z_SOUTH_WALL, Z_SOUTH_BACK);
+    if (!atA(r.rect.x0) && !southStairs.some((s) => Math.abs(s.x1 - r.rect.x0) < EPS)) addVG(r.rect.x0);
+    if (!southStairs.some((s) => Math.abs(s.x0 - r.rect.x1) < EPS)) addVG(r.rect.x1);
     const exits = r.doors.filter((d) => d.isExit).map((d) => ({ c: d.pos.x, w: dw }));
     walls.push(...hLineWithGaps(Z_SOUTH_BACK, r.rect.x0, r.rect.x1, exits));
   }

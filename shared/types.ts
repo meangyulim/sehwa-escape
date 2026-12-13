@@ -9,7 +9,9 @@ export interface Vec2 { x: number; z: number }
 export interface Segment { a: Vec2; b: Vec2 }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 
-export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end' }
+/** partition (T3-42): 남쪽 줄에서 바로 동쪽 이웃 `to` 와의 사이 벽을 사무실 유리 칸막이로 하고, 그 벽에 방-방 문 하나를
+ *  복도 쪽 벽에서 방 깊이의 v 비율(0..1) 자리에 낸다. 문은 양쪽 방이 같이 쓴다(별동 방-방 문과 같은 방식). */
+export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end'; partition?: { to: string; v: number } }
 /** 반층 방(P-10, T3-0). 그 층(아래층)과 바로 위층 사이 계단참(아래층 + LAYOUT.MEZZ_DY)에서 북쪽으로 들어가는 별도 건물 안의 방.
  *  stairIndex = stairs.xRatio 의 index(그 계단이 아래층·위층 모두에 있어야 한다). 방은 계단 중심 x + dxM 을 중심으로
  *  폭 widthM(동서)·깊이 depthM(남북), 남벽 = 계단실 뒷벽 줄. 문 doors 개(기본 2)는 남벽의 계단참 구간에 고르게. */
@@ -55,7 +57,7 @@ export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 /** dy: 그 층 바닥에서 잰 높이(T3-10). 계단참 ±LAYOUT.MEZZ_DY(아래층 소속 층참 +, 위층 소속 −), 계단 U +MEZZ_DY/2·D −MEZZ_DY/2,
  *  반층 방 노드 +MEZZ_DY. 없으면 0. 같은 층·같은 평면 위치에 높이가 다른 노드가 겹칠 수 있다(2층 첫 계단의 위·아래 층참) */
 export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[]; dy?: number }
-export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number }   // annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
+export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number; partition?: { x: number; to: string; doorZ: number } }   // partition: 동쪽 벽(x)이 이웃 `to` 와의 유리 칸막이, 문 중심 z(RoomDef.partition 결과, 이 방이 주인) / annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
 export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
 export interface Layout { floors: FloorLayout[]; nav: NavNode[] }
 

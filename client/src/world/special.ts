@@ -9,6 +9,7 @@ import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T } from './dims';
 import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, makeRm, type Rm } from './furn';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
+import { partitionGeom } from './partition';
 import { mergeAll } from './util';
 import { paperQuad } from '../art/paper';
 
@@ -451,13 +452,14 @@ function buildVice(rm: Rm): void {
     solid(rm, ax, tz, 0.8, 0.72, 0.8);
   }
   blob(rm, deskX, tz, 2.6, 1.2);
-  // 서쪽 벽 책장 둘, 동쪽 벽 철제 캐비닛 하나 + 벽시계, 남서 구석 화분
-  for (let k = 0; k < 2; k++) put(rm, bookcase(0.9, 1.95, OAK, OAK_D, 3 + k * 17), W + 0.19, rm.cz + 0.5 + (k - 0.5) * 0.92, Math.PI);
-  solid(rm, W + 0.19, rm.cz + 0.5, 0.38, 1.84, 1.95);
-  put(rm, fileCabinet(0.9), E - 0.23, rm.cz + 0.4);
-  solid(rm, E - 0.23, rm.cz + 0.4, 0.46, 0.9, 1.8);
-  put(rm, P.clock(10, 10), E - 0.01, rm.cz + 0.4, Math.PI, 2.25);
-  put(rm, wallFrame(0.62, 0.46, 'cert'), E - 0.02, rm.cz + 1.6, 0, 1.55);
+  // 동쪽 벽(서쪽은 교무실과의 유리 칸막이라 가구를 붙이지 않는다): 책장 둘 + 철제 캐비닛 하나 + 벽시계 + 액자, 남서 구석 화분.
+  // 서쪽 벽 복도 쪽의 유리문(T3-42) 앞 1m 이상은 비워 둔다
+  for (let k = 0; k < 2; k++) put(rm, bookcase(0.9, 1.95, OAK, OAK_D, 3 + k * 17), E - 0.19, rm.cz - 0.2 + k * 0.92);
+  solid(rm, E - 0.19, rm.cz + 0.26, 0.38, 1.84, 1.95);
+  put(rm, fileCabinet(0.9), E - 0.23, rm.cz - 1.25);
+  solid(rm, E - 0.23, rm.cz - 1.25, 0.46, 0.9, 1.8);
+  put(rm, P.clock(10, 10), E - 0.01, rm.cz - 1.25, Math.PI, 2.25);
+  put(rm, wallFrame(0.62, 0.46, 'cert'), E - 0.02, rm.cz + 1.75, 0, 1.55);
   put(rm, bigPlant(5), W + 0.4, S - 0.4);
   solid(rm, W + 0.4, S - 0.4, 0.44, 0.44, 0.9);
   lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
@@ -603,7 +605,9 @@ function buildHoldOffice(room: Rm): void {
     solid(rm, fx, fz, 0.35, 0.35, 1.6);
     rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(fx - 0.6, rm.base + 1.7, fz - 0.6), always: true, k: 1.25, range: 6.5, warm: true });
     // 탕비 선반(동쪽 벽, 복도 쪽): 전기포트(빨간 불)·코코아 상자·머그 걸이
-    const kx = rm.x1 - 0.3, kz = rm.z0 + 0.85;
+    // 동쪽 벽은 유리 칸막이(T3-42): 선반·게시판·벽시계는 위까지 막힌 기둥(복도 쪽, 유리문 바로 남쪽)에 붙인다
+    const pg = partitionGeom(rm.r);
+    const kx = rm.x1 - 0.3, kz = pg ? (pg.pier[0] + pg.pier[1]) / 2 : rm.z0 + 0.85;
     blk(rm, 0.5, 0.9, 1.3, kx, 0, kz, 0xc9a27a, 0xa88255); solid(rm, kx, kz, 0.5, 1.3, 0.9);
     rm.b.add('props', at(paint(cyl(0.085, 0.1, 0.22, 12), 0xe8e6e0, 0xc8c6c0), kx, rm.base + 1.01, kz - 0.35));     // 전기포트
     rm.b.add('props', at(paint(cyl(0.06, 0.07, 0.03, 12), 0x3a3f47), kx, rm.base + 1.135, kz - 0.35));
@@ -621,7 +625,7 @@ function buildHoldOffice(room: Rm): void {
     sq(rm, 0.23, 0.05, 0.31, kx, 1.07, kz + 0.1, 0xc4452f);
     for (let k = 0; k < 3; k++) rm.b.add('props', at(paint(cyl(0.04, 0.036, 0.09, 10), [0xf1e6d2, 0x7f9fd0, 0xe8c66a][k]!), kx + 0.05, rm.base + 0.945, kz + 0.42 - k * 0.0 + (k - 1) * 0.1));
     // 벽시계(동쪽 벽, 소파 위): 12시 47분
-    const wx = rm.x1 - 0.03, wy = rm.base + 2.05, wz = (seats[0]!.z + seats[1]!.z) / 2;
+    const wx = rm.x1 - 0.03, wy = rm.base + (pg ? 2.5 : 2.05), wz = pg ? kz : (seats[0]!.z + seats[1]!.z) / 2;
     rm.b.add('props', at(paint(cyl(0.215, 0.215, 0.035, 20).rotateZ(Math.PI / 2), 0x3a3f47), wx + 0.005, wy, wz));     // 테
     rm.b.add('props', at(paint(cyl(0.19, 0.19, 0.012, 20).rotateZ(Math.PI / 2), 0xf6f3ea), wx - 0.016, wy, wz));       // 흰 판
     rm.b.add('props', at(paint(box(0.01, 0.11, 0.018).translate(0, 0.045, 0).rotateX((12.78 / 12) * Math.PI * 2), 0x22252a), wx - 0.025, wy, wz));   // 시침(12시 47분)
@@ -639,7 +643,7 @@ function buildHoldOffice(room: Rm): void {
   if (g) { const m = new THREE.Mesh(g, rm.ctx.M.officeGlow); m.name = `${rm.r.id}-warmglow`; rm.ch.innerGroup.add(m); }
   // 문 안쪽 위: 복도에서 다가가면 이 점광이 문 유리·문틈·복도 벽과 천장을 호박색으로 물들인다(새는 빛)
   rm.ch.innerGroup.add(rm.b.build(rm.ctx.M as unknown as Record<string, THREE.Material>, { cast: [] }));
-  for (const d of rm.r.doors) rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(d.pos.x + 0.3, rm.base + 1.5, rm.doorZ + rm.sgn * 1.8), always: true, k: 1.4, kOut: 2.6, range: 7, warm: true });
+  for (const d of rm.r.doors) if (Math.abs(d.pos.z - rm.r.rect.z0) < 0.01) rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(d.pos.x + 0.3, rm.base + 1.5, rm.doorZ + rm.sgn * 1.8), always: true, k: 1.4, kOut: 2.6, range: 7, warm: true });
   rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(rm.x0 + rm.w * 0.25, rm.base + 2.45, rm.cz), always: true, k: 1.4, range: 9, warm: true });
 }
 

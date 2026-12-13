@@ -133,9 +133,13 @@ export class FloorWorld {
     const hold = this.floor.rooms.find((r) => isHoldRoom(r.id));
     if (hold && cam.x > hold.rect.x0 && cam.x < hold.rect.x1 && cam.z > hold.rect.z0 + 0.3 && cam.z < hold.rect.z1) {
       const hi0 = chunks.findIndex((c) => c.room === hold);
+      // 유리 칸막이로 이어진 방(교감실, T3-42)은 유리 너머로 보이므로 안쪽도 그린다
+      const seeThrough = new Set(this.floor.rooms.flatMap((r) => (r.id === hold.id && r.partition ? [r.partition.to] : r.partition?.to === hold.id ? [r.id] : [])));
       chunks.forEach((c, i) => {
-        if (c.room !== hold) c.innerGroup.visible = false;
-        if (Math.abs(i - hi0) > 1) c.group.visible = false;   // 이웃 한 칸까지만. 복도 끝은 차폐판(안개색)이 닫는다
+        if (c.room !== hold && !(c.room && seeThrough.has(c.room.id))) c.innerGroup.visible = false;
+        // 유리 너머 방의 동쪽 벽은 그 다음 청크(휴게실)의 껍데기에 속하므로, 보이는 방의 이웃 한 칸까지 껍데기를 그린다
+        const nearSee = chunks.some((q, j) => !!q.room && seeThrough.has(q.room.id) && Math.abs(i - j) <= 1);
+        if (Math.abs(i - hi0) > 1 && !nearSee) c.group.visible = false;   // 이웃 한 칸까지만. 복도 끝은 차폐판(안개색)이 닫는다
       });
     }
     let lo = -1, hi = -1;
