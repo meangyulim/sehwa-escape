@@ -9,7 +9,7 @@ import { buildLayout, findPath, getFloor, segmentsBlock, stairAt, type PathPoint
 import type { BuildingDef, FloorId, Footprint, Layout, Vec2 } from '@sehwa/shared/types';
 import { chaserSees, createChaser, stepChaser, type ChaserState } from './chaser';
 import { LAYOUT } from './data';
-import { FURN, crossesFurniture, detour, furnitureBlocksSight, insideFurniture } from './furniture';
+import { FURN, crossesFurniture, detour, furnitureBlocksSight, furnitureReachable, insideFurniture, warmFurniture } from './furniture';
 
 const NO_PATROL = new Set(['locked', 'elevator']);
 /** 걸은 길이 가구 발자국 안쪽(가장자리 0.15m 를 뺀)이나 벽을 지나는 첫 구간. 계단실·층이 바뀌는 구간은 본다 대상이 아니다 */
@@ -135,5 +135,25 @@ describe('sight through furniture (T3-52 ②: low furniture is see-through, hidi
     const chasing = { ...eye, mode: 'CHASE' as const, target: 1 };
     expect(chaserSees(lay, chasing, { ...P, state: 'hidden' })).toBe(true);
     expect(chaserSees(lay, eye, { ...P, state: 'hidden' })).toBe(false);
+  });
+});
+
+// T3-10 ⑤: 서버 틱이 길찾기로 튀지 않게 — 못 가는 칸 쌍은 연결 덩어리로 바로 거르고, 층 격자는 시작 때 미리 만든다
+describe('furniture path cost guards (T3-10 ⑤)', () => {
+  const hub = hubOf(LAYOUT, '3F');
+  const elev = { x: 64.2, z: -6 };   // 3층 엘리베이터 칸 안(사방이 벽 — 교무부장님은 들어가지 않는다)
+  it('reachability: corridor ↔ classroom yes, corridor ↔ walled elevator car no', () => {
+    const room = LAYOUT.floors.find((f) => f.id === '3F')!.rooms.find((r) => r.type === 'classroom')!;
+    expect(furnitureReachable(LAYOUT, '3F', hub.pos, { x: (room.rect.x0 + room.rect.x1) / 2, z: room.rect.z1 - 0.6 })).toBe(true);
+    expect(furnitureReachable(LAYOUT, '3F', hub.pos, elev)).toBe(false);
+  });
+  it('an unreachable leg is left as is (no whole-floor search) and the answer does not change after warm-up', () => {
+    const leg: PathPoint[] = [hub, { floor: '3F', pos: elev }];
+    expect(detour(LAYOUT, leg)).toEqual(leg);
+    const p = findPath(LAYOUT, hub, { floor: '3F', pos: { x: 12, z: 6 } })!;
+    const before = detour(LAYOUT, p);
+    warmFurniture(LAYOUT);
+    expect(detour(LAYOUT, p)).toEqual(before);
+    expect(FURN.MAX_EXPAND).toBeGreaterThan(0);
   });
 });

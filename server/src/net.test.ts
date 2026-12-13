@@ -1,7 +1,7 @@
 // 실제 ws 로 서버를 띄워 두 '탭'이 같은 수업에 들어가 시작 흐름을 함께 받는지 본다 (T2-1 → T3-20).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { C2S, S2C } from '@sehwa/shared/protocol';
+import { CLOSE, type C2S, type S2C } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
 import { startServer, type Server } from './index';
 
@@ -88,4 +88,18 @@ describe('ws server (T2-1)', () => {
     expect(await s.wait('welcome')).toMatchObject({ room: next.room, phase: 'lobby', role: 'student' });
     for (const tab of [t, s]) tab.ws.close();
   }, 10_000);
+
+  it('socket thread (T3-10 ⑤): close code passes through, a closed socket leaves the hub', async () => {
+    await sleep(150);   // 앞 테스트에서 닫은 탭의 close 가 다 들어오게
+    const before = srv.hub.stats().conns;
+    const x = new Tab(srv.port); await x.ready();
+    await sleep(50);
+    expect(srv.hub.stats().conns).toBe(before + 1);
+    const code = new Promise<number>((r) => x.ws.once('close', (c) => r(c)));
+    x.send({ t: 'hello', room: '', name: '', role: 'teacher', pin: 'wrong' });
+    expect((await x.wait('error')).code).toBe('badPin');
+    expect(await code).toBe(CLOSE.BAD_PIN);
+    await sleep(50);
+    expect(srv.hub.stats().conns).toBe(before);
+  });
 });

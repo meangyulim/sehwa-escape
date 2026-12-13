@@ -14,6 +14,8 @@ export const FURN = {
   MARGIN: 3,      // 돌아갈 길을 찾는 창 = 구간을 감싼 상자 + 이만큼(못 찾으면 MARGIN_WIDE, 그래도 못 찾으면 층 전체)
   MARGIN_WIDE: 10,
   SNAP_MAX: 3,    // 목표가 가구 안이면 이 거리 안의 빈 칸으로 옮긴다
+  HEUR_W: 1,      // A* 어림값 가중. 1 = 최단 길(1.5 로 올리면 펼치는 칸이 1/3 이지만 길이 달라져 추격 균형이 바뀐다 — 실제 틱에서는 A* 몫이 작아 1 유지, T3-10 ⑤)
+  MAX_EXPAND: 30_000, // 한 칸 쌍 길찾기(창 3단계 합)에서 펼치는 칸 상한. 넘으면 못 가는 것으로 보고 기억(서버 틱 5ms 안, T3-10 ⑤)
 } as const;
 
 /** data/footprints.json 모양({floors: {층: [x0,z0,x1,z1,h][]}}) → Layout.furniture */
@@ -40,6 +42,8 @@ interface Grid {
   sight: Rects;               // 시야: 키 큰 가구(부풀리지 않음)
   walls: Segment[][];         // 벽 x 구간별
   stamp: Uint32Array; tick: number;
+  /** 빈 칸의 연결 덩어리 번호(0 = 가구 칸). 다른 덩어리면 A* 없이 못 간다(T3-10 ⑤). 처음 필요할 때 만든다 */
+  comp?: Int32Array;
 }
 
 const cache = new WeakMap<Layout, Map<FloorId, Grid | null>>();
@@ -218,6 +222,30 @@ function nearestFree(g: Grid, p: Vec2, maxD: number): number {
   return best;
 }
 
+/** 빈 칸 4방향 연결 덩어리(벽 변은 못 넘음). 대각선 이동은 모서리 깎기 금지라 4방향 연결과 같다 */
+function compOf(g: Grid): Int32Array {
+  if (g.comp) return g.comp;
+  const W = g.W, H = g.H, comp = new Int32Array(W * H), stack = new Int32Array(W * H);
+  let label = 0;
+  for (let c0 = 0; c0 < W * H; c0++) {
+    if (!g.free[c0] || comp[c0]) continue;
+    label++;
+    let top = 0;
+    stack[top++] = c0; comp[c0] = label;
+    while (top) {
+      const c = stack[--top]!, i = c % W, j = (c / W) | 0;
+      for (let d = 0; d < 4; d++) {
+        const di = DIRS[d]![0], dj = DIRS[d]![1], ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const n = nj * W + ni;
+        if (comp[n] || !g.free[n] || !edgeOpen(g, i, j, di, dj)) continue;
+        comp[n] = label; stack[top++] = n;
+      }
+    }
+  }
+  return (g.comp = comp);
+}
+
 /** A* 작업 버퍼(층 격자 크기, 한 번 만들어 세대 번호로 재사용) */
 interface Work { G: Float32Array; from: Int32Array; seen: Uint32Array; closed: Uint32Array; gen: number; hc: Int32Array; hf: Float32Array; hn: number }
 const work = new WeakMap<Grid, Work>();
@@ -264,12 +292,12 @@ function heapPop(w: Work): number {
 }
 
 /** 창 [i0..i1]×[j0..j1] 안에서 빈 칸끼리 8방향 A*. 칸 번호 목록(시작·끝 포함), 못 가면 null */
-function astar(g: Grid, s: number, t: number, i0: number, j0: number, i1: number, j1: number): number[] | null {
+function astar(g: Grid, s: number, t: number, i0: number, j0: number, i1: number, j1: number, budget: { left: number }): number[] | null {
   const W = g.W, w = workOf(g), gen = w.gen, G = w.G, from = w.from, seen = w.seen, closed = w.closed, free = g.free;
   const ti = t % W, tj = (t / W) | 0;
-  const R2 = Math.SQRT2 - 1;
+  const R2 = Math.SQRT2 - 1, HW = FURN.HEUR_W;
   seen[s] = gen; G[s] = 0; from[s] = -1;
-  { const dx = Math.abs((s % W) - ti), dz = Math.abs(((s / W) | 0) - tj); heapPush(w, s, Math.max(dx, dz) + R2 * Math.min(dx, dz)); }
+  { const dx = Math.abs((s % W) - ti), dz = Math.abs(((s / W) | 0) - tj); heapPush(w, s, HW * (Math.max(dx, dz) + R2 * Math.min(dx, dz))); }
   while (w.hn) {
     const c = heapPop(w);
     if (closed[c] === gen) continue;
@@ -279,6 +307,7 @@ function astar(g: Grid, s: number, t: number, i0: number, j0: number, i1: number
       return out.reverse();
     }
     closed[c] = gen;
+    if (--budget.left < 0) return null;   // 칸 상한(FURN.MAX_EXPAND)
     const i = c % W, j = (c / W) | 0, gc = G[c]!;
     for (let d = 0; d < 8; d++) {
       const di = DIRS[d]![0], dj = DIRS[d]![1];
@@ -292,7 +321,7 @@ function astar(g: Grid, s: number, t: number, i0: number, j0: number, i1: number
       if (ng < G[n]!) {
         G[n] = ng; from[n] = c;
         const dx = Math.abs(ni - ti), dz = Math.abs(nj - tj);
-        heapPush(w, n, ng + Math.max(dx, dz) + R2 * Math.min(dx, dz));
+        heapPush(w, n, ng + HW * (Math.max(dx, dz) + R2 * Math.min(dx, dz)));
       }
     }
   }
@@ -311,10 +340,13 @@ function cellPath(g: Grid, s: number, t: number): number[] | null {
   if (hit !== undefined) return hit;
   const si = s % g.W, sj = (s / g.W) | 0, ti = t % g.W, tj = (t / g.W) | 0;
   let cells: number[] | null = null;
+  const comp = compOf(g);
+  if (comp[s] !== comp[t]) { if (m.size >= MEMO_MAX) m.clear(); m.set(key, null); return null; }   // 다른 덩어리: 층 전체를 뒤지지 않는다
+  const budget = { left: FURN.MAX_EXPAND };
   for (const margin of [FURN.MARGIN, FURN.MARGIN_WIDE, Infinity]) {
     const k = margin === Infinity ? Math.max(g.W, g.H) : Math.ceil(margin / FURN.CELL);
-    cells = astar(g, s, t, Math.max(0, Math.min(si, ti) - k), Math.max(0, Math.min(sj, tj) - k), Math.min(g.W - 1, Math.max(si, ti) + k), Math.min(g.H - 1, Math.max(sj, tj) + k));
-    if (cells) break;
+    cells = astar(g, s, t, Math.max(0, Math.min(si, ti) - k), Math.max(0, Math.min(sj, tj) - k), Math.min(g.W - 1, Math.max(si, ti) + k), Math.min(g.H - 1, Math.max(sj, tj) + k), budget);
+    if (cells || budget.left < 0) break;
   }
   if (m.size >= MEMO_MAX) m.clear();
   m.set(key, cells);
@@ -363,6 +395,28 @@ function refine(g: Grid, a: Vec2, b: Vec2): Vec2[] | null {
   let prev = a;
   for (const p of out) { if (wallsBlock(g, prev, p)) return null; prev = p; }
   return out;
+}
+
+/** a 와 b(각각 가장 가까운 빈 칸)가 가구·벽을 피해 이어지나. 가구가 없는 층·Layout 이면 true(판정 안 함) */
+export function furnitureReachable(layout: Layout, floor: FloorId, a: Vec2, b: Vec2): boolean {
+  const g = gridOf(layout, floor);
+  if (!g) return true;
+  const s = nearestFree(g, a, FURN.SNAP_MAX), t = nearestFree(g, b, FURN.SNAP_MAX);
+  if (s < 0 || t < 0) return false;
+  const comp = compOf(g);
+  return comp[s] === comp[t];
+}
+
+/** 층 격자·A* 작업 버퍼를 미리 만들고 길찾기 코드를 한 번씩 돌려 둔다. 처음 가는 층에서 격자를 만드느라 틱이 튀지 않게(서버 시작 때, T3-10 ⑤) */
+export function warmFurniture(layout: Layout): void {
+  if (!layout.furniture) return;
+  for (const fl of layout.floors) {
+    const g = gridOf(layout, fl.id);
+    if (!g) continue;
+    workOf(g); compOf(g);
+    const r = fl.rooms.find((q) => q.type === 'classroom') ?? fl.rooms[0];   // 길찾기 코드 JIT 용 한 번
+    if (r) refine(g, { x: r.rect.x0 + 0.5, z: r.rect.z0 + 0.5 }, { x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 });
+  }
 }
 
 /** findPath 결과(첫 점 = 출발)에서 가구를 가로지르는 같은 층 구간을 돌아가는 길로 바꾼다. 계단실 안 구간·층이 바뀌는 구간은 그대로.

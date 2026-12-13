@@ -60,7 +60,7 @@ async function startVite(): Promise<string> {
   return `http://127.0.0.1:${vitePort}/`;
 }
 
-interface TickSample { ts: string; players: number; conns: number; tickAvgMs: number; tickMaxMs: number; tickIoAvgMs: number; heapMB: number; rssMB: number }
+interface TickSample { ts: string; players: number; conns: number; tickAvgMs: number; tickMaxMs: number; tickIoAvgMs: number; sockAvgMs?: number; sockMaxMs?: number; heapMB: number; rssMB: number }
 function startGameServer(): { proc: ChildProcess; samples: TickSample[]; ready: Promise<void> } {
   const samples: TickSample[] = [];
   const proc = spawn(process.execPath, [...process.execArgv, 'server/src/index.ts'], {
@@ -495,10 +495,12 @@ async function stepLoad(): Promise<void> {
       minutes, samplesInWindow: inWin.length, samplesFull: full.length,
       tickAvgMs: +avg.toFixed(3), tickMaxMs: +max.toFixed(3), samplesOver5msMax: over5, samplesOver2msAvg: over2,
       tickIoAvgMs: +(full.reduce((a, s) => a + s.tickIoAvgMs, 0) / Math.max(1, full.length)).toFixed(3),
+      // socket thread (T3-10 ⑤): write time per batch, off the game tick
+      sockAvgMs: +(full.reduce((a, s) => a + (s.sockAvgMs ?? 0), 0) / Math.max(1, full.length)).toFixed(3), sockMaxMs: +Math.max(0, ...full.map(s => s.sockMaxMs ?? 0)).toFixed(3),
       heapMB: [firstSample?.heapMB, lastSample?.heapMB], rssMB: [firstSample?.rssMB, lastSample?.rssMB],
       botErrors, botClosed, botReconnected: botReconn, botLast: last, tabWsCloses: tabCloses, droppedConnSamples: droppedConns,
       tabs: acts, tabFrames: fr, loadAvgBefore: +cpuBefore.toFixed(2), cpuCount: cpus().length,
-      perSample: full.map(s => ({ ts: s.ts, avg: s.tickAvgMs, max: s.tickMaxMs, io: s.tickIoAvgMs, players: s.players })), notes,
+      perSample: full.map(s => ({ ts: s.ts, avg: s.tickAvgMs, max: s.tickMaxMs, io: s.tickIoAvgMs, sock: s.sockAvgMs, sockMax: s.sockMaxMs, players: s.players })), notes,
     };
   } catch (e) {
     results.load = { pass: false, error: redact(String(e)), notes };
@@ -526,7 +528,7 @@ function report() {
   if (l) {
     const { perSample, ...rest } = l as Json & { perSample?: unknown[] };
     L.push('## ③ 부하', '', j(rest), '');
-    if (perSample) { L.push('| 구간 | 평균(ms) | 최대(ms) | io(ms) | 학생 |', '|---:|---:|---:|---:|---:|'); (perSample as { ts: string; avg: number; max: number; io: number; players: number }[]).forEach((s, i) => L.push(`| ${i + 1} | ${s.avg} | ${s.max} | ${s.io} | ${s.players} |`)); L.push(''); }
+    if (perSample) { L.push('| 구간 | 평균(ms) | 최대(ms) | io(ms) | 소켓 스레드 평균·최대(ms) | 학생 |', '|---:|---:|---:|---:|---:|---:|'); (perSample as { ts: string; avg: number; max: number; io: number; sock?: number; sockMax?: number; players: number }[]).forEach((s, i) => L.push(`| ${i + 1} | ${s.avg} | ${s.max} | ${s.io} | ${s.sock ?? '-'} · ${s.sockMax ?? '-'} | ${s.players} |`)); L.push(''); }
   }
   L.push('## ④ 콘솔 에러', '', '(서버 `error` 프레임은 콘솔 에러가 아니라 따로 센다: ' + JSON.stringify(results.serverErrors ?? {}) + ')', '', errsByStep.length ? errsByStep.slice(0, 20).map(e => `- [${e.step}/${e.page}] ${e.msg}`).join('\n') : '없음', '');
   writeFileSync(join(out, 'report.md'), L.join('\n'));
