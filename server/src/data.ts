@@ -1,12 +1,15 @@
-// 서버가 시작할 때 한 번 읽는 데이터: 건물 레이아웃(buildLayout), 대사(data/lines.json), 사물 색인.
+// 서버가 시작할 때 한 번 읽는 데이터: 건물 레이아웃(buildLayout + 가구 발자국), 대사(data/lines.json), 사물 색인.
 import { buildLayout } from '@sehwa/shared/layout';
 import type { BuildingDef, FloorId, FloorLayout, InteractableDef, Layout, PuzzleDef } from '@sehwa/shared/types';
 import building from '../../data/building.json' with { type: 'json' };
 import linesJson from '../../data/lines.json' with { type: 'json' };
 import puzzlesJson from '../../data/puzzles.json' with { type: 'json' };
+import footprintsJson from '../../data/footprints.json' with { type: 'json' };
+import { loadFootprints } from './furniture';
 
 export const BUILDING = building as unknown as BuildingDef;
-export const LAYOUT: Layout = buildLayout(BUILDING);
+/** 건물 + 가구 발자국(T3-52, data/footprints.json — 월드에서 뽑는다: npx tsx tools/footprints.ts) */
+export const LAYOUT: Layout = { ...buildLayout(BUILDING), furniture: loadFootprints(footprintsJson) };
 
 export interface ObjEntry { def: InteractableDef; floor: FloorId }
 

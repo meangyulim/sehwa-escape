@@ -39,18 +39,20 @@ test('the closest safe door depends on the side of approach, even on a mistake',
   expect(door(0.1, true)).toBe('2-4-door1');
 });
 
+// Classroom 2-1 desk rows sit at z 4.1-4.7 and 5.8-6.4 (T3-52 furniture), so these encounters use the aisle at z 5.25.
+// Classroom 2-1 desk rows sit at z 4.1-4.7 and 5.8-6.4 (T3-52 furniture), so these encounters stand in the aisle at z 5.25.
 test('a closer hiding spot toward the chaser is skipped', () => {
-  const { bot, tick } = encounter(0.5, 11, 6);
-  bot.pos = { x: 14, z: 6 };
+  const { bot, tick } = encounter(0.5, 12, 5.25);
+  bot.pos = { x: 15, z: 5.25 };
   tick(0);
   tick(0.6);
   expect(bot.hideAt).toBe('2-1-h2');
-  expect(bot.pos.x).toBeGreaterThan(14);
+  expect(bot.pos.x).toBeGreaterThan(15);
 });
 
 test('a cornered bot does not pick a spot the faster chaser will reach first', () => {
-  const { bot, tick } = encounter(0.5, 14, 4.8, Math.PI / 2);
-  bot.pos = { x: 14, z: 5 };
+  const { bot, tick } = encounter(0.5, 14, 5.05, Math.PI / 2);
+  bot.pos = { x: 14, z: 5.25 };
   tick(0);
   tick(0.6);
   expect(bot.fleeing).toBe(true);

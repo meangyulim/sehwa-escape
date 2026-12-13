@@ -1,14 +1,16 @@
 // 가구 뚫림 회귀 점검 (T3-49). npx tsx tools/walkthrough-check.ts [--floors B1,1F,...] [--n 40] [--seed 1] [--json out.json]
 // 진짜 게임 경로(?mode=solo&chaser=0&debug=1)의 PlayerController 로, 층마다 가구 충돌 상자(world.colliders)를 무작위 n개 골라
 // 네 방향 바깥 빈 자리에서 1.5초 걸어 밀어 본다. 상자 안으로 0.1 m 넘게 들어가면 실패. 전 층 표 + 상자 유무에 따른 player.update 시간.
-// 덤: 교무부장님 길찾기(layout.nav) 선이 가구 상자를 가로지르는 곳 목록(서버 쪽, 이번 범위 밖이라 실패로 세지 않음).
+// 덤(T3-52): 교무부장님 길(layout.nav 이웃 선을 서버 furniture.ts detour 로 가구를 돌아가게 한 것)이 이 층 가구 상자를 가로지르는 곳
+// (실패로 센다), 서버가 읽는 data/footprints.json 이 이 상자들과 다른 개수(다르면 npx tsx tools/footprints.ts).
+// 교무부장님 길이 0 이 아니면 대개 footprints.json 이 오래된 것이다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
-import building from '../data/building.json' with { type: 'json' };
-import { buildLayout } from '../shared/layout';
-import type { BuildingDef } from '../shared/types';
+import { LAYOUT } from '../server/src/data';
+import { detour, insideFurniture } from '../server/src/furniture';
+import type { FloorId, Vec2 } from '../shared/types';
 import type { PlayerController } from '../client/src/player/controller';
 import type { InputState } from '../client/src/player/input';
 import type { World } from '../client/src/world/types';
@@ -25,7 +27,7 @@ function stopDev(): void { if (dev?.pid !== undefined) { if (process.platform ==
 process.on('exit', stopDev);
 
 interface Fail { box: number[]; dir: string; depth: number; at: [number, number] }
-interface FloorResult { boxes: number; tried: number; pushes: number; skipped: number; fails: Fail[]; msWith: number; msWithout: number; nav: string[] }
+interface FloorResult { boxes: number; tried: number; pushes: number; skipped: number; fails: Fail[]; msWith: number; msWithout: number; nav: string[]; stale: number }
 
 /** 페이지 안에서 돈다(직렬화되어 넘어간다). 바깥 변수 쓰지 말 것 */
 function probe(o: { n: number; seed: number }): Omit<FloorResult, 'nav'> & { raw: number[][] } {
@@ -94,32 +96,47 @@ function probe(o: { n: number; seed: number }): Omit<FloorResult, 'nav'> & { raw
   return { boxes: boxes.length, tried: pick.length, pushes, skipped, fails, msWith, msWithout, raw: cand.map((k) => { const c = boxes[k]!; return [c.min.x, c.min.y, c.min.z, c.max.x, c.max.y, c.max.z]; }) };
 }
 
-/** 교무부장님 길(nav 이웃 선)이 몸 높이 상자를 0.15 m 넘게 가로지르는 곳(같은 층·같은 높이 노드끼리) */
+/** 교무부장님 길(nav 이웃 선 → 서버 detour)이 몸 높이 상자를 0.15 m 넘게 가로지르는 곳(같은 층·같은 높이 노드끼리).
+ *  가구 안 노드에서는 출발하지 않는다(교무부장님은 그 노드 대신 가장 가까운 빈 자리에 선다) */
 function navCross(fid: string, raw: number[][]): string[] {
-  const layout = buildLayout(building as unknown as BuildingDef);
+  const layout = LAYOUT, f = fid as FloorId;
   const nodes = layout.nav.filter((n) => n.floor === fid && !n.dy);
   const byId = new Map(layout.nav.map((n) => [n.id, n]));
-  const fl = layout.floors.find((f) => f.id === fid)!;
+  const fl = layout.floors.find((q) => q.id === fid)!;
   const roomOf = (x: number, z: number): string => fl.rooms.find((r) => x >= r.rect.x0 && x <= r.rect.x1 && z >= r.rect.z0 && z <= r.rect.z1)?.id ?? '복도';
   const hit = new Map<string, number>();
   const seen = new Set<string>();
+  const crosses = (p: Vec2, q: Vec2, c: number[]): boolean => {
+    const L = Math.hypot(q.x - p.x, q.z - p.z), n = Math.ceil(L / 0.1);
+    for (let k = 0; k <= n; k++) {
+      const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n;
+      if (x > c[0]! + 0.15 && x < c[3]! - 0.15 && z > c[2]! + 0.15 && z < c[5]! - 0.15) return true;
+    }
+    return false;
+  };
   for (const a of nodes) for (const id of a.links) {
     const b = byId.get(id);
     if (!b || b.floor !== fid || b.dy) continue;
     const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const L = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z), n = Math.ceil(L / 0.1);
+    const start = insideFurniture(layout, f, a.pos) ? detour(layout, [{ floor: f, pos: b.pos }, { floor: f, pos: a.pos }]).at(-1)!.pos : a.pos;
+    const path = detour(layout, [{ floor: f, pos: start }, { floor: f, pos: b.pos }]);
     for (const c of raw) {
       let inside = false;
-      for (let k = 0; k <= n && !inside; k++) {
-        const x = a.pos.x + ((b.pos.x - a.pos.x) * k) / n, z = a.pos.z + ((b.pos.z - a.pos.z) * k) / n;
-        inside = x > c[0]! + 0.15 && x < c[3]! - 0.15 && z > c[2]! + 0.15 && z < c[5]! - 0.15;
-      }
+      for (let k = 1; k < path.length && !inside; k++) inside = crosses(path[k - 1]!.pos, path[k]!.pos, c);
       if (inside) { const r = roomOf((c[0]! + c[3]!) / 2, (c[2]! + c[5]!) / 2); hit.set(r, (hit.get(r) ?? 0) + 1); }
     }
   }
   return [...hit.entries()].sort((p, q) => q[1] - p[1]).map(([r, k]) => `${r} ${k}`);
+}
+
+/** 이 층 몸 높이 상자 중 data/footprints.json 에 같은 사각형(0.02 m 안)이 없는 개수 + 그 반대 개수 */
+function staleCount(fid: string, raw: number[][]): number {
+  const fp = LAYOUT.furniture?.[fid as FloorId] ?? [];
+  const near = (c: number[], f: { x0: number; z0: number; x1: number; z1: number }) =>
+    Math.abs(c[0]! - f.x0) < 0.02 && Math.abs(c[2]! - f.z0) < 0.02 && Math.abs(c[3]! - f.x1) < 0.02 && Math.abs(c[5]! - f.z1) < 0.02;
+  return raw.filter((c) => !fp.some((f) => near(c, f))).length + fp.filter((f) => !raw.some((c) => near(c, f))).length;
 }
 
 if (!(await isUp(base))) {
@@ -142,14 +159,15 @@ try {
     } catch { console.log(`${f}  시간 초과(밤이 시작되지 않음) ${errs.join(' | ')}`); failed++; await page.close(); continue; }
     const r = await page.evaluate(probe, { n: N, seed: SEED + f.charCodeAt(0) * 31 + f.charCodeAt(1) });
     await page.close();
-    const res: FloorResult = { ...r, nav: navCross(f, r.raw) };
+    const res: FloorResult = { ...r, nav: navCross(f, r.raw), stale: staleCount(f, r.raw) };
     delete (res as unknown as { raw?: unknown }).raw;
     report[f] = res;
-    failed += res.fails.length + errs.length;
+    failed += res.fails.length + errs.length + res.nav.length;
     console.log(`${f.padEnd(3)} 상자 ${String(res.boxes).padStart(4)}  고른 것 ${res.tried}  밀기 ${String(res.pushes).padStart(3)}  (빈 자리 없어 건너뜀 ${res.skipped})  뚫림 ${res.fails.length}  update ${res.msWithout.toFixed(3)} → ${res.msWith.toFixed(3)} ms  오류 ${errs.length}`);
     for (const x of res.fails) console.log(`     뚫림 ${x.dir} 깊이 ${x.depth} m  상자 x ${x.box[0]}..${x.box[2]} z ${x.box[1]}..${x.box[3]}  끝 (${x.at.join(', ')})`);
     for (const e of errs) console.log(`     오류 ${e}`);
-    if (res.nav.length) console.log(`     (범위 밖) 교무부장님 길이 가구를 가로지르는 곳: ${res.nav.join(', ')}`);
+    if (res.nav.length) console.log(`     교무부장님 길이 가구를 가로지르는 곳: ${res.nav.join(', ')}`);
+    if (res.stale) console.log(`     data/footprints.json 과 다른 상자 ${res.stale}개 → npx tsx tools/footprints.ts`);
   }
 } finally { await browser.close(); stopDev(); }
 const jo = arg('json', '');

@@ -59,7 +59,11 @@ export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[]; dy?: number }
 export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number; partition?: { x: number; to: string; doorZ: number } }   // partition: 동쪽 벽(x)이 이웃 `to` 와의 유리 칸막이, 문 중심 z(RoomDef.partition 결과, 이 방이 주인) / annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
 export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
-export interface Layout { floors: FloorLayout[]; nav: NavNode[] }
+/** 가구 발자국(T3-52): 월드 충돌 상자 중 몸 높이(그 방 바닥 + 0.2~1.5m)에 걸치는 것의 바닥 사각형(월드 x·z).
+ *  h = 그 방 바닥(반층 방은 층 바닥 + dy)에서 잰 윗면 높이. 원본은 월드가 만들고 data/footprints.json 으로 뽑는다(tools/footprints.ts) */
+export interface Footprint { x0: number; z0: number; x1: number; z1: number; h: number }
+/** furniture: 층별 가구 발자국(T3-52). 없으면 가구 없음(교무부장님은 벽·문만 본다). 서버 data.ts 가 붙인다 */
+export interface Layout { floors: FloorLayout[]; nav: NavNode[]; furniture?: Partial<Record<FloorId, Footprint[]>> }
 
 // ---- 퍼즐 ----
 export type PuzzleKind = 'code' | 'sequence' | 'quiz' | 'sync';

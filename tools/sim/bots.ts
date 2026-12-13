@@ -3,7 +3,9 @@ import { actionNoise, nextState, NOISE_RADIUS, panelSegment } from '@sehwa/share
 import { buildLayout, findPath, getFloor, roomCenter, segmentsBlock } from '@sehwa/shared/layout';
 import type { BuildingDef, Layout, ObjState, Rect, Vec2 } from '@sehwa/shared/types';
 import building from '../../data/building.json' with { type: 'json' };
+import footprints from '../../data/footprints.json' with { type: 'json' };
 import { chaserSees, type ChaserNoise, type ChaserPlayer, type ChaserState } from '../../server/src/chaser';
+import { detour, loadFootprints } from '../../server/src/furniture';
 
 export const DT = 1 / NET.TICK_HZ;
 export const HIDE_RANGE = 6;
@@ -14,9 +16,12 @@ const buildingLayout = buildLayout(building as BuildingDef);
 export const floor = getFloor(buildingLayout, '3F');
 const nodes = buildingLayout.nav.filter(n => n.floor === floor.id);
 const ids = new Map(nodes.map((n, i) => [n.id, i]));
+// Furniture footprints (T3-52): the chaser walks around them; bots route around them too, like players.
+// SIM_FURNITURE=0 drops them (the pre-T3-52 behaviour) for before/after comparisons.
 export const layout: Layout = {
   floors: [floor],
   nav: nodes.map((n, id) => ({ ...n, id, links: n.links.filter(k => ids.has(k)).map(k => ids.get(k)!) })),
+  ...(process.env.SIM_FURNITURE === '0' ? {} : { furniture: { [floor.id]: loadFootprints(footprints)[floor.id] ?? [] } }),
 };
 const rooms = floor.rooms.filter(r => r.doors.length && r.type !== 'locked' && r.type !== 'elevator');
 const centers = rooms.map(roomCenter);
@@ -66,7 +71,7 @@ function route(from: Vec2, to: Vec2) {
   const point = (pos: Vec2) => ({ floor: floor.id, pos });
   const path = findPath(layout, point(from), point(to));
   if (!path) throw new Error('No route on 3F');
-  return path.slice(1).map(p => p.pos);
+  return detour(layout, path).slice(1).map(p => p.pos);
 }
 
 function pathLength(from: Vec2, path: Vec2[]) {
@@ -116,11 +121,12 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number, chase: number) 
     const side = (k: number) => ({ x: d.pos.x, z: d.pos.z + k * d.dir.z * LAYOUT.NAV_IN });
     const near = side(-sign), far = side(sign);
     if (toward(p, near, threat) || segmentsBlock(floor.walls, p, near)) continue;
-    const length = distance(p, near) + distance(near, d.pos);
+    const toNear = route(p, near);   // around furniture (T3-52)
+    const length = pathLength(p, toNear) + distance(near, d.pos);
     if (!arrivesFirst(b, threat, d.pos, length, chase)) continue;
     const dx = WORLD.DOOR_W / 2 + PLAYER.RADIUS;
     const turn = { x: far.x + (far.x < threat.x ? -dx : dx), z: far.z };
-    const path = [near, far];
+    const path = [...toNear, far];
     if (!segmentsBlock(floor.walls, far, turn)) path.push(turn);
     options.push({ path, length, door: d.id });
   }
@@ -129,9 +135,10 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number, chase: number) 
     for (const x of [r.x0 + PLAYER.RADIUS, r.x1 - PLAYER.RADIUS]) {
       for (const z of [r.z0 + PLAYER.RADIUS, r.z1 - PLAYER.RADIUS]) {
         const corner = { x, z };
-        const d = distance(p, corner);
-        if (d <= PLAYER.RADIUS || toward(p, corner, threat) || segmentsBlock(floor.walls, p, corner)) continue;
-        if (arrivesFirst(b, threat, corner, d, chase)) options.push({ path: [corner], length: d });
+        if (distance(p, corner) <= PLAYER.RADIUS || toward(p, corner, threat) || segmentsBlock(floor.walls, p, corner)) continue;
+        const path = route(p, corner);   // around furniture (T3-52)
+        const d = pathLength(p, path);
+        if (arrivesFirst(b, threat, corner, d, chase)) options.push({ path, length: d });
       }
     }
   }
