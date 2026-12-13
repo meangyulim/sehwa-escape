@@ -13,7 +13,8 @@ import { partitionGeom } from './partition';
 import { mergeAll } from './util';
 import { paperQuad } from '../art/paper';
 import {
-  attendanceRack, boxStack, coatStand, confTable, doorLockSign, microwave, miniFridge, mugTray, waterPurifier, wallTV, whiteboard,
+  a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
+  paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -826,7 +827,7 @@ function buildLab(rm: Rm): void {
     for (let k = 0; k < 3; k++) rm.b.add('metal', at(cyl(0.012, 0.012, 1.0, 5), tx + Math.cos(k * 2.1) * 0.25, rm.base + 0.5, tz + Math.sin(k * 2.1) * 0.25, 0, Math.sin(k * 2.1) * 0.25, -Math.cos(k * 2.1) * 0.25));
   } else if (id.includes('chem')) {
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
-    cs.forEach((c, k) => { rm.b.add('glass', at(cyl(0.05, 0.06, 0.16, 8), cols[1]! + 0.0, rm.base + 1.04, rows[1]! - 0.6 + k * 0.28)); rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 8), c), cols[1]!, rm.base + 0.99, rows[1]! - 0.6 + k * 0.28)); });
+    cs.forEach((c, k) => { rm.b.add('glass', at(cyl(0.05, 0.06, 0.16, 8), cols[0]!, rm.base + 1.04, rows[0]! - 0.56 + k * 0.28)); rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 8), c), cols[0]!, rm.base + 0.99, rows[0]! - 0.56 + k * 0.28)); });   // 문에서 가장 가까운 앞 실험대(T3-46b)
     blk(rm, 0.45, 1.9, 1.3, rm.x1 - 0.3, 0, rm.cz - 1.6, 0xc9c4b8, 0xa9a496); solid(rm, rm.x1 - 0.3, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장
     blk(rm, 0.03, 1.6, 1.1, rm.x1 - 0.54, 0.2, rm.cz - 1.6, 0x9fb4d8, undefined, 0, 'glass');
   } else if (id.includes('physics')) {
@@ -839,11 +840,9 @@ function buildLab(rm: Rm): void {
     for (const x of cols) for (const z of rows) {
       blk(rm, 0.1, 0.28, 0.1, x - 0.1, 0.95, z + 0.3, 0x2a2e35); blk(rm, 0.12, 0.04, 0.16, x - 0.1, 0.95, z + 0.3, 0x2a2e35);   // 현미경 6대
     }
-    const hx = rm.x1 - 0.7, hz = rm.z0 + 0.8;                                                                            // 인체 모형
-    rm.b.add('props', at(paint(sphere(0.12, 10, 8), 0xe8d8c8), hx, rm.base + 1.7, hz));
-    rm.b.add('props', at(paint(rbox(0.3, 0.55, 0.18, 0.04), 0xe8d8c8), hx, rm.base + 1.3, hz));
-    rm.b.add('metal', at(cyl(0.02, 0.02, 1.0, 5), hx, rm.base + 0.5, hz));
-    solid(rm, hx, hz, 0.5, 0.5, 1.9);
+    const hx = rm.cx, hz = rm.sgn > 0 ? rm.z1 - 0.55 : rm.z0 + 0.55;                                                    // 인체 모형: 문에서 보이는 가운데 통로 끝(T3-46b)
+    P.place(rm.b, anatomyModel(), hx, rm.base, hz, face(0, -rm.sgn));
+    solid(rm, hx, hz, 0.6, 0.6, 1.9);
   }
   lights(rm, Math.max(2, Math.floor(rm.w / 3)), 3, CEIL_CLASS, 2);
 }
@@ -1360,13 +1359,209 @@ function buildExamRoom(rm: Rm): void {
   lights(rm, 1, 1, CEIL_CLASS, 1);
 }
 
+// ───────────── 1층 방별 꾸밈(T3-46b, docs/ROOM_BRIEFS.md 1층 표) ─────────────
+// 별동(회의실·행정실)은 문이 동·서 벽에 있다. 문 앞 1.5m·문 폭은 비우고, 가구마다 충돌 상자를 함께 둔다(은신·앉는 자리는 막지 않는다).
+
+/** 1층 회의실(1f-meeting, 별동): 긴 나무 탁자(생수병 줄·명패 꽂이) + 사무 의자 8, 서쪽 벽 TV, 북쪽 벽 시계, 구석 화분 */
+function buildMeeting1F(rm: Rm): void {
+  const tx = rm.cx - 0.55, tLen = 4.4, tDep = 1.1;
+  put(rm, confTable(tLen, tDep), tx, rm.cz, 0);
+  solid(rm, tx, rm.cz, tDep, tLen, 0.8); blob(rm, tx, rm.cz, 2.6, 5.2);
+  const ch: Xf[] = [];
+  for (const k of [-1, 0, 1]) {
+    ch.push({ x: tx - 0.95, y: rm.base, z: rm.cz + k * 1.35, ry: face(1, 0) });
+    if (k) ch.push({ x: tx + 0.95, y: rm.base, z: rm.cz + k * 1.35, ry: face(-1, 0) });   // 문(동쪽, z 5.3) 맞은편 가운데 자리는 비운다
+  }
+  ch.push({ x: tx, y: rm.base, z: rm.cz - 2.7, ry: face(0, 1) }, { x: tx, y: rm.base, z: rm.cz + 2.7, ry: face(0, -1) });
+  inst(rm, officeChair(), ch);
+  for (const c of ch) solid(rm, c.x, c.z, 0.6, 0.6, 1.05);
+  for (let k = 0; k < 7; k++) put(rm, P.bottle(), tx, rm.cz - 1.8 + k * 0.6, 0, 0.775);          // 줄지은 생수병(한 가지)
+  for (const k of [-1, 0, 1]) for (const s of [-1, 1]) sq(rm, 0.06, 0.07, 0.16, tx + s * 0.38, 0.775, rm.cz + k * 1.35, 0xf6f4ee);   // 명패 꽂이(빈 판)
+  put(rm, wallTV(1.5), rm.x0, rm.cz, Math.PI);
+  put(rm, P.clock(10, 10), rm.cx, rm.z0 + 0.02, -Math.PI / 2, 2.2);
+  put(rm, bigPlant(21), rm.x1 - 0.4, rm.z0 + 0.45); solid(rm, rm.x1 - 0.4, rm.z0 + 0.45, 0.44, 0.44, 0.9);
+  blk(rm, 0.4, 0.8, 1.6, rm.x0 + 0.3, 0, rm.z1 - 1.2, 0x8a6a4a, 0x6e5238); solid(rm, rm.x0 + 0.3, rm.z1 - 1.2, 0.45, 1.6, 0.8);   // 서쪽 낮은 장(다과·서류)
+  lights(rm, 1, 2, CEIL_CLASS, 1);
+}
+
+/** 행정실(1f-admin, 별동): 문 앞 낮은 민원 카운터(유리 칸막이), 칸막이 책상 4, 금고·열쇠함·복합기, 서쪽 벽 CCTV 모니터 격자(회색 화면) */
+function buildAdmin(rm: Rm): void {
+  const cnL = rm.x1 - (rm.x0 + 1.6), cnX = rm.x0 + 1.6 + cnL / 2, cnZ = 2.2;
+  blk(rm, cnL, 1.05, 0.5, cnX, 0, cnZ, 0xb4b9bf, 0x8f959c); blk(rm, cnL + 0.04, 0.05, 0.64, cnX, 1.05, cnZ, 0xe9e7e0);
+  blk(rm, cnL, 0.62, 0.02, cnX, 1.1, cnZ - 0.2, 0x9fb4d8, undefined, 0, 'glass');                 // 유리 칸막이
+  for (const x of [rm.x0 + 1.62, rm.x1 - 0.02]) sq(rm, 0.04, 0.66, 0.04, x, 1.1, cnZ - 0.2, 0x6b7078);
+  sq(rm, cnL, 0.03, 0.04, cnX, 1.74, cnZ - 0.2, 0x6b7078);
+  sq(rm, 0.34, 0.02, 0.24, cnX + 0.8, 1.1, cnZ + 0.05, 0xf3f1ea); sq(rm, 0.12, 0.05, 0.14, cnX - 0.7, 1.1, cnZ + 0.1, 0x2a2e35);   // 서류·번호표 단말
+  solid(rm, cnX, cnZ, cnL, 0.6, 1.1);
+  blk(rm, 0.45, 0.45, 1.6, rm.x1 - 0.35, 0, 0.0 + 4.2, 0x7a6a58, 0x5e5042);                     // 동쪽 벽 낮은 의자 줄(방문자 대기)
+  const xs = [rm.x0 + 2.2, rm.x0 + 4.35], zs = [3.9, 6.9], dk: Xf[] = [];
+  for (const x of xs) for (const z of zs) { dk.push({ x, y: rm.base, z, ry: 0 }); solid(rm, x + 0.2, z, 1.0, 1.4, 1.1); blob(rm, x + 0.3, z, 1.5, 1.6); }
+  inst(rm, deskUnit(true, 0), dk.filter((_, k) => k % 2 === 0)); inst(rm, deskUnit(true, 1), dk.filter((_, k) => k % 2 === 1));
+  put(rm, safeBox(), rm.x0 + 0.5, rm.z1 - 0.5, Math.PI); solid(rm, rm.x0 + 0.5, rm.z1 - 0.5, 0.6, 0.65, 0.8);
+  put(rm, keyHooks(), rm.x0, 7.4, Math.PI);
+  put(rm, copier(0.9), rm.x1 - 0.4, 7.5, 0); solid(rm, rm.x1 - 0.4, 7.5, 0.75, 0.95, 1.0);
+  for (const x of [rm.x0 + 2.1, rm.x0 + 3.4]) { put(rm, fileCabinet(1.2), x, rm.z1 - 0.25, face(0, -1)); solid(rm, x, rm.z1 - 0.25, 1.2, 0.45, 1.8); }
+  put(rm, P.clock(9, 35), rm.cx, rm.z1 - 0.02, Math.PI / 2, 2.2);
+  // 서쪽 벽 CCTV 모니터 격자(2×3): 꺼지지 않는 복도 화면, 칸마다 밝기가 조금씩 다르다
+  const ry = Math.PI / 2;
+  sq(rm, 0.06, 1.05, 2.0, rm.x0 + 0.03, 1.5, 0.1, 0x15171a);
+  let n = 0;
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++, n++) {
+    glowPlane(rm, 0.54, 0.4, new THREE.Vector3(rm.x0 + 0.085, rm.base + 2.25 - r * 0.46, 0.1 + (c - 1) * 0.62), ry, [0x6f8290, 0x5f7280, 0x7a8c98, 0x586a77, 0x6a7d8a, 0x657886][n]!, 0.36);
+  }
+  lights(rm, 2, 3, CEIL_CLASS, 1);
+}
+
+/** 상담실(1f-counsel): 러그 위 2인 소파·1인 소파 둘·낮은 원탁(휴지 상자와 머그 둘), 상담 책상, 낮은 책장(그림책·보드게임), 감정 카드 포스터, 큰 화분 */
+function buildCounsel(rm: Rm): void {
+  const tx = rm.cx, tz = 5.2;
+  sq(rm, 4.4, 0.014, 3.6, tx, 0, tz, 0xb87f6c); sq(rm, 4.0, 0.016, 3.2, tx, 0, tz, 0xd9b99c); sq(rm, 3.6, 0.018, 2.8, tx, 0, tz, 0xb87f6c, undefined);   // 러그(테두리 + 안쪽 색 띠)
+  sq(rm, 3.3, 0.02, 2.5, tx, 0, tz, 0xe2c8aa);
+  put(rm, roundTableSet(), tx, tz); solid(rm, tx, tz, 1.2, 1.2, 0.5);
+  put(rm, sofa(1.9, 0x6f8a7a, 0x8aa496), tx - 2.0, tz, face(1, 0)); solid(rm, tx - 2.0, tz, 0.8, 1.9, 0.85);
+  sq(rm, 0.14, 0.34, 0.34, tx - 2.3, 0.45, tz - 0.5, 0xe3b94a); sq(rm, 0.14, 0.3, 0.3, tx - 2.3, 0.45, tz + 0.55, 0xc4645a);   // 쿠션
+  put(rm, armchair(0xc98f5f, 0xe3b585), tx + 1.9, tz + 0.35, face(-1, 0)); solid(rm, tx + 1.9, tz + 0.35, 0.8, 0.86, 0.8);
+  put(rm, armchair(0x7a8fb0, 0x9cb0cc), tx + 0.1, tz + 2.0, face(0, -1)); solid(rm, tx + 0.1, tz + 2.0, 0.86, 0.8, 0.8);
+  blob(rm, tx, tz, 5.0, 4.0);
+  // 상담 책상(동쪽 벽) + 노트북 + 의자
+  const dx = rm.x1 - 0.5, dz = 7.6;
+  blk(rm, 0.7, 0.04, 1.4, dx, 0.72, dz, 0xd0b48c); blk(rm, 0.6, 0.7, 1.3, dx, 0.02, dz, 0xb08a60); solid(rm, dx, dz, 0.7, 1.4, 0.8);
+  put(rm, laptop(), dx, dz, face(-1, 0), 0.03);
+  put(rm, officeChair(), dx - 0.95, dz + 0.1, 0); solid(rm, dx - 0.95, dz + 0.1, 0.5, 0.5, 0.5);
+  // 낮은 책장 + 감정 카드 포스터(서쪽 벽)
+  put(rm, bookcase(2.2, 1.1, 0xe0d0b0, 0xb8a888, 3), rm.x0 + 0.2, tz + 0.3, Math.PI); solid(rm, rm.x0 + 0.2, tz + 0.3, 0.4, 2.2, 1.1);
+  for (let k = 0; k < 3; k++) sq(rm, 0.24, 0.05, 0.3, rm.x0 + 0.2, 1.1 + k * 0.05, tz - 0.4 + k * 0.5, [0xd9776c, 0x7fb0d8, 0xe3b94a][k]!);   // 보드게임 상자
+  put(rm, emotionPoster(), rm.x0, tz + 0.3, Math.PI, 0.5);
+  put(rm, bigPlant(14), rm.x0 + 0.4, rm.z1 - 0.45); solid(rm, rm.x0 + 0.4, rm.z1 - 0.45, 0.44, 0.44, 0.9);
+  put(rm, bigPlant(33), rm.x1 - 0.4, rm.z0 + 1.6 + 1.6); solid(rm, rm.x1 - 0.4, 4.8, 0.44, 0.44, 0.9);
+  lights(rm, 2, 2, CEIL_CLASS, 1);
+}
+
+/** 인쇄실(1f-print, 북쪽): 북쪽 벽 복합기 둘 + 고속 인쇄기(초록 대기등), A4 상자 탑, 재단기, 인쇄물 더미 얹은 작업 탁자, 종이 선반 */
+function buildPrint(rm: Rm): void {
+  const N = rm.z0, fS = face(0, 1);
+  for (const [x, w, st] of [[rm.cx - 1.9, 0.9, 0], [rm.cx - 0.7, 0.9, 0], [rm.cx + 1.55, 1.5, 0x3a78d8]] as const) {
+    put(rm, copier(w, st), x, N + 0.42, fS); solid(rm, x, N + 0.42, w + 0.05, 0.75, 1.0);
+  }
+  for (const [x, z, n] of [[rm.x0 + 0.5, N + 0.5, 6], [rm.x1 - 0.5, N + 0.5, 5], [rm.x1 - 0.5, N + 1.1, 3]] as const) { put(rm, a4Tower(n), x, z, 0.03); solid(rm, x, z, 0.46, 0.34, n * 0.255); }
+  put(rm, paperCutter(), rm.x1 - 0.5, rm.cz + 0.1, 0); solid(rm, rm.x1 - 0.5, rm.cz + 0.1, 0.65, 1.0, 0.95);
+  const tz = rm.cz + 0.1;
+  put(rm, confTable(2.4, 0.9, 0xcfc2aa), rm.cx - 0.3, tz, Math.PI / 2); solid(rm, rm.cx - 0.3, tz, 2.4, 0.9, 0.8); blob(rm, rm.cx - 0.3, tz, 3.0, 1.6);
+  for (let k = 0; k < 3; k++) sq(rm, 0.3, 0.05 + k * 0.045, 0.21, rm.cx - 1.0 + k * 0.7, 0.775, tz + (k % 2 ? 0.1 : -0.1), k === 1 ? 0xf0e6c8 : 0xf3f2ee);   // 인쇄물 더미
+  sq(rm, 0.14, 0.04, 0.05, rm.cx + 0.6, 0.775, tz - 0.2, 0x2a2e35); sq(rm, 0.1, 0.03, 0.04, rm.cx + 0.6, 0.815, tz - 0.2, 0xc4452f);          // 스테이플러
+  // 서쪽 벽 종이 선반(복사지 줄)
+  const sx = rm.x0 + 0.3;
+  for (let t = 0; t < 4; t++) sq(rm, 0.4, 0.03, 2.2, sx, 0.25 + t * 0.5, rm.cz, 0x6b7078);
+  for (const e of [-1, 1]) for (const f of [-0.18, 0.18]) sq(rm, 0.04, 2.05, 0.04, sx + f, 0, rm.cz + e * 1.1, 0x6b7078);
+  for (let t = 0; t < 4; t++) for (let k = 0; k < 4; k++) sq(rm, 0.3, 0.16, 0.42, sx, 0.28 + t * 0.5, rm.cz - 0.8 + k * 0.5, k % 2 ? 0xf3f2ee : 0xe9e6dc);
+  solid(rm, sx, rm.cz, 0.45, 2.3, 2.0);
+  lights(rm, 2, 2, CEIL_CLASS, 1);
+}
+
+/** 과학준비실(1f-sci-prep, storage 대신): 맞은편 벽 유리문 시약장 둘(갈색 병 줄)·약품 냉장고(초록 점), 흄후드, 싱크대와 유리기구 선반, 교사 책상 둘 */
+function buildSciPrep(rm: Rm): void {
+  const fN = face(0, -1);
+  for (const dx of [-0.9, 0.9]) { put(rm, reagentCabinet(1.3), rm.cx + dx, rm.z1 - 0.3, fN); solid(rm, rm.cx + dx, rm.z1 - 0.3, 1.3, 0.42, 1.9); }
+  put(rm, miniFridge(), rm.x1 - 0.4, rm.z1 - 0.4, 0); solid(rm, rm.x1 - 0.4, rm.z1 - 0.4, 0.55, 0.55, 0.9);
+  rm.b.add('exitGlow', at(box(0.012, 0.03, 0.05), rm.x1 - 0.4 - 0.266, rm.base + 0.86, rm.z1 - 0.4 + 0.12));                                  // 온도 표시 초록 점
+  // 흄후드(서쪽 벽, 안쪽 모서리)
+  const hz = rm.z1 - 1.6, hx = rm.x0 + 0.5;
+  blk(rm, 0.7, 0.86, 1.4, hx, 0, hz, 0xc7ccd0, 0x9ca2a8); blk(rm, 0.76, 0.05, 1.46, hx, 0.86, hz, 0x3a3f47);
+  blk(rm, 0.6, 1.35, 1.34, hx - 0.03, 0.9, hz, 0xdcdfe0, 0xb6bbbf); sq(rm, 0.02, 0.8, 1.2, hx + 0.34, 1.0, hz, 0xaec8d8, undefined, 'glass');
+  sq(rm, 0.5, 0.06, 1.2, hx + 0.02, 0.91, hz, 0x6b7078);
+  solid(rm, hx, hz, 0.75, 1.45, 2.2);
+  // 싱크대 + 위 유리기구 선반(동쪽 벽)
+  const sx = rm.x1 - 0.4, sz = 4.6;
+  blk(rm, 0.6, 0.88, 2.4, sx, 0, sz, 0xc9ccd0, 0xa3a7ab); blk(rm, 0.64, 0.04, 2.44, sx, 0.88, sz, 0x4a5058);
+  sq(rm, 0.4, 0.02, 0.5, sx, 0.9, sz - 0.5, 0x2a2e35);
+  rm.b.add('metal', at(cyl(0.012, 0.012, 0.3, 6), sx + 0.2, rm.base + 1.08, sz - 0.5)); rm.b.add('metal', at(cyl(0.012, 0.012, 0.16, 6).rotateX(Math.PI / 2), sx + 0.12, rm.base + 1.24, sz - 0.5));
+  solid(rm, sx, sz, 0.65, 2.45, 0.95);
+  for (const y of [1.45, 1.85]) sq(rm, 0.26, 0.025, 2.4, rm.x1 - 0.15, y, sz, 0xb59468);
+  for (let t = 0; t < 2; t++) for (let k = 0; k < 8; k++) {
+    const z = sz - 1.05 + k * 0.3, y = 1.475 + t * 0.4 + 0.0;
+    if ((k + t) % 3 === 1) { rm.b.add('glass', at(sphere(0.06, 8, 6), rm.x1 - 0.15, rm.base + y + 0.07, z)); rm.b.add('glass', at(cyl(0.015, 0.015, 0.09, 6), rm.x1 - 0.15, rm.base + y + 0.18, z)); }   // 둥근 플라스크
+    else rm.b.add('glass', at(cyl(0.05, 0.05, 0.14, 8), rm.x1 - 0.15, rm.base + y + 0.08, z));                                                                                                   // 비커
+  }
+  // 교사 책상 둘(서쪽 벽, 의자는 동쪽)
+  const dk: Xf[] = [{ x: rm.x0 + 0.85, y: rm.base, z: 4.3, ry: 0 }, { x: rm.x0 + 0.85, y: rm.base, z: 6.0, ry: 0 }];
+  inst(rm, deskUnit(true, 0), dk.slice(0, 1)); inst(rm, deskUnit(true, 1), dk.slice(1));
+  for (const d of dk) { solid(rm, d.x + 0.2, d.z, 1.0, 1.4, 1.1); blob(rm, d.x + 0.3, d.z, 1.5, 1.6); }
+  lights(rm, 3, 2, CEIL_CLASS, 1);
+}
+
+/** 자료실(1f-data, storage 대신): 회색 철제 바인더 캐비닛이 북·서·동 벽을 두르고 연도별 바인더 등 색 띠가 줄지어 있다 */
+function buildData(rm: Rm): void {
+  for (let k = 0; k < 4; k++) { const x = rm.x0 + 0.85 + k * 1.7; put(rm, binderCabinet(1.5, k), x, rm.z0 + 0.25, face(0, 1)); solid(rm, x, rm.z0 + 0.25, 1.5, 0.42, 1.9); }
+  for (const [x, ry] of [[rm.x0 + 0.25, Math.PI], [rm.x1 - 0.25, 0]] as const) for (let k = 0; k < 3; k++) {
+    const z = rm.z0 + 1.45 + k * 1.55;
+    put(rm, binderCabinet(1.5, k + 2 + (ry ? 1 : 0)), x, z, ry); solid(rm, x, z, 0.42, 1.5, 1.9);
+  }
+  sq(rm, 0.4, 0.34, 0.5, rm.cx + 0.5, 0, rm.cz - 0.4, 0xb08a60); sq(rm, 0.42, 0.04, 0.52, rm.cx + 0.5, 0.34, rm.cz - 0.4, 0xc9a27a); solid(rm, rm.cx + 0.5, rm.cz - 0.4, 0.5, 0.6, 0.4);   // 발판 상자
+  lights(rm, 2, 2, CEIL_CLASS, 1);
+}
+
+// ── 이미 type 꾸밈이 있는 1층 방의 보완(ROOM_EXTRAS) ──
+/** 1층 교무실: 정수기 + 북쪽 벽 위 켜진 근무 현황 모니터(절전 남색 화면) */
+function extraOffice1F(rm: Rm): void {
+  put(rm, waterPurifier(), rm.x1 - 0.25, rm.cz, 0); solid(rm, rm.x1 - 0.25, rm.cz, 0.4, 0.36, 1.0);
+  sq(rm, 0.9, 0.5, 0.04, rm.cx, 2.0, rm.z0 + 0.03, 0x15171a);
+  glowPlane(rm, 0.8, 0.42, new THREE.Vector3(rm.cx, rm.base + 2.25, rm.z0 + 0.065), 0, 0x2a4a80, 0.75);
+  glowPlane(rm, 0.3, 0.04, new THREE.Vector3(rm.cx - 0.2, rm.base + 2.33, rm.z0 + 0.068), 0, 0x6a8ac8, 0.7);
+}
+/** 도서관: 서가 북쪽(문 쪽) 끝마다 색 띠 분류 안내판 */
+function extraLibrary(rm: Rm): void {
+  const zE = rm.z0 + 2.4 - 0.028, tops = [0xd9776c, 0x3a78d8, 0x4ac26a, 0xe3b94a, 0x9a8ac8, 0x6ab0b8];
+  let n = 0;
+  for (let k = 1; k <= 3; k++) for (const dx of [-0.85, 0.85]) {
+    const x = rm.x0 + (rm.w * k) / 4 + dx;
+    sq(rm, 0.34, 0.46, 0.02, x, 1.28, zE, 0xf6efd8); sq(rm, 0.34, 0.1, 0.024, x, 1.64, zE - 0.002, tops[n++ % 6]!);
+    for (let r = 0; r < 3; r++) sq(rm, 0.26, 0.03, 0.026, x, 1.35 + r * 0.1 - 0.12, zE - 0.004, 0x3a3f47);
+  }
+}
+/** 방송실: 맞은편 벽 위 꺼진 ON AIR 등(어두운 붉은색) + 콘솔 버튼 점(차가운 초록·주황) */
+function extraBroadcast(rm: Rm): void {
+  const far = rm.sgn > 0 ? rm.z1 - 0.04 : rm.z0 + 0.04, ry = rm.sgn > 0 ? Math.PI : 0;
+  const t = textTexture([{ text: 'ON AIR', x: 128, y: 40, size: 44, color: '#fff0ec' }], 256, 80, '#701414');
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ map: t, color: 0x965050 }));
+  const sx = rm.x0 + rm.w * 0.335;                                                                     // 창과 창 사이 벽
+  sign.position.set(sx, rm.base + 2.2, far); sign.rotation.y = ry; rm.ch.innerGroup.add(sign);
+  sq(rm, 0.86, 0.31, 0.03, sx, 2.04, far + (rm.sgn > 0 ? -0.025 : 0.025), 0x15171a);
+  const cx = rm.cx - 0.3;
+  for (let c = 0; c < 6; c++) rm.b.add(c % 3 === 2 ? 'ledRed' : 'exitGlow', at(box(0.02, 0.012, 0.02), cx + 0.12, rm.base + 0.9, rm.cz - 0.7 + c * 0.28));
+}
+/** 미술실: 창가(먼 벽) 석고 흉상 */
+function extraArt(rm: Rm): void {
+  const z = rm.sgn > 0 ? rm.z1 - 0.5 : rm.z0 + 0.5, x = rm.cx - 1.2;
+  put(rm, plasterBust(), x, z, face(0, -rm.sgn)); solid(rm, x, z, 0.5, 0.5, 1.5);
+}
+/** 보건실: 두 번째 침대 옆 닫은 커튼, 키재기·체중계, 벽 손 소독기 */
+function extraHealth(rm: Rm): void {
+  const zc = rm.z0 + 2.35;
+  sq(rm, 2.3, 1.7, 0.03, rm.x1 - 1.35, 0.15, zc, 0xcfe0ec, 0xaebfcc);                                  // 닫은 커튼
+  for (let k = 0; k < 8; k++) sq(rm, 0.02, 1.7, 0.05, rm.x1 - 2.4 + k * 0.29, 0.15, zc, 0xb6cbdb);      // 주름
+  sq(rm, 2.4, 0.03, 0.05, rm.x1 - 1.3, 1.88, zc, 0x9aa0a6);                                           // 레일
+  const hx = rm.x0 + 0.3, hz = rm.cz - 1.9;
+  sq(rm, 0.04, 1.9, 0.34, hx, 0, hz, 0xe8e6e0);                                                         // 키재기 판
+  for (let k = 0; k < 10; k++) sq(rm, 0.045, 0.012, k % 5 ? 0.12 : 0.22, hx + 0.012, 0.5 + k * 0.15, hz, 0x3a3f47);
+  sq(rm, 0.5, 0.06, 0.45, hx + 0.6, 0, hz, 0xe4e4e0, 0xc4c4c0); sq(rm, 0.12, 0.03, 0.14, hx + 0.6, 0.06, hz + 0.18, 0x24282e);   // 체중계
+  sq(rm, 0.1, 0.22, 0.08, rm.x0 + 0.06, 1.15, rm.cz - 0.9, 0xf2f2ee); sq(rm, 0.05, 0.04, 0.05, rm.x0 + 0.13, 1.25, rm.cz - 0.9, 0x3a78d8);   // 손 소독기
+  solid(rm, hx + 0.3, hz, 1.0, 0.5, 0.5);
+}
+
 const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
   '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': buildLoungeRoom, '2f-lounge-f': buildLoungeRoom, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
+  '1f-meeting': buildMeeting1F, '1f-admin': buildAdmin, '1f-counsel': buildCounsel, '1f-print': buildPrint, '1f-sci-prep': buildSciPrep, '1f-data': buildData,
 };
+/** type 별 꾸밈(교무실·도서관 등) 뒤에 id 로 덧붙이는 보완 */
+const ROOM_EXTRAS: Record<string, (rm: Rm) => void> = {
+  '1f-office': extraOffice1F, '1f-library': extraLibrary, '1f-broadcast': extraBroadcast, '1f-art': extraArt, '1f-health': extraHealth,
+};
+/** type 꾸밈 함수 안에서 직접 고친 방(보완이 함수 안에 있는 방) */
+const TOUCHED_IN_TYPE = ['1f-bio', '1f-chem'];
 /** office 줄에서 buildOffice 가 id 로 나누는 방 */
 const OFFICE_DECOR = ['2f-g1-office', '2f-g2-office'];
 /** 방 id 별 전용 꾸밈이 있는 방 전부(roomDecor.ts 의 'done' 과 같아야 한다 — 단위 테스트) */
-export const DONE_ROOM_IDS: readonly string[] = [...Object.keys(ROOM_BUILDERS), ...OFFICE_DECOR];
+export const DONE_ROOM_IDS: readonly string[] = [...Object.keys(ROOM_BUILDERS), ...OFFICE_DECOR, ...Object.keys(ROOM_EXTRAS), ...TOUCHED_IN_TYPE];
 /** type 'room'/'locked' 방 중 id 전용 꾸밈이 있으면 꾸미고 true, 없으면 false(옛 일반 방 꾸밈으로) */
 export function buildDecoratedRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boolean {
   const f = ROOM_BUILDERS[r.id];
@@ -1378,6 +1573,11 @@ export function buildDecoratedRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boo
 /** 특별실이면 꾸미고 true. 그 밖(교실·화장실·일반 방·엘리베이터·잠긴 방)은 false */
 export function buildSpecialRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boolean {
   const rm = makeRm(ctx, ch, r);
+  const ok = buildTypeRoom(rm, r);
+  if (ok) ROOM_EXTRAS[r.id]?.(rm);
+  return ok;
+}
+function buildTypeRoom(rm: Rm, r: RoomLayout): boolean {
   switch (r.type) {
     case 'office': buildOffice(rm); return true;
     case 'lab': buildLab(rm); return true;

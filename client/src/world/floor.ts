@@ -145,7 +145,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
     if (r.type === 'classroom') buildClassroom(ctx, ch, r);
     else if (r.type === 'wc') buildWc(ctx, ch, r);
-    else if (r.type === 'room' || r.type === 'locked') { if (!buildDecoratedRoom(ctx, ch, r)) buildGenericRoom(ctx, ch, r); }
+    else if (buildDecoratedRoom(ctx, ch, r)) { /* 방 id 전용 꾸밈(T3-46) */ }
+    else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
     else buildSpecialRoom(ctx, ch, r);
   }
   const mezz: MezzBuild[] = ctx.mezzRooms.map((r) => buildMezzRoom(ctx, r));

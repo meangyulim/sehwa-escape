@@ -6,8 +6,8 @@ export type DecorState = 'done' | 'type' | 'pending';
 export const ROOM_DECOR: Record<string, DecorState> = {
   'b1-store': 'type', 'b1-pine': 'pending', 'b1-ulti': 'pending', 'b1-edutech': 'type', 'b1-art2': 'pending', 'b1-pe-office': 'pending', 'b1-av': 'type',
   'b1-earth': 'type', 'b1-physics': 'type', 'b1-sports': 'pending', 'b1-pe-store': 'pending', 'b1-recycle': 'pending', 'b1-power': 'pending', 'b1-archive': 'pending', 'b1-tools': 'pending',
-  '1f-meeting': 'pending', '1f-admin': 'pending', '1f-library': 'type', '1f-counsel': 'pending', '1f-health': 'type', '1f-broadcast': 'type', '1f-art': 'type', '1f-bio': 'type',
-  '1f-sci-prep': 'pending', '1f-chem': 'type', '1f-print': 'pending', '1f-office': 'pending', '1f-data': 'pending',
+  '1f-meeting': 'done', '1f-admin': 'done', '1f-library': 'done', '1f-counsel': 'done', '1f-health': 'done', '1f-broadcast': 'done', '1f-art': 'done', '1f-bio': 'done',
+  '1f-sci-prep': 'done', '1f-chem': 'done', '1f-print': 'done', '1f-office': 'done', '1f-data': 'done',
   '2f-chair': 'done', '2f-principal': 'type', '2f-g2-office': 'done', '2f-computer': 'type', '2f-info': 'done', '2f-main-office': 'type', '2f-vice': 'type',
   '2f-lounge-m': 'done', '2f-lounge-f': 'done', '2f-g1-office': 'done', '2f-meeting': 'done', '2f-exam': 'done', '2f-teach-data': 'pending',
   '3f-blank1': 'pending', '3f-blank2': 'pending', '3f-rights': 'pending',
