@@ -138,6 +138,34 @@
     "bloomStrength": 0.46,
     "bloomThreshold": 0.92
   },
+  "lit": {
+    "_note": "T3-63 전등 스위치를 켠 방(밤): 지금 방 프리셋 위에 litK(0~1, 0.15s 깜빡임 곡선)만큼 섞는다. 적힌 키만 덮는다. 차가운 형광등 흰빛 — 방 전체 밝기는 반구·바닥광, 바닥·책상 윗면의 결은 실내등 점광(floorWorld LIT)이 맡는다. 낮·아침은 extDay 만큼 줄어 0",
+    "exposure": 1.0,
+    "hemiSky": "#8E9CB8",
+    "hemiGround": "#4A4A52",
+    "hemiInt": 1.0,
+    "low_hemiInt": 2.2,
+    "fillColor": "#7C8498",
+    "fillHigh": 0.4,
+    "fillLow": 0.95,
+    "moonInt": 1.8,
+    "low_moonInt": 0.3,
+    "fogColor": "#262E40",
+    "fogNear": 14,
+    "fogFar": 38,
+    "flashInt": 2.4,
+    "desatK": 0.35,
+    "lift": 0.03,
+    "liftColor": "#38445C",
+    "bloomThreshold": 0.9,
+    "vignette": 0.26,
+    "patchK": 0.45,
+    "shaftK": 0.25
+  },
+  "lit_wc": {
+    "exposure": 0.95,
+    "hemiInt": 0.85
+  },
   "day": {
     "exposure": 1.0,
     "hemiSky": "#DDE5EF",

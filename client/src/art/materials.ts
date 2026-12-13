@@ -55,6 +55,8 @@ export function createMaterials() {
     /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
     wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),
+    /** 켠 형광등 확산판(T3-63): 차가운 흰빛. 스위치를 켜면 방 불빛 메시(lightMeshes)가 이것으로 빛난다 */
+    tubeGlow: glow(0xeef3ff, 2.2),
     /** 형광등 확산판. 밤에는 꺼진 회색 판, 낮에는 발광(uLampK). 정점색은 색이 아니라 등마다 다른 씨앗(하나씩 꺼지는 순서) */
     lampTube: lampMaterial(),
     /** 게시판 인쇄물 (paper.ts 아틀라스 + 버텍스 컬러로 바랜 정도) */

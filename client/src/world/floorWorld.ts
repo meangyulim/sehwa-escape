@@ -13,8 +13,20 @@ import { HOLD_NEXT_PRESET, HOLD_PRESET, isHoldRoom } from './hold';
 
 /** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
 const LAMP = { color: 0xffe2c0, intensity: 1.5, range: 6.5, decay: 1.2, near: 14 } as const;
+/** 전등 스위치를 켠 방(T3-63, STYLE 1절): 차가운 형광등 흰빛. 그 방 안 = in, 복도·옆에서 = out(벽 너머 바닥 웅덩이).
+ *  drop = 실내등 자리보다 낮춘 높이(m): 천장 바로 밑이면 천장만 하얗게 타고 책상은 밋밋하다.
+ *  far = 켠 방 자리는 거리를 이만큼 줄여 친다(복도 약 23m 안이면 그 방 빛이 복도 바닥에 닿는다). in 은 교실 넓이(area m²)
+ *  기준, 작은 방(화장실 36m²)은 넓이 비례로 줄인다(최소 0.45) */
+const LIT = { color: 0xe4ecff, in: 10, out: 1.4, range: 12, decay: 1.25, drop: 0.55, far: 0.6, area: 69, onS: 0.15, offS: 0.1 } as const;
 /** 교무실(대기 방) 실내등 색: 랜턴과 같은 계열(ART_SIGNATURE 1절) */
-const LAMP_C = new THREE.Color(LAMP.color), LAMP_WARM = new THREE.Color(0xffcc88);
+const LAMP_C = new THREE.Color(LAMP.color), LAMP_WARM = new THREE.Color(0xffcc88), LAMP_COOL = new THREE.Color(LIT.color);
+
+/** 켜는 순간 형광등 깜빡임 한 번(0.15s): 켜짐 → 꺼짐 → 차오름. t = 켠 뒤 초 */
+function litOnCurve(t: number): number {
+  if (t < 0.035) return 0.85;
+  if (t < 0.075) return 0.08;
+  return Math.min(1, 0.55 + 0.45 * (t - 0.075) / (LIT.onS - 0.075));
+}
 
 export class FloorWorld {
   readonly group: THREE.Group;
@@ -27,6 +39,16 @@ export class FloorWorld {
   private packX = -1e9;
   private roomType = '';
   private lampLevel = 0;
+  private lampKey = '';
+  private lampLit = false;
+  /** 방별 전등 밝기(0~1, 깜빡임 포함)와 마지막으로 바뀐 뒤 시간 */
+  private readonly litLv = new Map<string, { on: boolean; t: number; lv: number }>();
+  /** 리그에 넣는 지금 방 전등 밝기(방을 옮길 때는 약 0.3s로 넘어간다) */
+  private rigLit = 0;
+  private rigRoom = '';
+  private rigBlend = 0;
+  /** 스위치는 있는데 켤 때 쓸 실내등 자리가 없는 방: 방 가운데 천장 아래에 하나 */
+  private readonly litSpots: { roomId: string; pos: THREE.Vector3 }[] = [];
   visibleChunks = 0;
   /** 복도 양끝 안개색 차폐판: 보이는 청크 범위 바로 너머(숨긴 청크 쪽)를 안개색으로 닫는다 */
   private readonly caps: THREE.Mesh[];
@@ -44,7 +66,49 @@ export class FloorWorld {
     capGeo.rotateY(Math.PI / 2);
     this.caps = [0, 1].map(() => { const m = new THREE.Mesh(capGeo, this.capMat); m.frustumCulled = false; m.visible = false; m.renderOrder = -1; this.group.add(m); return m; });
     this.group.visible = false;
+    const ctx = this.build.ctx;
+    for (const o of floor.objects) {
+      if (o.kind !== 'lightSwitch' || isHoldRoom(o.roomId)) continue;
+      if (ctx.lampSpots.some((sp) => sp.roomId === o.roomId && !sp.always)) continue;
+      const r = floor.rooms.find((q) => q.id === o.roomId);
+      if (r) this.litSpots.push({ roomId: r.id, pos: new THREE.Vector3((r.rect.x0 + r.rect.x1) / 2, ctx.baseY(r.id) + 2.35, (r.rect.z0 + r.rect.z1) / 2) });
+    }
   }
+
+  /** 전등 켬/끔 전환(T3-63): 방마다 0.15s(켤 때 깜빡임 한 번), 끌 때 0.1s. 형광등 판·복도 빛샘을 맞춘다 */
+  private stepLit(dt: number, camX: number): void {
+    const lit = this.objects.lit, ctx = this.build.ctx, high = this.art.tier === 'high';
+    for (const id of lit) if (!this.litLv.has(id)) this.litLv.set(id, { on: false, t: 0, lv: 0 });
+    for (const [id, e] of this.litLv) {
+      const on = lit.has(id);
+      if (on !== e.on) { e.on = on; e.t = 0; }
+      const prev = e.lv;
+      e.t += dt;
+      e.lv = on ? litOnCurve(e.t) : Math.max(0, Math.min(prev, 1 - e.t / LIT.offS));
+      const glow = ctx.lightMeshes.get(id);
+      if (glow) glow.visible = e.lv > 0.5;
+      this.decals.setLit(id, e.lv, high, camX);
+      if (!on && e.lv <= 0) { this.litLv.delete(id); if (glow) glow.visible = false; this.decals.setLit(id, 0, high, camX); }
+    }
+  }
+  private readonly lowCache = new Map<THREE.Vector3, THREE.Vector3>();
+  private lowered(p: THREE.Vector3): THREE.Vector3 {
+    let q = this.lowCache.get(p);
+    if (!q) { q = p.clone(); q.y -= LIT.drop; this.lowCache.set(p, q); }
+    return q;
+  }
+  private readonly scaleCache = new Map<string, number>();
+  /** 켠 방 실내등 세기 배율: 교실 넓이 기준, 작은 방은 줄인다 */
+  private roomScale(id: string): number {
+    let k = this.scaleCache.get(id);
+    if (k === undefined) {
+      const r = this.floor.rooms.find((q) => q.id === id);
+      k = r ? Math.min(1, Math.max(0.45, ((r.rect.x1 - r.rect.x0) * (r.rect.z1 - r.rect.z0)) / LIT.area)) : 1;
+      this.scaleCache.set(id, k);
+    }
+    return k;
+  }
+  private litOf(id: string): number { return this.litLv.get(id)?.lv ?? 0; }
 
   get floorY(): number { return this.floor.y; }
   get chunkCount(): number { return this.build.ctx.chunks.length; }
@@ -157,26 +221,57 @@ export class FloorWorld {
     const type = here.type === 'stair' ? 'corridor' : isHoldRoom(here.id) ? HOLD_PRESET : holdNext ? HOLD_NEXT_PRESET : here.type;
     if (type !== this.roomType) { this.roomType = type; art.applyRoomPreset(type); }
 
+    // 전등(T3-63): 방별 밝기 → 형광등 판·복도 빛샘, 지금 방 밝기 → 리그 덧칠(lit 프리셋)
+    this.stepLit(dt, cam.x);
+    const hereLit = isHoldRoom(here.id) ? 0 : this.litOf(here.id);
+    if (here.id !== this.rigRoom) { this.rigRoom = here.id; this.rigBlend = 0.32; }
+    if (this.rigBlend > 0) { this.rigBlend = Math.max(0, this.rigBlend - dt); this.rigLit += (hereLit - this.rigLit) * (1 - Math.exp(-dt * 9)); if (Math.abs(hereLit - this.rigLit) < 0.02) this.rigBlend = 0; }
+    else this.rigLit = hereLit;
+    art.rig.litK = this.rigLit;
+
     // 실내등 점광: 가까운 곳 중 켜진 방(스위치 on)이나 화장실 거울등 하나. 개수를 고정해 셰이더가 다시 컴파일되지 않게 세기만 바꾼다
     //   교무실(대기 방) 자리는 세기·거리가 크고(k·range) 밤에만 켜진다(warm × warmK). 복도 쪽 자리는 문틈·창으로 복도에 빛을 흘린다
-    let best: { pos: THREE.Vector3; always: boolean; lit: boolean; k: number; range: number; warm: boolean } | null = null, bestD: number = LAMP.near;
+    //   켠 방(T3-63): 지금 서 있는 켠 방이 늘 먼저, 차가운 흰빛 LIT(방 안 in / 밖 out), 세기에 깜빡임(litLv)을 곱한다
+    let best: { key: string; pos: THREE.Vector3; int: number; range: number; decay: number; col: THREE.Color } | null = null, bestD: number = LAMP.near;
     const warmK = art.rig.current.warmK;
-    for (const s of this.build.ctx.lampSpots) {
-      const lit = this.objects.lit.has(s.roomId);
-      if (!s.always && !lit) continue;
-      if (s.warm && warmK < 0.02) continue;
+    const consider = (key: string, pos: THREE.Vector3, d: number, int: number, range: number, decay: number, col: THREE.Color) => {
+      if (d < bestD) { bestD = d; best = { key, pos, int, range, decay, col }; }
+    };
+    const spots = [...this.build.ctx.lampSpots, ...this.litSpots.map((q) => ({ ...q, always: false as const, k: undefined, kOut: undefined, range: undefined, warm: false }))];
+    spots.forEach((s, i) => {
+      const lv = this.litOf(s.roomId);
+      const inRoom = here.id === s.roomId;
+      const litInt = (inRoom ? LIT.in * this.roomScale(s.roomId) : LIT.out) * lv;
+      if (!s.always) {
+        if (lv <= 0 || s.warm) return;
+        const d = inRoom ? 0 : Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) * LIT.far;
+        consider(`l${i}`, this.lowered(s.pos), d, litInt, LIT.range, LIT.decay, LAMP_COOL);
+        return;
+      }
+      if (s.warm && warmK < 0.02) return;
       const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) / (s.warm ? 1.6 : 1);   // 교무실 빛이 근처 화장실 거울등보다 먼저
-      const k = here.id === s.roomId ? s.k ?? 1 : s.kOut ?? s.k ?? 1;
-      if (d < bestD) { bestD = d; best = { pos: s.pos, always: s.always, lit, k: k * (s.warm ? warmK : 1), range: s.range ?? LAMP.range, warm: !!s.warm }; }
+      const k = inRoom ? s.k ?? 1 : s.kOut ?? s.k ?? 1;
+      // 늘 켜진 자리(화장실 거울등)의 방도 스위치를 켜면 형광등 흰빛으로 바뀐다
+      if (!s.warm && lv > 0) consider(`a${i}`, lv > 0.5 ? this.lowered(s.pos) : s.pos, inRoom ? 0 : d * LIT.far, LAMP.intensity * k * (1 - lv) + litInt, LAMP.range + (LIT.range - LAMP.range) * lv, LIT.decay, LAMP_COOL);
+      else consider(`a${i}`, s.pos, d, LAMP.intensity * k * (s.warm ? warmK : 1), s.range ?? LAMP.range, LAMP.decay, s.warm ? LAMP_WARM : LAMP_C);
+    });
+    const b = best as { key: string; pos: THREE.Vector3; int: number; range: number; decay: number; col: THREE.Color } | null;
+    const target = b ? b.int : 0;
+    // 같은 자리에서 켜고 끌 때는 litLv 가 이미 0.15s 곡선이라 바로 따른다. 자리가 바뀔 때만 부드럽게.
+    //   켠 방 불빛이 꺼져 다른 자리로 넘어갈 때는 남은 빛이 방에 번지지 않게 0에서 새로 시작한다
+    if (this.lampLit && (!b || b.key !== this.lampKey)) this.lampLevel = 0;
+    this.lampLit = !!b && b.col === LAMP_COOL;
+    const same = !!b && (b.key === this.lampKey || this.lampLevel < 0.05);
+    if (b) {
+      const jump = this.lampLevel < 0.05;
+      const kk = jump ? 1 : 1 - Math.exp(-dt * 6);
+      this.lamp.distance += (b.range - this.lamp.distance) * kk;
+      this.lamp.decay += (b.decay - this.lamp.decay) * kk;
+      this.lamp.color.lerp(b.col, same ? 1 : kk);
+      if (jump) this.lamp.position.copy(b.pos); else this.lamp.position.lerp(b.pos, 1 - Math.exp(-dt * 8));
+      this.lampKey = b.key;
     }
-    const target = best ? (best.always ? LAMP.intensity : LAMP.intensity * 1.15) * (best.always && best.lit ? 1.2 : 1) * best.k : 0;
-    if (best) {
-      const kk = this.lampLevel < 0.05 ? 1 : 1 - Math.exp(-dt * 6);
-      this.lamp.distance += (best.range - this.lamp.distance) * kk;
-      this.lamp.color.lerp(best.warm ? LAMP_WARM : LAMP_C, kk);
-    }
-    if (best) { if (this.lampLevel < 0.05) this.lamp.position.copy(best.pos); else this.lamp.position.lerp(best.pos, 1 - Math.exp(-dt * 8)); }
-    this.lampLevel += (target - this.lampLevel) * (1 - Math.exp(-dt * 6));
+    this.lampLevel = same ? target : this.lampLevel + (target - this.lampLevel) * (1 - Math.exp(-dt * 6));
     this.lamp.intensity = this.lampLevel;
 
     this.objects.update(dt);

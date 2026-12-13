@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { PAL } from '../art/palette';
 import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../art/materials';
 import type { FloorCtx } from './ctx';
-import { T } from './dims';
+import { DOOR_H, IWIN, T } from './dims';
+import { isHoldRoom } from './hold';
 import { mergeAll } from './util';
 
 export interface Decals {
@@ -13,7 +14,12 @@ export interface Decals {
   /** 달빛 그림자 범위(x 구간)가 바뀌었을 때 */
   setShadowRange(x0: number, x1: number): void;
   update(time: number, high: boolean): void;
+  /** 전등 켠 방에서 복도로 새는 차가운 흰빛(T3-63): lv 0~1(깜빡임 포함), dist = 카메라와 방 문까지 거리 */
+  setLit(roomId: string, lv: number, high: boolean, camX: number): void;
 }
+
+/** 켠 방 빛샘(T3-63) 세기: 창 앞 바닥 · 문 앞 바닥 · 창 안 공기 · 문 안 공기 · 맞은편 벽 띠. 색 #D8E4FF. 저품질 ×1.8(후처리·블룸이 없고 복도 바탕이 밝다) */
+const LIT_SPILL = { color: 0xd8e4ff, winFloor: 0.18, doorFloor: 0.24, winAir: 0.1, doorAir: 0.16, wall: 0.085, low: 1.8 } as const;
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 
@@ -232,9 +238,95 @@ export function buildDecals(ctx: FloorCtx): Decals {
     }
   }
 
+  // ---- 전등 켠 방 → 복도로 새는 차가운 흰빛 (T3-63): 방마다 한 메시(켰을 때만 보임). 문 유리·창 안쪽 공기가 빛나고 복도 바닥에 번진다 ----
+  //   점광은 가까운 켠 방 하나뿐이라, 멀리서도 '불 켠 방'이 읽히게 하는 몫은 이것이 맡는다(교무부장님이 불빛을 보고 온다, GDD 사물 표 '시야')
+  const litSpill = new Map<string, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; x: number }>();
+  {
+    const switched = new Set(floor.objects.filter((o) => o.kind === 'lightSwitch').map((o) => o.roomId));
+    for (const r of floor.rooms) {
+      if (!switched.has(r.id) || isHoldRoom(r.id)) continue;
+      const onSouth = Math.abs(r.rect.z0 - 1.5) < 0.01, onNorth = Math.abs(r.rect.z1 + 1.5) < 0.01;
+      if (!onSouth && !onNorth) continue;
+      const wallZ = onSouth ? 1.5 : -1.5, s = onSouth ? 1 : -1;   // s = 방 쪽 부호
+      const doors = r.doors.filter((q) => Math.abs(q.pos.z - wallZ) < 0.05 && !q.isExit).map((q) => q.pos.x);
+      if (!doors.length) continue;
+      const pos: number[] = [], uv: number[] = [], prm: number[] = [], idx: number[] = [];
+      const quad = (v: number[][], p: [number, number, number, number]) => {
+        const b = pos.length / 3;
+        v.forEach((q, i) => { pos.push(q[0]!, q[1]!, q[2]!); uv.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0); prm.push(...p); });
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      };
+      const face = wallZ - s * (T / 2 + 0.002), y = FY + 0.0065;
+      // 바닥(복도 쪽을 위에서 본다): 벽 → 복도 가운데로 옅어짐. p = 세기, 감쇠 지수, 옆 흐림, 종류 0
+      const floorQ = (x0: number, x1: number, len: number, p: [number, number, number, number]) => {
+        const z1 = face - s * len;
+        quad(s > 0 ? [[x0, y, face], [x1, y, face], [x1, y, z1], [x0, y, z1]] : [[x1, y, face], [x0, y, face], [x0, y, z1], [x1, y, z1]], p);
+      };
+      // 방 안 공기(복도 쪽에서만 보이는 세운 판): 종류 1
+      const airQ = (x0: number, x1: number, y0: number, y1: number, inset: number, k: number) => {
+        const z = wallZ + s * (T / 2 + inset);
+        const a = s > 0 ? [x1, x0] : [x0, x1];
+        quad([[a[0]!, y0, z], [a[1]!, y0, z], [a[1]!, y1, z], [a[0]!, y1, z]], [k, 0, 0, 1]);
+      };
+      const win = ctx.blindWins.get(r.id);
+      if (win) {
+        floorQ(win.x0 - 0.3, win.x1 + 0.3, 2.5, [LIT_SPILL.winFloor, 1.6, 0.1, 0]);
+        airQ(win.x0, win.x1, FY + IWIN[0] + 0.02, FY + IWIN[1] - 0.02, 0.3, LIT_SPILL.winAir);
+      }
+      for (const x of doors) {
+        floorQ(x - 0.66, x + 0.66, 2.2, [LIT_SPILL.doorFloor, 2.0, 0.3, 0]);
+        airQ(x - 0.52, x + 0.52, FY + 0.12, FY + DOOR_H - 0.1, 0.35, LIT_SPILL.doorAir);
+      }
+      // 맞은편 벽(복도 건너편)에 맺힌 옅은 띠: 문·창·계단 입구는 비운다. 멀리서 복도를 볼 때 '저 방 불 켜졌다'가 이 띠로 읽힌다
+      {
+        const oz = -wallZ + s * (T / 2 + 0.012), X0 = Math.min(win?.x0 ?? Infinity, ...doors) - 0.7, X1 = Math.max(win?.x1 ?? -Infinity, ...doors) + 0.7;
+        const open: [number, number][] = [];
+        for (const q of floor.rooms) for (const d of q.doors) if (Math.abs(d.pos.z + wallZ) < 0.05) open.push([d.pos.x - 0.6, d.pos.x + 0.6]);
+        for (const h of ctx.holes.get(Math.round(-wallZ * 100)) ?? []) open.push([h.x0 - 0.05, h.x1 + 0.05]);
+        for (const st of floor.stairs) if (Math.abs(st.z1 + wallZ) < 0.3 || Math.abs(st.z0 + wallZ) < 0.3) open.push([st.x0, st.x1]);
+        let segs: [number, number][] = [[X0, X1]];
+        for (const [a0, a1] of open) segs = segs.flatMap(([b0, b1]) => (a1 <= b0 || a0 >= b1 ? [[b0, b1]] : [[b0, Math.max(b0, a0)], [Math.min(b1, a1), b1]].filter(([p, q]) => q! - p! > 0.3)) as [number, number][]);
+        for (const [a0, a1] of segs) {
+          const a = s > 0 ? [a0, a1] : [a1, a0];
+          quad([[a[0]!, FY + 0.35, oz], [a[1]!, FY + 0.35, oz], [a[1]!, FY + 2.2, oz], [a[0]!, FY + 2.2, oz]], [LIT_SPILL.wall, 0, 0, 1]);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('aP', new THREE.Float32BufferAttribute(prm, 4));
+      g.setIndex(idx);
+      const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: new THREE.Color(LIT_SPILL.color) }, uInt: { value: 0 } },
+        vertexShader: 'attribute vec4 aP; varying vec2 vUv; varying vec4 vP; void main(){ vUv = uv; vP = aP; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: `varying vec2 vUv; varying vec4 vP; uniform vec3 uColor; uniform float uInt;
+          void main(){
+            float a;
+            if (vP.w < 0.5) { float sd = max(vP.z, 0.01); a = smoothstep(0.0, sd, vUv.x) * smoothstep(1.0, 1.0 - sd, vUv.x) * pow(clamp(1.0 - vUv.y, 0.0, 1.0), vP.y); }
+            else a = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x) * smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.8, vUv.y);
+            gl_FragColor = vec4(uColor * uInt * vP.x * a, 1.0);
+          }`,
+      });
+      mat.customProgramCacheKey = () => 'litSpill';
+      const mesh = add(new THREE.Mesh(g, mat), 3);
+      mesh.visible = false; mesh.name = `${r.id}-litspill`;
+      litSpill.set(r.id, { mesh, mat, x: (r.rect.x0 + r.rect.x1) / 2 });
+    }
+  }
+
   let lastHigh: boolean | null = null;
   return {
     group,
+    setLit(roomId, lv, high, camX) {
+      const e = litSpill.get(roomId);
+      if (!e) return;
+      // 아주 멀면(복도 45m 너머) 끈다. 24m 부터 옅어짐
+      const far = Math.min(1, Math.max(0, 1 - (Math.abs(e.x - camX) - 24) / 21));
+      const k = lv * far * (high ? 1 : LIT_SPILL.low);
+      e.mesh.visible = k > 0.01;
+      e.mat.uniforms.uInt!.value = k;
+    },
     setShadowRange(x0, x1) {
       const inn = pws.filter((p) => p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5);
       const out = pws.filter((p) => !(p.x0 >= x0 - 0.5 && p.x1 <= x1 + 0.5));

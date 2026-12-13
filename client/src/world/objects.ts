@@ -104,11 +104,11 @@ export function buildObjects(ctx: FloorCtx): Objects {
     const px = d.pos.x - d.dir.x * plateOffset, pz = d.pos.z - d.dir.z * plateOffset;
     const g = d.dir.z !== 0 ? box(0.08, 0.12, 0.02) : box(0.02, 0.12, 0.08);
     plateGeos.push(paint(g, 0xe8e4d8).translate(px, ctx.baseY(d.roomId) + 1.25, pz));
+    // 켠 형광등은 차가운 흰빛(T3-63, STYLE 1절). 켜고 끌 때 깜빡임·방 밝기·복도로 새는 빛은 floorWorld 가 lit 을 보고 0.15s에 맞춘다
+    const glowMesh = ctx.lightMeshes.get(d.roomId) as THREE.Mesh | undefined;
+    if (glowMesh?.isMesh) glowMesh.material = M.tubeGlow;
     ctx.setters.set(d.id, (s) => {
-      const on = s === 'on';
-      if (on) lit.add(d.roomId); else lit.delete(d.roomId);
-      const mesh = ctx.lightMeshes.get(d.roomId);
-      if (mesh) mesh.visible = on;
+      if (s === 'on') lit.add(d.roomId); else lit.delete(d.roomId);
     });
   }
   const pg = mergeAll(plateGeos);

@@ -49,6 +49,17 @@ function copyPreset(p: Preset): Preset {
   return o;
 }
 
+/** 전등 켠 방 덧칠(T3-63): lightPresets.json 의 lit ← lit_{방 종류} 에 적힌 키만 */
+interface LitOver { n: [NumKey, number][]; c: [ColKey, THREE.Color][] }
+function litOverOf(room: string): LitOver {
+  const r: Raw = {};
+  for (const k of ['lit', `lit_${room}`]) { const v = TABLE[k]; if (typeof v === 'object') Object.assign(r, v); }
+  const o: LitOver = { n: [], c: [] };
+  for (const k of NUM) if (typeof r[k] === 'number') o.n.push([k, r[k] as number]);
+  for (const k of COL) if (typeof r[k] === 'string') o.c.push([k, new THREE.Color(r[k] as string)]);
+  return o;
+}
+
 /** out = a→b 보간 (out이 a와 같아도 된다). kn = 수치, kc = 색 */
 function blend(out: Preset, a: Preset, b: Preset, kn: number, kc: number): void {
   // 방향: 한쪽 빛이 꺼져 있으면 켜진 쪽 방향을 쓴다(해가 진 뒤 달 쪽으로 그림자가 휙 도는 것 방지). 세기보다 먼저 판단
@@ -110,12 +121,19 @@ export class LightRig {
   private dust: THREE.Points;
   private dustMat: THREE.PointsMaterial;
   private time = 0;
+  /** 지금 있는 방의 전등 밝기 0~1(T3-63, 깜빡임 포함). world 가 매 프레임 넣는다. 밤에만 듣는다(낮·아침은 extDay 만큼 줄어 0) */
+  litK = 0;
+  private litOver = new Map<string, LitOver>();
+  private litMix: Preset;
+  private shown: Preset;
 
   constructor(private scene: THREE.Scene, camera: THREE.Camera, private renderer: THREE.WebGLRenderer, tier: Tier) {
     patchShadowChunk();
     this.tier = tier;
     this.current = getPreset('default', this.act);
     this.target = copyPreset(this.current);
+    this.litMix = copyPreset(this.current);
+    this.shown = this.current;
     const p = this.current;
     this.hemi = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, p.hemiInt);
     scene.add(this.hemi);
@@ -240,6 +258,8 @@ export class LightRig {
   }
 
   get timeOfDay(): TimeOfDay { return this.tod; }
+  /** 화면에 실제로 쓰인 값(전등 덧칠까지 섞인 것). 후처리는 이것을 읽는다 */
+  get effective(): Preset { return this.shown; }
   /** 전환 진행(0~1), 전환 중이 아니면 -1 */
   get duskProgress(): number { return this.dusk ? Math.min(1, this.dusk.t / this.dusk.dur) : -1; }
 
@@ -324,8 +344,19 @@ export class LightRig {
     }
   }
 
-  private apply(p: Preset): void {
+  private apply(base: Preset): void {
     const high = this.tier === 'high';
+    let p = base;
+    const lk = this.litK * (1 - Math.min(1, Math.max(0, base.extDay)));
+    if (lk > 0.002) {
+      let o = this.litOver.get(this.room);
+      if (!o) { o = litOverOf(this.room); this.litOver.set(this.room, o); }
+      p = this.litMix;
+      blend(p, base, base, 0, 0);
+      for (const [k, v] of o.n) p[k] = base[k] + (v - base[k]) * lk;
+      for (const [k, c] of o.c) p[k].copy(base[k]).lerp(c, lk);
+    }
+    this.shown = p;
     this.renderer.toneMappingExposure = p.exposure;
     this.hemi.color.copy(p.hemiSky); this.hemi.groundColor.copy(p.hemiGround);
     this.hemi.intensity = high ? p.hemiInt : p.low_hemiInt;

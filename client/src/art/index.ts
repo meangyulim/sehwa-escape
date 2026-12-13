@@ -89,8 +89,8 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     frame(dt, time) {
       rig.update(dt);
       // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘
-      materials.moonGlow.color.copy(rig.current.winGlow).multiplyScalar(rig.current.winGlowK);
-      post.render(rig.current, time);
+      materials.moonGlow.color.copy(rig.effective.winGlow).multiplyScalar(rig.effective.winGlowK);
+      post.render(rig.effective, time);
     },
     async compile() {
       // 타일 텍스처가 늦게 오면 그때 셰이더가 다시 만들어진다(컷 도중 멈춤) → 받을 때까지(최대 5초) 기다린다
