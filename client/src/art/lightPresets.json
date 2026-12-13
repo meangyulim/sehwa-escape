@@ -120,6 +120,24 @@
     "bloomThreshold": 0.9,
     "vignette": 0.3
   },
+  "holdNext": {
+    "_note": "T3-43 대기 방과 유리 칸막이로 이어진 방(교감실). 불 꺼진 방에 교무실 호박빛이 유리 너머로 든다: holdOffice 보다 어둡고 덜 따뜻하게, 달빛은 그대로. world 가 그 방 안에서만 이 키를 쓴다",
+    "exposure": 1.2,
+    "hemiSky": "#B88A68",
+    "hemiGround": "#3A2C2E",
+    "hemiInt": 1.25,
+    "low_hemiInt": 2.3,
+    "moonInt": 2.6,
+    "fogColor": "#211A1C",
+    "fogNear": 9,
+    "fogFar": 40,
+    "fillColor": "#6A5458",
+    "liftColor": "#3A2A26",
+    "lift": 0.08,
+    "desatK": 0.6,
+    "bloomStrength": 0.46,
+    "bloomThreshold": 0.92
+  },
   "day": {
     "exposure": 1.0,
     "hemiSky": "#DDE5EF",

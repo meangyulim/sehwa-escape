@@ -9,7 +9,7 @@ import { buildFloor, type FloorNeighbors } from './floor';
 import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
 import type { Interactable, RoomInfo } from './types';
-import { HOLD_PRESET, isHoldRoom } from './hold';
+import { HOLD_NEXT_PRESET, HOLD_PRESET, isHoldRoom } from './hold';
 
 /** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
 const LAMP = { color: 0xffe2c0, intensity: 1.5, range: 6.5, decay: 1.2, near: 14 } as const;
@@ -152,7 +152,9 @@ export class FloorWorld {
     // 방 조명 프리셋(방이 바뀔 때만)
     const here = this.roomAt(cam.x, cam.z);
     // 대기 방(중앙교무실)은 방 종류(office)가 아니라 전용 프리셋: 건물에서 가장 밝고 따뜻한 방(T3-5)
-    const type = here.type === 'stair' ? 'corridor' : isHoldRoom(here.id) ? HOLD_PRESET : here.type;
+    //   유리 칸막이로 이어진 방(교감실, T3-43)은 그 빛이 유리 너머로 드는 holdNext
+    const holdNext = !!hold && (hold.partition?.to === here.id || this.floor.rooms.some((r) => r.id === here.id && r.partition?.to === hold.id));
+    const type = here.type === 'stair' ? 'corridor' : isHoldRoom(here.id) ? HOLD_PRESET : holdNext ? HOLD_NEXT_PRESET : here.type;
     if (type !== this.roomType) { this.roomType = type; art.applyRoomPreset(type); }
 
     // 실내등 점광: 가까운 곳 중 켜진 방(스위치 on)이나 화장실 거울등 하나. 개수를 고정해 셰이더가 다시 컴파일되지 않게 세기만 바꾼다

@@ -335,6 +335,10 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
     return out;
   };
+  // 신식 사무실(대기 방 교무실 + 유리 칸막이로 이어진 교감실, T3-43): 방 쪽 벽에 나무 허리판이 없다(SPACES office '실제 모습')
+  const plainRects = floor.rooms.filter((r) => isHoldRoom(r.id) || r.partition || floor.rooms.some((q) => q.partition?.to === r.id)).map((r) => r.rect);
+  const plainAt = (x: number, z: number) => plainRects.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const wsSides = (sides: number[], probe: (s: number) => [number, number]) => sides.filter((s) => !plainAt(...probe(s)));
   for (const [k, solids] of hLines) {
     const z = k / 100;
     const thick = zKey(z) === zKey(SOUTH_Z) ? T + 0.1 : T;
@@ -346,7 +350,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
         const ch = chunkAt(mid);
         for (const g of holedWall('x', s0 - 0.03, s1 + 0.03, z, 0, H + 0.06, thick, holesFor(z, s0, s1).map(([a, b, c, d]) => [a + 0.03, b + 0.03, c, d] as [number, number, number, number]))) ch.batch.add('wall', g.translate(0, FY, 0));
-        if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, [-1, 1], [], FY);
+        if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, wsSides([-1, 1], (sd) => [mid, z + sd * 0.4]), [], FY);
         else if (zKey(z) === zKey(-1.5)) wainscot(ch.batch, 'x', s0, s1, z, [1], [], FY);
         else if (zKey(z) === zKey(SOUTH_Z)) wainscot(ch.batch, 'x', s0, s1, z, [-1], [], FY, 0.85);
       }
@@ -370,7 +374,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const H = hOf(ceilAt(x - 0.4, mz), ceilAt(x + 0.4, mz));
     const ch = chunkAt(x);
     for (const g of holedWall('z', z0 - 0.03, z1 + 0.03, x, 0, H + 0.06, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
-    if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, [-1, 1], [], FY);
+    if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, wsSides([-1, 1], (sd) => [x + sd * 0.4, mz]), [], FY);
   }
   // 유리 칸막이(T3-42): 사무실 사이 벽
   for (const r of floor.rooms) if (r.partition) buildPartition(ctx, chunkAt(r.partition.x + 0.1), r);

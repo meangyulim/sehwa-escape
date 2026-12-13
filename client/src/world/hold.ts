@@ -7,6 +7,8 @@ const def = buildingJson as unknown as BuildingDef;
 export const HOLD_ROOM_ID = def.holdRoomId;
 /** 대기 방 안에서 쓰는 조명 프리셋 키(lightPresets.json) */
 export const HOLD_PRESET = 'holdOffice';
+/** 대기 방과 유리 칸막이로 이어진 방(교감실, T3-43)의 프리셋: 유리 너머 호박빛이 드는 어두운 방 */
+export const HOLD_NEXT_PRESET = 'holdNext';
 
 export const isHoldRoom = (id: string): boolean => id === HOLD_ROOM_ID;
 

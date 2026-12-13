@@ -25,6 +25,8 @@ export function createMaterials() {
     floorCorr: std(PAL.floorCorr, 0.6, { pattern: 'terrazzo', noise: 0.1, noiseScale: 0.5, rough: 0.5 }),
     /** 회색 카펫·무광 장판(자습실·에듀테크실). 결 없이 고운 얼룩만, 광택 없음 */
     carpet: std(PAL.carpet, 0.97, { pattern: 'none', noise: 0.12, noiseScale: 3.2, contact: 0 }),
+    /** 교감실 흰 벽(T3-43). 무늬·결은 wall 과 같다 */
+    wallWhite: std(PAL.wallWhite, 0.92, { pattern: 'paint', noise: 0.05, noiseScale: 0.9, contact: 0.4 }),
     ceiling: std(PAL.ceiling, 0.95, { pattern: 'paint', noise: 0.05, contact: 0 }),
     /** 붉은 벽돌 바깥벽(계단실·화장실 돌출부, 별관). 복도 창 너머 가까운 층 */
     brick: std(PAL.brick, 0.9, { pattern: 'brick', noise: 0.08, noiseScale: 1.5, contact: 0 }),
@@ -36,6 +38,8 @@ export function createMaterials() {
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
     /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
     frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
+    /** 사무실 유리 칸막이 아랫단 젖빛 유리(T3-43): 우윳빛 반투명. 밤에는 교무실 호박빛이 비쳐 은은히 빛난다(rig.registerWarm) */
+    milkGlass: new THREE.MeshStandardMaterial({ color: 0xeeebe4, roughness: 0.85, metalness: 0, transparent: true, opacity: 0.8, depthWrite: false, emissive: 0xffa24a, emissiveIntensity: 0.22 }),
     /** 교무실(대기 방, T3-5)의 복도 쪽 창 시트지: 안쪽 호박색 불빛에 비쳐 빛나는 판. 발광 세기는 rig.registerWarm(밤 1, 낮 0) */
     warmFrost: new THREE.MeshStandardMaterial({ color: 0xe2dcd2, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, emissive: 0xff9a3a, emissiveIntensity: 1.2 }),
     /** 교무실 천장등 확산판·스탠드 갓(늘 켜짐, 랜턴과 같은 계열의 따뜻한 빛, ART_SIGNATURE 1절). 세기는 rig.registerWarm */
@@ -59,11 +63,11 @@ export function createMaterials() {
   };
   // 벽은 그림자 지도에 양면을 그린다(T3-41): 기본(뒷면만)이면 방 쪽 면 깊이가 저장돼 bias(−0.0008 × 깊이 범위 ≈ 8cm)만큼
   // 벽 밑·모서리로 달빛이 새어 바닥에 흰 줄이 났다. 양면이면 바깥 면이 가려 벽 두께(18cm)가 여유가 된다. 드로콜·삼각형 변화 없음
-  for (const k of ['wall', 'wainscot', 'brick'] as const) m[k].shadowSide = THREE.DoubleSide;
+  for (const k of ['wall', 'wallWhite', 'wainscot', 'brick'] as const) m[k].shadowSide = THREE.DoubleSide;
   // 타일 텍스처(docs/ASSETS.md 텍스처 표, Codex 생성 대기). 파일이 있으면 자동으로 입힌다. tile = 한 장이 덮는 m
   const TEX: [keyof typeof m, string, number][] = [
     ['floorWood', 'tex-floor-wood.webp', 1.2], ['floorCorr', 'tex-floor-corridor.webp', 1.2],
-    ['wall', 'tex-wall-paint.webp', 2.0], ['ceiling', 'tex-wall-paint.webp', 2.0],
+    ['wall', 'tex-wall-paint.webp', 2.0], ['wallWhite', 'tex-wall-paint.webp', 2.0], ['ceiling', 'tex-wall-paint.webp', 2.0],
     ['wainscot', 'tex-wood-panel.webp', 1.0],
   ];
   const loader = new THREE.TextureLoader();

@@ -53,7 +53,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   const rig = new LightRig(scene, camera, renderer, quality.tier);
   const post = new Post(renderer, scene, camera, quality.tier);
   // 교무실(대기 방)의 따뜻한 빛: 밤에만(warmK). 창 시트지·천장등·스탠드 갓
-  for (const m of [materials.warmFrost, materials.officeGlow]) rig.registerWarm(m);
+  for (const m of [materials.warmFrost, materials.officeGlow, materials.milkGlass]) rig.registerWarm(m);
   const chars: Character[] = [];
 
   const pixelRatio = (t: Tier) => Math.min(window.devicePixelRatio, t === 'high' ? 1.5 : 1);
