@@ -160,15 +160,20 @@ describe('② teacher PIN limits and room cap', () => {
     send(back.s, { t: 'hello', room: t.code, name: '', role: 'teacher', token: t.c.last('welcome')!.token });
     expect(back.c.last('welcome')?.role).toBe('teacher');
   });
-  it('room cap: MAX_ROOMS rooms, then error full; a stuck random source still yields distinct codes (no endless loop)', () => {
+  it('one class per server (T3-17): many PIN teachers share one room; a stuck random source still yields a new code for the next game', () => {
     hub = new Hub({ teacherPin: '4321', newToken: () => `tok${++tok}`, random: () => 0 });
     const codes = new Set<string>();
-    for (let i = 0; i < SRV.MAX_ROOMS; i++) codes.add(teacher().code);
-    expect(codes.size).toBe(SRV.MAX_ROOMS);
-    const x = connect();
-    send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321' });
-    expect(x.c.last('error')?.code).toBe('full');
-    expect(hub.rooms.size).toBe(SRV.MAX_ROOMS);
+    for (let i = 0; i < SRV.MAX_ROOMS + 2; i++) codes.add(teacher().code);
+    expect(codes.size).toBe(1);
+    expect(hub.rooms.size).toBe(1);
+    const t = teacher();
+    for (let g = 0; g < 3; g++) {
+      const before = hub.current!.code;
+      send(t.s, { t: 'admin', cmd: 'end' });
+      send(t.s, { t: 'admin', cmd: 'new' });
+      expect(t.c.last('welcome')!.room).not.toBe(before);   // 바로 앞 판과는 늘 다른 번호(옛 token 과 섞이지 않게 옛 방은 지운다)
+      expect(hub.rooms.size).toBe(1);
+    }
   });
   it('clientIp trusts CF-Connecting-IP only from the local tunnel', () => {
     expect(clientIp('127.0.0.1', '203.0.113.5')).toBe('203.0.113.5');

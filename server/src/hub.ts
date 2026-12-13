@@ -1,7 +1,7 @@
-// 접속 관리: hello(입장·교사 PIN·token 재접속), 방 만들기·라우팅, 메시지 속도 제한, 하트비트, 방 정리.
+// 접속 관리: hello(입장·교사 PIN·token 재접속), 지금 수업 방(T3-17: 서버에 하나, 방 코드 없음)·새 판, 메시지 속도 제한, 하트비트, 방 정리.
 // ws 를 직접 모른다 — index.ts 가 Conn 으로 감싸 넘긴다(테스트는 가짜 Conn).
 import { RULES } from '@sehwa/shared/constants';
-import { CLOSE, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
+import { CLOSE, TEACHER_ID, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
 import { Room, type Conn, type Session } from './room';
 import { SRV } from './tuning';
 import { cleanName, parseC2S } from './validate';
@@ -24,6 +24,8 @@ export interface HubOptions {
 
 export class Hub {
   readonly rooms = new Map<string, Room>();
+  /** 지금 수업(T3-17). 학생 hello 는 모두 여기로. 없거나 끝난 판이면 학생은 error noClass 로 기다린다 */
+  current: Room | null = null;
   /** token → 방 코드·플레이어 id(0 = 교사). 판이 끝나도 방이 지워질 때까지 남는다 */
   readonly tokens = new Map<string, { code: string; pid: number }>();
   private readonly pending = new Set<Link>();
@@ -66,6 +68,7 @@ export class Hub {
     const m = parseC2S(raw);
     if (!m) return;
     if (m.t === 'hello') return this.hello(s, m, now);
+    if (m.t === 'admin' && m.cmd === 'new' && s.room && s.pid === TEACHER_ID) return this.newGame(s, s.room, m.arg, now);
     if (s.room) s.room.handle(s, m, now);
   }
 
@@ -115,11 +118,14 @@ export class Hub {
       }
     }
     if (m.role === 'teacher') return this.teacherHello(s, m, now);
-    const room = this.rooms.get(m.room);
-    if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
+    // 학생: hello.room 은 무시하고 지금 수업으로(T3-17)
     const name = cleanName(m.name);
     if (!name) return this.reply(s, { t: 'error', code: 'badName', msg: '이름은 1~8자, 바른 말로 써 주세요' });
-    if (room.phase === 'ended') return this.reply(s, { t: 'error', code: 'notAllowed', msg: '이미 끝난 판이에요' });
+    const room = this.current;
+    if (!room || room.phase === 'ended') {
+      s.openedAt = now;   // 기다리는 동안 다시 보내는 hello 마다 hello 시간 제한을 새로 센다
+      return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
+    }
     if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
     const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
@@ -145,14 +151,46 @@ export class Hub {
       return;
     }
     this.pinFails.delete(ip);
-    let room: Room | null | undefined;
-    if (m.room === '') {
-      room = this.createRoom(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
-      if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '서버에 방이 너무 많아요. 잠시 뒤에 다시 해 보세요' });
-    } else room = this.rooms.get(m.room);
-    if (!room) return this.reply(s, { t: 'error', code: 'roomNotFound', msg: '그런 방이 없어요' });
+    // 끝나지 않은 지금 수업이 있으면 거기에 붙고, 없으면 새로 연다(T3-17). hello.room 은 무시
+    const room = this.openClass(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
+    if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '지금은 수업을 열 수 없어요. 잠시 뒤에 다시 해 보세요' });
+    this.addTeacher(room, s);
+  }
+
+  /** 교사 admin new(T3-17): 끝난 판 다음 새 판. 지금 수업의 끝난 판에서만 */
+  private newGame(s: Link, room: Room, arg: string | number | undefined, now: number): void {
+    if (room !== this.current || room.phase !== 'ended') return this.reply(s, { t: 'error', code: 'notAllowed', msg: '판이 끝난 뒤에 새 판을 열 수 있어요' });
+    const teams = typeof arg === 'number' && Number.isInteger(arg) ? arg : room.teams;
+    if (!this.openClass(room.mode, teams, now)) this.reply(s, { t: 'error', code: 'full', msg: '지금은 새 판을 열 수 없어요' });
+  }
+
+  /** 지금 수업을 돌려준다. 없거나 끝난 판이면 새 방을 열고, 끝난 판에 붙어 있던 연결(교사·학생)은 새 방으로 옮긴다.
+   *  옛 방은 바로 지운다 — 끊겨 있던 학생의 옛 token 은 사라져 다음 hello 때 새로 들어온다 */
+  private openClass(mode: RoomMode, teams: number, now: number): Room | null {
+    const old = this.current;
+    if (old && old.phase !== 'ended') return old;
+    const room = this.createRoom(mode, teams, now);
+    if (!room) return null;
+    this.current = room;
+    if (!old) return room;
+    const teachers = [...old.teachers];
+    const students = [...old.players.values()].filter((p) => p.sess).map((p) => ({ name: p.name, sess: p.sess! }));
+    for (const t of teachers) old.detach(t, now);
+    for (const st of students) old.detach(st.sess, now);
+    this.dropRoom(old);
+    for (const t of teachers) this.addTeacher(room, t);
+    for (const st of students) {
+      if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) { st.sess.conn.close(CLOSE.TIMEOUT); continue; }
+      const token = this.opts.newToken();
+      const p = room.addPlayer(st.name, token, st.sess, now);
+      this.tokens.set(token, { code: room.code, pid: p.id });
+    }
+    return room;
+  }
+
+  private addTeacher(room: Room, s: Session): void {
     const token = this.opts.newToken();
-    this.tokens.set(token, { code: room.code, pid: 0 });
+    this.tokens.set(token, { code: room.code, pid: TEACHER_ID });
     room.addTeacher(s, token);
   }
 
@@ -165,7 +203,7 @@ export class Hub {
     }
   }
 
-  /** 4자리 숫자 방 코드 (ARCHITECTURE 4절). 방이 MAX_ROOMS 개면 null. 무작위로 몇 번 뽑고 안 되면 빈 코드를 차례로 찾는다 */
+  /** 4자리 숫자 방 코드 (ARCHITECTURE 4절, T3-17부터는 서버 안쪽 판 번호). 방이 MAX_ROOMS 개면 null. 무작위로 몇 번 뽑고 안 되면 빈 코드를 차례로 찾는다 */
   createRoom(mode: RoomMode, teams: number, now: number): Room | null {
     if (this.rooms.size >= SRV.MAX_ROOMS) return null;
     const rnd = this.opts.random ?? Math.random;
@@ -179,6 +217,7 @@ export class Hub {
 
   private dropRoom(room: Room): void {
     this.rooms.delete(room.code);
+    if (this.current === room) this.current = null;
     for (const [t, rec] of this.tokens) if (rec.code === room.code) this.tokens.delete(t);
   }
 

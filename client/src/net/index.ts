@@ -34,7 +34,9 @@ export interface NetDeps {
 }
 
 export interface GameNet {
-  /** Opens the socket. Resolves when open, rejects if it cannot open. Send hello after this. */
+  /** Opens the socket. Resolves when open, rejects if it cannot open. Send hello after this.
+   *  One class per server (T3-17): hello needs no room code. If no class is open yet the server answers error noClass and this
+   *  module sends the same hello again every CLASS_RETRY_MS (reconnecting if the socket drops) until welcome — the UI only shows a wait message. */
   connect(url: string): Promise<void>;
   /** Sends if open, otherwise drops (pose and the like are resent anyway). A hello is remembered (never its pin) for reconnecting. */
   send(m: C2S): void;
@@ -67,8 +69,10 @@ const OPEN = 1;
  *  do not all come back in the same instant), forever until welcome or a CLOSE code. */
 export const RETRY_MS = 500;
 export const RETRY_MAX_MS = 5000;
+/** While the server says noClass (no class open yet, T3-17), the hello is sent again this often. */
+export const CLASS_RETRY_MS = 3000;
 
-interface Saved { room: string; role: Hello['role']; token: string }
+interface Saved { role: Hello['role']; token: string }
 
 export function createNet(deps: NetDeps): GameNet {
   const handlers = new Map<string, Set<Handler>>();
@@ -79,6 +83,9 @@ export function createNet(deps: NetDeps): GameNet {
   let stopped = false;
   let tries = 0;
   let timer: unknown = null;
+  let classTimer: unknown = null;     // noClass: next hello retry
+  let waitingClass = false;
+  let room: string | null = null;     // welcome.room of the current game (changes on a new game, admin new)
   let teams: number = RULES.MAX_TEAMS;
   let offset: number | null = null;
   const snaps: Snap[] = [];
@@ -88,7 +95,7 @@ export function createNet(deps: NetDeps): GameNet {
   function load(): Saved | null {
     try {
       const v = JSON.parse(deps.storage?.getItem(TOKEN_KEY) ?? 'null') as Saved | null;
-      return v && typeof v.token === 'string' && typeof v.room === 'string' ? v : null;
+      return v && typeof v.token === 'string' && (v.role === 'student' || v.role === 'teacher') ? v : null;
     } catch { return null; }
   }
   function save(v: Saved | null) {
@@ -99,9 +106,13 @@ export function createNet(deps: NetDeps): GameNet {
     switch (m.t) {
       case 'welcome':
         welcomed = true; tries = 0; teams = m.teams;
+        waitingClass = false;
+        if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
         snaps.length = 0; offset = null;
-        if (hello) hello = { t: 'hello', room: m.room, name: hello.name, role: m.role, token: m.token };
-        save({ room: m.room, role: m.role, token: m.token });
+        if (hello) hello = { t: 'hello', name: hello.name, role: m.role, token: m.token };
+        save({ role: m.role, token: m.token });
+        if (room !== null && room !== m.room) watchWant = null;   // new game (admin new): the old target is gone
+        room = m.room;
         watching = null;
         if (m.role === 'teacher' && watchWant && ws && ws.readyState === OPEN) ws.send(JSON.stringify({ t: 'watch', target: watchWant } satisfies C2S));
         break;
@@ -113,9 +124,18 @@ export function createNet(deps: NetDeps): GameNet {
         break;
       case 'error':
         // A reconnect into a room that is gone (server restart, room cleaned up): forget the dead token so the next hello is fresh.
-        if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin')) {
+        if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin' || m.code === 'noClass')) {
           save(null);
-          if (hello?.token) hello = { t: 'hello', room: hello.room, name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams };
+          if (hello?.token) hello = { t: 'hello', name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams };
+        }
+        // No class yet (T3-17): ask again on the same socket in a while
+        if (!welcomed && m.code === 'noClass' && hello && !stopped) {
+          waitingClass = true;
+          if (classTimer !== null) deps.cancel(classTimer);
+          classTimer = deps.later(() => {
+            classTimer = null;
+            if (!stopped && !welcomed && hello && ws && ws.readyState === OPEN) ws.send(JSON.stringify(hello));
+          }, CLASS_RETRY_MS);
         }
         break;
       case 'snap':
@@ -152,7 +172,10 @@ export function createNet(deps: NetDeps): GameNet {
       if (!opened && reject) return reject(new Error('connect failed'));
       // kicked / teacher token no longer valid / room cleaned up after the game: the saved token is useless
       if (e.code === CLOSE.KICKED || e.code === CLOSE.BAD_PIN || e.code === CLOSE.TIMEOUT) save(null);
-      if (stopped || e.code >= 4000 || !hello?.token || (!was && tries === 0)) return;
+      if (stopped || e.code >= 4000) return;
+      // reconnect with the token, or keep waiting for the class (noClass) on a fresh socket
+      if (!waitingClass && (!hello?.token || (!was && tries === 0))) return;
+      if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
       const wait = Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** tries++) * (0.5 + 0.5 * (deps.random ?? Math.random)());
       timer = deps.later(() => { timer = null; if (!stopped) open(); }, wait);
     };
@@ -160,17 +183,19 @@ export function createNet(deps: NetDeps): GameNet {
 
   const api: GameNet = {
     connect(u: string) {
-      url = u; stopped = false; watchWant = null; watching = null;
+      url = u; stopped = false; watchWant = null; watching = null; waitingClass = false; room = null;
       if (timer !== null) { deps.cancel(timer); timer = null; }
+      if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
       if (ws) { const old = ws; ws = null; old.close(); }
       return new Promise<void>((resolve, reject) => open(resolve, reject));
     },
     send(m: C2S) {
       if (m.t === 'hello') {
+        // one class per server (T3-17): a saved token of the same role is tried first; the server treats an unknown one as a fresh join
         const saved = load();
-        const token = m.token ?? (saved && m.room !== '' && saved.room === m.room && saved.role === m.role ? saved.token : undefined);
-        hello = { t: 'hello', room: m.room, name: m.name, role: m.role, token, mode: m.mode, teams: m.teams };
-        m = { ...m, token };
+        const token = m.token ?? (saved && saved.role === m.role ? saved.token : undefined);
+        hello = { t: 'hello', name: m.name, role: m.role, token, mode: m.mode, teams: m.teams };
+        m = { ...hello, ...(m.pin !== undefined ? { pin: m.pin } : {}) };
       }
       if (ws && ws.readyState === OPEN) ws.send(JSON.stringify(m));
     },
@@ -190,8 +215,9 @@ export function createNet(deps: NetDeps): GameNet {
     get watching() { return watching; },
     get connected() { return welcomed && ws !== null; },
     close() {
-      stopped = true;
+      stopped = true; waitingClass = false;
       if (timer !== null) { deps.cancel(timer); timer = null; }
+      if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
       const s = ws; ws = null; welcomed = false;
       s?.close();
     },

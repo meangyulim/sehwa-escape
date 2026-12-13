@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { NET, RULES } from '@sehwa/shared/constants';
 import { CLOSE, type C2S, type S2C } from '@sehwa/shared/protocol';
-import { RETRY_MS, createNet, type GameNet, type SocketLike } from './index';
+import { CLASS_RETRY_MS, RETRY_MS, createNet, type GameNet, type SocketLike } from './index';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 let rnd = 0.999;
 
-async function join(hello: C2S = { t: 'hello', room: '1234', name: '가', role: 'student' }) {
+async function join(hello: C2S = { t: 'hello', name: '가', role: 'student' }) {
   const p = net.connect('ws://test');
   last().open();
   await p;
@@ -100,23 +100,28 @@ describe('net (CONTRACTS 1)', () => {
     advance(RETRY_MS);
     expect(sockets).toHaveLength(3);
     last().open();
-    expect(last().sent[0]).toEqual({ t: 'hello', room: '1234', name: '가', role: 'student', token: 'tok-a' });
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '가', role: 'student', token: 'tok-a' });
     last().push(welcome());
     expect(net.connected).toBe(true);
   });
-  it('never stores or resends the teacher pin; reload reuses the tab token for the same room', async () => {
+  it('never stores or resends the teacher pin; reload reuses the tab token of the same role', async () => {
     const p = net.connect('ws://t'); last().open(); await p;
-    net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999', teams: 4 });
+    net.send({ t: 'hello', name: '교사', role: 'teacher', pin: '9999', teams: 4 });
     expect(last().sent[0]).toMatchObject({ pin: '9999', teams: 4 });
     last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
     expect([...store.values()].join()).not.toContain('9999');
     last().drop(1006); advance(RETRY_MS); last().open();
-    expect(last().sent[0]).toEqual({ t: 'hello', room: '5555', name: '교사', role: 'teacher', token: 'tok-t' });
-    // a fresh page in the same tab typing the same room code
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '교사', role: 'teacher', token: 'tok-t' });
+    // a fresh page in the same tab (one class per server, T3-17: no room code to match)
     net.close();
     const q = net.connect('ws://t'); last().open(); await q;
-    net.send({ t: 'hello', room: '5555', name: '교사', role: 'teacher', pin: '1' });
-    expect(last().sent[0]).toMatchObject({ token: 'tok-t' });
+    net.send({ t: 'hello', name: '교사', role: 'teacher', pin: '1' });
+    expect(last().sent[0]).toMatchObject({ token: 'tok-t', pin: '1' });
+    // the same tab entering as a student does not use the teacher token
+    net.close();
+    const r = net.connect('ws://t'); last().open(); await r;
+    net.send({ t: 'hello', room: '5555', name: '가', role: 'student' });
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '가', role: 'student' });
   });
   it('no reconnect after a CLOSE code; kicked forgets the token', async () => {
     await join();
@@ -141,7 +146,7 @@ describe('net (CONTRACTS 1)', () => {
   });
   it('a dead teacher token is forgotten: BAD_PIN close, or roomNotFound before welcome (T2-5a ③)', async () => {
     const p = net.connect('ws://t'); last().open(); await p;
-    net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999' });
+    net.send({ t: 'hello', name: '교사', role: 'teacher', pin: '9999' });
     last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
     expect(store.size).toBe(1);
     last().drop(1006); advance(RETRY_MS); last().open();
@@ -157,7 +162,58 @@ describe('net (CONTRACTS 1)', () => {
     last().push({ t: 'error', code: 'roomNotFound', msg: '' });
     expect(store.size).toBe(0);
     net.send({ t: 'hello', room: '1234', name: '가', role: 'student' });
-    expect(last().sent.at(-1)).toEqual({ t: 'hello', room: '1234', name: '가', role: 'student', token: undefined });
+    expect(last().sent.at(-1)).toEqual({ t: 'hello', name: '가', role: 'student' });
+  });
+  it('noClass (T3-17): forgets the token, resends the same hello every CLASS_RETRY_MS until welcome, also across a dropped socket', async () => {
+    store.set('sehwa.session', JSON.stringify({ role: 'student', token: 'old' }));
+    const p = net.connect('ws://s'); last().open(); await p;
+    net.send({ t: 'hello', name: '가', role: 'student' });
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '가', role: 'student', token: 'old' });
+    last().push({ t: 'error', code: 'noClass', msg: '' });
+    expect(store.size).toBe(0);
+    advance(CLASS_RETRY_MS - 1);
+    expect(last().sent).toHaveLength(1);
+    advance(1);
+    expect(last().sent.at(-1)).toEqual({ t: 'hello', name: '가', role: 'student' });
+    last().push({ t: 'error', code: 'noClass', msg: '' });
+    last().drop(1006);                     // Wi-Fi blip while waiting: a new socket, same hello
+    advance(RETRY_MS);
+    expect(sockets).toHaveLength(2);
+    last().open();
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '가', role: 'student' });
+    last().push(welcome());
+    expect(net.connected).toBe(true);
+    advance(CLASS_RETRY_MS * 3);
+    expect(last().sent).toHaveLength(1);   // no more retries after welcome
+    expect(sockets).toHaveLength(2);
+  });
+  it('noClass retry stops on close(); a CLOSE code while waiting does not reconnect', async () => {
+    const p = net.connect('ws://s'); last().open(); await p;
+    net.send({ t: 'hello', name: '가', role: 'student' });
+    last().push({ t: 'error', code: 'noClass', msg: '' });
+    net.close();
+    advance(CLASS_RETRY_MS * 2);
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]!.sent).toHaveLength(1);
+    const q = net.connect('ws://s'); last().open(); await q;
+    net.send({ t: 'hello', name: '가', role: 'student' });
+    last().push({ t: 'error', code: 'noClass', msg: '' });
+    last().drop(CLOSE.TIMEOUT);
+    advance(CLASS_RETRY_MS * 2);
+    expect(sockets).toHaveLength(2);
+  });
+  it('new game (admin new, T3-17): a second welcome with a new room saves the new token and drops the old watch target', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', name: '교사', role: 'teacher', pin: '9' });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t', room: '5555', pos: null }));
+    net.watch({ p: 3 });
+    last().push({ t: 'watching', target: { p: 3 }, world: 0 });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t2', room: '6666', pos: null }));
+    expect(JSON.parse(store.get('sehwa.session')!)).toEqual({ role: 'teacher', token: 'tok-t2' });
+    last().drop(1006); advance(RETRY_MS); last().open();
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '교사', role: 'teacher', token: 'tok-t2' });
+    last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t2', room: '6666', pos: null }));
+    expect(last().sent.filter((m) => m.t === 'watch')).toHaveLength(0);
   });
   it('teacher watch/unwatch: sends watch, snaps feed getInterpolated, resent after reconnect, gone clears it (T3-16)', async () => {
     const p = net.connect('ws://t'); last().open(); await p;

@@ -354,6 +354,20 @@
   기본값(총괄): 관전 화면에는 학생의 퍼즐 종이·HUD를 띄우지 않고 3D 세계만 보인다(교실 TV에 띄워도 다른 조에 답이 새지 않게). GDD 반영은 다음 planner 호출 때 함께.
   결과 ①(12/13, server-dev): C `watch {target: {p}|{c}|null}` → S `watching {target, world, gone?}` + objs, 대상 세계·층 snap(학생과 같은 문자열·틱, 교사에게는 혼자 층 2Hz 줄이기 없음)·obj, 졸음 대상은 계속·강퇴/세계 소멸은 gone, 연결 단위(net이 재접속 뒤 다시 보냄). net `watch()`·`unwatch()`·`watching`. 테스트 +7(서버 6·net 1), typecheck·test 265·build·lint 통과. load 5분(PORT 18787, `--watch` 추가): 관전 없음 틱 평균 1.95·최대 4.64ms / 관전 1명 2.02·4.67ms(관전 snap 9.3/s, 대상 16번 바꿈). 첫 관전 회차는 중간 4샘플 최대 6.4~7.4ms였으나 재측정에서 재현 안 됨(기계 잡음으로 봄).
   총괄 확인 ①(12/13): 변경은 server·shared·net·CONTRACTS·TASKS·tools/stage3-check.ts(--watch)뿐, typecheck·test 265·lint 다시 돌려 통과.
+- [ ] **T3-17 방 코드 없애기: 한 수업 = 한 방 (선생님 직접 결정 12/13)** (① 완료) · ① server-dev(opus) → ② Codex H-21(ui/, H-20 뒤)
+  읽기: CONTRACTS 3절 1번(교사·학생 hello, 재접속, PIN 시도 제한, 방 20개), shared/protocol.ts `hello`·`welcome`·`error`.
+  선생님 결정: 교사 PIN만 남기고 학생의 방 코드 입력은 없앤다. 모두 같은 수업에 들어온다고 본다. 중간 참여는 허용(지금 규칙 그대로: 밤에 처음 온 학생은 인원 적은 조 → 그 조 5층 시작 교실 앞).
+  ① (server-dev) 서버에 '지금 수업' 방은 하나만: 교사가 PIN으로 들어오면 끝나지 않은 수업 방이 있으면 거기에 붙고, 없으면 새로 만든다. 판이 끝난 뒤 교사가 새 판을 열 수 있는 길(예: admin 명령)을 계약에 둔다. 학생 `hello`는 방 코드 없이 → 지금 수업에 들어감, 수업이 없으면 기다리라는 오류(새 코드, 클라가 몇 초마다 다시 시도할 수 있게). 기존 room 필드가 오면 무시하거나 그대로 받아도 됨(옛 클라 호환 여부는 server-dev 판단, 계약에 적기). 재접속 token·PIN 제한은 그대로. client/src/net의 hello도 맞춘다. 학생 밤 시작 자리·교무부장님 출발 자리가 판마다 고정인지(5층 3-n반 앞 / 2층 교무실) 테스트로 못 박는다.
+  완료 기준(①): 테스트(수업 없음 → 대기 오류, 교사 생성 → 학생 입장, 교사 재접속은 같은 방, 판 끝 → 새 판, 중간 참여 자리), typecheck·test·build·lint, CONTRACTS 3절 1번·계약 변경 기록. 8787은 상시 서버가 쓰므로 시험은 다른 PORT.
+  ② (Codex H-21, H-20 뒤) 입장 화면에서 방 코드 칸 없애기, 교사 화면의 방 코드 표시 정리, '수업이 아직 안 열림' 대기 문구(lines.json ui).
+  결과 ①(12/13, server-dev): [x] 서버 지금 수업 하나(Hub.current), 교사 PIN = 붙기/없거나 끝났으면 새로, 학생 hello 방 코드 무시 → 없으면 `error noClass`(net이 3초마다 재시도), 새 판 = 교사 `admin new`(ended만, 연결된 사람 모두 새 방 lobby로 옮김). hello.room 선택·무시(옛 클라 호환). 테스트 room.test 'one class per server' 6개(밤 시작 자리·교무실 출발 판마다 고정 포함)·net.test 실제 ws·client net 3개, typecheck·test 277·build·lint 통과. `ui.noClass` 임시 문구 넣음(② 다듬기). ②가 할 일: entry의 방 코드 칸·교사 방 코드 표시 제거, noClass 대기 화면, 판 끝 화면에 '새 판'(admin new) 버튼, 다른 room의 welcome이 다시 오면 낮 대기실로.
+  총괄 확인 ①(12/13): server·shared·net 테스트 258 통과(전체는 server-dev 277), typecheck 오류 0. lines.json은 ui.noClass 한 줄만 이 커밋에(나머지는 H-20 몫).
+- [ ] **T3-18 시작 흐름 다시 짜기 (Q-11, 선생님 직접 결정)** · planner(fable)
+  보고 첫 줄에 지금 쓰는 모델 이름. 읽기: PLANNING_INBOX Q-11, GDD 3-1·4·8절, STORY 4-1·5절(B0), PLANNING_INBOX P-23·P-25, TASKS T3-17.
+  할 일: Q-11의 ①~⑤에 답해 새 P-번호로 PLANNING_INBOX에 적고, GDD·STORY의 해당 절을 고친다. 선생님 결정(시작 전 3D 없음·대기 화면에서 조·낮은 시작 애니메이션으로·스폰 고정·중간 참여)은 바꾸지 않고 그 안에서 설계한다. 구현 작업은 TASKS에 새 항목으로(서버 계약 → 대기 화면 UI → 시작 애니메이션 순, 담당 구역은 COLLAB 표대로). 코드는 고치지 않는다.
+  완료 기준: P-번호 1개, GDD·STORY 고친 절 목록, 새 TASKS 항목, Q-11 체크.
+- [ ] **T3-19 손글씨 글꼴·입장 화면 그림 (선생님 직접 요청 12/13)** · Codex Astra H-21(글꼴) → H-22(그림)
+  선생님 승인: 나눔펜·개구 손글씨 글꼴 내려받기(총괄이 받아 둠 `C:\Users\LIM\sehwa-fonts\`, 저장소 밖), 둘을 비교 캡처한 뒤 하나로. 입장 화면에 그림(ASSETS.md 절차, 원래 T5-0의 타이틀 그림을 당겨 옴).
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
@@ -445,3 +459,4 @@
 - 12/13 · T3-5 art(CONTRACTS 1절): `CharState`에 `'sit'`, `Carry`에 `'mug'`·`'none'`(학생용, 시간대 API는 교무부장님만 바꿈), `Character.setLowTier`(art 내부) / world `LampSpot{k,kOut,range,warm}`·`FloorCtx.warmSpill`, `world/hold.ts`(대기 방 id·대기석·탁자 방향) / dev `?mode=world`에 `hold`·`seatcam`·`eye`·`open`·`tod`, world-tour 8번째 칸 = 덧붙일 쿼리 · P-24 ① · art-director
 - 12/13 · T3-4 types `HideSpot.capacity`(필수)·`BuildingDef.holdSeats?: {u,v}[]`·`BuildingDef.hideCapacity?: Partial<Record<RoomType, number>>` / layout `HIDE_CAPACITY_DEFAULT`(1)·`holdSeats(layout, def)`·`hideCapacity(floor, spot)` / building.json `holdRoomId` 3f-rights → `2f-main-office`, `holdSeats` 8자리, `hideCapacity {wc:2, hall:4}` / CONTRACTS 3절 4번(은신처 하나에 한 사람 → 정원, 조 무관, `ui.hideFull`)·6번(대기 방·대기석) · P-24 ①, Q-8 · integrator
 - 12/13 · T3-16 protocol: 타입 `WatchTarget`(`{p: id}`|`{c: 세계}`), C `watch {target: WatchTarget|null}`(교사만), S `watching {target, world, gone?}` / CONTRACTS 3절 1번 '교사 관전'(snap·objs·obj 받음, 졸음 대상은 계속, 강퇴·세계 소멸은 gone, 연결 단위) + 1절 net `watch()`·`unwatch()`·`watching`
+- 12/13 · T3-17 protocol: C `hello.room` 선택·무시(옛 클라 호환), C `admin cmd 'new'`(arg = 조 수, ended 때만 새 판, 연결된 교사·학생 옮김), S `error code 'noClass'`(지금 수업 없음·끝남, 연결 유지) / client net `CLASS_RETRY_MS`(3초 재시도), Saved token에서 room 빠짐(같은 role이면 첨부) / data/lines.json `ui.noClass` / CONTRACTS 1절 net·3절 1번(한 수업 = 한 방, 교사·학생 hello, 새 판, 시작 자리 고정, 방 20개 → 하나) · 선생님 결정 · server-dev

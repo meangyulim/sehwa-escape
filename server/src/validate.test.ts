@@ -8,7 +8,12 @@ describe('parseC2S', () => {
   it('accepts well-formed messages and copies only known fields', () => {
     expect(parseC2S({ t: 'pose', f: '3F', x: 1, z: 0, yaw: 0, run: 0, crouch: 1, evil: 1 })).toEqual({ t: 'pose', f: '3F', x: 1, z: 0, yaw: 0, run: 0, crouch: 1 });
     expect(parseC2S({ t: 'interact', id: 'd1', action: 'open' })).toEqual({ t: 'interact', id: 'd1', action: 'open' });
-    expect(parseC2S({ t: 'hello', room: '1234', name: 'a', role: 'student' })).toMatchObject({ t: 'hello', room: '1234' });
+    // room 은 옛 클라 호환으로 받기만 하고 버린다(T3-17). 없어도 된다
+    expect(parseC2S({ t: 'hello', room: '1234', name: 'a', role: 'student' })).toMatchObject({ t: 'hello', name: 'a', role: 'student' });
+    expect(parseC2S({ t: 'hello', room: '1234', name: 'a', role: 'student' })).not.toHaveProperty('room');
+    expect(parseC2S({ t: 'hello', name: 'a', role: 'student' })).toMatchObject({ t: 'hello', name: 'a' });
+    expect(parseC2S({ t: 'hello', room: 12, name: 'a', role: 'student' })).toBeNull();
+    expect(parseC2S({ t: 'admin', cmd: 'new', arg: 4 })).toEqual({ t: 'admin', cmd: 'new', arg: 4 });
   });
   it('rejects garbage', () => {
     for (const m of [null, 1, 'x', [], {}, { t: 'nope' },

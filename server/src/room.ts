@@ -418,6 +418,7 @@ export class Room {
         this.setPhase('playing');
         return this.shiftTimers(now - this.pausedAt);
       case 'end': return this.phase === 'ended' ? bad() : this.end(now);
+      case 'new': return bad();   // 새 판은 Hub 가 받는다(T3-17). 여기 오면 지금 수업이 아닌 방
       case 'kick': {
         const p = this.players.get(Number(arg));
         return p ? this.kick(p, now) : bad();

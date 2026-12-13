@@ -9,7 +9,7 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -24,13 +24,13 @@ export function parseC2S(raw: unknown): C2S | null {
   const m = raw as Obj;
   switch (m.t) {
     case 'hello': {
-      if (!isStr(m.room, 8) || !isStr(m.name, 64)) return null;
+      if ((m.room !== undefined && !isStr(m.room, 8)) || !isStr(m.name, 64)) return null;   // room: 옛 클라 호환, 무시(T3-17)
       if (m.role !== 'student' && m.role !== 'teacher') return null;
       if (m.token !== undefined && !isStr(m.token, 64)) return null;
       if (m.pin !== undefined && !isStr(m.pin, 64)) return null;
       if (m.mode !== undefined && m.mode !== 'shared' && m.mode !== 'separate') return null;
       if (m.teams !== undefined && !isInt(m.teams)) return null;
-      return { t: 'hello', room: m.room, name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined };
+      return { t: 'hello', name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined };
     }
     case 'team':
       return isInt(m.team) ? { t: 'team', team: m.team } : null;

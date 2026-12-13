@@ -186,3 +186,15 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 구역: `client/src/ui/`(css 포함), `data/lines.json`의 `ui.*` 새 키, 폰트 다시 만들기(`npx tsx tools/fonts.ts`). 관전 화면을 띄우려고 `client/src/main.ts`의 모드 연결이 꼭 필요하면 최소한으로만 고치고 결과에 적는다. server·shared·net·world·chaser·art는 고치지 않는다(인터페이스로만 쓴다).
 할 일: ① 교사 단면도·펼친 층 평면도에서 학생 점이나 이름, 교무부장님 점을 누르면 3D 관전 화면으로: 대상의 층을 학생 화면과 같은 월드·조명으로 그리고, 대상 뒤 위쪽에서 부드럽게 따라가는 3인칭 카메라(벽이 사이에 끼면 카메라를 당겨 벽을 뚫지 않게). 대상이 계단으로 층을 옮기면 화면도 따라간다. ② 위쪽 띠: 대상 이름·조·층·상태(숨음·잡힘 등), ◀ ▶로 다른 학생, '교무부장님' 버튼(separate 밤이면 조 세계 고르기), '지도로'(PC는 Esc). 구석에 작은 단면도를 남겨 다른 점을 누르면 바로 바꾼다. ③ 학생의 퍼즐 종이·HUD는 띄우지 않는다(교실 TV에 띄워도 답이 새지 않게). 잡힌 학생은 지금처럼 앉아서 머그. 상태 아이콘(♪?!)은 교사 화면 평면도 규칙대로 관전 화면에서도 대상 위에 작게 보여도 된다. ④ 지도 화면일 때는 3D 그리기를 멈춰 교사 기기 부담을 없앤다. 관전 중 중급 태블릿 30fps.
 완료 기준: 로컬 서버 + 교사 탭 + 학생 2탭(또는 봇)으로 캡처 `tools/out/spectate/` — 3층 학생 따라가기, 계단으로 다른 층 따라가기, 교무부장님 따라가기, 지도로 돌아온 화면, 태블릿 크기 1장. 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음(main.ts를 고쳤으면 결과에 적기). 새 글자는 결과에 적기. 임시 TEACHER_PIN은 환경변수로만, 띄운 프로세스는 끝나면 끈다(8787은 상시 서버가 쓰므로 다른 포트로).
+
+## H-21 [Codex Astra 6.3] 방 코드 칸 없애기 + 손글씨 글꼴 (T3-17 ②, T3-19) — 상태: 대기(H-20과 T3-17 ① server-dev 뒤)
+읽기: docs/TASKS.md T3-17(① 결과 줄 포함)·T3-19, docs/CONTRACTS.md 3절 1번, docs/STYLE.md 6절(글꼴 줄 94), docs/ART_SIGNATURE.md 4절, docs/LICENSES.md, tools/fonts.ts 머리 주석
+구역: `client/src/ui/`(css 포함), `data/lines.json` ui 새 키, `tools/fonts.ts`, `client/src/ui/fonts/`, `docs/LICENSES.md`. server·shared·net은 고치지 않는다.
+할 일: ① 입장 화면의 방 코드 칸을 없애고 이름만으로 들어오게(net의 바뀐 hello 사용). 수업이 아직 안 열렸으면 대기 문구를 보여 주고 몇 초마다 다시 시도. 교사 화면의 방 코드 표시는 없애거나 작게. 비상용 서버 주소 칸은 그대로. ② 손글씨 글꼴 2종: 원본은 `C:\Users\LIM\sehwa-fonts\`(NanumPenScript-Regular.ttf, Gaegu-Regular.ttf, Gaegu-Bold.ttf, OFL-nanumpenscript.txt, OFL-gaegu.txt; 저장소에 원본 ttf를 넣지 않는다). tools/fonts.ts가 이 폴더도 읽게(환경변수로 바꿀 수 있게) 해서 쓰는 글자만 woff2로. **나눔펜은 OFL 예약 이름(Nanum 등)이 있으므로 부분 글꼴의 name 표 글꼴 이름(1·4·6·16·17번)을 예약 이름이 없는 이름으로 바꾸고 저작권·라이선스(0·13·14번)는 남긴다.** 개구는 예약 이름 없음(OFL 파일로 확인). LICENSES.md에 두 줄. ③ STYLE·ART_SIGNATURE가 손글씨라고 한 자리(쪽지·테이프 알림·칠판 글씨·체크리스트·입장 화면 제목 등)에 손글씨를 적용하고, URL `&hand=pen|gaegu`로 바꿔 볼 수 있게. 기본값은 결과에 추천 하나.
+완료 기준: 비교 캡처 `tools/out/hand-fonts/`(같은 화면 3개 × 글꼴 2종: 입장 화면, 밤 테이프 쪽지 알림, 교사 화면), 첫 로딩 늘어난 크기, 콘솔 에러 0, typecheck·test·build·lint, 구역 밖 변경 없음. 새 글자를 넣었으면 fonts 다시 만들기.
+
+## H-22 [Codex Astra 6.3] 입장 화면 그림 (T3-19, 원래 T5-0 타이틀 당겨 옴) — 상태: 대기(H-21 뒤)
+읽기: docs/ASSETS.md(절차·목록의 타이틀 항목), docs/ART_SIGNATURE.md 1·2절, docs/STYLE.md, CLAUDE.md '절대 금지'
+구역: `client/public/img/`, `client/src/ui/`(입장 화면에 붙이기), `docs/ASSETS.md` 결과 줄.
+할 일: ASSETS.md 절차대로 밤 학교 타이틀 그림을 만들어 입장 화면(교사·학생)에 넣는다. 실존 인물·학생 얼굴·교무부장님 캐릭터 이미지 금지, 참고 사진 쓰지 않음. webp, 첫 로딩 5MB 안. 
+완료 기준: 캡처 `tools/out/entry-art/`(태블릿·폰·PC), 파일 크기, 콘솔 에러 0, typecheck·build·lint, 구역 밖 변경 없음.

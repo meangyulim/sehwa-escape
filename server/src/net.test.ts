@@ -76,4 +76,20 @@ describe('ws server (T2-1)', () => {
 
     for (const tab of [t, b, a2]) tab.ws.close();
   }, 20_000);
+
+  it('one class per server (T3-17): ended → student hello without a room code waits (noClass) → teacher admin new → hello joins', async () => {
+    const t = new Tab(srv.port); await t.ready();
+    t.send({ t: 'hello', name: '', role: 'teacher', pin: 'pin-test' });   // 지금 수업에 붙는다(방 코드 없음)
+    const first = await t.wait('welcome');
+    t.send({ t: 'admin', cmd: 'end' });
+    await t.wait('end');
+    const s = new Tab(srv.port); await s.ready();
+    s.send({ t: 'hello', name: '다', role: 'student' });
+    expect((await s.wait('error')).code).toBe('noClass');
+    t.send({ t: 'admin', cmd: 'new' });
+    const next = await t.wait('welcome', (w) => w.room !== first.room);
+    s.send({ t: 'hello', name: '다', role: 'student' });
+    expect(await s.wait('welcome')).toMatchObject({ room: next.room, phase: 'lobby', role: 'student' });
+    for (const tab of [t, s]) tab.ws.close();
+  }, 10_000);
 });
