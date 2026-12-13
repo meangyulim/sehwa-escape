@@ -1,4 +1,4 @@
-# 배포 (DEPLOY) — T2-3, T2-5a 갱신
+# 배포 (DEPLOY) — T2-3, T2-5a, T3-60 갱신
 
 ARCHITECTURE 8절의 결정 사항. 클라는 GitHub Pages(정적), 서버는 미니PC + Cloudflare 터널(wss).
 
@@ -23,7 +23,10 @@ ARCHITECTURE 8절의 결정 사항. 클라는 GitHub Pages(정적), 서버는 �
    - 두 스크립트는 한 번에 하나만 돈다(이름 있는 뮤텍스). 손으로 한 번 더 실행해도 로그에 'already running'만 남기고 끝난다. 포트(8787)를 이미 다른 것이 쓰고 있으면 서버 스크립트는 30초마다 다시 확인한다(꺼진 줄 알고 계속 재시작하지 않는다).
    - `TEACHER_PIN`·`PORT` 사용자 환경변수는 서버를 (재)시작할 때마다 다시 읽는다. PIN을 바꾸면 서버가 다음에 재시작할 때부터 적용된다.
    - 미니PC가 재부팅 뒤 스스로 로그온하도록 Windows 자동 로그온을 켜고, 절전은 끈다(`powercfg /change standby-timeout-ac 0`).
-   - 해제: `Unregister-ScheduledTask -TaskName SehwaEscape-server,SehwaEscape-tunnel -Confirm:$false`
+   - **꺼짐 방지(T3-60)**: 두 관리 프로그램은 Ctrl+C·Ctrl+Break를 무시하고, 서버(node)와 cloudflared는 각자 따로 숨은 콘솔에서 돈다. 12/13에 두 관리 프로그램이 꺼진 원인은 다른 프로그램(에이전트 셸 등)이 node를 끄려고 그 콘솔에 Ctrl+C를 보낸 것으로 본다 — 같은 콘솔의 관리 프로그램까지 함께 꺼졌다(재현 확인). 이제 그런 Ctrl+C는 node만 끄고 관리 프로그램이 5초 뒤 다시 켠다.
+   - **감시 작업 `SehwaEscape-watchdog`**(`watchdog.ps1`, 로그온 1분 뒤부터 5분마다, 창 없이): 관리 프로그램이 없으면 예약 작업을 다시 시작, `localhost:8787`이 두 번 연속 응답이 없으면 그 node를 끔(관리 프로그램이 다시 켬), 터널 주소가 두 번 연속 426이 아니면 cloudflared를 끔(새 주소로 다시 뜨고 올림), 임시 주소가 config.json과 다르면(올리기 실패) 다시 올림. 한 일은 `logs/watchdog-날짜.log`에 한 줄씩. 예약 작업의 '실패하면 다시 시작'은 실행 자체가 실패할 때만 동작해서(스크립트가 끝난 것은 성공으로 침) 이 감시가 대신한다.
+   - 스크립트를 바꾼 뒤: 서버 clone에서 `git pull` → `install-tasks.ps1` 다시 실행(관리자 권한 불필요) → 접속 0명일 때 두 관리 프로그램을 끄면 감시가 5분 안에 새 스크립트로 켠다.
+   - 해제: `Unregister-ScheduledTask -TaskName SehwaEscape-server,SehwaEscape-tunnel,SehwaEscape-watchdog -Confirm:$false`
 5. 로그: 저장소 `logs/`(gitignore). `server-날짜.log`에 30초마다 틱 통계(`tickAvgMs`·`tickMaxMs`·`tickIoAvgMs`(틱 끝 소켓 쓰기 몫)·`heapMB`)가 찍힌다. 14일 지난 `server-*.log`·`tunnel-*.log`는 스크립트가 지운다.
 6. 서버가 스스로 지키는 것(T2-5a): 10초마다 ping을 보내 응답 없는 연결(태블릿 잠금·와이파이 이탈)은 끊고 그 학생을 '졸음'으로(잡히지 않음), 보내지 못한 데이터가 1MB 넘게 쌓인 연결도 끊는다(학생 탭은 token으로 다시 붙는다). 끝난 방은 10분 뒤 남은 탭을 닫고 정리한다. 방은 서버 전체 20개까지. 교사 PIN은 한 IP에서 1분에 5번, 서버 전체에서 1분에 20번 틀리면 1분 동안 잠긴다(잠긴 동안은 맞는 PIN도 거부, 이미 들어와 있는 교사 탭의 자동 재접속은 영향 없음). 터널로 들어온 연결은 `CF-Connecting-IP`로 IP를 본다.
 
@@ -51,6 +54,7 @@ cloudflared tunnel route dns sehwa game.<도메인>
 1. 미니PC `logs/server-*.log`에 `listening 8787`, `logs/tunnel-*.log`에 터널 주소.
 2. 휴대폰 데이터(학교 밖 망)로 Pages 주소 접속 → 교사 화면에서 방 만들기 → 다른 기기 2대가 방 코드로 입장 → 시작 → 교무부장님에게 쫓기는지.
 3. 학교 와이파이 + 학교 태블릿 3대로 같은 시험. `*.trycloudflare.com`이나 wss가 막히면 5절.
+4. 수업 날에는 7절 점검 스크립트 한 번(OK가 나오면 들어간다).
 
 ## 5. 비상: 교실 노트북 서버
 학교망이 터널을 막으면 같은 서버를 교실 노트북에서 돌린다: `npm ci` → `TEACHER_PIN` 설정 → `npm run start`. 학생 기기는 같은 와이파이에서 `ws://<노트북 IP>:8787`로 붙는다(방화벽에서 8787 인바운드 허용).
@@ -59,3 +63,13 @@ cloudflared tunnel route dns sehwa game.<도메인>
 
 ## 6. Linux 미니PC라면
 `pm2 start "npm run start" --name sehwa --cwd <저장소>` + `pm2 save` + `pm2 startup`, 터널은 `cloudflared service install`(A 방식). B 방식 스크립트는 PowerShell 전용이다.
+
+## 7. 수업 전 점검 (T3-60)
+미니PC 서버 clone에서 `powershell -ExecutionPolicy Bypass -File server\scripts\check.ps1` 한 번이면 된다. 관리 프로그램 두 개와 감시 작업, 로컬 서버(426), 터널 주소 응답(426), 로컬 config.json·Pages의 config.json이 지금 터널 주소와 같은지, Pages 입장 화면(200), Pages가 알려 주는 주소로 학생 입장(빈 이름 hello → '이름 오류' 답)까지 보고 마지막 줄에 한국어 한 줄을 낸다. 아무것도 바꾸지 않고 수업 방에 아무도 넣지 않는다. 종료 코드 0 = OK.
+```
+  [OK] 서버 관리 프로그램 실행 중
+  ...
+  [OK] 학생 입장 응답 (빈 이름 -> 이름 오류)
+OK — 서버·터널·Pages 주소가 같고 학생 입장 응답까지 정상 (지금 연결 0개)
+```
+문제가 있으면 마지막 줄이 `문제 — <무엇>(<할 일>)`이 된다. 미니PC를 막 재시작했거나 터널이 새 주소를 받은 직후에는 Pages 배포 1~2분 동안 'Pages 주소가 터널과 다름'이 나올 수 있다.

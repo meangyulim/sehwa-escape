@@ -4,11 +4,13 @@
 #  B) Quick tunnel (no domain): TUNNEL_NAME empty -> `cloudflared tunnel --url http://localhost:<PORT>`,
 #     reads https://*.trycloudflare.com from the log, writes wss://... into client/public/config.json,
 #     commits and pushes only that file -> GitHub Pages redeploys (1-2 min). -NoPush skips git.
-# Restarts cloudflared 5 s after it exits. Only one copy runs at a time (named mutex).
+# Restarts cloudflared 5 s after it exits. Only one copy runs at a time (named mutex). watchdog.ps1 starts it again if it is gone.
+# Ignores Ctrl+C; cloudflared runs in its own hidden console (T3-60).
 # -SetUrl wss://...  : publish that address once (pull, write config.json, commit, push) and exit.
 param([switch]$NoPush, [string]$SetUrl)
 $ErrorActionPreference = 'Continue'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $PSScriptRoot 'common.ps1')
 $logDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $config = Join-Path $root 'client\public\config.json'
@@ -83,6 +85,7 @@ if ($SetUrl) { Publish-Url $SetUrl; exit 0 }
 $mutex = New-Object System.Threading.Mutex($false, 'Local\SehwaEscape-tunnel')
 try { $owned = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
 if (-not $owned) { Write-Log 'another start-tunnel.ps1 is already running; exiting'; exit 0 }
+Disable-ConsoleCtrlC
 
 # A cloudflared left behind by a killed copy of this script would keep its own quick tunnel and URL.
 $pidFile = Join-Path $logDir 'cloudflared.pid'
@@ -96,7 +99,11 @@ while ($true) {
   Get-ChildItem $logDir -Filter 'tunnel-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Force -ErrorAction SilentlyContinue
   if ($name) {
     Write-Log "named tunnel $name"
-    cmd.exe /c "cloudflared tunnel --no-autoupdate run $name >> `"$(Join-Path $logDir 'cloudflared.log')`" 2>&1"
+    $proc = Start-Process -FilePath 'cloudflared' -ArgumentList @('tunnel', '--no-autoupdate', 'run', $name) `
+      -RedirectStandardError (Join-Path $logDir 'cloudflared-named.err.log') -RedirectStandardOutput (Join-Path $logDir 'cloudflared-named.out.log') -PassThru -WindowStyle Hidden
+    Set-Content -Path $pidFile -Value $proc.Id
+    $proc.WaitForExit()
+    Remove-Item -Force -ErrorAction SilentlyContinue $pidFile
   } else {
     $err = Join-Path $logDir 'cloudflared-quick.err.log'
     $out = Join-Path $logDir 'cloudflared-quick.out.log'
