@@ -639,12 +639,13 @@
   ③ client-dev H-24b(audio 구역, 12/13 이관): 세부는 HANDOFF H-24b. 끝나면 Astra가 시험 페이지를 짧게 들어 보고 음량·이음새만 검수(한도 남을 때).
   결과(12/13, client-dev H-24b): 소리 mp3 45개(821 KB, 첫 입력 뒤 받음)와 audio/ 엔진(역할·모드별 허용, 동시 12개, 리미터, 벽시계 맞춘 공통 음악)을 넣고 대기·낮 컷·밤(발소리·문·전등·수도·막 음악·긴장)·잡힘/풀림·5분 전·탈출·결과(펜+귀뚜라미)를 연결, 소리 버튼(학생 스피커/이어폰/끔, 교사 켜기)과 시험장 `?mode=sound`, 문서는 SOUND.md 구현 절. typecheck·test 289·build 통과, client lint 0(tools 기존 오류는 그대로), 첫 로딩 +약 6 KB gzip, 콘솔 오류 0. **미확인: 실제 청취(Astra 검수 대기), 밤 단계 소리 브라우저 확인(렌더 루프 안 돎), iOS·30대, lines.json ui.sound 5줄은 규칙상 요청 없이 추가했으니 확인, 소리 버튼 새 글자 폰트.**
   총괄 확인(12/13): mp3 45개 900KB(첫 입력 뒤에만 받음), ffmpeg로 전부 측정 — 최대 피크 −2.2 dBFS로 깨짐 없음, 음악 −29~−35 LUFS·효과음 −24~−36 LUFS. 소리 버튼은 전체화면 버튼 옆, 태블릿·폰 학생 대기 화면에서 겹침 없음·콘솔 0. 새 문구 ui.sound 5줄 채택, 글꼴 부분집합은 총괄이 tools/fonts.ts로 다시 만듦. 소리 시험장 ?mode=sound(영어 라벨, 개발용). 남은 것: Astra 짧은 청취 검수(반복 이음새·어울림만, 음량은 측정으로 대신), iOS 실기기·30대 동시 재생은 실기 시험에서.
-- [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
+- [x] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
   완료 기준: 규칙마다 테스트, typecheck·test·build·lint, sim-floors 목표 안.
   완료 기준(단계): 5층에서 지하까지 걸어 내려갈 수 있고, 추격자가 층을 넘어 쫓아옴. 봇 30 + 사람 2로 15분 무사고.
   결과(12/13, planner = Fable 5.2): Q-9 = 딩은 같은 층 20m·추격은 못 끊음·체류 재시작은 방문당 1번, 방송은 조당 2번. 지시 3개 = P-25(퍼즐 종이 든 채 도망, 첫 5분 낮의 메아리·조별 첫 행선지, 교무실 문 안 잠김·잡힌 60초가 단서). Astra ②는 T5-2a로. 선생님 질문 R-7.
+  결과(12/13, server-dev): chaser.ts `dingStay`(딩 체류 재시작 방문당 1번, 층 옮기면 리셋, 추격 중·다른 층·20m 밖 무시 — 테스트 5개), room.ts 방송 조당 `RULES.BROADCASTS_PER_TEAM`(2)·3번째 notAllowed·`board`의 `TeamStatus.broadcastsLeft`, lines.broadcast 1줄 확정 테스트. typecheck·test 370·build·lint 통과, sim-floors 5판 잡힘 1.97·공백 84.8초·끼임 0. 클라 마이크 버튼 표시는 미구현(T4-2 몫).
 - [x] **T3-9 3단계 끝 자동 검증** · qa-runner(sonnet)
   읽기: 이 절의 '완료 기준(단계)', TASKS T3-2·T3-2c 결과 줄, tools/stairs-walk.ts·stairs-chaser.ts·multi-check.ts·bots.ts 사용법(파일 머리 주석)
   ① 5층 → 지하 1층 걸어 내려가기(반층 포함, 끼임 0) ② 로컬 서버에서 교무부장님이 계단으로 층을 넘어 쫓아옴(학생 탭이 계단을 내려가면 따라옴, 층 기록) ③ 봇 30 + 브라우저 학생 2탭 15분: 오류·끊김 0, 틱 최대·평균(다른 무거운 작업이 없는 조용한 상태, 목표 최대 ≤5ms·평균 ≤2ms) ④ 콘솔 에러 0. 임시 TEACHER_PIN은 환경변수만, 띄운 프로세스만 끈다.
@@ -714,6 +715,7 @@
 - [ ] 설치 중 관리자 권한 창이 뜨면 승인, `gh auth login`의 브라우저 로그인 1회 (설치 자체는 T0-0에서 총괄이 터미널로 함)
 
 ## 계약 변경 기록
+- 12/13 · T3-13 constants `RULES.BROADCASTS_PER_TEAM` 2 / protocol `TeamStatus.broadcastsLeft?`(board 로 남은 방송 횟수) / CONTRACTS 3절 7번 횟수·딩 줄 · Q-9 답(방송 조당 2번, 딩 체류 재시작 방문당 1번·추격 중 무시) · server-dev
 - 12/13 · T3-10 types `NavNode.dy?` / layout `PathPoint.dy?`, 계단 입구 노드 양쪽 2개(Su·Sd, 가운데 S 없앰), `stairZone`·`stairFootRel`·`stairAt`·`pointLevel`·`stairFootCandidates`·`nearestNode(…, dy?)`, 강당(hall, 반층 포함) 무대 커튼 은신처, constants `LAYOUT.STAIR_NODE_N` 1.0→0.6 / protocol S `snap.cf?`(교무부장님 층 − f, 계단의 예고만), `chaserHint` 바뀔 때만 / tuning `SRV.HINT_GAP_MS·SOLO_SNAP_EVERY·PINGS_PER_TICK` / 구출·방송은 방 사각형 안(여유 없음) · 3단계 리뷰 반영(CONTRACTS 1절 layout, 3절 3·6·7)
 (날짜 · 무엇을 · 왜)
 - 12/13 · T3-2 protocol `ChaserSayKey`에 'dayHum'(낮 순찰 혼잣말, to = NO_TARGET) / `snap.c` 의미 확장: 교무부장님이 계단실 안이면 바로 위·아래층 snap에도 실림(GDD 5절 '계단의 예고') / constants `CHASER.FLOOR_STAY_S·FLOOR_STAY_EXTRA_S·FLOOR_UNVISITED_DIV·OPENING_S·HUM_GAP_S·HUM_JITTER_S·FOLLOW_S·FOLLOW_STAIR_R·HELPER_CALL_GAP_S·HELPER_CALL_S` / data/lines.json `broadcast`(임시 1줄, content-writer 확인) / CONTRACTS 3절 1(밤 시작 자리 3-n반)·3(층 고르기·계단 예고)·7(방송 판정)·14(dayHum) · P-24 ②, 방송 유인 · server-dev

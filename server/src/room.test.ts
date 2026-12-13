@@ -721,6 +721,44 @@ describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
     expect(t.room.chasers.get(1)!.lure?.floor).toBe('4F');
     expect(t.room.chasers.get(2)!.lure).toBeNull();
   });
+  it('Q-9: twice per team (third refused), remaining count in board.broadcastsLeft, other teams keep theirs', () => {
+    const t = teacher();
+    const a = student(t.code, 'a'), b = student(t.code, 'b');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 });
+    begin(t.s);
+    chaserAway(t.room);
+    const left = (team: number) => a.c.last('board')!.teams.find((q) => q.team === team)!.broadcastsLeft;
+    expect(left(1)).toBe(RULES.BROADCASTS_PER_TEAM);
+    for (const q of [a, b]) { inStudio(t.room, q.id); player(t.room, q.id).items.add('broadcastKey'); }
+    for (let i = 0; i < RULES.BROADCASTS_PER_TEAM; i++) {
+      inStudio(t.room, a.id);
+      const n = a.c.of('announce').length;
+      send(a.s, { t: 'broadcast', floor: '4F' });
+      expect(a.c.of('announce')).toHaveLength(n + 1);
+      ticks(2);
+      expect(left(1)).toBe(RULES.BROADCASTS_PER_TEAM - i - 1);
+      ticks(RULES.BROADCAST_COOLDOWN_S * 10);
+    }
+    inStudio(t.room, a.id);
+    const n = a.c.of('announce').length;
+    send(a.s, { t: 'broadcast', floor: '4F' });
+    expect(a.c.last('error')).toMatchObject({ code: 'notAllowed' });
+    expect(a.c.of('announce')).toHaveLength(n);
+    expect(left(2)).toBe(RULES.BROADCASTS_PER_TEAM);                     // 다른 조는 그대로
+    inStudio(t.room, b.id);
+    send(b.s, { t: 'broadcast', floor: '2F' });
+    expect(b.c.last('announce')).toMatchObject({ kind: 'broadcast', floor: '2F' });
+    ticks(2);
+    expect(left(2)).toBe(RULES.BROADCASTS_PER_TEAM - 1);
+    const late = student(t.code, 'c');                                    // 새로 들어온 사람도 board 로 받는다
+    expect(late.c.last('board')!.teams.find((q) => q.team === 1)!.broadcastsLeft).toBe(0);
+  });
+  it('lines.broadcast: 1~3 lines, each with {floor} (Q-9, lines _note)', () => {
+    const l = (LINES as unknown as { broadcast: string[] }).broadcast;
+    expect(l.length).toBeGreaterThanOrEqual(1);
+    expect(l.length).toBeLessThanOrEqual(3);
+    for (const s of l) expect(s).toContain('{floor}');
+  });
   it('dropped while waiting (T3-20)', () => {
     const t = teacher();
     const a = student(t.code);

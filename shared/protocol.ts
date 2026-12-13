@@ -65,7 +65,8 @@ export type C2S =
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
 export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
-export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null }
+// broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
+export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)

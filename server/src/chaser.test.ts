@@ -872,6 +872,72 @@ describe('chaser — 층 고르기(GDD 5절 P-24)', () => {
   });
 });
 
+describe("chaser — 엘리베이터 '딩'(Q-9, GDD 5절)", () => {
+  const hid = (id: number, floor: ChaserPlayer['floor'], x = 100): ChaserPlayer => ({ id, floor, pos: { x, z: 0 }, state: 'hidden' });
+  const ding = (floor: ChaserPlayer['floor'], x: number, z = 0): ChaserNoise => ({ floor, pos: { x, z }, kind: 'elevator' });
+  const button = (f: ChaserPlayer['floor']) => getFloor(layout, f).objects.find((o) => o.kind === 'elevatorCall')!;
+
+  it('체류 재시작은 한 방문에 한 번 — 두 번째 딩은 확인하러 오기만 한다', () => {
+    const s0 = { ...createChaser(F, { x: 60, z: 0 }, 1, Math.PI), t: 50, floorSince: 0 };
+    const a = step1(s0, { players: [hid(1, F)], noises: [ding(F, 70)] });
+    expect(a.state.floorSince).toBeCloseTo(a.state.t);
+    expect(a.state.mode).toBe('SUSPECT');
+    expect(a.state.dingStay).toBe(true);
+    // 확인을 마치고 순찰로 돌아온 뒤 다시 딩: 의심해서 오지만 머무는 시간은 그대로
+    const back = { ...a.state, mode: 'PATROL' as const, tasks: [], suspectAt: null, t: 80 };
+    const b = step1(back, { players: [hid(1, F)], noises: [ding(F, 70)] });
+    expect(b.state.mode).toBe('SUSPECT');
+    expect(b.state.floorSince).toBeCloseTo(a.state.floorSince);
+    expect(b.state.tasks[0]).toMatchObject({ k: 'go', to: { floor: F, pos: { x: 70, z: 0 } } });
+  });
+
+  it('층을 옮기면 새 방문 — 그 층의 딩은 다시 한 번 체류를 새로 센다', () => {
+    const s0 = { ...createChaser(F, center('2-3'), 2, 0), floorSince: -CHASER.FLOOR_STAY_S - 1, dingStay: true };
+    const pl = [hid(2, '4F', 60)];
+    const moved = run(s0, 3000, { players: pl, onTick: (q) => q.floor === '4F' }).s;
+    expect(moved.floor).toBe('4F');
+    expect(moved.dingStay).toBe(false);
+    const later = { ...moved, mode: 'PATROL' as const, tasks: [], pos: { ...button('4F').pos }, t: moved.t + 30 };
+    const r = step1(later, { players: pl, noises: [ding('4F', button('4F').pos.x, button('4F').pos.z)] });
+    expect(r.state.floorSince).toBeCloseTo(r.state.t);
+    expect(r.state.dingStay).toBe(true);
+  });
+
+  it('추격 중에는 딩이 추격을 끊지 못하고 체류도 새로 세지 않는다', () => {
+    const pl = [P(7, 46, 0)];
+    const c = { ...step1({ ...createChaser(F, { x: 40, z: 0 }, 1, 0), t: 50, floorSince: 10 }, { players: pl }).state };
+    expect(c.mode).toBe('CHASE');
+    const r = step1(c, { players: pl, noises: [ding(F, 45, 0)] });
+    expect(r.state.mode).toBe('CHASE');
+    expect(r.state.target).toBe(7);
+    expect(r.state.floorSince).toBe(10);
+    expect(r.state.dingStay).toBe(false);
+  });
+
+  it('다른 층의 딩은 무시(가까운 바로 위층이어도) — 계단실 안의 교무부장님은 지금 속한 층의 딩만 듣는다', () => {
+    const b = button(F);
+    const st = fl.stairs.slice().sort((p, q) => Math.hypot(stairGeom(p).cx - b.pos.x, (p.z0 + p.z1) / 2 - b.pos.z)
+      - Math.hypot(stairGeom(q).cx - b.pos.x, (q.z0 + q.z1) / 2 - b.pos.z))[0]!;
+    const inStair = { x: stairGeom(st).cx, z: (st.z0 + st.z1) / 2 };
+    expect(Math.hypot(inStair.x - b.pos.x, inStair.z - b.pos.z)).toBeLessThan(20);   // 승강로 바로 옆 계단실
+    const s0 = { ...createChaser(F, inStair, 1, 0), t: 50, floorSince: 10 };
+    const up = button('4F');
+    const other = step1(s0, { players: [hid(1, F)], noises: [ding('4F', up.pos.x, up.pos.z)] });
+    expect(other.state.mode).toBe('PATROL');
+    expect(other.state.floorSince).toBe(10);
+    const same = step1(s0, { players: [hid(1, F)], noises: [ding(F, b.pos.x, b.pos.z)] });
+    expect(same.state.mode).toBe('SUSPECT');
+    expect(same.state.floorSince).toBeCloseTo(same.state.t);
+  });
+
+  it('같은 층이어도 20m 밖이면 무시', () => {
+    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), t: 50, floorSince: 10 };
+    const r = step1(s0, { players: [hid(1, F)], noises: [ding(F, 40 + 20.5)] });
+    expect(r.state.mode).toBe('PATROL');
+    expect(r.state.floorSince).toBe(10);
+  });
+});
+
 describe('chaser — 추격 중 층 옮기기(+EXTRA)', () => {
   it('+FLOOR_STAY_EXTRA_S 가 지나 끊고 떠나는 층에서는 새로 쫓지도 소리를 듣지도 않는다', () => {
     const pl: ChaserPlayer[] = [P(1, 46, 0), { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];

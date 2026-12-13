@@ -22,7 +22,8 @@
 // 층 고르기(밤, GDD 5절 P-24): 한 층에 FLOOR_STAY_S(추격·수색 중이면 끝날 때까지 최대 +EXTRA) 머문 뒤 학생이 있는 다른 층 중
 //  가중 무작위(학생 수 + 안 간 시간 ÷ FLOOR_UNVISITED_DIV)로 계단을 따라 옮긴다. 순찰 중 지금 층에 학생이 없으면 기다리지 않는다.
 //  input.avoid 층(밤 첫 OPENING_S 동안의 5층)은 후보에서 빼고, 학생이 거기에만 있으면 그 바로 아래층을 순찰한다.
-//  들린 엘리베이터 '딩'은 머무는 시간을 새로 센다.
+//  엘리베이터 '딩'(Q-9): 같은 층(반층 방 = 아래층, 계단실 = 지금 속한 층) 반경 안에서만 듣고, 추격 중에는 추격을 끊지 못한다.
+//  들으면 머무는 시간을 새로 세되 한 방문(층에 온 뒤 떠날 때까지)에 한 번만 — 두 번째부터는 확인하러 오기만 한다.
 // 층간 추격(T3-2): 놓친 대상이 계단으로 바로 위·아래층에 갔으면 놓친 지점(계단 근처)에 도착한 뒤 계단을 따라 그 층 계단실로 가서 수색한다.
 // 방송 유인(T3-2): input.broadcast 층으로 빠르게(CHASE 속도) 가서 LURE_STAY_S 동안 그 층을 순찰한다. 가는 동안 소리는 듣지 않지만 눈에 띈 학생은 쫓는다.
 // 보조 순찰자(T3-2, role 'helper'): 보지만 쫓지도 잡지도 듣지도 않는다. 학생을 보면 event call → 서버가 다음 틱 교무부장님 input.calls 로 넘긴다.
@@ -111,6 +112,7 @@ export interface ChaserState {
   spot: { id: number; left: number } | null;             // 들킨 순간 멈칫(T3-29, tune.SPOT_PAUSE_S > 0): 학생 id 쪽을 보며 left 초 더 서 있다가 쫓는다. 그동안 mode SUSPECT
   seenAt: Record<number, number>;                        // 학생 id → 마지막으로 보인 시각(t, T3-69). SEEN_KEEP_S 지나면 지운다
   open: ChaserOpen | null;                               // 은신처 열기(T3-69): seen 은 CHASE·target = id 동안, search 는 SEARCH 동안만 유지
+  dingStay: boolean;                                     // 이번 방문에 엘리베이터 '딩'으로 머무는 시간을 이미 새로 셌다(Q-9: 방문당 한 번). 층을 옮기면 false
 }
 export interface ChaserStep { state: ChaserState; events: ChaserEvent[] }
 
@@ -124,7 +126,7 @@ export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode:
   return {
     t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
     target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
-    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune, spot: null, seenAt: {}, open: null,
+    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
   };
 }
 
@@ -462,6 +464,11 @@ function deaf(s: ChaserState, inp: ChaserInput, id: number | undefined): boolean
   return !!inp.players.find((p) => p.id === id)?.immune;
 }
 
+/** 이번 틱 엘리베이터 '딩'이 들렸나: 같은 층(s.floor — 반층 방은 아래층, 계단실은 지금 속한 층) NOISE_RADIUS.elevator 안. 다른 층의 딩은 무시(Q-9) */
+function heardDing(s: ChaserState, inp: ChaserInput): boolean {
+  return (inp.noises ?? []).some((q) => q.kind === 'elevator' && q.floor === s.floor && !deaf(s, inp, q.by) && dist(s.pos, q.pos) <= NOISE_RADIUS.elevator);
+}
+
 function heard(s: ChaserState, inp: ChaserInput): PathPoint | null {
   let best: PathPoint | null = null, bestD = Infinity;
   const consider = (floor: FloorId, pos: Vec2, radius: number) => {
@@ -786,7 +793,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const s = r.state;
   if (s.floor !== prev.floor) {   // 층을 옮겼다 → 머무는 시간을 새로 센다
     if (prev.leaving === prev.floor || s.t - prev.floorSince >= VISIT_S - EPS) s.lastOn[prev.floor] = s.t;
-    s.floorSince = s.t; s.leaving = null;
+    s.floorSince = s.t; s.leaving = null; s.dingStay = false;
   }
   return r;
 }
@@ -922,8 +929,8 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
       s.tasks = [go(n, false), { k: 'look', left: CHASER.SUSPECT_LOOK_S }, ...(r ? [{ k: 'tidy', roomId: r.id } as const] : [])];
     }
     noticeTraces(s, v);
-    // 들린 엘리베이터 '딩'(그 층 반경 안)은 이 층에 머무는 시간을 새로 센다(GDD 5절 P-24)
-    if ((inp.noises ?? []).some((q) => q.kind === 'elevator' && q.floor === s.floor && !deaf(s, inp, q.by) && dist(s.pos, q.pos) <= NOISE_RADIUS.elevator)) s.floorSince = s.t;
+    // 들린 엘리베이터 '딩'(그 층 반경 안)은 이 층에 머무는 시간을 새로 센다 — 한 방문에 한 번만(GDD 5절, Q-9). 추격 중(CHASE)에는 이 블록을 지나지 않는다
+    if (!s.dingStay && heardDing(s, inp)) { s.floorSince = s.t; s.dingStay = true; }
   }
 
   // 3) 층 옮기기 → 계획·실행. 은신처 앞에 다다르면(걷기 끝) 열기 시작

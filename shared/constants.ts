@@ -115,5 +115,6 @@ export const RULES = {
   INTRO_LATE_S: 3,                     // 시작 신호를 받았을 때 컷이 이만큼 넘게 지났으면 컷 없이 밤부터(클라 판정, GDD 3-2) ★
   SELF_RELEASE_S: 60,                  // 잡힌 사람 개인: 코코아를 다 마시면(이 시간 뒤) C standUp 으로 스스로 일어남 ★ (P-23). 풀려난 뒤 무적은 CHASER.RESCUE_GRACE_S
   BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, MAX_TEAMS: 6, MAX_PER_TEAM: 6,
+  BROADCASTS_PER_TEAM: 2,              // 전교 방송은 조마다 이만큼(Q-9, GDD 5절 '방송'). 남은 횟수는 board 의 TeamStatus.broadcastsLeft ★
 } as const;
 export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450], PUZZLE: 100, CAUGHT: -50, RESCUE: 30 } as const;

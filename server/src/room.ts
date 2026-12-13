@@ -172,6 +172,8 @@ export class Room {
   noises: RoomNoise[] = [];
   /** 세계별 마지막 방송 시각(ms, RULES.BROADCAST_COOLDOWN_S) / 이번 틱 방송이 부른 층 / 보조 순찰자가 부른 지점(다음 틱 교무부장님에게) */
   private readonly broadcastAt = new Map<number, number>();
+  /** 조 번호 → 이 판에 한 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 까지, Q-9) */
+  private readonly broadcastUsed = new Map<number, number>();
   private lures = new Map<number, FloorId>();
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
@@ -411,10 +413,14 @@ export class Room {
       return this.error(p.sess, 'notAllowed', '여기서는 방송할 수 없어요');
     }
     if (BROADCAST.requiresItem && !p.items.has(BROADCAST.requiresItem)) return this.error(p.sess, 'notAllowed', '방송실 열쇠가 필요해요');
+    const used = this.broadcastUsed.get(p.team) ?? 0;
+    if (used >= RULES.BROADCASTS_PER_TEAM) return this.error(p.sess, 'notAllowed', '우리 조는 방송을 다 썼어요');   // 조마다 2번(Q-9)
     const wk = this.worldKey(p);
     const last = this.broadcastAt.get(wk);
     if (last !== undefined && now - last < RULES.BROADCAST_COOLDOWN_S * 1000) return this.error(p.sess, 'cooldown', '방송 장비가 아직 뜨거워요');
     this.broadcastAt.set(wk, now);
+    this.broadcastUsed.set(p.team, used + 1);
+    this.boardDue = true;   // 남은 횟수(TeamStatus.broadcastsLeft)는 다음 틱 board 로
     this.lures.set(wk, floor);
     const line = BROADCAST_LINES[Math.floor(Math.random() * BROADCAST_LINES.length)] ?? '';
     const msg = JSON.stringify({ t: 'announce', kind: 'broadcast', text: line.replaceAll('{floor}', floorName(floor)), floor } satisfies S2C);
@@ -637,7 +643,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.lures.clear(); this.calls.clear(); this.hides.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -991,7 +997,10 @@ export class Room {
   private broadcastRoster(): void { this.toAll({ t: 'roster', players: this.roster() }); }
 
   teamStatus(): TeamStatus[] {
-    return Array.from({ length: this.teams }, (_, i) => ({ team: i + 1, keys: [], solved: [], score: this.scores[i] ?? 0, escapedRank: null }));
+    return Array.from({ length: this.teams }, (_, i) => ({
+      team: i + 1, keys: [], solved: [], score: this.scores[i] ?? 0, escapedRank: null,
+      broadcastsLeft: Math.max(0, RULES.BROADCASTS_PER_TEAM - (this.broadcastUsed.get(i + 1) ?? 0)),
+    }));
   }
 
   /** 그 세계·층에서 사람 사이를 막는 것: 층의 벽 + 지금 닫히거나 잠긴 문(내린 블라인드). except = 판정 대상 사물 자신 */
