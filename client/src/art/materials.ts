@@ -35,7 +35,7 @@ export function createMaterials() {
     props: std(0xffffff, 0.6, { pattern: 'none', noise: 0.08, noiseScale: 2.5, rough: 0.35, contact: 0.35 }, { vertexColors: true }),
     /** 금속 다리·손잡이 */
     metal: std(PAL.metal, 0.4, { noise: 0.06, noiseScale: 4, contact: 0.2 }, { metalness: 0.6 }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x9fb4d8, roughness: 0.14, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false }),
     /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
     frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
     /** 사무실 유리 칸막이 아랫단 젖빛 유리(T3-43): 우윳빛 반투명. 밤에는 교무실 호박빛이 비쳐 은은히 빛난다(rig.registerWarm) */
@@ -56,7 +56,7 @@ export function createMaterials() {
     wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),
     /** 켠 형광등 확산판(T3-63): 차가운 흰빛. 스위치를 켜면 방 불빛 메시(lightMeshes)가 이것으로 빛난다 */
-    tubeGlow: glow(0xeef3ff, 2.2),
+    tubeGlow: glow(0xeef3ff, 1.3),
     /** 형광등 확산판. 밤에는 꺼진 회색 판, 낮에는 발광(uLampK). 정점색은 색이 아니라 등마다 다른 씨앗(하나씩 꺼지는 순서) */
     lampTube: lampMaterial(),
     /** 게시판 인쇄물 (paper.ts 아틀라스 + 버텍스 컬러로 바랜 정도) */

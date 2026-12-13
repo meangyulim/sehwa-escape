@@ -14,10 +14,10 @@ import { HOLD_NEXT_PRESET, HOLD_PRESET, isHoldRoom } from './hold';
 /** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
 const LAMP = { color: 0xffe2c0, intensity: 1.5, range: 6.5, decay: 1.2, near: 14 } as const;
 /** 전등 스위치를 켠 방(T3-63, STYLE 1절): 차가운 형광등 흰빛. 그 방 안 = in, 복도·옆에서 = out(벽 너머 바닥 웅덩이).
- *  drop = 실내등 자리보다 낮춘 높이(m): 천장 바로 밑이면 천장만 하얗게 타고 책상은 밋밋하다.
+ *  drop = 실내등 자리보다 낮춘 높이(m): 천장 바로 밑이면 천장만 하얗게 탄다. 감쇠를 낮게(0.6) 둬서 방 가운데만 둥글게 뜨지 않고 고르게 편다(T3-63 재작업).
  *  far = 켠 방 자리는 거리를 이만큼 줄여 친다(복도 약 23m 안이면 그 방 빛이 복도 바닥에 닿는다). in 은 교실 넓이(area m²)
  *  기준, 작은 방(화장실 36m²)은 넓이 비례로 줄인다(최소 0.45) */
-const LIT = { color: 0xe4ecff, in: 10, out: 1.4, range: 12, decay: 1.25, drop: 0.55, far: 0.6, area: 69, onS: 0.15, offS: 0.1 } as const;
+const LIT = { color: 0xe4ecff, in: 3.4, out: 0.6, range: 14, decay: 0.6, drop: 0.3, far: 0.6, area: 69, onS: 0.15, offS: 0.1 } as const;
 /** 교무실(대기 방) 실내등 색: 랜턴과 같은 계열(ART_SIGNATURE 1절) */
 const LAMP_C = new THREE.Color(LAMP.color), LAMP_WARM = new THREE.Color(0xffcc88), LAMP_COOL = new THREE.Color(LIT.color);
 

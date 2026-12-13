@@ -19,7 +19,9 @@ const SHOTS: Record<string, Shot> = {
   corr: { floor: '3F', x: 22.5, z: -0.6, yaw: -Math.PI / 2 - 0.42, pitch: -0.04, ids: ['2-2-light'] },                   // 복도 → 2-2 문 유리·창
   corrFar: { floor: '3F', x: 18.5, z: -0.5, yaw: -Math.PI / 2 - 0.1, pitch: -0.03, ids: ['2-3-light', '2-5-light'] },   // 복도 멀리서 켠 교실 둘(10~18m · 29~37m)
   office: { floor: '2F', x: 31.6, z: 8.2, yaw: Math.PI / 2 + 0.3, pitch: -0.1, ids: ['2f-g2-office-light'] },              // 2학년부 교무실
-  wc: { floor: '3F', x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06, ids: ['3f-wc2-light'] },                                // 화장실
+  wc: { floor: '3F', x: 26.3, z: -3.15, yaw: 0.3, pitch: -0.06, ids: ['3f-wc2-light'] },
+  classMid: { floor: '3F', x: 33.6, z: 5.6, yaw: Math.PI / 2 + 0.15, pitch: -0.42, ids: ['2-3-light'] },               // 켠 교실 가운데: 책상·바닥이 고르게 밝은지
+  corrFlash: { floor: '3F', x: 6.5, z: 0.1, yaw: -Math.PI / 2, pitch: -0.18, ids: ['2-1-light'] },                      // 복도 손전등 정면(화면 가운데 빛무리)                                // 화장실
 };
 const pick = arg('shots', Object.keys(SHOTS).join(',')).split(',');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

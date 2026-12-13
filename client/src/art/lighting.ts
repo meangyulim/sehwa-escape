@@ -149,7 +149,7 @@ export class LightRig {
     scene.add(this.moon, this.moon.target);
 
     // 플레이어 손전등은 차가운 흰색(따뜻한 빛은 교무부장님과 안전한 곳만, ART 3-1절·P-6 2). 가장자리를 끝까지 풀어 원이 잘리지 않게
-    this.flash = new THREE.SpotLight(0xdce6ff, p.flashInt, 17, 0.5, 1.0, 1.6);
+    this.flash = new THREE.SpotLight(0xdce6ff, p.flashInt, 17, 0.56, 1.0, 1.6);   // 각 0.56: 가운데 웅덩이가 둥글게 뜨지 않게 넓고 옅게(T3-63 재작업)
     this.flash.position.set(0.18, -0.25, 0.1);
     this.flash.target.position.set(0, -0.6, -4);
     camera.add(this.flash, this.flash.target);

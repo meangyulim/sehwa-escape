@@ -19,7 +19,7 @@ export interface Decals {
 }
 
 /** 켠 방 빛샘(T3-63) 세기: 창 앞 바닥 · 문 앞 바닥 · 창 안 공기 · 문 안 공기 · 맞은편 벽 띠. 색 #D8E4FF. 저품질 ×1.8(후처리·블룸이 없고 복도 바탕이 밝다) */
-const LIT_SPILL = { color: 0xd8e4ff, winFloor: 0.18, doorFloor: 0.24, winAir: 0.1, doorAir: 0.16, wall: 0.085, low: 1.8 } as const;
+const LIT_SPILL = { color: 0xd8e4ff, winFloor: 0.12, doorFloor: 0.16, winAir: 0.045, doorAir: 0.08, wall: 0.06, low: 1.8 } as const;
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 
