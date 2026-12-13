@@ -24,6 +24,8 @@ export interface World {
   puzzleSpot(key: string): { x: number; z: number; r: number } | null;
   /** 교무실 달력에 동그라미를 그린다. 현재 층에 달력이 없으면 false(층이 만들어진 뒤 다시 부른다) */
   setCalendar(days: readonly number[]): boolean;
+  /** 첫 퍼즐을 푼 조의 시작 교실: 사물함 번호 자물쇠와 단서 빛을 숨긴다(T5-15). 층이 아직 안 지어졌어도 지어질 때 적용된다 */
+  setLockerSolved(roomId: string, solved: boolean): void;
   /** 매 프레임: 카메라 위치로 청크 가시성·달빛 그림자 범위·방 조명 프리셋·점광을 갱신하고 문 애니메이션을 진행 */
   update(dt: number, time: number, camera: THREE.Vector3): void;
   getInteractables(): Interactable[];

@@ -119,6 +119,13 @@ export class FloorWorld {
     return this.build.ctx.moonWindows.filter((w) => w.room.id === roomId).map((w) => ({ x0: w.wx0, x1: w.wx1, y0: w.wy0, y1: w.wy1, z: w.wz }));
   }
   setMoonPatches(on: boolean): void { this.decals.setMoonPatches(on); }
+  /** 이 방의 사물함 자물쇠와 단서 빛을 숨기거나 다시 보인다(방이 이 층에 없으면 false) */
+  setLockerSolved(roomId: string, solved: boolean): boolean {
+    const p = this.build.ctx.padlocks.get(roomId);
+    if (!p) return false;
+    p.mesh.visible = !solved; p.lamp.hidden = solved;
+    return true;
+  }
   setCalendar(days: readonly number[]): boolean { const c = this.build.ctx.calendar; if (!c) return false; c.set(days); return true; }
 
   roomAt(x: number, z: number): RoomInfo {
@@ -243,8 +250,9 @@ export class FloorWorld {
     const consider = (key: string, pos: THREE.Vector3, d: number, int: number, range: number, decay: number, col: THREE.Color) => {
       if (d < bestD) { bestD = d; best = { key, pos, int, range, decay, col }; }
     };
-    const spots = [...this.build.ctx.lampSpots, ...this.litSpots.map((q) => ({ ...q, always: false as const, k: undefined, kOut: undefined, range: undefined, warm: false }))];
+    const spots = [...this.build.ctx.lampSpots, ...this.litSpots.map((q) => ({ ...q, always: false as const, k: undefined, kOut: undefined, range: undefined, warm: false, hidden: false }))];
     spots.forEach((s, i) => {
+      if (s.hidden) return;
       const lv = this.litOf(s.roomId);
       const inRoom = here.id === s.roomId;
       const litInt = (inRoom ? LIT.in * this.roomScale(s.roomId) : LIT.out) * lv;

@@ -31,6 +31,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
   root.add(lamp);
 
   const floors = new Map<FloorId, FloorWorld>();
+  const solvedRooms = new Set<string>();
   let current: FloorWorld | null = null;
   let currentId: FloorId = startFloor;
 
@@ -45,6 +46,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
         fw = new FloorWorld(art, getFloor(layout, id), lamp, { up: floorOf(ORDER[i + 1]), down: floorOf(ORDER[i - 1]), mezz: fp });
         root.add(fw.group);
         floors.set(id, fw);
+        for (const rid of solvedRooms) fw.setLockerSolved(rid, true);
       }
       current?.setActive(false);
       current = fw; currentId = id;
@@ -55,6 +57,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     update(dt, time, camera) { current?.update(dt, time, camera); },
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
     setCalendar(days) { return current?.setCalendar(days) ?? false; },
+    setLockerSolved(roomId, solved) { if (solved) solvedRooms.add(roomId); else solvedRooms.delete(roomId); for (const fw of floors.values()) fw.setLockerSolved(roomId, solved); },
     getInteractables(): Interactable[] { return current?.interactables() ?? []; },
     setObjectState(id, state) { for (const fw of floors.values()) fw.setObjectState(id, state); },
     walls(): Segment[] { return current?.walls ?? []; },

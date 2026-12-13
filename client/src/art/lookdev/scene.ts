@@ -294,9 +294,9 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
     const x0 = r.rect.x0 + T / 2, x1 = r.rect.x1 - T / 2, cz = 5.25;
     const main = r.id === '2-3';
     // 앞벽(서쪽): 칠판, 전자칠판, 교탁, 시계
-    P.place(fur, P.blackboard(), x0, FY, cz);
+    P.place(fur, P.blackboard(), x0, FY, cz - 0.25);   // 전자칠판 틀과 겹치지 않게(T5-12, world/rooms.ts BOARD_DZ 와 같다)
     P.place(fur, P.smartTV(), x0, FY, cz + 2.75);
-    P.place(fur, P.clock(9, 42), x0, Y(2.45), cz);
+    P.place(fur, P.clock(9, 42), x0, Y(2.45), cz - 0.25);
     P.place(fur, P.podium(), x0 + PODIUM_X, FY, cz, Math.PI);
     boxes.push(new THREE.Box3(new THREE.Vector3(x0 + PODIUM_X - 0.33, FY, cz - 0.58), new THREE.Vector3(x0 + PODIUM_X + 0.33, Y(1.05), cz + 0.58)));
     blobs.push({ p: new THREE.Vector3(x0 + PODIUM_X, FY, cz), sx: 1.0, sz: 1.5 });
@@ -323,7 +323,7 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
       const chalk = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, emissive: 0x9aa4b4, emissiveMap: tex, emissiveIntensity: 0.22 });
       chalkMats.push(chalk);
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.0 * 0.95, 1.2 * 0.95), chalk);
-      plane.position.set(x0 + 0.025, Y(1.5), cz); plane.rotation.y = Math.PI / 2;
+      plane.position.set(x0 + 0.025, Y(1.5), cz - 0.25); plane.rotation.y = Math.PI / 2;
       group.add(plane);
     }
   }

@@ -1,7 +1,8 @@
 // 방 종류별 안쪽 꾸미기: 교실(24석·칠판·사물함), 화장실(prefabs.wcRoom), 일반 방. 계단실은 stairs.ts, 특별실은 special.ts.
 // 모든 모양은 art 모듈의 props·prefabs 부품을 부른다(새 화풍 없음). 책상·의자는 방마다 InstancedMesh.
 import * as THREE from 'three';
-import { LAYOUT, SEAT } from '@sehwa/shared/constants';
+import { LAYOUT, RULES, SEAT } from '@sehwa/shared/constants';
+import { startRoomOf } from '@sehwa/shared/memo';
 import { classroomSeats } from '@sehwa/shared/layout';
 import type { RoomLayout } from '@sehwa/shared/types';
 import { PAL } from '../art/palette';
@@ -14,6 +15,10 @@ import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
+/** 교실 칠판 중심의 z 오프셋(앞벽 가운데 기준). 전자칠판(LAYOUT.SMARTBOARD_DZ)과 틀이 겹치지 않게 */
+const BOARD_DZ = -0.25;
+/** 첫 퍼즐 '@start' = 조마다 5층 3-N반(shared/memo startRoomOf) */
+const START_ROOMS = new Set(Array.from({ length: RULES.MAX_TEAMS }, (_, i) => startRoomOf(i + 1)));
 const DESK_LO = new THREE.Color(PAL.desk).multiplyScalar(0.74).getHex();
 
 /** 저폴리 책상(먼 방용, 약 80삼각형): 상판·앞판·다리 4 */
@@ -85,22 +90,37 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const rnd = rng(hashStr(r.id));
   const hs = ctx.floor.hideSpots.filter((h) => h.roomId === r.id);
 
-  // 앞벽(서쪽): 칠판·전자칠판·시계
-  P.place(b, P.blackboard(), x0, FY, cz);
+  // 앞벽(서쪽): 칠판·전자칠판·시계. 칠판은 BOARD_DZ 만큼 북쪽으로 — 가운데에 두면 +z 틀(2.06)이 전자칠판 틀(2.75−0.83)과 겹쳤다(T5-12)
+  const bz = cz + BOARD_DZ;
+  P.place(b, P.blackboard(), x0, FY, bz);
   P.place(b, P.smartTV(), x0, FY, cz + LAYOUT.SMARTBOARD_DZ);
   // 전자칠판 받침 장(0.3×0.5, 높이 0.7) — T3-30
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x0, FY, cz + LAYOUT.SMARTBOARD_DZ - 0.25), new THREE.Vector3(x0 + 0.34, Y(0.7), cz + LAYOUT.SMARTBOARD_DZ + 0.25)));
-  P.place(b, P.clock(8 + Math.floor(rnd() * 5), Math.floor(rnd() * 60)), x0, Y(2.45), cz);
+  P.place(b, P.clock(8 + Math.floor(rnd() * 5), Math.floor(rnd() * 60)), x0, Y(2.45), bz);
   // 교탁: 첫 은신처 '교탁 밑'(레이아웃 hideSpots[0]) 바로 앞, 은신처는 창가 쪽 교탁 뒤 구석
   const podZ = hs[0] ? hs[0].pos.z - 0.95 : cz;
   P.place(b, P.podium(), x0 + 0.98, FY, podZ, Math.PI);
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x0 + 0.98 - 0.33, FY, podZ - 0.58), new THREE.Vector3(x0 + 0.98 + 0.33, Y(1.05), podZ + 0.58)));
   ctx.blobs.push({ x: x0 + 0.98, z: podZ, sx: 1.0, sz: 1.5 });
+  if (hs[0]) ctx.puzzleSpots.set(`tag|${hs[0].id}`, { x: x0 + 0.98, z: podZ, r: 0 });   // 은신처 꼬리표는 교탁 위에(T5-11)
   // 뒷벽(동쪽): 사물함 2단×15칸, 게시판, 청소도구함(둘째 은신처)
   const lz = cz - 0.4;
   ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.9, z: lz, r: 2.4 });          // 뒷벽 사물함 앞
-  ctx.puzzleSpots.set(`p-5f-locker|${r.id}|clue`, { x: x0 + 1.0, z: cz, r: 2.4 });     // 칠판 앞(칠판 구석 단서)
+  ctx.puzzleSpots.set(`p-5f-locker|${r.id}|clue`, { x: x0 + 1.0, z: bz, r: 2.4 });     // 칠판 앞(칠판 구석 단서)
   P.place(b, P.classLockers(15, 0.43), x1, FY, lz, Math.PI);
+  // 시작 교실(3-1~3-6반): 첫 퍼즐 '사물함 자물쇠'의 칸에 번호 자물쇠 + 단서 빛(T5-12). 윗단, 가운데 다섯 칸 중 하나(방마다 다르게)
+  if (START_ROOMS.has(r.id)) {
+    const col = 5 + (hashStr(r.id) % 5), cw = 0.43, D = 0.45;
+    const zl = -15 * cw / 2 + cw * (col + 0.5) + cw / 2 - 0.115;            // 그 칸 손잡이 바로 안쪽(classLockers 로컬, 손잡이 = 끝에서 0.06)
+    const yl = 0.1 + 0.03 + 0.45 + (0.45 - 0.05) / 2 + 0.06;               // 윗단 문 가운데 + 손잡이 위
+    const pb = new Batch();                      // 따로 만든다: 푼 조에게는 이 메시만 숨긴다(T5-15)
+    P.place(pb, P.comboPadlock(), x1 - (D + 0.016), Y(yl), lz - zl, Math.PI);
+    const mesh = pb.build(ctx.M);
+    ch.innerGroup.add(mesh);
+    const lamp = { roomId: r.id, pos: new THREE.Vector3(x1 - 0.55, Y(0.98), lz - zl), always: true, warm: true, k: 0.45, range: 1.6 };   // 단서 빛(#FFC878)
+    ctx.lampSpots.push(lamp);
+    ctx.padlocks.set(r.id, { mesh, lamp });
+  }
   P.place(b, P.bulletin(5.2, 0.85, hashStr(r.id) % 7 + 1), x1, Y(1.72), lz, Math.PI);
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x1 - 0.47, FY, lz - 3.225), new THREE.Vector3(x1, Y(1.8), lz + 3.225)));
   if (hs[1]) {
@@ -160,7 +180,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   // 칠판 글씨(가까이서만 보이는 평면 한 장)
   const bm = getBoardMats()[hashStr(r.id) % 3]!;
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.0 * 0.95, 1.2 * 0.95), bm);
-  plane.position.set(x0 + 0.025, Y(1.5), cz); plane.rotation.y = Math.PI / 2;
+  plane.position.set(x0 + 0.025, Y(1.5), bz); plane.rotation.y = Math.PI / 2;
   ch.hi.add(plane);
   // 분필(칠판 받침, 줍기 전)
   const chalk = ctx.floor.objects.find((o) => o.id === `${r.id}-chalk`);

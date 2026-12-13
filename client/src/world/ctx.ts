@@ -30,7 +30,7 @@ export type StateSetter = (s: ObjState) => void;
 
 /** 실내등 점광 자리. always = 스위치와 무관하게 켜짐. k·range = 세기 배율·거리(없으면 STYLE 기본값). warm = 밤에만(교무실, warmK).
  *  kOut = 카메라가 그 방 밖(복도)에 있을 때의 세기 배율(문틈·창으로 새는 빛을 복도에 보이게, 없으면 k) */
-export interface LampSpot { roomId: string; pos: THREE.Vector3; always: boolean; k?: number; kOut?: number; range?: number; warm?: boolean }
+export interface LampSpot { roomId: string; pos: THREE.Vector3; always: boolean; k?: number; kOut?: number; range?: number; warm?: boolean; /** 꺼 둠(첫 퍼즐을 푼 조의 사물함 단서 빛, T5-15) */ hidden?: boolean }
 
 export interface MoonWindow { room: RoomLayout; wx0: number; wx1: number; wy0: number; wy1: number; wz: number }
 
@@ -60,6 +60,8 @@ export interface FloorCtx {
   lampSpots: LampSpot[];
   /** 퍼즐 소품 앞 자리(T4-2-2): 키 `퍼즐id|방id`(단서 소품은 끝에 `|clue`). 그 점에서 r m 안에서만 조사로 퍼즐 종이가 열린다 */
   puzzleSpots: Map<string, { x: number; z: number; r: number }>;
+  /** 시작 교실 사물함 번호 자물쇠 + 단서 빛(T5-12): 방 id → 그 조가 첫 퍼즐을 풀면 둘 다 숨긴다(모양·빛 값은 그대로, 보이기만) */
+  padlocks: Map<string, { mesh: THREE.Object3D; lamp: LampSpot }>;
   /** 교무실 달력에 날짜 동그라미를 그린다(잡힌 학생의 단서, T4-2-2). 교무실이 아닌 층에는 없다 */
   calendar: { set(days: readonly number[]): void } | null;
   /** 대기 방(교무실)에서 복도로 새는 따뜻한 빛(T3-5): 복도 쪽 창 x 구간·창짝 수, 문 x 들, 복도 벽 z·복도 쪽 부호 */

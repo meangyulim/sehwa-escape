@@ -127,6 +127,31 @@ export function classLockers(n: number, cw: number): Part[] {
   return p;
 }
 
+/** 사물함 문에 거는 4자리 번호 자물쇠 + 걸쇠(T5-12, 첫 퍼즐 '사물함 자물쇠'가 어느 칸인지 보이게).
+ *  원점 = 문 앞면의 걸쇠 뿌리, 앞 = +x(classLockers 와 같은 로컬). 실물(5×7cm)보다 약 1.75배 — 태블릿 3m에서 읽히는 크기.
+ *  놋쇠 몸통 + 은색 고리 + 앞면 검은 다이얼 4개(흰 눈금)라 나무 문·파란 번호표와 색으로 갈린다. 단서 빛(#FFC878)이 비춘다 */
+export function comboPadlock(): Part[] {
+  const BRASS = 0xd6a043, BRASS_D = 0x9a6a22, STEEL = 0xd4d8de, STEEL_D = 0x8e949c;
+  const p: Part[] = [
+    P('props', at(paint(rbox(0.012, 0.05, 0.034, 0.004), STEEL, STEEL_D), 0.006, 0.0, 0)),                 // 걸쇠 판(문에 붙음)
+    P('props', at(paint(box(0.026, 0.008, 0.01), STEEL, STEEL_D), 0.018, 0.004, 0)),                         // 걸쇠 눈(문 앞으로 나온 쇠, 고리가 지나간다)
+    // U자 고리: 반원 + 두 다리(몸통 속으로)
+    P('props', at(paint(new THREE.TorusGeometry(0.02, 0.0055, 6, 14, Math.PI).rotateY(Math.PI / 2), STEEL, STEEL_D), 0.026, -0.012, 0)),
+    P('props', at(paint(cyl(0.0055, 0.0055, 0.03, 6), STEEL, STEEL_D), 0.026, -0.027, 0.02)),
+    P('props', at(paint(cyl(0.0055, 0.0055, 0.03, 6), STEEL, STEEL_D), 0.026, -0.027, -0.02)),
+    P('props', at(paint(rbox(0.032, 0.075, 0.068, 0.008), BRASS, BRASS_D), 0.026, -0.078, 0)),             // 몸통
+  ];
+  // 앞면 다이얼 4개: 검은 바퀴 칸 + 가운데 흰 숫자 눈금 + 칸 사이 놋쇠 살
+  for (let k = 0; k < 4; k++) {
+    const z = -0.0225 + k * 0.015;
+    p.push(P('props', at(paint(box(0.006, 0.026, 0.012), 0x17191d), 0.044, -0.088, z)));
+    p.push(P('props', at(paint(box(0.002, 0.006, 0.006), 0xf2efe6), 0.0475, -0.088, z)));
+  }
+  p.push(P('props', at(paint(box(0.003, 0.004, 0.06), 0x5a3e18), 0.0425, -0.07, 0)));   // 다이얼 창 위 테두리(그늘선)
+  for (const q of p) q.g.scale(1.25, 1.25, 1.25);   // 실물의 약 1.75배(3m 거리 20px 넘게)
+  return p;
+}
+
 /** 청소도구함 (숨기 지점): 회색 철제 양문, 0.8×1.8×0.45. 앞면 = +x(벽면 x=0).
  *  doors=false: 몸통 + 열렸을 때 보이는 어두운 안쪽만(문짝은 cabinetLeaf 로 따로 돌린다, T3-71 은신처 열기) */
 export function cleaningCabinet(doors = true): Part[] {
