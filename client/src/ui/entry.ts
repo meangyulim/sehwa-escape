@@ -2,7 +2,6 @@ import { RULES } from '@sehwa/shared/constants';
 import { label, roundNet, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
-import { school } from './school';
 import './stage.css';
 
 type Preview = ReturnType<typeof fakeNet>;
@@ -93,9 +92,18 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span>${texts[i]}</span></label>`).join('');
   const counts = ['4','5','6'];
-  root.innerHTML = `<div class="entry">${school()}
+  root.innerHTML = `<div class="entry">
+    <img class="school" src="${import.meta.env.BASE_URL}img/title.webp" alt="" fetchpriority="high" draggable="false">
     <style>
       .stage .entry { overflow-y:auto }
+      .entry .school { object-fit:cover; object-position:36% 60%; pointer-events:none }
+      /* Keep the moon and lit window clear of the form on wide screens. */
+      @media (min-aspect-ratio:2/1) {
+        .entry .school {
+          width:200dvh; left:min(0px,calc(35vw - 101dvh));
+          mask-image:linear-gradient(to right,var(--night) 65%,transparent);
+        }
+      }
       .gate-wrap { display:grid; min-height:100%; overflow:clip }
       .gate-wrap .gate { position:relative; place-self:end; bottom:auto; margin-bottom:-34px }
       @media (max-height:620px) { .gate-wrap .gate { margin-bottom:-26px } }

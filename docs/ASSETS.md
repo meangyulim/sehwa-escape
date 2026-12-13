@@ -38,3 +38,4 @@
 - `codex --help`, `codex exec --help`로 비대화형 실행 옵션을 확인했다(Codex CLI 0.169.0). 프로젝트 폴더에서 `codex exec -C . -m gpt-6.2-sol -s workspace-write "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`로 생성 항목을 넘긴다.
 - 세션에서 이미지 생성 스킬의 내장 `image_gen`을 호출한다. 프롬프트에는 목록의 요지와 공통 스타일을 붙이고, 텍스처에는 '텍스처 공통' 문구를 쓴다. H-1의 `note-paper.webp`는 이 내장 도구로 생성했다.
 - `$CODEX_HOME/generated_images/`에 나온 PNG를 목록의 크기로 변환해 `client/public/img/`에 지정한 파일명으로 저장한다. 텍스처는 변환된 WebP를 2×2로 붙여 양쪽 반복 경계를 확인한다.
+- 결과(H-22, 12/13) 내장 `image_gen`으로 참고 사진 없이 밤 학교 그림을 생성해 `client/public/img/title.webp`(1920×1080, 246,054바이트)로 변환하고 교사·학생 입장 화면에 적용했다.
