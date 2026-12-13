@@ -172,6 +172,13 @@ describe('puzzle engines (T4-1)', () => {
     expect(syncStep(s0, rooms, '3-1', 2, 10, W)).toEqual({ state: s0, done: null });
   });
 
+  it('syncStep solo (Q-16 ②, T4-10): the only connected teammate solves with one press; not solo still needs two students', () => {
+    const rooms = puzzleRooms(SWITCH, 1, START_ROOMS);
+    expect(syncStep({}, rooms, '1-5', 7, 0, 3000, true)).toEqual({ state: {}, done: [7] });
+    expect(syncStep({}, rooms, '3-1', 7, 0, 3000, true)).toEqual({ state: {}, done: null });   // 다른 방은 혼자여도 무시
+    expect(syncStep({}, rooms, '1-5', 7, 0, 3000, false).done).toBeNull();
+  });
+
   it('expiredSyncWaits (T4-1b): keys past until (strict), the window end itself is still live', () => {
     const w = new Map([
       ['1|p-3f-switch', { team: 1, puzzle: 'p-3f-switch', until: 4000 }],

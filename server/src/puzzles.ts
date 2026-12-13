@@ -91,9 +91,11 @@ export interface SyncPress { pid: number; at: number }
 export type SyncState = Readonly<Record<string, SyncPress>>;
 /** sync 형(ARCHITECTURE 7절): 조의 누름 상태 s 에 roomId 방 스위치를 pid 학생이 now 에 눌렀다 → 새 상태와 풀렸으면 함께 누른 학생 id 들.
  *  누름은 누른 순간부터 windowMs 동안 유효(손을 떼도 — 탭으로 충분), 지난 누름은 버린다. rooms 의 모든 방에 windowMs 안의 누름이 있고
- *  누른 학생이 서로 다르면 풀림(done = [이번 학생, 나머지 방 학생…], 상태는 비움). roomId 가 rooms 에 없으면 그대로 */
-export function syncStep(s: SyncState, rooms: readonly string[], roomId: string, pid: number, now: number, windowMs: number): { state: SyncState; done: number[] | null } {
+ *  누른 학생이 서로 다르면 풀림(done = [이번 학생, 나머지 방 학생…], 상태는 비움). roomId 가 rooms 에 없으면 그대로.
+ *  solo(Q-16 ②, T4-10): 끊기지 않은 조원이 이 학생 한 명뿐인 조 — 한 번 누르면 바로 풀림(done = [이번 학생]) */
+export function syncStep(s: SyncState, rooms: readonly string[], roomId: string, pid: number, now: number, windowMs: number, solo = false): { state: SyncState; done: number[] | null } {
   if (!rooms.includes(roomId)) return { state: s, done: null };
+  if (solo) return { state: {}, done: [pid] };
   const next: Record<string, SyncPress> = {};
   for (const r of rooms) { const e = s[r]; if (e && now - e.at <= windowMs) next[r] = e; }
   next[roomId] = { pid, at: now };

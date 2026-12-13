@@ -245,6 +245,17 @@ describe('net (CONTRACTS 1)', () => {
     net.watch({ c: 2 }); net.unwatch();
     expect(last().sent.at(-1)).toEqual({ t: 'watch', target: null });
   });
+  it('escaped student watch (T4-10): resent after a token reconnect; the server fallback to the chaser becomes the target', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', name: '갑', role: 'student' });
+    last().push(welcome({ you: 4, role: 'student', token: 'tok-s', room: '5555', pos: null }));
+    net.watch({ p: 3 });
+    last().push({ t: 'watching', target: { c: 0 }, world: 0 });               // 3번이 막 나갔다 → 교무부장님
+    expect(net.watching).toEqual({ c: 0 });
+    last().drop(1006); advance(RETRY_MS); last().open();
+    last().push(welcome({ you: 4, role: 'student', token: 'tok-s', room: '5555', pos: null }));
+    expect(last().sent.at(-1)).toEqual({ t: 'watch', target: { c: 0 } });
+  });
   it('start flow (T3-20): setup updates count; intro sets the server clock before any snap', async () => {
     await join();
     expect(net.serverTime()).toBeNull();

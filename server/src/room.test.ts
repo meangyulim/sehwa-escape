@@ -1020,6 +1020,59 @@ describe('teacher spectating (T3-16)', () => {
     ticks(1);
     expect(t.c.last('snap')).toMatchObject({ f: 'B1', p: [] });
   });
+  describe('escaped students follow too (T4-10, P-27)', () => {
+    const EXIT = getRoom(LAYOUT, '1f-door-main')!;
+    function escapeTeam1(mode: 'shared' | 'separate' = 'shared') {
+      const t = teacher(mode);
+      const a = student(t.code, 'a'), b = student(t.code, 'b'), c = student(t.code, 'c');
+      send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+      begin(t.s);
+      chaserAway(t.room, mode === 'separate' ? 1 : 0); if (mode === 'separate') chaserAway(t.room, 2);
+      send(a.s, { t: 'watch', target: { c: 0 } });                                  // 아직 안 나갔으면 거부
+      expect(a.c.last('error')?.code).toBe('notAllowed');
+      t.room.prog(1).keys.push('A', 'B', 'C');
+      const e = roomCenter(EXIT);
+      t.room.place(player(t.room, a.id), { f: EXIT.floor, x: e.x, z: e.z, yaw: 0 }, 'spawn', now);
+      send(a.s, { t: 'useExit' });
+      expect(player(t.room, a.id).state).toBe('escaped');
+      return { t, a, b, c };
+    }
+    it('follows a remaining student: that floor only (snap, noise), no objs; escaped/asleep targets fall back to the chaser', () => {
+      const { t, a, b } = escapeTeam1();
+      t.room.place(player(t.room, b.id), t.room.spawnSpot('2F', b.id), 'spawn', now);
+      const no = a.c.of('objs').length;
+      send(a.s, { t: 'watch', target: { p: b.id } });
+      expect(a.c.last('watching')).toEqual({ t: 'watching', target: { p: b.id }, world: 0 });
+      expect(a.c.of('objs')).toHaveLength(no);
+      const ns = a.c.of('snap').length;
+      ticks(3);
+      const snaps = a.c.of('snap').slice(ns);
+      expect(snaps).toHaveLength(3);
+      expect(snaps.every((s) => s.f === '2F')).toBe(true);                         // 자기 몸이 있는 1층 snap 은 안 받는다
+      now += 1000;
+      send(b.s, { t: 'land' });
+      expect(a.c.last('noise')).toMatchObject({ f: '2F', kind: 'land' });
+      expect(t.room.players.get(a.id)!.f).toBe(EXIT.floor);
+      send(a.s, { t: 'watch', target: { p: a.id } });                              // 탈출한 학생은 대상이 아니다 → 교무부장님
+      expect(a.c.last('watching')).toEqual({ t: 'watching', target: { c: 0 }, world: 0 });
+      send(a.s, { t: 'watch', target: { p: b.id } });
+      hub.close(b.s, now);                                                          // 따라가던 학생이 끊김 → 교무부장님으로
+      ticks(1);
+      expect(a.c.last('watching')).toEqual({ t: 'watching', target: { c: 0 }, world: 0 });
+      expect(a.c.last('snap')).toMatchObject({ f: 'B1', p: [] });
+      send(a.s, { t: 'watch', target: null });
+      expect(a.c.last('watching')).toEqual({ t: 'watching', target: null, world: null });
+      hub.close(a.s, now);
+      expect(t.room.watches.size).toBe(0);
+    });
+    it('separate mode: not applicable (notAllowed)', () => {
+      const { a } = escapeTeam1('separate');
+      send(a.s, { t: 'watch', target: { c: 1 } });
+      expect(a.c.of('watching')).toHaveLength(0);
+      expect(a.c.last('error')?.code).toBe('notAllowed');
+    });
+  });
+
   it('watch is per connection: a teacher token reconnect starts without it', () => {
     const { t, ss: [a] } = started(1);
     send(t.s, { t: 'watch', target: { p: a!.id } });
@@ -1589,6 +1642,8 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: false });         // 손 떼도 누름은 남는다(손 뗌에는 답 없음)
     expect(a.c.msgs.slice(na)).toEqual([{ t: 'syncWait', puzzle: SWITCH.id, room: r1, until: now + SRV.SYNC_WINDOW_MS }]);
     now += 1000;
+    const d = student(t.code, 'd');                                                  // 2조 두 번째(밤 입장 → 인원 적은 조) — c 가 혼자 풀지 않게(Q-16 ②)
+    expect(player(t.room, d.id).team).toBe(2);
     send(c.s, { t: 'syncPress', id: SWITCH.id, roomId: r2, down: true });          // 2조는 1조 누름과 안 맞음
     expect(c.c.of('puzzleResult')).toHaveLength(0);
     now += SRV.SYNC_WINDOW_MS + 1;                                                   // a 의 누름이 지났다
@@ -1645,5 +1700,19 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(a.c.of('syncWait')).toHaveLength(1);                                    // 취소가 따로 오지 않음
     expect(b.c.of('syncWait')).toHaveLength(1);
     expect(c.c.of('syncWait')).toEqual([]);
+  });
+
+  it('sync solo (Q-16 ②, T4-10): once the teammate is disconnected, the only connected student solves with one press', () => {
+    const { t, a, b } = night();
+    t.room.prog(1).solved.push('p-5f-locker');
+    const [r1] = SWITCH.syncRoomIds!;
+    into(t.room, a.id, r1);
+    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });          // b 가 연결돼 있으면 기다림
+    expect(a.c.of('puzzleResult')).toHaveLength(0);
+    hub.close(b.s, now);
+    now += 1000;
+    send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
+    expect(a.c.last('puzzleResult')).toMatchObject({ id: SWITCH.id, ok: true, reward: { item: 'officePass' } });
+    expect(t.room.statusOf(1).solved).toContain(SWITCH.id);
   });
 });

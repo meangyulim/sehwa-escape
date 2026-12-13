@@ -56,9 +56,12 @@ export interface GameNet {
   move(id: number, team: number): void;
   /** Teacher spectating (T3-16): follow a student `{p: id}` or the chaser of a world `{c: world}` (C watch). While watching, the
    *  target's floor snaps arrive like a student's, so getInterpolated() is the spectator view, and objs/obj keep the world in sync.
-   *  Remembered and sent again after a token reconnect (the server forgets it per connection). Switching target clears the snap buffer. */
+   *  Remembered and sent again after a token reconnect (the server forgets it per connection). Switching target clears the snap buffer.
+   *  Escaped students use the same call (T4-10, shared night only): targets are `{c: 0}` or a student still inside; the server answers
+   *  `watching {c: 0}` instead when the target is not allowed or later escapes/disconnects, and floor messages (snap·noise·chaserSay·hideOpen)
+   *  then come from the watched floor instead of the student's own. A refreshed escaped student calls watch({c: 0}) itself after welcome. */
   watch(target: WatchTarget): void;
-  /** Teacher: stop spectating (C watch null). */
+  /** Stop spectating (C watch null). */
   unwatch(): void;
   /** Current spectating target as last confirmed by the server (S watching), null when not watching or the target is gone. */
   readonly watching: WatchTarget | null;
@@ -120,7 +123,7 @@ export function createNet(deps: NetDeps): GameNet {
         if (room !== null && room !== m.room) watchWant = null;   // new game (admin new): the old target is gone
         room = m.room;
         watching = null;
-        if (m.role === 'teacher' && watchWant && ws && ws.readyState === OPEN) ws.send(JSON.stringify({ t: 'watch', target: watchWant } satisfies C2S));
+        if (watchWant && ws && ws.readyState === OPEN) ws.send(JSON.stringify({ t: 'watch', target: watchWant } satisfies C2S));
         break;
       case 'watching':
         // new target or new world: the buffered snaps belong to another view

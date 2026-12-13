@@ -60,7 +60,9 @@ export type C2S =
   //   새 수업 방을 열고 지금 연결된 교사·학생을 모두 옮긴다(각자 새 token 의 welcome, phase lobby, 학생 조는 미정 0). 끊겨 있던 학생은 옛 token 이 사라져 다음 hello 때 새로 들어온다
   | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode' | 'difficulty'; arg?: string | number }
   | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 정원 무시(T3-20 — 실제 수업의 조에 맞추는 용도)
-  | { t: 'watch'; target: WatchTarget | null }                                     // 교사 관전 시작·바꾸기(target), 그만두기(null). 교사 아니면 error notAllowed (T3-16)
+  // 관전 시작·바꾸기(target), 그만두기(null) (T3-16). 교사, 또는 탈출한 학생(T4-10, P-27 '돌아보는 학교' — shared 밤·일시정지만,
+  //   대상 = { c: 0 } 또는 탈출하지도 끊기지도 않은 학생 { p }, 그 밖의 대상은 { c: 0 } 으로 바꿔 답함). 그 밖은 error notAllowed
+  | { t: 'watch'; target: WatchTarget | null }
   // 멋 부리기(GDD 4-2, T4-7). style = 원하는 STYLE_BIT 합. 대기(lobby): 대기 화면 토글 — style & STYLE_MASK 그대로(다른 비트 무시).
   //   밤(playing): 화장실 거울 — at = 화장실(wc) 수도꼭지 사물 id, free·손 닿는 거리(PLAYER.REACH)·벽 너머 아님. TINT·EARRING 만 바뀌고 HOOD·GYM 은 그대로(사복은 다시 못 입음).
   //   STYLE.MIRROR_S 동안 그 자리에 묶였다가(간식처럼 무방비, 잡히면 취소) 바뀐다 → S roster. 그 밖(낮 컷·일시정지·조건 틀림)은 error notAllowed
@@ -104,6 +106,8 @@ export type S2C =
   | { t: 'overview'; ts: number; p: OverviewPlayer[]; c: OverviewChaser[] }        // 교사에게만, NET.TEAM_HZ: 모든 층의 플레이어 전원 + 추격자 전부(교사 평면도)
   // 교사 관전 상태(T3-16): watch 받을 때, 따라가는 학생의 세계가 바뀔 때(world 새 값), 대상이 사라질 때(target null, gone true — 강퇴, 그 세계 교무부장님이 없어짐).
   //  관전 중에는 대상의 세계·층 snap(그 층 학생과 같은 빈도, 층 바뀌면 따라감)과 그 세계의 objs(시작·세계 바뀔 때)·obj 를 받는다
+  //  탈출한 학생의 관전(T4-10): 층에 딸린 메시지(snap·noise·chaserSay·hideOpen)를 자기 몸 층 대신 따라가는 층으로 받는다. objs 는 안 옴(이미 그 세계 플레이어).
+  //  따라가던 학생이 탈출하거나 끊기거나(asleep) 강퇴되면 서버가 교무부장님으로 바꿔 { target: { c: 0 }, world: 0 } 을 보낸다(gone 없음)
   | { t: 'watching'; target: WatchTarget | null; world: number | null; gone?: true }
   | { t: 'correct'; f: FloorId; x: number; z: number; yaw: number | null; why: MoveWhy }  // 본인 위치를 서버 값으로 덮어씀. yaw null = 방향 유지(speed)
   // releaseAt: 잡힌 사람이 standUp 할 수 있게 되는 서버 시각(ms, endsAt 과 같은 시계) = 잡힌 시각 + RULES.SELF_RELEASE_S. 코코아 머그 연출용
