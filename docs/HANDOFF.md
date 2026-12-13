@@ -304,7 +304,7 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 금지: 실제 인물·얼굴을 닮게 하지 않는다(선생님은 뒷모습 실루엣만, 얼굴 없음), 글자·로고·학교 이름 넣지 않음, 참고 사진 쓰지 않음.
 완료 기준: 두 파일 각 300KB 이하 webp, ASSETS.md 해당 줄에 '결과' 한 줄(크기·바이트·프롬프트 요지). 저장소 안 변경은 그 두 이미지와 ASSETS.md뿐.
 
-## H-34 [Antigravity Neon] 4단계 끝 이미지·배치 검수 (AUTOPILOT '화면' 단계 끝 1회) — 상태: 진행
+## H-34 [Antigravity Neon] 4단계 끝 이미지·배치 검수 (AUTOPILOT '화면' 단계 끝 1회) — 상태: 완료(총괄: 이미 고친 것 — 코코아 초 숫자·폰 엔딩 버튼·줄바꿈 keep-all; ♪는 debug=1 전용 표시. 나머지는 T4-9)
 명령은 실행하지 않는다. 파일 읽기와 결과 파일 쓰기만.
 읽기: `docs/ART_SIGNATURE.md` 4·5절(종이·숫자 없음·따뜻한 반전), `docs/STYLE.md` 6절, 그리고 아래 캡처(이미지 파일을 직접 연다).
 - 퍼즐 종이: `tools/out/puzzle/` 의 phone-*·tablet-* (locker-open, locker-wrong, locker-reward, sequence, quiz, sync-wait, notes, lostbox, calendar, board-clue)
@@ -313,3 +313,5 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 - 멋 부리기: `tools/out/finale-art/style/lobby.png`, `tools/out/style2/wipe.png`
 볼 것: ① 폰(844×390)·태블릿에서 글자가 잘리거나 겹치거나 단어 중간에서 줄이 바뀌는 곳 ② 버튼이 손가락으로 누르기 작은 곳(44px 미만으로 보이는 것) ③ 화면에 숫자가 드러나 ART_SIGNATURE 5절과 어긋나는 곳 ④ 한국어 문장이 어색한 곳 ⑤ 같은 종류 종이끼리 모양이 따로 노는 곳.
 결과: `docs/reviews/2026-12-13-stage4-screens.md` 하나 — 표(사진 파일·어디·문제·제안·중요도 상/중/하). 고치지 말고 표만.
+결과(12/13, Neon): 명령 실행 없이 36장 전수 검수(`puzzle/phone-calendar.png` 미존재, `finale-art/b7-lit.png` 문제 없음)를 마쳐 `docs/reviews/2026-12-13-stage4-screens.md`에 총 26건(상 9·중 10·하 7) 표를 작성함.
+주요 `상` 지적: `puzzle/*-lostbox·tablet-calendar` 코코아 초 숫자 노출 및 갈색 둥근 카드(`phone-lostbox` 미니맵 겹침), `morning-seat` 교무부장님 머리 위 `♪` 아이콘, `memo/*-keys` 첫 줄 말줄임표 잘림 및 `쪽지 4/7` 버튼 소형화, `finale-art/phone/b6-sheet` 상단 HUD 버튼 겹침, `style2/wipe` `담요까/지?` 단어 중간 줄바꿈 및 메모 띠 `번...` 잘림.
