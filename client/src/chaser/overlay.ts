@@ -6,8 +6,11 @@ const CSS = `
  text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
 .cv-sub.on{opacity:1}.cv-sub.me{color:#FFC878}
 .cv-edge{position:fixed;inset:0;z-index:25;pointer-events:none;opacity:0;transition:opacity 1s;
- background:radial-gradient(ellipse at center,rgba(8,14,34,0) 36%,rgba(14,26,66,.6) 80%,rgba(6,10,26,.92) 100%)}
+ background:radial-gradient(ellipse at center,rgba(8,14,34,0) 39%,rgba(14,26,66,.6) 80%,rgba(6,10,26,.92) 100%)}
 .cv-edge.on{opacity:1;transition-duration:.3s}
+/* T3-70: 가까울수록 깊어지는 조임. 같은 판을 한 겹 더 얹고 투명도만 올린다(가운데 55%는 언제나 비움) */
+.cv-edge::after{content:"";position:absolute;inset:0;opacity:var(--d,0);
+ background:radial-gradient(ellipse at center,rgba(8,14,34,0) 39%,rgba(14,26,66,.9) 80%,rgba(6,10,26,.9) 100%)}
 .cv-cut{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#FFF4E0;
  font-family:Pretendard,system-ui,"Malgun Gothic",sans-serif;background:#0A0F1C;opacity:0;transition:opacity .5s}
 .cv-cut.show{display:flex}.cv-cut.in{opacity:1}
@@ -48,7 +51,9 @@ export class EdgeSqueeze {
   private readonly el = document.createElement('div');
   private timer = 0;
   constructor() { injectCss(); this.el.className = 'cv-edge'; document.body.append(this.el); }
-  set(on: boolean): void { clearTimeout(this.timer); this.el.classList.toggle('on', on); }
+  set(on: boolean): void { clearTimeout(this.timer); this.el.classList.toggle('on', on); if (!on) this.depth(0); }
+  /** 0 = 기본 조임, 1 = 가장 깊은 조임(기본의 1.6배쯤). 거리에 따라 매 프레임 불러도 된다 */
+  depth(t: number): void { this.el.style.setProperty('--d', String(Math.max(0, Math.min(1, t)).toFixed(3))); }
   pulse(ms = 2200): void {
     this.el.classList.add('on');
     clearTimeout(this.timer);

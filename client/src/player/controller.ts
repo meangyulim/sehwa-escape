@@ -64,6 +64,8 @@ export class PlayerController {
   private eye: number = PLAYER.EYE;
   private exhausted = false;
   private lastJumpAt = -10; private clock = 0;
+  /** T3-70: 은신처가 열리는 1.5초 — 나오기·시선 조작이 잠긴다(밖에서 눈치챌 틈도 없다) */
+  hideLocked = false;
   private busyUntil = 0;                        // 먹는 동안 무방비
   private runNoiseAt = 0;
   private enterPos: Vec2 | null = null;
@@ -178,8 +180,10 @@ export class PlayerController {
     const dt = Math.min(dtRaw, FEEL.DT_MAX);
     this.clock += dt;
     const look = this.input.consumeLook();
-    this.yaw += look.yaw;
-    this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
+    if (!(this.hiddenIn && this.hideLocked)) {
+      this.yaw += look.yaw;
+      this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
+    }
     if (this.hiddenIn) { const c = this.hideView.clampLook(this.yaw, this.pitch); this.yaw = c.yaw; this.pitch = c.pitch; }
     const edges = this.input.takeEdges();
     this.syncBoxes();
@@ -188,7 +192,7 @@ export class PlayerController {
     if (this.hiddenIn) {
       this.running = false;
       this.refreshPrompt();
-      if (edges.interact) this.leaveHide(true);
+      if (edges.interact && !this.hideLocked) this.leaveHide(true);
     } else {
       if (this.busy) { this.running = false; }
       else {

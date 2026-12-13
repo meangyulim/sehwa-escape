@@ -6,7 +6,7 @@ import type { Vec2 } from '@sehwa/shared/types';
 import { SAMPLES, dbToGain, type SampleName } from './manifest';
 import { engine, type PlayOpts, type Voice } from './engine';
 
-export type SoundName = 'chaserStep' | 'chaserStepRun' | 'cocoaChime' | 'chaserHum' | 'step';
+export type SoundName = 'chaserStep' | 'chaserStepRun' | 'cocoaChime' | 'chaserHum' | 'step' | 'heartBeat';
 export type Surface = 'tile' | 'wood' | 'stair';
 export interface GameSoundOpts {
   /** 바닥 재질: 구두·운동화 표본을 고른다. 기본 tile (복도) */
@@ -15,6 +15,8 @@ export interface GameSoundOpts {
   self?: boolean;
   /** 같은 층 닫힌 문 너머 등으로 더 줄이는 양(dB) */
   extraDb?: number;
+  /** heartBeat: 음량 0..1 (GDD 4-3 ③ 0.3~1.0) */
+  level?: number;
 }
 
 /** 이 거리(m) 밖에서는 구두 소리가 들리지 않는다. 시야(14m)보다 조금 멀리서 들려야 "소리가 먼저 온다" */
@@ -90,6 +92,13 @@ export class GameAudio {
       else if (engine.running_ && engine.allows('personal')) this.chimeSynth();
       return;
     }
+    if (name === 'heartBeat') {
+      // 파일이 생기면 'heart-beat' 표본(SOUND_ASSETS 후보)을 먼저 쓰고, 없으면 낮은 두 박(쿵-쿵)을 합성한다
+      const lv = Math.max(0, Math.min(1, o.level ?? 1));
+      if (engine.has('heart-beat' as SampleName)) engine.play('heart-beat' as SampleName, { level: lv });
+      else if (engine.running_ && engine.allows('personal')) this.heartSynth(lv);
+      return;
+    }
     if (name === 'chaserHum') {
       const sp = this.spatial(pos, 16);
       if (sp && engine.running_ && engine.allows('personal')) this.hum(sp);
@@ -128,6 +137,23 @@ export class GameAudio {
     oe.gain.exponentialRampToValueAtTime(.0001, t0 + .11);
     o.connect(oe); oe.connect(out);
     o.start(t0); o.stop(t0 + .13);
+  }
+
+  /** 심장 한 박: 낮은 사인 두 번(쿵·쿵), 둘째가 조금 작다. 높은 소리·붉은 기 없음 */
+  private heartSynth(level: number): void {
+    const ctx = engine.ctx, out = this.out({});
+    if (!ctx || !out) return;
+    const t0 = ctx.currentTime;
+    for (const [dt, f0, amp] of [[0, 62, .55], [.17, 52, .38]] as const) {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f0, t0 + dt); o.frequency.exponentialRampToValueAtTime(f0 * .62, t0 + dt + .13);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(.0001, t0 + dt);
+      e.gain.exponentialRampToValueAtTime(amp * level, t0 + dt + .012);
+      e.gain.exponentialRampToValueAtTime(.0001, t0 + dt + .16);
+      o.connect(e); e.connect(out);
+      o.start(t0 + dt); o.stop(t0 + dt + .18);
+    }
   }
 
   /** 잡힘 컷의 따뜻한 두 음 (머그잔 부딪는 느낌의 부드러운 종소리) */

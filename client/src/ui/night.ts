@@ -4,7 +4,7 @@
 import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
-import { CHASER_STATE, STATE_CODE } from '@sehwa/shared/protocol';
+import { CHASER_STATE, STATE_CODE, NO_TARGET } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import building from '../../../data/building.json';
@@ -12,6 +12,8 @@ import lines from '../../../data/lines.json';
 import { actOf, type Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import { CocoaWait, EdgeSqueeze } from '../chaser/overlay';
+import { Heart, heartMode } from '../chaser/heart';
+import { HideOpenFx } from '../chaser/hideOpen';
 import { surfaceAt } from '../audio/surface';
 import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
 import type { PlayerController } from '../player';
@@ -58,6 +60,8 @@ const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.f
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
 const HINT_WINDOW_S = 60, HINT_RUN_S = 6, LATE_BLACK_MS = 700;
+/** After the spot is opened on me, the light and the '찾았다~' line hold this long before the caught cut. */
+const HOLD_FOUND_S = 1.1;
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
 
 export function createNight(c: NightCtx) {
@@ -167,6 +171,10 @@ export function createNight(c: NightCtx) {
   style.textContent = CSS;
   document.head.append(style);
   const edge = new EdgeSqueeze();
+  // T3-70: the heartbeat (own device only) and the opening hide spot (STORY B1a)
+  const heart = new Heart(vol => c.audio.play('heartBeat', undefined, { level: vol }));
+  const hideFx = new HideOpenFx({ latch: () => c.audio.sample('lock-open', undefined, { db: -2 }) });
+  let foundAt = -99;     // clock time the hide spot finished opening on me: the caught cut waits a beat so the line and the light read
   const cocoa = new CocoaWait(
     { lines: lines.caughtSelf, ready: ui.selfRelease[0] ?? '', leave: ui.cocoaLeave },
     () => { standPending = true; net.send({ t: 'standUp' }); },
@@ -192,10 +200,19 @@ export function createNight(c: NightCtx) {
 
   // ---------- network ----------
   net.on('correct', m => { if (active) place(m); });
+  net.on('hideOpen', m => {
+    if (!active || caught || m.f !== player.floorId || player.hiddenIn !== m.spot) return;
+    if (m.step === 'start') { hideFx.start(m.spot, m.why, m.doneAt, serverNow()); return; }
+    const mine = m.found === me;
+    if (mine) foundAt = clock;
+    hideFx.end(m.spot, mine);
+  });
   net.on('caught', m => {
     if (m.id === me) {
       caught = { releaseAt: m.releaseAt };
       standPending = false;
+      heart.stop(); player.hideLocked = false;
+      if (hideFx.opening || clock - foundAt < 1) { speak(m.line); foundAt = clock; } else hideFx.clear();
       tension(false); tense = false; stepAt = null;
       caughtOffice();
       cocoa.setRelease(m.releaseAt);
@@ -279,6 +296,7 @@ export function createNight(c: NightCtx) {
     clearTimeout(speechTimer);
     clearTimeout(noteTimer);
     style.remove();
+    hideFx.dispose();
     cocoa.hide();
     edge.set(false);
   }, { once:true });
@@ -390,7 +408,7 @@ export function createNight(c: NightCtx) {
       }
       if (caught) {
         c.touch.sync(1, false);
-        if (!cocoa.isShown) cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000);
+        if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         cocoa.update(serverNow());
         edge.set(false);
         rescue.classList.remove('on');
@@ -404,7 +422,7 @@ export function createNight(c: NightCtx) {
         lastSent = now;
       }
       const key = player.prompt?.key;
-      c.touch.setPrompt(key ? (ui.act as Record<string, string>)[key] ?? null : null);
+      c.touch.setPrompt(key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null);
       c.worldPrompt.update({
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
         prompt: player.prompt, pos: player.pos, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
@@ -412,7 +430,15 @@ export function createNight(c: NightCtx) {
       c.touch.sync(player.stamina, player.crouching, c.audio.volume);
 
       const ci = remote.chaserInfo;
-      edge.set(!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
+      // T3-70: the opening spot (B1a). The light pushes the blue squeeze away; controls stay locked until the spot is open (and a beat after, until the caught cut)
+      hideFx.update(serverNow());
+      if (!player.hiddenIn && hideFx.opening) hideFx.cancel();
+      player.hideLocked = hideFx.opening || clock - foundAt < HOLD_FOUND_S;
+      const chasedMe = !!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me;
+      const mode = heartMode(ci, me, !!player.hiddenIn);
+      const depth = heart.update(dt, mode, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
+      edge.set(chasedMe && !player.hideLocked);
+      edge.depth(depth);
       const tenseNow = !!player.hiddenIn || (!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
       if (tenseNow !== tense) { tense = tenseNow; tension(tense); }
       ownSteps();
