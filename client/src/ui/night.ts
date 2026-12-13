@@ -352,7 +352,7 @@ export function createNight(c: NightCtx) {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
     escapedHeard = true; escaped();
   });
-  net.on('end', m => { ended = true; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { ended = true; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (!active) return;
     if (caught && standPending && m.code === 'notAllowed') {

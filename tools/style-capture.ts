@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes debug globals on window */
 // 멋 부리기 캡처 (T4-7 client): ?mode=solo 실제 Room 에서 대기 토글 / 화장실 거울 / 잡힌 뒤 물티슈를 찍는다.
 //   npx tsx tools/style-capture.ts [--out tools/out/style]
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';

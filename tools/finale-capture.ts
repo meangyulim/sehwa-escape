@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes debug globals on window */
 // 엔딩 캡처 (T4-3): 가짜 네트워크로 밤까지 간 뒤 B5 문 / B6 체크리스트 / B7 / 아침을 디버그 훅으로 불러 찍는다.
 //   npx tsx tools/finale-capture.ts [--out tools/out/finale]
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';

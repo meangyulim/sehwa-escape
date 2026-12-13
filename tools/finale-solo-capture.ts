@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes debug globals on window */
 // 엔딩 실물 캡처 (T4-3): ?mode=solo(실제 Room 이 탭 안에서 돈다)에서 탈출을 강제해 B5 -> B6 -> B7 -> 아침을 찍는다.
 //   npx tsx tools/finale-solo-capture.ts [--out tools/out/finale-solo] [--notes 3]   (--notes: 조가 모은 쪽지 수, 3 이상이면 아침 책상에 빵)
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
