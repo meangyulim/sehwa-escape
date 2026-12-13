@@ -209,7 +209,7 @@ describe('net (CONTRACTS 1)', () => {
     net.watch({ p: 3 });
     last().push({ t: 'watching', target: { p: 3 }, world: 0 });
     last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t2', room: '6666', pos: null }));
-    expect(JSON.parse(store.get('sehwa.session')!)).toEqual({ role: 'teacher', token: 'tok-t2' });
+    expect(JSON.parse(store.get('sehwa.session')!)).toMatchObject({ role: 'teacher', token: 'tok-t2' });
     last().drop(1006); advance(RETRY_MS); last().open();
     expect(last().sent[0]).toEqual({ t: 'hello', name: '교사', role: 'teacher', token: 'tok-t2' });
     last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t2', room: '6666', pos: null }));
@@ -273,6 +273,43 @@ describe('net (CONTRACTS 1)', () => {
     net.close();
     advance(RETRY_MAX());
     expect(sockets).toHaveLength(1);
+  });
+  it('refresh (T5-3): savedSession gives role and name of the last welcome; a hello with them reuses the token', async () => {
+    expect(net.savedSession()).toBeNull();
+    await join({ t: 'hello', name: '나비', role: 'student' });
+    expect(net.savedSession()).toEqual({ role: 'student', name: '나비' });
+    net.close();   // the page reloads: same tab storage, a fresh module
+    const q = net.connect('ws://t'); last().open(); await q;
+    const s = net.savedSession()!;
+    net.send({ t: 'hello', role: s.role, name: s.name });
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '나비', role: 'student', token: 'tok-a' });
+    last().drop(CLOSE.KICKED);   // kicked: nothing to take back
+    expect(net.savedSession()).toBeNull();
+  });
+  it('wake (T5-3): force drops a half-open socket and reconnects with the token now; without force it only skips the wait', async () => {
+    net.wake(true);
+    expect(sockets).toHaveLength(0);       // never joined: nothing to do
+    await join();
+    net.wake(false);
+    expect(sockets).toHaveLength(1);       // connected, no force: keep it
+    net.wake(true);                        // long sleep: the socket may be dead on the server side
+    expect(sockets).toHaveLength(2);
+    expect(net.connected).toBe(false);
+    sockets[0]!.push(welcome({ token: 'stale' }));   // late message on the dropped socket: ignored
+    last().open();
+    expect(last().sent[0]).toEqual({ t: 'hello', name: '가', role: 'student', token: 'tok-a' });
+    last().drop(1006);                     // the wake socket failed: backoff keeps going
+    expect(timers).toHaveLength(1);
+    net.wake(false);                       // network back: no wait
+    expect(sockets).toHaveLength(3);
+    expect(timers).toHaveLength(0);
+    net.wake(false);                       // already opening: no second socket
+    expect(sockets).toHaveLength(3);
+    last().open(); last().push(welcome());
+    expect(net.connected).toBe(true);
+    last().drop(CLOSE.REPLACED);           // another tab took the seat: wake does not fight it
+    net.wake(true);
+    expect(sockets).toHaveLength(3);
   });
   it('getInterpolated renders INTERP_MS behind the estimated server clock', async () => {
     expect(net.getInterpolated()).toBeNull();

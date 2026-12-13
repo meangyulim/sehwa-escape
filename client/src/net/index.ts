@@ -67,6 +67,14 @@ export interface GameNet {
   readonly watching: WatchTarget | null;
   /** True while a welcomed session is open. */
   readonly connected: boolean;
+  /** The seat this tab can take back without the form (T5-3): role and name of the last welcome, kept in sessionStorage across a
+   *  refresh. null when there is none (never joined, kicked, or the token proved dead). Send `hello {role, name}` and the saved
+   *  token goes with it. */
+  savedSession(): { role: Hello['role']; name: string } | null;
+  /** The page came back (T5-3: tablet woke up, tab shown again, network back). force = the socket may be half-open after a long
+   *  sleep (the server drops a silent link within 2 × HEARTBEAT_MS): drop it and reconnect with the token now. Without force it only
+   *  skips the remaining backoff wait when already disconnected. Does nothing before the first welcome, after close() or a CLOSE code. */
+  wake(force: boolean): void;
   /** Close for good (no reconnect). */
   close(): void;
 }
@@ -77,10 +85,13 @@ const OPEN = 1;
  *  do not all come back in the same instant), forever until welcome or a CLOSE code. */
 export const RETRY_MS = 500;
 export const RETRY_MAX_MS = 5000;
+/** A tab hidden at least this long is reconnected when shown again (net.wake(true)): about one server heartbeat (SRV.HEARTBEAT_MS),
+ *  after which a sleeping tablet's socket is likely dead on the server side while the browser still thinks it is open. */
+export const WAKE_MS = 10_000;
 /** While the server says noClass (no class open yet, T3-17), the hello is sent again this often. */
 export const CLASS_RETRY_MS = 3000;
 
-interface Saved { role: Hello['role']; token: string }
+interface Saved { role: Hello['role']; token: string; name?: string }
 
 export function createNet(deps: NetDeps): GameNet {
   const handlers = new Map<string, Set<Handler>>();
@@ -89,6 +100,7 @@ export function createNet(deps: NetDeps): GameNet {
   let hello: Hello | null = null;      // last hello without pin; after welcome it carries the token
   let welcomed = false;
   let stopped = false;
+  let parked = false;                 // the server closed with a CLOSE code (kicked, replaced by another tab…): wake() leaves it alone
   let tries = 0;
   let timer: unknown = null;
   let classTimer: unknown = null;     // noClass: next hello retry
@@ -119,7 +131,7 @@ export function createNet(deps: NetDeps): GameNet {
         if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
         snaps.length = 0; offset = null;
         if (hello) hello = { t: 'hello', name: hello.name, role: m.role, token: m.token };
-        save({ role: m.role, token: m.token });
+        save({ role: m.role, token: m.token, ...(hello?.name ? { name: hello.name } : {}) });
         if (room !== null && room !== m.room) watchWant = null;   // new game (admin new): the old target is gone
         room = m.room;
         watching = null;
@@ -173,7 +185,7 @@ export function createNet(deps: NetDeps): GameNet {
       else if (hello) s.send(JSON.stringify(hello));   // reconnect: same seat by token
     };
     s.onmessage = (e) => {
-      if (typeof e.data !== 'string') return;
+      if (ws !== s || typeof e.data !== 'string') return;   // a late message on a socket this tab already dropped
       let m: S2C;
       try { m = JSON.parse(e.data) as S2C; } catch { return; }
       if (m && typeof m.t === 'string') dispatch(m);
@@ -187,6 +199,7 @@ export function createNet(deps: NetDeps): GameNet {
       if (!opened && reject) return reject(new Error('connect failed'));
       // kicked / teacher token no longer valid / room cleaned up after the game: the saved token is useless
       if (e.code === CLOSE.KICKED || e.code === CLOSE.BAD_PIN || e.code === CLOSE.TIMEOUT) save(null);
+      if (e.code >= 4000) parked = true;
       if (stopped || e.code >= 4000) return;
       // reconnect with the token, or keep waiting for the class (noClass) on a fresh socket
       if (!waitingClass && (!hello?.token || (!was && tries === 0))) return;
@@ -198,7 +211,7 @@ export function createNet(deps: NetDeps): GameNet {
 
   const api: GameNet = {
     connect(u: string) {
-      url = u; stopped = false; watchWant = null; watching = null; waitingClass = false; room = null;
+      url = u; stopped = false; parked = false; watchWant = null; watching = null; waitingClass = false; room = null;
       if (timer !== null) { deps.cancel(timer); timer = null; }
       if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
       if (ws) { const old = ws; ws = null; old.close(); }
@@ -231,6 +244,22 @@ export function createNet(deps: NetDeps): GameNet {
     unwatch() { watchWant = null; api.send({ t: 'watch', target: null }); },
     get watching() { return watching; },
     get connected() { return welcomed && ws !== null; },
+    savedSession() {
+      const v = load();
+      return v && typeof v.name === 'string' && v.name ? { role: v.role, name: v.name } : null;
+    },
+    wake(force: boolean) {
+      // only a session that has a seat to go back to (or is waiting for the class) and was not stopped on purpose
+      if (stopped || parked || !url || !hello || (!hello.token && !waitingClass)) return;
+      if (welcomed && ws && !force) return;
+      if (!force && timer === null && !welcomed && ws) return;   // a reconnect socket is already opening
+      if (timer !== null) { deps.cancel(timer); timer = null; }
+      if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
+      const old = ws; ws = null; welcomed = false;
+      try { old?.close(); } catch { /* already gone */ }
+      tries = Math.max(tries, 1);   // so a failed wake socket keeps retrying with backoff (onclose skips a first try that never welcomed)
+      open();
+    },
     close() {
       stopped = true; waitingClass = false;
       if (timer !== null) { deps.cancel(timer); timer = null; }
@@ -255,3 +284,16 @@ function browserDeps(): NetDeps {
 }
 
 export const net: GameNet = createNet(browserDeps());
+
+// Tablet sleep / tab switch / Wi-Fi back (T5-3): reconnect right away instead of waiting for a half-open socket to time out.
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  let hiddenAt: number | null = document.hidden ? performance.now() : null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = performance.now(); return; }
+    const away = hiddenAt === null ? 0 : performance.now() - hiddenAt;
+    hiddenAt = null;
+    net.wake(away >= WAKE_MS);
+  });
+  window.addEventListener('online', () => net.wake(false));
+  window.addEventListener('pageshow', (e) => { if (e.persisted) net.wake(true); });   // restored from the back/forward cache
+}

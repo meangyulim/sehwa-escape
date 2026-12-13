@@ -154,6 +154,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const status = form.querySelector('p[role=status]')!;
   const nickname = form.querySelector<HTMLInputElement>('[name=nickname]');
   let stopLogin = () => {};
+  let auto = false;   // T5-3: this attempt came from a saved seat, not from the form
   function fail(text: string) {
     stopLogin();
     form.classList.remove('waiting');
@@ -194,7 +195,8 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
         url = override || (await (await fetch('./config.json', { cache: 'no-store' })).json()).serverUrl;
       }
       const offError = net.on('error', m => {
-        if (m.code !== 'noClass' || teacher) return fail(ui[m.code]);
+        // a dead teacher token tried without a pin (server restarted): just show the form, no "wrong PIN" scolding
+        if (m.code !== 'noClass' || teacher) return fail(auto && m.code === 'badPin' ? '' : ui[m.code]);
         // The network layer keeps retrying hello. Announce the wait just once.
         if (!status.textContent) {
           status.textContent = ui.noClass;
@@ -224,9 +226,17 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       data.delete('pin');
     }
   }
-  form.onsubmit = e => { e.preventDefault(); void login(); };
+  form.onsubmit = e => { e.preventDefault(); auto = false; void login(); };
   if (!teacher && fake) {
     form.hidden = true;
     await login();
+  } else if (!fake) {
+    // T5-3: a refresh or a restored tab takes its seat back with the token kept in this tab (net.savedSession), no form to fill
+    const saved = (await modules['../net/index.ts']?.())?.net.savedSession();
+    if (saved && saved.role === (teacher ? 'teacher' : 'student')) {
+      if (nickname) nickname.value = saved.name;
+      auto = true;
+      await login();
+    }
   }
 }

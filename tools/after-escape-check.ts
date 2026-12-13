@@ -276,9 +276,7 @@ try {
 
   // ⑤ reload T1: no B5, straight to the follow screen
   await T1.page.reload();
-  await T1.page.waitForSelector('form .key');            // by design the reload shows the login form; the nickname again -> token reconnect (net hello with saved token)
-  await T1.page.fill('[name=nickname]', 'T1');
-  await T1.page.click('form .key');
+  // T5-3: the reload takes the seat back by itself (net.savedSession → hello with the saved token), no form to fill
   await until('after screen', async () => (await T1.page.locator('.after').count()) > 0, 15000);
   await sleep(2500);
   const after5 = await T1.page.evaluate(`({ fin: document.querySelector('.fin')?.className ?? '', after: !!document.querySelector('.after'), line: document.querySelector('.after-line')?.textContent ?? '', wait: !!document.querySelector('.wait2d') })`) as { fin: string; after: boolean; line: string; wait: boolean };
