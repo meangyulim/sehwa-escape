@@ -681,17 +681,18 @@
   계약(T4-0 결과): 메모 뼈대는 학생 `welcome.memo`(shared/memo.ts `memoSkeleton`·`memoView`·`keyLineOrder`), 갱신은 `teamStatus`(items·notes·broadcastsLeft). 서버 쪽은 T4-1a가 나란히 만든다 → 그 전에는 memo.ts로 만든 가짜 조 상태로 시작. art-director 값(띠·✓ 획·줄 노트, STYLE 6절 한 줄)은 T3-71 뒤 art-director 확인으로 받는다. 커밋은 총괄.
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
   추가(P-25): 읽기에 GDD 4절 '잡힘' 하위 2줄·7절 '첫 5분', SPACES office. 교무실 문에 출입증 조건 없음(열쇠함만 requires), 로비 사물함 clue, 대기석 달력 clue, 방송 횟수(T3-13). puzzles.json `startRooms` 3-1~3-6.
-- [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · Codex Astra 6.3 (ui/·puzzle/, 예비 client-dev) + client-dev(player/ 쪽 사물) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방, GDD 4-1절 4단계분(분필 던지기, 간식·정수기, 칠판 표식, 블라인드·전자칠판·악기·엘리베이터 호출 등 나머지 — P-13)
+- [ ] **T4-2 퍼즐 UI 4종 + 쪽지 뷰어 + 소품 상호작용** · client-dev(ui/·puzzle/·player/ 쪽 사물 — 12/13 규칙: Astra는 소재만) — T4-2a 뒤(같은 종이 부품) — 읽기: CONTRACTS 3절 5번, SPACES 해당 방, GDD 4-1절 4단계분(분필 던지기, 간식·정수기, 칠판 표식, 블라인드·전자칠판·악기·엘리베이터 호출 등 나머지 — P-13)
   추가(P-25 ①): 읽기에 GDD 7절 마지막 묶음. 퍼즐·쪽지 종이를 펴도 게임은 멈추지 않음 — 가로 62%·세로 84% 이하, 뒤를 덮지 않음, 그리는 순서 월드 < 종이 < 자막·남색 조임·잡힘 연출, 같은 층 9m 안 교무부장님이면 가까운 쪽 가장자리 호박색(9m 0 → 5m 최대, 아이콘·글자·깜빡임 없음), 조이스틱·종이 밖 누르면 0.2초 안에 내려가고 적던 답·틀린 횟수 유지. 낮 칠판 사물함 단서·시작 칠판 `lines.startBoard`·보상 종이 `lead` 한 줄. 대기석에서 달력이 읽히고 분실물 상자를 앉은 채 조사.
   추가(Q-15 ⓔ): 던지기와 함께 **웅크려 가리기** — 웅크린 학생은 0.6~1.2m 가구 너머에서 안 보이고 3m★ 안에서는 보인다(server-dev 시야 판정 + 시뮬, CONTRACTS 79행 고침). 4단계가 밀리면 이것을 가장 먼저 뺀다(GDD 4-3절).
 - [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · Codex Astra 6.3(결과 화면 등 ui/) + client-dev(sonnet, 연출) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
   추가(P-14): 에필로그 뒤 아침 5초 컷(T1-0j 아침 프리셋, 쪽지 3장 이상이면 책상마다 소보로빵, 합장 인사, 대사 없음 — STORY 4-1절).
   추가(P-25 ③): 읽기에 GDD 4절 '잡힘' 하위 2줄, SPACES office(달력·분실물 상자 자리).
-- [ ] **T4-4 콘텐츠 확장** · Antigravity Neon (HANDOFF, 예비 content-writer; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
+- [ ] **T4-4 콘텐츠 확장** · content-writer(12/13 규칙: Gemini는 검수만 → 쓰기는 Claude, 검수는 T4-5 Neon; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
   ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
   추가(P-25 ②): 읽기에 GDD 7절 '첫 5분'. `lines.startBoard`(routes·spare)와 퍼즐 `lead`를 변형마다 맞추기.
+  순서(총괄 12/13): T4-1(server-dev)이 data/puzzles.json을 읽고 고칠 수 있으므로 **quiz.json 120문항과 lines 배열 먼저**, puzzles.json 변형 6개씩은 T4-1 결과 줄이 생긴 뒤. 글자가 늘면 `npx tsx tools/fonts.ts` 다시(T3-64). 커밋은 총괄.
 
 - [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
