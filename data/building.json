@@ -79,8 +79,8 @@
         {"id":"m25-cafeteria","name":"급식실(2.5층)","type":"cafeteria","stairIndex":0,"widthM":31,"depthM":20,"doors":2}
       ], "_mezzNote": "P-10: 반층 방은 아래층 소속. 서쪽 계단(stairIndex 0, x≈15.7) 층계참에서 북쪽 별도 건물(위성 사진 31×20m)로 들어감. 문 개수 2는 기본값(미확인)" },
     { "id": "3F", "name": "3층", "south": [
-        {"id":"3f-blank1","name":"(이름 없음)","type":"room","w":0.35,"verified":false},
-        {"id":"3f-blank2","name":"(이름 없음)","type":"room","w":0.7,"verified":false},
+        {"id":"3f-blank1","name":"(이름 없음)","type":"locked","w":0.35,"verified":false},
+        {"id":"3f-blank2","name":"(이름 없음)","type":"locked","w":0.7,"verified":false},
         {"id":"2-1","name":"2-1","type":"classroom","w":1},{"id":"2-2","name":"2-2","type":"classroom","w":1},
         {"id":"2-3","name":"2-3","type":"classroom","w":1},{"id":"2-4","name":"2-4","type":"classroom","w":1},
         {"id":"2-5","name":"2-5","type":"classroom","w":1},{"id":"2-6","name":"2-6","type":"classroom","w":1},

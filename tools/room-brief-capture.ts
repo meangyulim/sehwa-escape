@@ -50,6 +50,8 @@ function build(): Shot[] {
       }
       // 매점: 동쪽 문 바로 안이 냉장고 몸통이라 문 북쪽 모서리에서 남서쪽(진열대·계산대)을 본다
       if (r.type === 'store') { px = x1 - 0.8; pz = z0 + 0.6; tx = x0 + 2; tz = z1 - 1.5; }
+      // 3학년부 교무실(T3-46d): '한 가지'(동쪽 벽 대학 배치표)가 문에서 비스듬히 보이도록 첫 문 안에서 동쪽 벽 가운데를 본다
+      if (r.id === '4f-g3-office') { tx = x1 - 0.3; tz = cz; }
       shots.push({ file: `${fl.id}-${r.id}.png`, floor: fl.id, room: r.id, name: r.name, type: r.type, rect: r.rect, x: r2(px), z: r2(pz), yaw: r2(yawTo(px, pz, tx, tz)), pitch: -0.14 });
     }
   }

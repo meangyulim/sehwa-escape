@@ -855,3 +855,84 @@ export function checkoutCounter(len = 2.4): P.Part[] {
     bx(0.01, 0.03, 0.42, 0xc4302b, 0.0, 1.13, 0.9),
   ];
 }
+
+// ───────────── 3~6층 방별 꾸밈(T3-46d)에서 새로 만든 부품 ─────────────
+/** 에스프레소 머신(원점 = 놓는 면 가운데, 앞 = -x): 짙은 몸 + 그룹헤드 둘 + 받침 격자 + 위 컵 데우는 판 + 대기 LED(초록·붉은 점) + 작은 화면 */
+export function coffeeMachine(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(rbox(0.46, 0.4, 0.66, 0.02), 0, 0.2, 0), 0x2a2e35, 0x1c1f24),
+    bx(0.48, 0.04, 0.68, 0xb6bac0, 0, 0.41, 0),                                              // 윗판(컵 데움)
+    bx(0.5, 0.025, 0.6, 0x8a9098, -0.02, 0.018, 0),                                          // 받침 격자
+    bx(0.012, 0.12, 0.52, 0x15181c, -0.236, 0.28, 0),                                        // 앞 패널
+  ];
+  for (const z of [-0.17, 0.17]) {
+    p.push(pp(at(cyl(0.045, 0.045, 0.05, 10), -0.18, 0.22, z), 0xb6bac0));                    // 그룹헤드
+    p.push(bx(0.18, 0.025, 0.04, 0x15181c, -0.28, 0.215, z));                                // 포타필터 손잡이
+    p.push(pp(at(cyl(0.035, 0.03, 0.07, 8), -0.2, 0.09, z), 0xf1ede2));                       // 받친 컵
+  }
+  p.push(lit('exitGlow', 0.018, -0.243, 0.34, -0.2), lit('ledRed', 0.018, -0.243, 0.34, -0.15), lit('moonGlow', 0.05, -0.243, 0.34, 0.16));   // 대기 LED + 작은 화면
+  return p;
+}
+
+/** 종이컵 탑 셋(원점 = 놓는 면 가운데): 흰 컵 쌓음 둘 + 갈색 컵 하나 + 뚜껑 통 */
+export function cupTower(): P.Part[] {
+  const p: P.Part[] = [];
+  for (const [z, h, c] of [[-0.12, 0.3, 0xf4f1e8], [0.04, 0.22, 0xf4f1e8], [0.2, 0.26, 0xcfa070]] as const) {
+    p.push(pp(at(cyl(0.05, 0.036, h, 10), 0, h / 2, z), c, darker(c, 0.85)));
+    p.push(pp(at(cyl(0.054, 0.054, 0.012, 10), 0, h - 0.004, z), darker(c, 0.9)));
+  }
+  p.push(pp(at(cyl(0.06, 0.06, 0.1, 10), 0.14, 0.05, -0.2), 0x6b7078));
+  return p;
+}
+
+/** 원형 카페 탁자(원점 = 바닥 가운데): 지름 0.9 상판 + 기둥 + 둥근 받침 + 머그 하나 */
+export function cafeTable(top = 0xc9a27a): P.Part[] {
+  return [
+    pp(at(cyl(0.45, 0.45, 0.04, 18), 0, 0.74, 0), top, darker(top, 0.8)),
+    pp(at(cyl(0.04, 0.05, 0.7, 8), 0, 0.37, 0), 0x3a3f47),
+    pp(at(cyl(0.26, 0.28, 0.03, 12), 0, 0.015, 0), 0x3a3f47),
+    pp(at(cyl(0.04, 0.035, 0.09, 8), 0.12, 0.805, 0.08), 0xe8e4d8),
+  ];
+}
+
+/** 휴지 상자 + 머그 둘(원점 = 놓는 면 가운데): 상담 탁자 한가운데 놓이는 '한 가지' */
+export function tissueAndCups(): P.Part[] {
+  const p: P.Part[] = [
+    pp(at(rbox(0.12, 0.09, 0.26, 0.012), 0, 0.045, 0), 0xdde6ea),
+    bx(0.07, 0.045, 0.1, 0xfafafa, 0, 0.1, 0.02),                                            // 뽑혀 나온 휴지
+    bx(0.125, 0.004, 0.2, 0x8aa8c0, 0, 0.092, 0),                                            // 윗면 띠
+  ];
+  for (const [x, z, c] of [[-0.3, -0.2, 0xe8e4d8], [-0.22, 0.28, 0x7f9fd0]] as const) {
+    p.push(pp(at(cyl(0.04, 0.035, 0.09, 10), x, 0.045, z), c));
+    p.push(bx(0.03, 0.03, 0.008, darker(c, 0.7), x, 0.05, z + 0.045));
+  }
+  return p;
+}
+
+/** 말아 둔 현수막(원점 = 바닥 가운데): 비스듬히 세운 두루마리 둘, 끝에 붉은 띠 */
+export function rolledBanners(): P.Part[] {
+  const p: P.Part[] = [];
+  [[0, 0, 0xf1eee4, 0xc4302b], [0.2, 0.08, 0xe8e4d8, 0x3a78d8]].forEach(([x, z, c, s], k) => {
+    const lean = 0.06 + k * 0.03;
+    p.push(pp(at(cyl(0.085, 0.085, 1.6, 10), x as number, 0.8, z as number, 0, 0, lean), c as number, darker(c as number, 0.85)));
+    p.push(pp(at(cyl(0.088, 0.088, 0.08, 10), (x as number) + 0.05, 1.5, z as number, 0, 0, lean), s as number));
+  });
+  return p;
+}
+
+/** 풍선 자루 + 상자(원점 = 바닥 가운데): 그물 자루에 든 색 풍선 한 무더기 */
+export function balloonBag(): P.Part[] {
+  const p: P.Part[] = [pp(at(rbox(0.5, 0.26, 0.4, 0.02), 0, 0.13, 0), 0xc9a27a, 0x9a7a52)];
+  [[-0.12, -0.08, 0xe0463c], [0.1, -0.1, 0x3a78d8], [0.0, 0.08, 0xf2d24a], [-0.14, 0.1, 0x4ac26a], [0.14, 0.08, 0xe86a9a], [0.0, -0.02, 0xf08a2c]].forEach(([x, z, c], k) => {
+    p.push(pp(at(sphere(0.13, 8, 6), x as number, 0.36 + (k % 2) * 0.08, z as number), c as number));
+  });
+  return p;
+}
+
+/** 단서 메모 한 장(벽에 붙임, 원점 = 벽 면 가운데, y 절대): 연한 노랑 종이 + 갈겨 쓴 선(글자 아님) + 붉은 핀 */
+export function clueNote(w = 0.34, h = 0.26): P.Part[] {
+  const p: P.Part[] = [bx(0.006, h, w, 0xf2dc8a, -0.003, 0, 0)];
+  for (let k = 0; k < 4; k++) p.push(bx(0.004, 0.012, w * (0.78 - (k % 3) * 0.14), 0x4a3a28, -0.007, h * 0.3 - k * h * 0.2, -(w * 0.06) * (k % 2)));
+  p.push(pp(at(sphere(0.016, 6, 4), -0.012, h / 2 - 0.02, 0), 0xc4302b));
+  return p;
+}
