@@ -1,5 +1,5 @@
 # 넘김 목록 (HANDOFF)
-점유: (없음 — H-24a는 docs·저장소 밖만)
+점유: client/src/ui = client-dev(T3-21: lobby·night·transition·game·chalk) + Codex H-22(entry만), client/public/img = Codex H-22
 
 ## H-0 [Codex] GitHub 설정 — 상태: 완료
 읽기: CLAUDE.md '절대 금지', docs/ARCHITECTURE.md 8절
@@ -199,9 +199,10 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 나눔펜은 Sehwa Pen으로 변경, 3종 모두 name 0·13·14 원본 일치. 쪽지·체크리스트·칠판용 `--hand`와 CSS 준비(3D 칠판은 담당 모듈에서 연결 필요). 구역 밖 `tools/ui-capture.ts`의 [name=room] 입력 두 곳은 후속 수정 필요.
 총괄 확인(12/13): 구역 안 변경(ui/·lines.json·tools/fonts.ts·LICENSES·fonts). 비교 캡처 entry·night 두 글꼴 직접 봄 — 태블릿 글씨 크기에서 개구가 더 읽혀 기본값 개구 채택. client typecheck 0·client test 45 통과. 남은 것: tools/ui-capture.ts [name=room] 두 곳(H-23 도구 고치기에 포함), 3D 칠판 손글씨 연결(T3-21 낮 컷 때 client-dev).
 
-## H-22 [Codex Astra 6.3] 입장 화면 그림 (T3-19, 원래 T5-0 타이틀 당겨 옴) — 상태: 대기(H-21 뒤)
+## H-22 [Codex Astra 6.3] 입장 화면 그림 (T3-19, 원래 T5-0 타이틀 당겨 옴) — 상태: 진행
 읽기: docs/ASSETS.md(절차·목록의 타이틀 항목), docs/ART_SIGNATURE.md 1·2절, docs/STYLE.md, CLAUDE.md '절대 금지'
 구역: `client/public/img/`, `client/src/ui/`(입장 화면에 붙이기), `docs/ASSETS.md` 결과 줄.
+주의(12/13 총괄): 지금 client-dev가 T3-21로 `client/src/ui/`의 lobby·night·transition·game·chalk를 고치는 중이다. **ui 폴더에서는 입장 화면 파일(entry.ts와 입장 화면 CSS)만** 고친다. 공용 CSS(theme.css·stage.css)를 바꿔야 하면 고치지 말고 결과에 적는다.
 할 일: ASSETS.md 절차대로 밤 학교 타이틀 그림을 만들어 입장 화면(교사·학생)에 넣는다. 실존 인물·학생 얼굴·교무부장님 캐릭터 이미지 금지, 참고 사진 쓰지 않음. webp, 첫 로딩 5MB 안. 
 완료 기준: 캡처 `tools/out/entry-art/`(태블릿·폰·PC), 파일 크기, 콘솔 에러 0, typecheck·build·lint, 구역 밖 변경 없음.
 
