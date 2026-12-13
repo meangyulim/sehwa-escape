@@ -355,6 +355,8 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
   if (lines !== undefined) need.push({ file: 'lines.json', key: 'lines', text: textOf(lines) });
   if (notes !== undefined) need.push({ file: 'notes.json', key: 'notes', text: textOf(notes) });
   // 기호(♪ □ ★ 등)는 원본 글꼴에 없어 시스템 글꼴로 대체되는 일이 있다 → 알림. 한글 음절(또 sans/serif 의 영문·숫자·문장부호)이 빠졌을 때만 오류
+  // 퍼즐 종이는 prompt·clue·options 등 puzzles.json 글을 손글씨 글꼴로 그린다(T5-11) → 한글이 빠지면 오류
+  if (puzzlesRaw !== undefined) need.push({ file: 'puzzles.json', key: 'puzzles', text: textOf(puzzlesRaw) });
   const cpsOf = new Map<string, Set<number>>();
   for (const f of FONT_FILES) {
     const path = join(fontDir, f.file);
@@ -367,7 +369,7 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
     const cps = cpsOf.get(f.file);
     if (!cps) continue;
     for (const n of need) {
-      if (f.text === 'ui' && n.file === 'notes.json') continue;   // 쪽지는 손글씨 글꼴로만 나온다 (fonts.ts: handChars)
+      if (f.text === 'ui' && (n.file === 'notes.json' || n.file === 'puzzles.json')) continue;   // 쪽지는 손글씨 글꼴로만 나온다 (fonts.ts: handChars)
       for (const ch of n.text) {
         const c = ch.codePointAt(0)!;
         if (c <= 0x20 || cps.has(c)) continue;

@@ -15,7 +15,7 @@
       "lead": "손전등이다. 칠판 아랫줄을 다시 보자.",
       "reward": { "item": "flashlight", "noteId": "n1", "score": 50 } },
 
-    { "id": "p-4f-piano", "kind": "sequence", "roomId": "4f-music", "clueRoomId": "4f-council", "title": "종소리 건반", "goal": "음악실 피아노", "memoLine": "A",
+    { "id": "p-4f-piano", "kind": "sequence", "roomId": "4f-music", "clueRoomId": "4f-council", "title": "종소리 건반", "goal": "4층 음악실 피아노", "memoLine": "A",
       "prompt": "피아노 건반 네 개에 스티커가 붙어 있다. 스티커 귀퉁이에 작게 '순서는 학생회실에'.",
       "options": ["도", "레", "미", "솔"],
       "variants": [
@@ -28,18 +28,18 @@
       ],
       "requires": ["p-5f-locker"], "reward": { "key": "A", "noteId": "n2" } },
 
-    { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치", "goal": "2-3반 스위치", "memoLine": "B",
+    { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치", "goal": "3층 2-3반 스위치", "memoLine": "B",
       "prompt": "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 교탁 서랍이 열림 -학생회-'.",
       "lead": "교탁 서랍에 출입증이 있다. 컴퓨터실습실에 대 보자.",
       "requires": ["p-5f-locker"], "reward": { "item": "officePass", "noteId": "n3", "score": 50 } },
 
-    { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "컴퓨터실습실", "memoLine": "B",
+    { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "2층 컴퓨터실습실", "memoLine": "B",
       "prompt": "화면: '출입증을 대고 보안 질문 3개에 답하면 교무실 열쇠함 번호판이 켜집니다.'",
       "quizTags": ["mixed"], "quizCount": 3,
       "lead": "교무실 열쇠함에 불이 들어왔다. 번호는 달력에.",
       "requires": ["p-3f-switch"], "reward": { "item": "safeHint", "score": 50 } },
 
-    { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함", "goal": "교무실 열쇠함 — 번호는 달력에", "memoLine": "B",
+    { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함", "goal": "2층 교무실 열쇠함 — 번호는 달력에", "memoLine": "B",
       "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. 번호판이 꺼져 있으면 실습실 컴퓨터에서 켤 수 있다. (교무실 문은 잠겨 있지 않다)",
       "variants": [
         { "answer": "0917", "clue": "교무실 달력: 9일과 17일에 동그라미 (작은 수부터, 두 자리씩)" },
@@ -64,7 +64,7 @@
       "lead": "방송실 열쇠다. 마이크는 두 번까지.",
       "reward": { "item": "broadcastKey", "noteId": "n5", "score": 50 } },
 
-    { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "title": "지시약 비커", "goal": "화학실 시약장", "memoLine": "C",
+    { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "title": "지시약 비커", "goal": "1층 화학실 시약장", "memoLine": "C",
       "prompt": "실험대에 색이 다른 비커 다섯 개. 시약장 문에 순서 잠금 장치가 달려 있다.",
       "options": ["노랑", "초록", "파랑", "빨강", "보라"],
       "variants": [
@@ -77,7 +77,7 @@
       ],
       "reward": { "key": "C" } },
 
-    { "id": "p-b1-circuit", "kind": "sequence", "roomId": "b1-physics", "title": "전구 두 개", "goal": "물리실 회로판", "memoLine": "spare",
+    { "id": "p-b1-circuit", "kind": "sequence", "roomId": "b1-physics", "title": "전구 두 개", "goal": "지하 물리실 회로판", "memoLine": "spare",
       "prompt": "전지 1개, 전구 2개, 스위치 3개(S1·S2·S3)가 연결된 회로판. 그림: S1은 전지 바로 옆 전체 선(간선), S2(위쪽)와 S3(아래쪽)는 각 전구가 있는 병렬 가지.",
       "options": ["S1", "S2", "S3"],
       "variants": [
@@ -91,7 +91,7 @@
       "lead": "옆 지구과학실 표본 상자에 불이 들어왔다.",
       "reward": { "score": 100 } },
 
-    { "id": "p-b1-earth", "kind": "quiz", "roomId": "b1-earth", "title": "암석 표본 상자", "goal": "지구과학실 표본 상자", "memoLine": "spare",
+    { "id": "p-b1-earth", "kind": "quiz", "roomId": "b1-earth", "title": "암석 표본 상자", "goal": "지하 지구과학실 표본 상자", "memoLine": "spare",
       "prompt": "표본 상자의 디지털 자물쇠: '세 문제를 맞히면 열립니다.'",
       "quizTags": ["earth"], "quizCount": 3,
       "requires": ["p-b1-circuit"], "reward": { "key": "BONUS", "noteId": "n6" } },

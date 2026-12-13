@@ -1,5 +1,5 @@
 {
-  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, 방 이름만 쓰고 층은 쓰지 않는다. 낮 한 컷(STORY 5절 A0, P-26)은 ui.dismissal → dayHum[0] → dayHum[1] → dayRun[0] → dayHum[2] 순서로 한 번씩만 쓴다. 낮 대기실이 없어져 dayRun[1]·[2], dayBow, ui.hints는 쓰지 않는다(코드 정리 때 함께 지운다, 늘리지 않는다). 밤 첫 60초 안내는 ui.nightHints 3줄 고정, lateJoin(밤에 처음 들어온 학생의 한 줄)은 1줄 고정. ui.memo는 밤 HUD의 '할 일 메모'(GDD 8절, Q-12) 글자다: 학생이 칠판을 베껴 쓴 메모 말투(반말, 짧게). head는 startBoard.head에서 '-학생회-'만 뺀 같은 글자, 여벌 줄은 startBoard.spare를 그대로 쓴다(따로 두지 않는다). 줄마다의 글자는 puzzles.json의 goal. 교무부장님·코코아·머그를 메모에 쓰지 않는다(잡힌 조원은 방 이름과 별명만 — STORY 5절 B2의 '코코아?'는 잡힌 사람이 직접 전하는 소식이다). 늘리지 않는다. 은신처 대사 chaser.sawHide·checkHide·emptyHide·foundHide(GDD 4-3절, Q-15)는 각 1줄 고정이고 늘리지 않는다: 새 문장이 아니라 밤 대사 suspect의 '숨지 않아도 되는데~'·'거기 누구 있니~?', lost의 '분명히 여기였는데…', caught의 '찾았다~'와 한 글자도 다르지 않게 둔다(같은 말이 은신처 문 앞에서 다시 들린다 — STORY 3절). suspect·lost·caught를 늘릴 때 이 네 줄은 지우지 않는다.",
+  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, \"N층 + 장소\"로 쓴다(Q-18). 낮 한 컷(STORY 5절 A0, P-26)은 ui.dismissal → dayHum[0] → dayHum[1] → dayRun[0] → dayHum[2] 순서로 한 번씩만 쓴다. 낮 대기실이 없어져 dayRun[1]·[2], dayBow, ui.hints는 쓰지 않는다(코드 정리 때 함께 지운다, 늘리지 않는다). 밤 첫 60초 안내는 ui.nightHints 3줄 고정, lateJoin(밤에 처음 들어온 학생의 한 줄)은 1줄 고정. ui.memo는 밤 HUD의 '할 일 메모'(GDD 8절, Q-12) 글자다: 학생이 칠판을 베껴 쓴 메모 말투(반말, 짧게). head는 startBoard.head에서 '-학생회-'만 뺀 같은 글자, 여벌 줄은 startBoard.spare를 그대로 쓴다(따로 두지 않는다). 줄마다의 글자는 puzzles.json의 goal. 교무부장님·코코아·머그를 메모에 쓰지 않는다(잡힌 조원은 방 이름과 별명만 — STORY 5절 B2의 '코코아?'는 잡힌 사람이 직접 전하는 소식이다). 늘리지 않는다. 은신처 대사 chaser.sawHide·checkHide·emptyHide·foundHide(GDD 4-3절, Q-15)는 각 1줄 고정이고 늘리지 않는다: 새 문장이 아니라 밤 대사 suspect의 '숨지 않아도 되는데~'·'거기 누구 있니~?', lost의 '분명히 여기였는데…', caught의 '찾았다~'와 한 글자도 다르지 않게 둔다(같은 말이 은신처 문 앞에서 다시 들린다 — STORY 3절). suspect·lost·caught를 늘릴 때 이 네 줄은 지우지 않는다.",
   "prologue": [
     "…몇 시지?",
     "어깨에 담요가 덮여 있다. 내 건 아닌데.",
@@ -121,9 +121,9 @@
   "startBoard": {
     "head": "현관 = 열쇠 세 조각 -학생회-",
     "routes": [
-      "음악실 피아노 → 2-3반 스위치 → 화학실 시약장",
-      "2-3반 스위치 → 화학실 시약장 → 음악실 피아노",
-      "화학실 시약장 → 음악실 피아노 → 2-3반 스위치"
+      "4층 음악실 피아노 → 3층 2-3반 스위치 → 1층 화학실 시약장",
+      "3층 2-3반 스위치 → 1층 화학실 시약장 → 4층 음악실 피아노",
+      "1층 화학실 시약장 → 4층 음악실 피아노 → 3층 2-3반 스위치"
     ],
     "spare": "여벌 하나는 지하에."
   },
@@ -247,7 +247,7 @@
     "waitStart": "선생님이 시작하면 다 같이 출발해요.",
     "nightHints": [
       "왼쪽으로 걷고, 오른쪽을 밀어 둘러보세요.",
-      "칠판 앞에서 '조사'를 눌러 보세요.",
+      "교실 뒤 사물함 앞에서 손 버튼을 눌러 보세요.",
       "뛰면 발소리가 나요. 불빛이 다가오면 숨을 곳을 찾으세요."
     ],
     "hints": [
@@ -272,25 +272,27 @@
       "lostbox": "분실물 상자",
       "notesEmpty": "아직 주운 쪽지가 없다.",
       "quizStep": "{i}/{n}",
-      "item": { "flashlight": "손전등", "officePass": "출입증", "safeHint": "열쇠함 전원", "broadcastKey": "방송실 열쇠" }
+      "item": { "flashlight": "손전등", "officePass": "출입증", "safeHint": "열쇠함 전원", "broadcastKey": "방송실 열쇠" },
+      "itemHint": { "chalk": "분필을 던지면 '톡' 소리가 나요. 교무부장님이 그쪽으로 가요." }
     },
     "memo": {
       "title": "할 일",
       "head": "현관 = 열쇠 세 조각",
       "exitNow": "중앙현관으로! 다 같이",
       "exitRule": "절반 넘게 모이면 열려",
-      "caught": "{room}: {names}",
+      "caught": "{floor} {room}: {names}",
       "caughtChip": "{room} {n}명",
       "notes": "쪽지 {n}/{max}",
       "style": "멋 그대로 나가기"
     },
     "style": {
-      "_note": "멋 부리기 UI 글자(GDD 4-2, T4-7). 토글 3개는 대기 화면, mirror는 밤 화장실 거울(틴트·귀걸이만), wipe는 잡힌 뒤 물티슈 버튼. noticeable은 토글 옆 한 줄.",
+      "_note": "멋 부리기 UI 글자(GDD 4-2, T4-7). 토글 3개는 대기 화면, mirror는 밤 화장실 거울(틴트·귀걸이만), wipe는 잡힌 뒤 물티슈 버튼. title·gain·cost는 대기 화면 멋 부리기 종이(제목 + 토글 3개 + 좋은 점·안 좋은 점 두 줄, Q-18).",
       "title": "멋 부리기",
       "tint": "틴트",
       "hood": "사복 후드",
       "earring": "귀걸이",
-      "noticeable": "켜면 교무부장님 눈에 더 잘 띄어요",
+      "gain": "지킨 채 나가면 하나에 +{score}점, 이름 옆에 별이 붙어요",
+      "cost": "대신 하나마다 교무부장님이 더 멀리서 알아봐요. 걸리면 다 지워야 해요",
       "mirror": "다시 꾸미기",
       "wipe": "물티슈",
       "wipeHint": "꾹 눌러 닦기"
@@ -316,6 +318,7 @@
       "smartBoard.off": "전자칠판 끄기",
       "chair.push": "의자 밀기",
       "chalk.pickup": "분필 줍기",
+      "chalk.throw": "던지기",
       "snack.eat": "먹기",
       "elevatorCall.press": "호출하기",
       "hideSpot.enter": "숨기",
