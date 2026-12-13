@@ -335,6 +335,9 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     // 열린 곳(문·계단 입구·화장실 입구) 위 보
     for (let i = 0; i + 1 < solids.length; i++) {
       const g0 = solids[i]![1], g1 = solids[i + 1]![0], mid = (g0 + g1) / 2;
+      // 문·계단 입구(2m 안팎)보다 훨씬 넓은 틈은 개구부가 아니라 바깥(북쪽 방 사이 빈 땅)이다: 보를 걸면 복도 창밖에
+      // 수십 m짜리 띠가 떠 보인다(T3-26)
+      if (g1 - g0 > 4.5) continue;
       // 반층 방 문 구멍: 층참 높이(+dy)부터 뚫려 있다 — 그 아래는 막고, 문 위 보도 그만큼 올린다
       const mz = ctx.mezzRooms.find((q) => Math.abs(q.rect.z1 - z) < 0.02 && q.doors.some((d) => d.pos.x >= g0 - EPS && d.pos.x <= g1 + EPS));
       const sill = mz?.dy ?? 0;

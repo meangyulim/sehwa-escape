@@ -50,6 +50,10 @@ function hLineWithGaps(z: number, x0: number, x1: number, gaps: { c: number; w: 
   let cur = x0;
   for (const g of sorted) {
     const l = g.c - g.w / 2, r = g.c + g.w / 2;
+    // gaps outside [x0, x1] must not extend the line (T3-26: the 3.5F cafeteria south wall ran on past x1 to 118.6
+    // and stood 6 m outside the corridor windows as an opaque screen on 2F-4F)
+    if (l >= x1 - EPS) break;
+    if (r <= x0 + EPS) continue;
     if (l > cur + EPS) out.push({ a: { x: cur, z }, b: { x: l, z } });
     cur = Math.max(cur, r);
   }
