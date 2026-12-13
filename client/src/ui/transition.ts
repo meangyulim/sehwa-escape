@@ -313,6 +313,8 @@ export function startFlow(c: FlowCtx) {
       if (afterMs) setTimeout(() => { if (!net.signal.aborted) caption.textContent = ''; }, afterMs);
       else caption.textContent = '';
     },
+    /** The morning cut (T4-3): the start board, wiped clean. */
+    boardMode(m: 'day' | 'night' | 'morning') { board?.setMode(m); },
     dispose() { stopScore(); board?.dispose(); board = null; },
   };
 }

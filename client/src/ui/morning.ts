@@ -14,8 +14,8 @@ import { layout } from './session';
 import { startRoom } from './transition';
 
 /** seconds from the cut start */
-const M = { fadeIn: 0.9, arriveAt: 2.2, bowAt: 2.7, bowUp: 3.7, goneAt: 4.6, end: 5, speed: 1.6, stopDx: 0.25 } as const;
-const EYE_SEATED = 1.12, DESK_TOP = 0.74;
+const M = { fadeIn: 0.9, arriveAt: 2.2, bowAt: 2.7, bowUp: 3.7, goneAt: 4.6, end: 5, speed: 1.6, stopDx: 0.45 } as const;
+const EYE_STANDING = 1.42, DESK_TOP = 0.74;   // we stand up beside the desk to greet her: the eye clears the bags on the desks
 const START_FLOOR: FloorId = '5F';
 const ease = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -41,14 +41,14 @@ export function createMorning(c: MorningCtx) {
     const r = room.rect, cz = (r.z0 + r.z1) / 2;
     const door = [...room.doors].sort((a, b) => a.pos.x - b.pos.x)[0]!;
     const dir = Math.sign(door.pos.z - cz) || 1;
-    const eyeY = c.world.floorY + EYE_SEATED;
+    const eyeY = c.world.floorY + EYE_STANDING;
     const tx = door.pos.x, tz = door.pos.z + dir * 0.9;
     const yaw = Math.atan2(-(tx - s.x), -(tz - s.z));
     const pitch = Math.atan2(c.world.floorY + 1.45 - eyeY, Math.hypot(tx - s.x, tz - s.z));
     // look between the door and the board, so the sunlit desks (and the buns) fill the left and the chaser passes at the right edge
     const boardYaw = Math.atan2(-(r.x0 - s.x), -(cz - s.z));
-    const mixYaw = yaw + wrap(boardYaw - yaw) * 0.42;
-    return { room, dir, doorX: door.pos.x, doorZ: door.pos.z, eyeY, yaw: mixYaw, pitch: pitch * 0.4 - 0.22,
+    const mixYaw = yaw + wrap(boardYaw - yaw) * 0.55;
+    return { room, dir, doorX: door.pos.x, doorZ: door.pos.z, eyeY, yaw: mixYaw, pitch: pitch * 0.4 - 0.2,
       zc: door.pos.z + dir * WORLD.CORRIDOR_HALF, zStop: door.pos.z + dir * 0.6 };
   }
 

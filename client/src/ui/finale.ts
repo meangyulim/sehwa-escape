@@ -19,6 +19,7 @@ const STEP_MS = 330;            // between two ✓ on the result sheet
 const B5_STEP_MS = 800;         // between two ✓ at the door (fewer names, calmer)
 const MORNING_MIN_NOTES = 3;    // STORY 4-1: buns on the desks from this many notes
 const bg = `${import.meta.env.BASE_URL}img/ending.webp`;
+const nightBg = `${import.meta.env.BASE_URL}img/title.webp`;   // B7: the same school as the title screen, its lights going off
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -78,7 +79,9 @@ export function createFinale(o: FinaleOpts) {
   });
 
   function open(): HTMLElement {
-    layer?.remove();
+    // the new layer fades in over the old one (never over the last game frame and its HUD), then the old one goes
+    const prev = layer;
+    if (prev) window.setTimeout(() => prev.remove(), 1300);
     layer = el('section', 'fin');
     layer.setAttribute('aria-live', 'polite');
     root.append(layer);
@@ -105,7 +108,7 @@ export function createFinale(o: FinaleOpts) {
       const box = el('span', 'fr-box');
       boxes.push(box);
       li.append(box, el('span', 'fr-name', p.name));
-      if (caught.has(p.id)) li.append(el('small', 'fr-cocoa', COCOA));
+      if (caught.has(p.id) && COCOA) { const c = el('small', 'fr-cocoa', COCOA); c.append(checkMark(false)); li.append(c); }   // "코코아 ✓" (STORY B5)
       if (styled(p)) li.append(el('small', 'fr-star', '\u2605'));     // kept the look all the way out (GDD 4-2)
       ul.append(li);
     }
@@ -165,6 +168,7 @@ export function createFinale(o: FinaleOpts) {
     const grid = el('div', 'fin-grid');
     const blocks = order.map(t => block(t, players.filter(p => p.team === t), final.find(x => x.team === t)?.escapedRank ?? null)).filter(b => b.count > 0);
     for (const b of blocks) grid.append(b.el);
+    if (blocks.length <= 2) paper.classList.add('few');
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
@@ -185,17 +189,22 @@ export function createFinale(o: FinaleOpts) {
   function epilogue() {
     const l = open();
     l.classList.add('epilogue');
+    // the school from outside: the corridor lights go off one by one (the picture dims), she takes her bag, then the office window goes dark
+    const night = el('div', 'fin-night');
+    const img = el('img');
+    img.src = nightBg; img.alt = ''; img.draggable = false;
+    night.append(img, el('i', 'fin-spill'), el('i', 'fin-win'));
     const strip = el('p', 'fin-strip');
     const box = el('span', 'fr-box');
     strip.append(box, el('span', 'fr-name', E.epilogue.replace(/^□\s*/, '')));
-    l.append(strip);
-    // the corridor lights go off one by one, then the office bag
-    [600, 1700, 2800].forEach(ms => later(ms, () => audio.sample('switch-off', undefined, { db: -6 })));
-    later(3600, () => audio.sample('fabric', undefined, { db: -6 }));
-    later(4400, () => { strip.classList.add('show'); });
-    later(5600, () => { box.append(checkMark(true)); penSound(audio); });
-    later(8200, () => l.classList.remove('on'));
-    later(9400, () => {
+    l.append(night, strip);
+    [600, 1500, 2400].forEach((ms, i) => later(ms, () => { audio.sample('switch-off', undefined, { db: -6 }); night.dataset.off = String(i + 1); }));
+    later(3200, () => audio.sample('fabric', undefined, { db: -6 }));
+    later(4300, () => { audio.sample('switch-off', undefined, { db: -4 }); night.dataset.off = '4'; });
+    later(5300, () => { strip.classList.add('show'); });
+    later(6500, () => { box.append(checkMark(true)); penSound(audio); });
+    later(8600, () => l.classList.add('out'));      // to black (the layer itself stays black: no flash of the game below)
+    later(9800, () => {
       l.remove(); layer = null;
       const buns = notesOf(mine()) >= MORNING_MIN_NOTES;
       o.morning(buns, () => later(300, () => { const f = open(); f.classList.add('epilogue'); }));

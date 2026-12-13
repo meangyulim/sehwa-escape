@@ -1,6 +1,7 @@
 // The start classroom's blackboard writing (STORY 4-1·5절, GDD 7절 '첫 5분').
 // Day cut: "야자 22:00 종료" in the middle, '오늘 주번 ○번, ○번' in the corner (the clue the server sent with `intro`).
 // Night: the middle becomes the student council's key notice, the corner stays as it was.
+// Morning (T4-3 art check): the board was wiped by the day's duty students - only eraser smudges, no words (the night is gone).
 // An opaque board-green plane covers the world's random doodle (world/rooms.ts puts one at room.rect.x0 + T/2 + 0.025),
 // and a chalk-text plane sits just in front of it.
 import * as THREE from 'three';
@@ -8,7 +9,7 @@ import type { RoomLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
 import { PAL } from '../art/palette';
 
-export type BoardMode = 'day' | 'night';
+export type BoardMode = 'day' | 'night' | 'morning';
 const W = 1024, H = 288;                 // texture size for a 3.9m x 1.1m face
 const BOARD_W = 3.9, BOARD_H = 1.1, BOARD_Y = 1.5;
 const BACK_DX = 0.09 + 0.032, TEXT_DX = BACK_DX + 0.004;   // wall half thickness + board plate, in front of the doodle plane
@@ -53,6 +54,19 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
   }
   function draw() {
     g.clearRect(0, 0, W, H);
+    if (mode === 'morning') {
+      // wide, faint eraser sweeps (the board glows a little, so keep them very thin), denser in the middle where the writing was
+      const sweeps = [[132, 0.014, -10], [172, 0.012, 8], [100, 0.008, 4], [210, 0.009, -6]] as const;
+      g.lineCap = 'round'; g.lineWidth = 58;
+      for (const [y, a, tilt] of sweeps) {
+        g.strokeStyle = `rgba(244,241,230,${a})`;
+        g.beginPath(); g.moveTo(120, y + tilt);
+        g.bezierCurveTo(W * 0.35, y - 12, W * 0.62, y + 10, W - 130, y - tilt);
+        g.stroke();
+      }
+      map.needsUpdate = true;
+      return;
+    }
     if (mode === 'day') {
       write(lines.board.dayHead, W / 2, 112, 112);
     } else {

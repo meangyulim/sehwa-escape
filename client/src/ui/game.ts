@@ -192,7 +192,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const finale = createFinale({
     root, net, audio, me: welcome.you, team, players: () => players, signal,
     notesMax: new Set((welcome.memo ?? []).map(s => s.note).filter(Boolean)).size || 7,
-    morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; morning.start(buns, done); },
+    morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
   if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow, finale, morning } });
