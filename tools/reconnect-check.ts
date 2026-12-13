@@ -8,6 +8,8 @@
 //   ④ Wi-Fi blip: a TCP proxy in front of the server cuts every socket (1006) and refuses for 2 s → backoff reconnect, same id
 //   ⑤ teacher tab refresh → teacher desk again without the PIN
 //   ⑥ T5-9: close the student tab at night, open a new tab (no token), type the same nickname → same id, night, one roster line
+//   ⑦ T5-9: a tablet that died with its socket still open (a ws client that never answers ping) → a new tab with the same nickname
+//      takes that seat within about NAME_PROBE_MS (no 10–20 s 'badName'), one roster line
 //   console errors 0
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -161,6 +163,41 @@ try {
   check(back6 && welcomes6.at(-1) === id && students().length === 1 && lines6 === 1,
     `⑥ tab closed at night → new tab, same nickname → same id (${welcomes6.join(',')}), night active, students ${students().length}, roster lines for R1 ${lines6}`);
   await np.screenshot({ path: join(out, '6-new-tab-same-name.png') });
+
+  // ⑦ T5-9: the old tablet's socket is half-open (never answers ping) → the server pings it, waits NAME_PROBE_MS and gives the seat to the new tab
+  const dead = new WebSocket(`ws://127.0.0.1:${PORT}`, { autoPong: false });
+  const dmsgs: S2C[] = [];
+  let deadClosed = false;
+  dead.on('message', d => dmsgs.push(JSON.parse(String(d)) as S2C));
+  dead.on('close', () => { deadClosed = true; });
+  dead.on('error', () => { /* cut by the server */ });
+  await new Promise<void>((res, rej) => { dead.once('open', () => res()); dead.once('error', rej); });
+  dead.send(JSON.stringify({ t: 'hello', name: 'R2', role: 'student' }));
+  if (!(await until(() => dmsgs.some(m => m.t === 'welcome'), 5000))) throw Error('R2 welcome');
+  const id7 = (dmsgs.find(m => m.t === 'welcome') as Extract<S2C, { t: 'welcome' }>).you;
+  dead.removeAllListeners('message');   // the dead tablet reads nothing more (it still holds the socket)
+  const tp7 = await ctx.newPage();
+  const welcomes7: number[] = [];
+  const errs7: string[] = [];
+  tp7.on('websocket', s => {
+    if (!s.url().startsWith(serverUrl)) return;
+    s.on('framereceived', ({ payload }) => { const m = JSON.parse(String(payload)) as S2C; if (m.t === 'welcome') welcomes7.push(m.you); if (m.t === 'error') errs7.push(m.code); });
+  });
+  tp7.on('console', m => { if (m.type() === 'error') errors.push(`R2: ${m.text()}`); });
+  tp7.on('pageerror', e => errors.push(`R2: ${String(e)}`));
+  await tp7.goto(`${base}?mode=lobby&debug=1`);
+  await tp7.fill('[name=nickname]', 'R2');
+  const t7 = Date.now();
+  await tp7.click('form .key');
+  const back7 = await until(() => welcomes7.length > 0, 8000);
+  const ms7 = Date.now() - t7;
+  await until(() => nightActive(tp7), 15000);
+  await sleep(500);
+  const lines7 = students().filter(p => p.name === 'R2').length;
+  check(back7 && welcomes7.at(-1) === id7 && errs7.length === 0 && deadClosed && lines7 === 1 && students().length === 2 && ms7 < 5000,
+    `⑦ half-open old socket + new tab same nickname → same id (${id7}→${welcomes7.join(',')}) in ${ms7} ms, old socket cut ${deadClosed}, errors ${errs7.join(',') || 0}, roster lines for R2 ${lines7}`);
+  await tp7.screenshot({ path: join(out, '7-half-open-same-name.png') });
+  await tp7.close();
 
   // ⑤ teacher tab refresh: no PIN again
   const tp = await ctx.newPage();

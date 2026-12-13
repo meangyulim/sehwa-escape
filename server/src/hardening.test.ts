@@ -88,6 +88,36 @@ function near(w: { a: Vec2; b: Vec2 }, q: Vec2): boolean {   // 점이 벽 선�
 
 // ---------------- ① 끊김·백프레셔·방 정리·재접속 폭주 ----------------
 describe('① half-open sockets, back-pressure, room cleanup', () => {
+  it('same nickname while the old socket looks connected (T5-9): ping, no answer in NAME_PROBE_MS → old one cut, new tab takes the seat; an answer → badName', () => {
+    const t = teacher();
+    const a = student(t.code, '갑', true);
+    // 태블릿이 갑자기 꺼짐: a 의 소켓은 서버에 살아 있는 것처럼 보인다
+    const n = connect(undefined, true);
+    send(n.s, { t: 'hello', name: '갑', role: 'student' });
+    expect(a.c.pings).toBe(1);
+    expect(n.c.of('welcome')).toHaveLength(0);
+    expect(n.c.of('error')).toHaveLength(0);
+    ticks(SRV.NAME_PROBE_MS / 100 - 1);
+    expect(a.c.terminated).toBe(false);
+    ticks(2);
+    expect(a.c.terminated).toBe(true);
+    expect(n.c.last('welcome')).toMatchObject({ you: a.id, token: a.w.token });
+    expect(player(t.room, a.id).sess).toBe(n.s);
+    expect(t.room.players.size).toBe(1);
+    // 이번에는 옛 연결(n)이 살아 있어 pong 으로 답한다 → 거절, n 은 그대로
+    const m = connect(undefined, true);
+    send(m.s, { t: 'hello', name: '갑', role: 'student' });
+    expect(n.c.pings).toBe(1);
+    ticks(5);
+    hub.pong(n.s);
+    ticks(1);
+    expect(m.c.last('error')?.code).toBe('badName');
+    expect(n.c.terminated).toBe(false);
+    expect(player(t.room, a.id).sess).toBe(n.s);
+    ticks(SRV.NAME_PROBE_MS / 100);
+    expect(m.c.of('welcome')).toHaveLength(0);
+    expect(t.room.players.size).toBe(1);
+  });
   it('heartbeat: ping every HEARTBEAT_MS; no pong by the next ping → terminate, player asleep', () => {
     const t = teacher();
     const a = student(t.code, '갑', true), b = student(t.code, '을', true);

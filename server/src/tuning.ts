@@ -24,6 +24,7 @@ export const SRV = {
   PIN_LOCK_MS: 60_000,
   ASLEEP_MOVE_S: 30,         // 끊긴 사람(졸음)을 밤 시작 층으로 옮기는 시간 (ARCHITECTURE 4절)
   HELLO_TIMEOUT_MS: 10_000,  // 접속 후 이 안에 hello 가 없으면 끊는다
+  NAME_PROBE_MS: 2_000,      // 같은 별명이 들어왔는데 그 자리가 접속 중이면 옛 연결에 ping 하고 이만큼 기다린다. pong·메시지가 없으면 옛 연결을 끊고 새 연결이 자리를 잇는다(T5-9)
   MSG_RATE: 40, MSG_BURST: 80, // 연결당 메시지 초당 허용량 / 순간 허용량
   MSG_ABUSE: 200,            // 버린 메시지가 이만큼 쌓이면 연결을 끊는다
   MAX_PAYLOAD: 4096,         // 메시지 최대 바이트

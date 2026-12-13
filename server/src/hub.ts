@@ -12,6 +12,9 @@ interface Link extends Session {
   alive: boolean; pingAt: number;
 }
 
+/** 같은 별명 확인 중(T5-9): 새 연결 next 가 hello 를 보냈는데 그 별명 자리의 옛 연결 old 가 접속 중 → old 에 ping, until 까지 답이 없으면 old 를 끊고 hello 를 다시 처리 */
+interface Probe { next: Link; old: Link; hello: Extract<C2S, { t: 'hello' }>; until: number }
+
 /** PIN 실패 기록(한 IP 또는 서버 전체) */
 interface Fails { n: number; since: number; lockUntil: number }
 
@@ -30,6 +33,7 @@ export class Hub {
   readonly tokens = new Map<string, { code: string; pid: number }>();
   private readonly pending = new Set<Link>();
   private readonly links = new Set<Link>();
+  private readonly probes: Probe[] = [];
   private readonly pinFails = new Map<string, Fails>();
   private readonly globalFails: Fails = { n: 0, since: 0, lockUntil: 0 };
   private prunedAt = 0;
@@ -73,6 +77,7 @@ export class Hub {
   }
 
   tick(now: number): void {
+    if (this.probes.length) this.settleProbes(now);
     for (const s of this.pending) {
       if (s.room) this.pending.delete(s);
       else if (now - s.openedAt > SRV.HELLO_TIMEOUT_MS) { this.pending.delete(s); s.conn.close(CLOSE.TIMEOUT); }
@@ -107,6 +112,7 @@ export class Hub {
 
   private hello(s: Link, m: Extract<C2S, { t: 'hello' }>, now: number): void {
     if (s.room) return;   // 한 연결에 hello 는 한 번
+    if (this.probes.some((q) => q.next === s)) return;   // 같은 별명 확인 중(T5-9)에 다시 온 hello 는 버린다
     // token 재접속: 방이 살아 있으면 이전 자리로. 모르는 token(서버 재시작 등)은 새 입장으로 처리
     if (m.token) {
       const rec = this.tokens.get(m.token);
@@ -127,17 +133,42 @@ export class Hub {
       return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
     }
     // 같은 별명 = 같은 자리(T5-9, GDD 3-2 P-28): 탭을 닫았거나 기기를 바꿔 token 이 없어도, 그 별명 자리가 끊겨 있으면 그 자리로
-    // (조·순번·잡힘·멋·위치 그대로, late 연출 없음). 접속 중이면 '이미 쓰는 별명'으로 거절 — 새 자리를 만들어 명단에 두 줄이 되지 않게
+    // (조·순번·잡힘·멋·위치 그대로, late 연출 없음). 접속 중이면 옛 연결에 ping 해 SRV.NAME_PROBE_MS 기다린다 — 답이 없으면(태블릿이 갑자기 꺼져
+    // 반쯤 살아 있는 소켓) 끊고 새 연결이 잇고, 답이 오면 '이미 쓰는 별명'으로 거절. 새 자리를 만들어 명단에 두 줄이 되지 않게
     const same = room.byName(name);
     if (same) {
-      if (same.sess) return this.reply(s, { t: 'error', code: 'badName', msg: '이미 쓰는 별명이에요. 다른 별명을 써 주세요' });
-      room.attach(same, s, now);
+      if (!same.sess) { room.attach(same, s, now); return; }
+      const old = same.sess as Link;
+      if (!old.conn.ping || this.probes.some((q) => q.old === old)) return this.nameTaken(s);
+      old.alive = false; old.pingAt = now;   // 이 ping 이 하트비트도 겸한다(다음 하트비트는 HEARTBEAT_MS 뒤)
+      try { old.conn.ping(); } catch { this.kill(old, now); return this.hello(s, m, now); }
+      s.openedAt = now;   // 기다리는 동안 hello 시간 제한에 걸리지 않게
+      this.probes.push({ next: s, old, hello: m, until: now + SRV.NAME_PROBE_MS });
       return;
     }
     if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
     const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
     this.tokens.set(token, { code: room.code, pid: p.id });
+  }
+
+  private nameTaken(s: Link): void {
+    this.reply(s, { t: 'error', code: 'badName', msg: '이미 쓰는 별명이에요. 다른 별명을 써 주세요' });
+  }
+
+  /** 같은 별명 확인(T5-9): 새 연결이 떠났으면 그만, 옛 연결이 답했으면(pong·메시지) 거절, 기다림이 끝났으면 옛 연결을 끊고 hello 를 다시 처리 */
+  private settleProbes(now: number): void {
+    for (let i = this.probes.length - 1; i >= 0; i--) {
+      const q = this.probes[i]!;
+      const gone = !this.links.has(q.next) || q.next.dead || q.next.room !== null;
+      const oldGone = !this.links.has(q.old) || q.old.room === null;
+      if (!gone && !oldGone && !q.old.alive && now < q.until) continue;
+      this.probes.splice(i, 1);
+      if (gone) continue;
+      if (!oldGone && q.old.alive) { this.nameTaken(q.next); continue; }
+      if (!oldGone) this.kill(q.old, now);
+      this.hello(q.next, q.hello, now);
+    }
   }
 
   /** 교사 PIN(T2-5a ②): IP 하나가 PIN_WINDOW_MS 안에 PIN_FAIL_MAX 번, 서버 전체가 PIN_GLOBAL_MAX 번 틀리면 PIN_LOCK_MS 동안 잠근다
