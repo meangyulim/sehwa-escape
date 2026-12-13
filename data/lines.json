@@ -1,9 +1,12 @@
 {
-  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, 방 이름만 쓰고 층은 쓰지 않는다.",
+  "_note": "교무부장님 대사는 '문맥 없이 들으면 섬뜩하고, 진실을 알고 들으면 다정한' 문장만 쓴다(STORY 3절). 노골적으로 무서운 말도 노골적으로 착한 말도 금지. 대사는 게임 내내 바뀌지 않는다. 콘텐츠 에이전트가 각 배열을 8~10개로 늘린다. 예외: 낮 전용 chaser.dayHum·dayRun은 3줄로 유지하고 늘리지 않는다(STORY 4-1절). dayHum은 밤 대사 lost[0]·caught[0]·patrolHum[2]와 한 글자도 다르지 않게, dayRun[0]은 chaseStart의 같은 줄과 같게. broadcast는 3줄까지만(모두 {floor} 포함, 학생이 마이크에 대고 이르는 말투). startBoard는 시작 교실 칠판 글씨: head 아래에 routes[(조 번호 − 1) mod 3] 한 줄, 그 아래 spare(GDD 7절 '첫 5분', P-25). routes는 3줄 고정, 방 이름만 쓰고 층은 쓰지 않는다. 낮 한 컷(STORY 5절 A0, P-26)은 ui.dismissal → dayHum[0] → dayHum[1] → dayRun[0] → dayHum[2] 순서로 한 번씩만 쓴다. 낮 대기실이 없어져 dayRun[1]·[2], dayBow, ui.hints는 쓰지 않는다(코드 정리 때 함께 지운다, 늘리지 않는다). 밤 첫 60초 안내는 ui.nightHints 3줄 고정, lateJoin(밤에 처음 들어온 학생의 한 줄)은 1줄 고정.",
   "prologue": [
     "…몇 시지?",
     "어깨에 담요가 덮여 있다. 내 건 아닌데.",
     "복도에서 구두 소리가 난다."
+  ],
+  "lateJoin": [
+    "…깜빡 졸았다. 다들 어디 갔지?"
   ],
   "firstSight": [
     "교무부장님이다…! 걸리면 벌점이야!"
@@ -145,6 +148,11 @@
     "end": "종료",
     "floor": "3층 평면도",
     "section": "건물 단면도",
+    "watch": "관전",
+    "backToMap": "지도로",
+    "prevStudent": "이전 학생",
+    "nextStudent": "다음 학생",
+    "watchState": ["활동 중", "숨음", "잡힘", "탈출", "졸음"],
     "planTitle": "{floor} 평면도",
     "floorNumber": "{n}층",
     "floorAbove": "↑{floor}",
@@ -174,6 +182,13 @@
     "stamina": "체력",
     "stamp": "확인",
     "restart": "다시 시작",
+    "pickTeam": "조를 골라 주세요.",
+    "waitStart": "선생님이 시작하면 다 같이 시작해요.",
+    "nightHints": [
+      "왼쪽으로 걷고, 오른쪽을 밀어 둘러보세요.",
+      "칠판 앞에서 '조사'를 눌러 보세요.",
+      "뛰면 발소리가 나요. 불빛이 다가오면 숨을 곳을 찾아요."
+    ],
     "hints": [
       "왼쪽으로 걷고, 오른쪽을 밀어 둘러보세요.",
       "문 앞에서 '조사'를 누르면 열려요.",

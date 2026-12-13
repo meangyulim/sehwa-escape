@@ -13,7 +13,8 @@ import { layout } from './session';
 /** Same shape as the snap message and as net.getInterpolated(). */
 export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null }
 /** chaserFloor = server chaserHint.floor: where the chaser really is (differs from `floor` when seen on the stairs from the next floor) */
-export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId }
+export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId;
+  spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
 interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean }
@@ -43,6 +44,10 @@ export class RemoteView {
   get chaserInfo(): ChaserInfo | null { return this.info; }
   /** Latest snapshot (the viewer's floor): who is where, with state codes. */
   get snapshot(): Snapshot | null { return this.last; }
+  /** Follow the actual seated pose or stair height, including the chaser's animation. */
+  body(id: number): THREE.Object3D | undefined {
+    return id === 0 ? this.chaser.character.root : this.others.get(id)?.ch.root;
+  }
 
   /** Remote students drawn right now (debug and tests). */
   get visibleCount(): number { let n = 0; for (const r of this.others.values()) if (r.ch.root.visible) n++; return n; }
@@ -81,17 +86,27 @@ export class RemoteView {
         const speed = dt > 0 && step < JUMP_M ? step / dt : 0;
         r.x = x; r.z = z;
         const { ch } = r;
-        ch.root.position.set(x, v.floorY, z);
-        ch.root.rotation.y = yaw;
-        const seat = state === STATE_CODE.caught && holdRoom && v.floor === holdRoom.floor
-          ? seats.find(s => Math.hypot(s.x - x, s.z - z) < SEAT_SNAP) : undefined;
+        const nearY = step < JUMP_M && Math.abs(ch.root.position.y-v.floorY) <= 2 ? ch.root.position.y : v.floorY;
+        ch.root.position.set(x, v.spectator?.groundAt(x,z,nearY) ?? v.floorY, z);
+        // Student poses use camera forward (-Z), while the model faces +Z.
+        ch.root.rotation.y = v.spectator ? yaw + Math.PI : yaw;
+        let seat: typeof seats[number] | undefined;
+        if (state === STATE_CODE.caught && holdRoom && v.floor === holdRoom.floor) {
+          // Adjacent seats can both be inside the snap radius.
+          let nearest = SEAT_SNAP;
+          for (const s of seats) {
+            const distance = Math.hypot(s.x-x,s.z-z);
+            if (distance < nearest) { nearest = distance; seat = s; }
+          }
+        }
         if (seat) {
           const f = seatFacing(seat, table);
           ch.root.position.set(seat.x, v.floorY, seat.z);
           ch.root.rotation.y = Math.atan2(f.x, f.z);
           if (!r.sat) { r.sat = true; ch.setCarry('mug'); }
         } else if (r.sat) { r.sat = false; ch.setCarry('none'); }
-        ch.root.visible = state !== STATE_CODE.hidden && state !== STATE_CODE.escaped && state !== STATE_CODE.asleep
+        ch.root.visible = state !== STATE_CODE.hidden && state !== STATE_CODE.escaped
+          && (state !== STATE_CODE.asleep || id === v.spectator?.student)
           && Math.hypot(v.x - x, v.z - z) < SHOW_DIST;
         ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
         ch.update(dt, seat ? 0 : speed);

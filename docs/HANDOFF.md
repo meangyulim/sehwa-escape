@@ -1,5 +1,5 @@
 # 넘김 목록 (HANDOFF)
-점유: client/src/ui = Codex Astra (H-20, 12/13~)
+점유: client/src/ui = Codex Astra (H-21, 12/13~)
 
 ## H-0 [Codex] GitHub 설정 — 상태: 완료
 읽기: CLAUDE.md '절대 금지', docs/ARCHITECTURE.md 8절
@@ -181,13 +181,16 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 결과: `docs/reviews/2026-12-13-stage3-plan-astra.md`에 낮 단서 활용·두 급식실 구별·무음 퍼즐 중 위험 신호 3건의 근거와 완료 기준 기록. Q-9는 ‘딩’ 같은 층 20m·방송 현행 유지 권고(최종 결정은 planner).
 총괄 확인(12/13): 파일 1개, 지시안 3개, 다른 파일 변경 없음 → T3-12 planner가 채택 여부 결정.
 
-## H-20 [Codex Astra 6.3] 교사 화면 관전 (T3-16 ②, 선생님 직접 요청) — 상태: 진행
+## H-20 [Codex Astra 6.3] 교사 화면 관전 (T3-16 ②, 선생님 직접 요청) — 상태: 완료
 읽기: docs/TASKS.md T3-16(① 결과 줄 포함), docs/CONTRACTS.md 1절(world·art·chaser 인터페이스)과 3절 1번의 교사·관전 줄, docs/STYLE.md 6절, docs/ART.md 6절, client/src/ui/(teacher·teacherMap·teacherPreview·remote).ts, data/lines.json 맨 위 _note
 구역: `client/src/ui/`(css 포함), `data/lines.json`의 `ui.*` 새 키, 폰트 다시 만들기(`npx tsx tools/fonts.ts`). 관전 화면을 띄우려고 `client/src/main.ts`의 모드 연결이 꼭 필요하면 최소한으로만 고치고 결과에 적는다. server·shared·net·world·chaser·art는 고치지 않는다(인터페이스로만 쓴다).
 할 일: ① 교사 단면도·펼친 층 평면도에서 학생 점이나 이름, 교무부장님 점을 누르면 3D 관전 화면으로: 대상의 층을 학생 화면과 같은 월드·조명으로 그리고, 대상 뒤 위쪽에서 부드럽게 따라가는 3인칭 카메라(벽이 사이에 끼면 카메라를 당겨 벽을 뚫지 않게). 대상이 계단으로 층을 옮기면 화면도 따라간다. ② 위쪽 띠: 대상 이름·조·층·상태(숨음·잡힘 등), ◀ ▶로 다른 학생, '교무부장님' 버튼(separate 밤이면 조 세계 고르기), '지도로'(PC는 Esc). 구석에 작은 단면도를 남겨 다른 점을 누르면 바로 바꾼다. ③ 학생의 퍼즐 종이·HUD는 띄우지 않는다(교실 TV에 띄워도 답이 새지 않게). 잡힌 학생은 지금처럼 앉아서 머그. 상태 아이콘(♪?!)은 교사 화면 평면도 규칙대로 관전 화면에서도 대상 위에 작게 보여도 된다. ④ 지도 화면일 때는 3D 그리기를 멈춰 교사 기기 부담을 없앤다. 관전 중 중급 태블릿 30fps.
 완료 기준: 로컬 서버 + 교사 탭 + 학생 2탭(또는 봇)으로 캡처 `tools/out/spectate/` — 3층 학생 따라가기, 계단으로 다른 층 따라가기, 교무부장님 따라가기, 지도로 돌아온 화면, 태블릿 크기 1장. 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음(main.ts를 고쳤으면 결과에 적기). 새 글자는 결과에 적기. 임시 TEACHER_PIN은 환경변수로만, 띄운 프로세스는 끝나면 끈다(8787은 상시 서버가 쓰므로 다른 포트로).
+결과: 학생·조별 교무부장님 3D 관전, 벽 회피·층 추적·작은 단면도·지도 복귀 구현(main.ts 변경 없음). 새 문구 ‘관전·지도로·이전 학생·다음 학생·활동 중·숨음·잡힘·탈출·졸음’, 폰트 재생성(활·힘·졸).
+교사+봇 2명(19674, 종료) 3F·5F→4F·조 전환·지도 복귀 캡처 `tools/out/spectate/`, 콘솔 오류·지도 그리기 호출 0, PC Chrome 1280×800 56.6fps(실기기 미측정), 대기석·머그는 모의 상태로 확인. typecheck·test 277·build·lint 통과.
+총괄 확인(12/13): 구역 안 변경(ui/·lines.json·fonts, main.ts 없음). 캡처 night-student·chaser-night·down5(계단 내려가며 따라감)·map 직접 봄. typecheck 0·test 277·lint 통과.
 
-## H-21 [Codex Astra 6.3] 방 코드 칸 없애기 + 손글씨 글꼴 (T3-17 ②, T3-19) — 상태: 대기(H-20과 T3-17 ① server-dev 뒤)
+## H-21 [Codex Astra 6.3] 방 코드 칸 없애기 + 손글씨 글꼴 (T3-17 ②, T3-19) — 상태: 진행
 읽기: docs/TASKS.md T3-17(① 결과 줄 포함)·T3-19, docs/CONTRACTS.md 3절 1번, docs/STYLE.md 6절(글꼴 줄 94), docs/ART_SIGNATURE.md 4절, docs/LICENSES.md, tools/fonts.ts 머리 주석
 구역: `client/src/ui/`(css 포함), `data/lines.json` ui 새 키, `tools/fonts.ts`, `client/src/ui/fonts/`, `docs/LICENSES.md`. server·shared·net은 고치지 않는다.
 할 일: ① 입장 화면의 방 코드 칸을 없애고 이름만으로 들어오게(net의 바뀐 hello 사용). 수업이 아직 안 열렸으면 대기 문구를 보여 주고 몇 초마다 다시 시도. 교사 화면의 방 코드 표시는 없애거나 작게. 비상용 서버 주소 칸은 그대로. ② 손글씨 글꼴 2종: 원본은 `C:\Users\LIM\sehwa-fonts\`(NanumPenScript-Regular.ttf, Gaegu-Regular.ttf, Gaegu-Bold.ttf, OFL-nanumpenscript.txt, OFL-gaegu.txt; 저장소에 원본 ttf를 넣지 않는다). tools/fonts.ts가 이 폴더도 읽게(환경변수로 바꿀 수 있게) 해서 쓰는 글자만 woff2로. **나눔펜은 OFL 예약 이름(Nanum 등)이 있으므로 부분 글꼴의 name 표 글꼴 이름(1·4·6·16·17번)을 예약 이름이 없는 이름으로 바꾸고 저작권·라이선스(0·13·14번)는 남긴다.** 개구는 예약 이름 없음(OFL 파일로 확인). LICENSES.md에 두 줄. ③ STYLE·ART_SIGNATURE가 손글씨라고 한 자리(쪽지·테이프 알림·칠판 글씨·체크리스트·입장 화면 제목 등)에 손글씨를 적용하고, URL `&hand=pen|gaegu`로 바꿔 볼 수 있게. 기본값은 결과에 추천 하나.

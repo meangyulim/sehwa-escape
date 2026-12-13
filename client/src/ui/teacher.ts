@@ -4,6 +4,8 @@ import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, full, label, members, teamName, ui, type Message, type Net } from './session';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
+import { teacherWatch } from './teacherWatch';
+import type { GameNet } from '../net';
 
 const badge = (n: number) => `<span class="chip" style="--color:${colors[n]}">${teamName(n)}</span>`;
 const keyIcons = (n: number) => Array.from({ length: RULES.KEYS_TO_WIN }, (_, i) =>
@@ -25,7 +27,7 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
       <div class="storeys"></div>
     </section>
     <section class="paper ranks">
-      <h2>${ui.ranking}<span class="unassigned"></span><span role="alert"></span></h2>
+      <h2>${ui.ranking}<span class="unassigned"></span><span role="alert"></span><button class="move-team" aria-pressed="false">${ui.moveTeam}</button></h2>
       <table><thead><tr>${[ui.rank,ui.team,ui.members,ui.keys,ui.solved,ui.score].map(s=>`<th>${s}</th>`).join('')}</tr></thead>
       <tbody></tbody></table>
     </section></div><dialog class="paper"></dialog></div>`;
@@ -36,6 +38,15 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
   pause.onclick = () => net.send({ t:'admin', cmd:phase === 'paused' ? 'resume' : 'pause' });
   end.onclick = () => net.send({ t:'admin', cmd:'end' });
   const dialog = get<HTMLDialogElement>('dialog');
+  const spectator = 'watch' in net
+    ? teacherWatch(get('.desk'), net as GameNet, () => players, () => phase) : null;
+  const move = get<HTMLButtonElement>('.move-team');
+  move.onclick = () => move.setAttribute('aria-pressed', String(move.getAttribute('aria-pressed') !== 'true'));
+  function student(id: number) {
+    if (!spectator || move.getAttribute('aria-pressed') === 'true') choose(id);
+    else spectator.watch({ p:id });
+  }
+  dialog.onclose = () => move.setAttribute('aria-pressed','false');
   function choose(id: number) {
     const player = players.find(p => p.id === id);
     if (!demo || !player || phase !== 'lobby') return;
@@ -58,7 +69,8 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
     pause.disabled = phase !== 'playing' && phase !== 'paused';
     pause.textContent = phase === 'paused' ? ui.resume : ui.pause;
     end.disabled = phase === 'ended';
-    if (phase !== 'lobby') dialog.close();
+    move.hidden = !spectator || phase !== 'lobby';
+    if (phase !== 'lobby') { dialog.close(); move.setAttribute('aria-pressed','false'); }
     get('.attendance').textContent = label(ui.people,players.length);
     get('.unassigned').textContent = label(ui.teamUnset,members(players,0).length);
     const rows = teams.map(team => board.find(t => t.team === team) ??
@@ -75,18 +87,18 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
         <td></td><td><span class="keys" aria-label="${row.keys.length} / ${RULES.KEYS_TO_WIN}">${keyIcons(row.keys.length)}</span></td><td>${row.solved.length}</td><td>${row.score}</td>`;
       const cell = tr.cells[2]!;
       for (const p of members(players,row.team)) {
-        const el = document.createElement(demo && phase === 'lobby' ? 'button' : 'span');
+        const el = document.createElement((spectator && phase !== 'ended') || (demo && phase === 'lobby') ? 'button' : 'span');
         el.textContent = p.name;
-        if (el instanceof HTMLButtonElement) el.onclick = () => choose(p.id);
+        if (el instanceof HTMLButtonElement) el.onclick = () => student(p.id);
         cell.append(el);
       }
     }
     const pending = get('.unassigned');
-    if (demo && phase === 'lobby') {
+    if ((demo && phase === 'lobby') || (spectator && phase !== 'ended')) {
       for (const p of members(players,0)) {
         const b = document.createElement('button');
         b.textContent = p.name;
-        b.onclick = () => choose(p.id);
+        b.onclick = () => student(p.id);
         pending.append(b);
       }
     }
@@ -97,7 +109,7 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
   }
   get('time').textContent = clock(duration);
   const timer = setInterval(tick, 500);
-  const map = teacherMap(get('.map'), count, phase, () => players);
+  const map = teacherMap(get('.map'), count, phase, () => players, spectator?.watch);
   net.on('overview', map.update);
   // Only fakeNet sends single-floor snapshots to a teacher.
   if (new URLSearchParams(location.search).get('fake') === '1') {

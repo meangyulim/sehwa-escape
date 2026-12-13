@@ -1,0 +1,71 @@
+.desk .move-team {
+  margin-left:auto; padding:0 10px; min-height:44px; border:1px dashed var(--ink-faint);
+  font:700 14px var(--sans); color:var(--ink); background:none; cursor:pointer;
+}
+.desk .move-team[aria-pressed=true] { background:var(--marker); border-color:var(--ink) }
+.desk .patrol { pointer-events:none }
+.desk .points [data-player],.desk .points [data-chaser] { cursor:pointer }
+.plan-names { display:flex; overflow-x:auto; gap:8px; scrollbar-width:thin }
+.plan-names button {
+  flex:none; min-height:44px; padding:0 6px; border:0; background:none; cursor:pointer;
+  font:600 14px var(--sys); color:var(--ink);
+}
+.plan-names button::before {
+  content:''; display:inline-block; width:10px; height:10px; margin-right:5px;
+  background:var(--color); border-radius:50%; box-shadow:0 0 0 1px var(--ink-faint);
+}
+.plan-names button:hover,.desk td button:hover,.desk .unassigned button:hover { background:var(--marker) }
+.desk:not(.spectating) .watch,.desk.spectating>header,.desk.spectating .desk-sheets>.ranks,
+.desk.spectating .map :is(h2,.floor-plan,.headcount,.patrol),.desk.spectating .storey::after { display:none }
+.desk.spectating { padding:0; overflow:hidden }
+.watch,.watch canvas { position:absolute; inset:0; width:100%; height:100% }
+.watch:not(.live) canvas { visibility:hidden }
+.watch-bar {
+  position:relative; display:flex; align-items:center; justify-content:center; gap:12px;
+  padding:14px 16px 28px; background:linear-gradient(#0e1626c9,transparent);
+}
+.watch-bar .key { padding:0 14px; white-space:nowrap }
+.watch-bar .back { margin-right:auto }
+.watch-bar .tag { gap:12px; min-width:0; height:52px; white-space:nowrap }
+.watch-bar .tag span:empty { display:none }
+.watch-bar .tag b { font:700 18px var(--sys); overflow:hidden; text-overflow:ellipsis }
+.watch-bar .tag strong { border-left:1px solid var(--ink-faint); padding-left:12px }
+.watch-bar .tag small { color:var(--ink); font:700 14px var(--sans); background:linear-gradient(transparent 48%,var(--marker) 48%) }
+.watch-patrol { position:relative; margin-left:auto }
+.watch-patrol .worlds:not([hidden]) {
+  display:grid; position:absolute; padding:10px 10px 15px; top:68px; right:0; z-index:3;
+  grid-template-columns:repeat(2,1fr); gap:12px 8px;
+}
+.spectating .desk-sheets {
+  display:block; position:absolute; z-index:1; bottom:16px; left:16px; min-height:0;
+  width:clamp(230px,24vw,340px); opacity:.93;
+}
+.spectating section.map { padding:8px 12px }
+.spectating .map .storeys { margin:0 }
+.spectating .storey {
+  flex:none; height:clamp(26px,5vh,42px); min-height:0;
+  grid-template-columns:32px 1fr; cursor:default;
+}
+.spectating .storey>b { font-size:15px }
+.spectating .storey .landing { display:none }
+.spectating .storey .landing:not(:empty) {
+  display:flex; grid-column:2; position:absolute; left:0; margin:0; height:22px; width:22%;
+}
+.spectating .landing>span:first-child { display:none }
+.spectating .storey:has(.landing:not(:empty)) .corridor { margin-left:25% }
+.spectating .storey .corridor { height:20px; transform:none }
+.spectating .occupants i { width:10px; height:10px; cursor:pointer }
+.spectating .occupants .lantern { width:13px; height:13px }
+.spectating .storey[aria-expanded=true] { background:none }
+@media (max-width:900px) {
+  .watch-bar { gap:7px; padding:8px 10px 20px }
+  .watch-bar .key { font-size:14px; padding:0 9px }
+  .watch-bar .tag { gap:7px; padding-right:9px; font-size:15px }
+  .watch-bar .tag b { font-size:15px }
+  .watch-bar .tag strong { padding-left:7px }
+  .spectating .desk-sheets { left:10px; bottom:10px }
+}
+@media (max-width:650px) {
+  .watch-bar { flex-wrap:wrap }
+  .watch-bar .tag { order:-1; flex-basis:100%; justify-content:center; height:38px }
+}

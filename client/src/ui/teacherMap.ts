@@ -1,6 +1,6 @@
 import { WORLD } from '@sehwa/shared/constants';
 import { annexEdge, floorExtent } from '@sehwa/shared/layout';
-import type { OverviewChaser, OverviewPlayer, PlayerInfo } from '@sehwa/shared/protocol';
+import type { OverviewChaser, OverviewPlayer, PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, RoomLayout } from '@sehwa/shared/types';
 import { colors, label, layout, teamName, teamOf, ui, type Message, type Phase } from './session';
 
@@ -48,8 +48,8 @@ function plan(floor: FloorLayout, count: number) {
 
 function planPoints(people: OverviewPlayer[], chasers: OverviewChaser[], teams: Map<number,number>) {
   return people.map(([id,,px,pz]) =>
-    `<circle cx="${x(px)}" cy="${z(pz)}" r="12" fill="${colors[teams.get(id) ?? 0]}" stroke="#f8f4ea" stroke-width="3"/>`
-  ).join('') + chasers.map(([,,cx,cz]) => `<g transform="translate(${x(cx)} ${z(cz)})">
+    `<circle data-player="${id}" cx="${x(px)}" cy="${z(pz)}" r="12" fill="${colors[teams.get(id) ?? 0]}" stroke="#f8f4ea" stroke-width="3"/>`
+  ).join('') + chasers.map(([,world,cx,cz]) => `<g data-chaser="${world}" transform="translate(${x(cx)} ${z(cz)})">
     <circle r="32" fill="#ffc878" opacity=".25"/><circle r="22" fill="#ffc878" opacity=".4"/>
     <circle r="14" fill="#ffc878" stroke="#8a5a1c" stroke-width="3"/></g>`).join('');
 }
@@ -85,18 +85,18 @@ function storey(floor: FloorLayout) {
     for (const [id,,px,pz] of people.sort((a,b) => a[2]-b[2])) {
       const color = colors[teams.get(id) ?? 0];
       if (onLanding(px,pz)) {
-        inset.push(`<i style="background:${color}"></i>`);
+        inset.push(`<i data-player="${id}" style="background:${color}"></i>`);
       } else {
         let lane = lanes.findIndex(last => px-last >= 4);
         if (lane < 0) lane = lanes.indexOf(Math.min(...lanes));
         lanes[lane] = px;
-        dots.push(`<i style="background:${color};left:${position(px)}%;top:${[0,-11,11][lane]}px"></i>`);
+        dots.push(`<i data-player="${id}" style="background:${color};left:${position(px)}%;top:${[0,-11,11][lane]}px"></i>`);
       }
     }
     total.textContent = label(ui.people,people.length);
     if (half) half.textContent = String(inset.length);
     for (const c of chasers) {
-      const marker = `<i class="lantern" style="left:${position(c[2])}%" title="${status(c)}"></i>`;
+      const marker = `<i data-chaser="${c[1]}" class="lantern" style="left:${position(c[2])}%" title="${status(c)}"></i>`;
       if (onLanding(c[2],c[3])) inset.push(marker);
       else dots.push(marker);
     }
@@ -108,12 +108,51 @@ function storey(floor: FloorLayout) {
   return { floor, button, draw };
 }
 
-export function teacherMap(root: HTMLElement, count: number, phase: Phase, roster: () => PlayerInfo[]) {
+export function teacherMap(root: HTMLElement, count: number, phase: Phase, roster: () => PlayerInfo[],
+  watch?: (target: WatchTarget) => void) {
   const list = root.querySelector('.storeys')!;
   const summary = root.querySelector('.status')!;
   const rows = floors.map(storey);
   const detail = document.createElement('div');
   detail.className = 'floor-plan';
+  const names = document.createElement('div');
+  names.className = 'plan-names';
+  let lastNames = '';
+  function legend(people: OverviewPlayer[], chasers: OverviewChaser[]) {
+    const entries = roster().filter(p => people.some(([id]) => id === p.id))
+      .map(p => ({ key:'player', id:p.id, name:p.name, color:colors[p.team] }));
+    for (const [,world] of chasers) entries.push({ key:'chaser', id:world,
+      name: world ? `${teamName(world)} ${ui.chaser}` : ui.chaser, color:'var(--amber)' });
+    const key = JSON.stringify(entries);
+    if (key === lastNames) return;
+    lastNames = key;
+    names.replaceChildren(...entries.map(entry => {
+      const b = document.createElement('button');
+      b.dataset[entry.key] = String(entry.id);
+      b.style.setProperty('--color', entry.color!);
+      b.textContent = entry.name;
+      return b;
+    }));
+  }
+  // Keep a generous touch area without letting a neighbour's hit box cover a dot.
+  function pick(e: MouseEvent, area: HTMLElement) {
+    if (!watch) return false;
+    const selector = '[data-player],[data-chaser]';
+    let dot = (e.target as Element).closest(selector);
+    if (!dot && e.detail) {
+      let distance = 22;
+      for (const item of area.querySelectorAll(selector)) {
+        const r = item.getBoundingClientRect();
+        const d = Math.hypot(e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2);
+        if (d < distance) { dot = item; distance = d; }
+      }
+    }
+    if (!dot) return false;
+    const p = dot.getAttribute('data-player');
+    watch(p ? {p:Number(p)} : {c:Number(dot.getAttribute('data-chaser'))});
+    return true;
+  }
+  detail.onclick = e => pick(e,detail);
   let current: Message<'overview'> | undefined;
   let open: FloorId | null = null;
   function draw() {
@@ -126,7 +165,10 @@ export function teacherMap(root: HTMLElement, count: number, phase: Phase, roste
       const people = p.filter(player => player[1] === id);
       const chasers = c.filter(chaser => chaser[0] === id);
       row.draw(people,chasers,teams);
-      if (open === id) detail.querySelector('.points')!.innerHTML = planPoints(people,chasers,teams);
+      if (open === id) {
+        detail.querySelector('.points')!.innerHTML = planPoints(people,chasers,teams);
+        if (watch) legend(people,chasers);
+      }
     }
   }
   function expand(id: FloorId | null) {
@@ -138,6 +180,7 @@ export function teacherMap(root: HTMLElement, count: number, phase: Phase, roste
       button.title = active ? ui.foldMap : ui.expandMap;
       if (active) {
         detail.innerHTML = plan(floor,count);
+        if (watch) detail.append(names);
         button.after(detail);
       }
     }
@@ -145,7 +188,9 @@ export function teacherMap(root: HTMLElement, count: number, phase: Phase, roste
   }
   for (const { floor, button } of rows) {
     list.append(button);
-    button.onclick = () => expand(open === floor.id ? null : floor.id);
+    button.onclick = e => {
+      if (!pick(e,button) && !root.closest('.spectating')) expand(open === floor.id ? null : floor.id);
+    };
   }
   expand(phase === 'lobby' ? '3F' : null);
   return { expand, draw, update(m: Message<'overview'>) { current = m; draw(); } };
