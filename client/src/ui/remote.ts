@@ -12,7 +12,7 @@ import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from '../world/hold';
 import { layout } from './session';
 
 /** Same shape as the snap message and as net.getInterpolated(). */
-export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null }
+export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null; cf?: number }
 /** chaserFloor = server chaserHint.floor: where the chaser really is (differs from `floor` when seen on the stairs from the next floor) */
 export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId;
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
@@ -127,7 +127,7 @@ export class RemoteView {
     const carry = c[3] === CHASER_STATE.DAY ? 'folder' : 'lantern';
     if (carry !== this.carry) { this.carry = carry; this.chaser.character.setCarry(carry); }
     this.chaser.set({ floor: cur.f, x: c[0], z: c[1], yaw: c[2], mode: c[3], pose: this.bowLeft > 0 ? 'pray' : null,
-      y: this.floorY(v.chaserFloor ?? cur.f) });
+      y: this.floorY(v.chaserFloor ?? cur.f), cross: (cur.cf ?? 0) !== 0 });
     this.chaser.update(dt, v.floor);
   }
 }

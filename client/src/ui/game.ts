@@ -7,8 +7,8 @@ import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { actOf, createArt } from '../art';
-import { GameAudio, gainAt } from '../audio/gameAudio';
-import { engine } from '../audio/engine';
+import { GameAudio } from '../audio/gameAudio';
+import { createAmbience } from '../audio/ambience';
 import { actMusic } from '../audio/scenes';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
@@ -97,23 +97,19 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('objs', m => m.s.forEach(([id,s])=>change(id,s)));
 
   // ---------- sounds that follow the server (docs/SOUND.md): obj = light switch, tap, snack; noise = doors, blinds, chairs, chalk, lift, failed puzzles ----------
-  const objAt = new Map<string,{ kind:string; f:FloorId; x:number; z:number }>();
-  for (const f of layout.floors) for (const o of f.objects) objAt.set(o.id,{ kind:o.kind, f:f.id, x:o.pos.x, z:o.pos.z });
-  const taps = new Set<string>();
-  function stopTaps() { for (const k of taps) engine.clearLoop(k,.3); taps.clear(); }
+  const objAt = new Map<string,{ id:string; kind:string; roomId:string; f:FloorId; x:number; z:number }>();
+  for (const f of layout.floors) for (const o of f.objects) objAt.set(o.id,{ id:o.id, kind:o.kind, roomId:o.roomId, f:f.id, x:o.pos.x, z:o.pos.z });
+  // lit-room hum and running taps follow the object states and the listener a few times a second (audio/ambience.ts)
+  const ambience = createAmbience(objAt.values(),id => states.get(id));
+  function ambienceTick() { ambience.update(player.floorId,world.roomAt(player.pos.x,player.pos.z).id,player.pos.x,player.pos.z); }
   net.on('obj', m => {
     const o = objAt.get(m.id);
     if (!o || o.f !== player.floorId) return;
     const at = { x:o.x, z:o.z };
     if (o.kind === 'lightSwitch') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
     else if (o.kind === 'snack' && m.state === 'taken') audio.sample('snack');
-    else if (o.kind === 'faucet') {
-      const key = `tap:${m.id}`;
-      if (m.state === 'on') {
-        const level = gainAt(Math.hypot(o.x - player.pos.x, o.z - player.pos.z),8);
-        if (level > .02) { taps.add(key); engine.setLoop(key,{ name:'tap', level, fade:.1 }); }
-      } else { taps.delete(key); engine.clearLoop(key,.2); }
-    }
+    else if (o.kind === 'smartBoard') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
+    if (o.kind === 'faucet' || o.kind === 'lightSwitch' || o.kind === 'smartBoard') ambienceTick();
   });
   net.on('noise', m => {
     if (m.f !== player.floorId) return;
@@ -150,7 +146,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   }, { once:true });
   const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
     onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); }, onLand: () => { net.send({t:'land'}); audio.sample('land'); },
-    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); stopTaps(); }
+    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); ambience.reset(); }
   });
   player.setTerrain(world);
   // T3-28: stamina follows the room's difficulty (fixed once the class starts); a missing value = an old server = normal
@@ -190,13 +186,14 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   art.compile().then(warmed,warmed);
   setTimeout(warmed,10000);
 
-  let prev = performance.now(), time = 0, preset = '';
+  let prev = performance.now(), time = 0, preset = '', ambienceAcc = 0;
   function frame(now:number) {
     const dt = Math.min(.1,(now-prev)/1000);
     prev = now;
     if (signal.aborted || flow.ended) return;
     requestAnimationFrame(frame);
-    if (flow.paused || (flow.waiting && !night.active)) return;   // waiting: the 2D screen is in front, draw nothing
+    if (flow.paused) return;      // the paused sound is handled by the flow (pauseSound)
+    if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
     time += dt;
     if (flow.cutting) flow.tick(dt,now);
@@ -205,6 +202,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const eye = flow.cutting ? camera.position : { x:player.pos.x, z:player.pos.z };
     audio.setListener(eye,flow.cutting ? camera.rotation.y : player.yaw);
     night.update(dt,now,smooth?.ts ?? null);
+    if (night.active && (ambienceAcc += dt) >= .25) { ambienceAcc = 0; ambienceTick(); }
     const room = world.roomAt(eye.x,eye.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
     if (!flow.cutting) remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, chaserFloor },players);

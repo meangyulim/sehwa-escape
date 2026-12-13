@@ -74,7 +74,7 @@ export function createNight(c: NightCtx) {
   let hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
   let hintFrom: { x: number; z: number; yaw: number } | null = null;
   // own footsteps (SOUND.md): one step per stride, none while crouching, hidden or in the air; tension music while hiding or chased
-  let stepAt: { x: number; z: number } | null = null, stepAcc = 0, tense = false, escapedHeard = false;
+  let stepAt: { x: number; z: number } | null = null, stepAcc = 0, tense = false, wasCrouch = false, escapedHeard = false;
 
   const serverNow = () => offset === null ? Date.now() + skew : performance.now() + offset + skew;
   const team = () => c.players().find(p => p.id === me)?.team ?? 0;
@@ -197,7 +197,7 @@ export function createNight(c: NightCtx) {
       caught = null; standPending = false;
       cocoa.hide();
       leaveOffice();
-      if (m.by !== null) c.audio.sample('key');
+      c.audio.sample(m.by !== null ? 'key' : 'mug');     // freed by a teammate = key; stood up alone after the full wait = the empty mug
       if (active && m.by !== null) speak(lines.rescueTalk[0]?.rescued ?? '');
       return;
     }
@@ -278,6 +278,13 @@ export function createNight(c: NightCtx) {
     stepAcc -= stride;
     const room = world.roomAt(p.x, p.z);
     c.audio.play('step', undefined, { surface: room.type === 'stair' ? 'stair' : surfaceAt(player.floorId, p.x, p.z), self: true, extraDb: player.running ? 0 : -3 });
+  }
+
+  /** Crouching or standing up: a short rustle of cloth (SOUND.md: fabric, 0.3 s, quiet). Hiding has its own sound. */
+  function crouchCloth() {
+    if (player.crouching === wasCrouch) return;
+    wasCrouch = player.crouching;
+    if (!player.hiddenIn && !player.airborne) c.audio.sample('fabric', undefined, { db: -10, length: .3 });
   }
 
   /** A caught teammate within reach, while I stand free in the waiting room. */
@@ -386,6 +393,7 @@ export function createNight(c: NightCtx) {
       const tenseNow = !!player.hiddenIn || (!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
       if (tenseNow !== tense) { tense = tenseNow; tension(tense); }
       ownSteps();
+      crouchCloth();
       chaserLinesStep();
 
       const target = findRescueTarget();

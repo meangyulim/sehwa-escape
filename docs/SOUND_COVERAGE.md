@@ -20,7 +20,7 @@
 | 걷기 (복도·교실·계단별) | ui/night.ts:269-280 이동 거리 0.72m마다 `audio.play('step')`, 바닥은 audio/surface.ts + 계단 방 | step-tile-a/b, step-wood-a/b, step-stair (−3 dB) | 구현됨 |
 | 달리기 | 같은 줄, 간격 0.95m, extraDb 0 | 같은 표본, 3 dB 크게 | 구현됨 (달리기 전용 표본은 없음, 필요 없다고 봄) |
 | 웅크려 걷기 | night.ts:272 `player.crouching`이면 걸음 취소 | 무음 | 구현됨(의도: 웅크리면 조용) |
-| 웅크리기·일어서기 토글 | player/controller.ts:135 edges.crouch, 소리 호출 없음 | 없음 | 소재 있음 (fabric을 length 0.3으로 짧게, -10 dB. 연결 T3-40) |
+| 웅크리기·일어서기 토글 | player/controller.ts:135 edges.crouch, 소리 호출 없음 | 없음 | 구현됨 (T3-40a: night.ts crouchCloth, fabric 0.3초 -10 dB, 은신·공중 제외) |
 | 점프 이륙 | controller.ts:136 tryJump, 호출 없음 | 없음 | **소재 필요** (N2, 선택) |
 | 점프 착지 (본인) | ui/game.ts:152 onLand → 서버 land + `audio.sample('land')` | land | 구현됨 |
 | 점프 착지 (남) | game.ts:129 noise `land`, 0.6m 안은 본인 것이라 생략 | land (6m) | 구현됨 |
@@ -42,18 +42,18 @@ noise 종류 `NoiseKind` 11개 중 소리를 낸 것은 game.ts:121-130 한 곳.
 | door 달리며 열기 | noise `doorSlam` game.ts:123 | rail + 0.8초 뒤 slam (10m) | 구현됨 |
 | door 잠김 (locked) 시도 | 동작 표 없음(actions {}), 소리 호출 없음 | 없음 | **소재 필요** (N1) |
 | lightSwitch 켜기·끄기 | obj game.ts:108 (본인·남·교무부장님 모두) | switch-on / switch-off (5m) | 구현됨 |
-| 켜진 방의 형광등 상시음 | 신호 없음(켜진 스위치 상태를 소리로 쓰는 곳 없음) | 없음. fluor는 낮 컷에서만(scenes.ts dayCut) | 소재 있음 (T3-40: 켜진 방 안에 있을 때 fluor 반복, 같은 방 하나로 묶기) |
+| 켜진 방의 형광등 상시음 | 신호 없음(켜진 스위치 상태를 소리로 쓰는 곳 없음) | 없음. fluor는 낮 컷에서만(scenes.ts dayCut) | 구현됨 (T3-40a: audio/ambience.ts, 내가 선 방의 전등 on이면 fluor 반복 .8, 방마다 하나) |
 | hideSpot | 위 1절 | | 구현됨 |
 | blind 내리기·올리기 | noise `blind` game.ts:124 | blind (6m) | 구현됨 |
-| faucet 틀기·잠그기 | obj game.ts:110-116 | tap 반복(8m), 잠그면 0.2초에 감쇠, 층을 옮기면 stopTaps | 구현됨. 흠: 시작할 때 거리로 음량을 한 번만 정해 걸어서 가까워져도 안 커짐(작은 문제, T3-40에서 같이 손봄) |
+| faucet 틀기·잠그기 | obj game.ts:110-116 | tap 반복(8m), 잠그면 0.2초에 감쇠, 층을 옮기면 stopTaps | 구현됨. T3-40a: ambience.ts가 0.25초마다 거리·층으로 음량 갱신(가까워지면 커지고 멀면 멎음) |
 | faucet 20초 자동 잠김 | 서버가 obj off를 보냄 | 같은 경로 | 구현됨 |
-| smartBoard 켜기 | noise `smartBoard`는 game.ts:121 default로 버림, obj에도 처리 없음 | 없음 (스위치 딸깍도 없음) | 소재 있음 (switch-on 한 번 + fluor 반복 `-4 dB 낮게`, 켜 둔 동안. T3-40) |
+| smartBoard 켜기 | noise `smartBoard`는 game.ts:121 default로 버림, obj에도 처리 없음 | 없음 (스위치 딸깍도 없음) | 구현됨 (T3-40a: switch-on/off 한 번 + 같은 방 fluor 반복 .5, 켜 둔 동안) |
 | chair 넘어뜨리기 | noise `chair` game.ts:125 | chair (10m) | 구현됨 |
 | chalk 줍기 | 본인 loot (controller.ts:244 hooks.onLoot), 소리 없음 | 없음 | **소재 필요** (N3) |
 | chalk 던지기(날아감) | C2S throw, 소리 호출 없음 | 없음 | **소재 필요** (N4) |
 | chalk 떨어짐 | noise `chalk` game.ts:126 | chalk-hit (8m) | 구현됨 |
 | snack(매점 간식) | game.ts:109 | snack | 구현됨 |
-| snack(정수기) | 같은 kind라 같은 처리 | snack 소리가 남 (물 마시는 소리가 아님) | 소재 있음 (drink 연결: 정수기 id를 구분해야 함. objAt에 roomId·id로 가능한지 T3-40이 확인) |
+| snack(정수기) | 같은 kind라 같은 처리 | snack 소리가 남 (물 마시는 소리가 아님) | 보류 (T3-40a 확인: 건물에 정수기 사물이 없다. snack은 매점 간식 3개뿐. 정수기 사물이 생기면 kind·id로 구분해 drink 연결) |
 | elevatorCall | noise `elevator` game.ts:127 | ding (같은 층 20m) | 구현됨 (30초 쿨다운 중엔 서버가 noise를 안 보냄) |
 | 서랍·책상 속·게시판 조사 | 사물 kind 없음(4단계) | | 4단계 (paper + locker-open 재사용) |
 | 칠판 표식(○ × →) | 4단계 | chalk-mark 있음 | 4단계 |
@@ -70,11 +70,11 @@ noise 종류 `NoiseKind` 11개 중 소리를 낸 것은 game.ts:121-130 한 곳.
 | 추격 달리기 | 같은 줄, 속도 3 초과면 `chaserStepRun` | 같은 표본 1.5 dB 크게, 간격만 짧음 | 구현됨 |
 | 순찰 콧노래 | night.ts:309-314 순찰 중 가까울 때(12~20초 간격) `chaserHum` | gameAudio.ts hum() 합성 (16m) | 구현됨(합성. 선생님 결정으로 자작 유지) |
 | 의심(SUSPECT) 시작 | night.ts:296 상태 바뀜 → 대사 자막만 | 구두 박만. 새 경고음 없음(SOUND.md B1) | 구현됨(의도: 무음) |
-| 의심하며 멈추고 랜턴 들어 올림 | chaser/view.ts:156 `peek` 자세. 소리 호출 없음 | 없음 | 소재 있음 (lantern 0.48초 연결, 7m, 상태가 peek로 바뀔 때 한 번) |
+| 의심하며 멈추고 랜턴 들어 올림 | chaser/view.ts:156 `peek` 자세. 소리 호출 없음 | 없음 | 구현됨 (T3-40a: chaser/view.ts, peek로 바뀔 때 한 번·3초 쿨다운, 7m) |
 | 추격 시작 | night.ts:297 자막만 | 구두 간격만 빨라짐 | 구현됨(의도) |
 | 수색(SEARCH)·놓침 | night.ts:298 자막만 | | 구현됨(의도) |
 | 멈칫(찾았다~) | 구두 걸음 신호가 끊김 | 구두가 멎음 | 구현됨 |
-| 층 이동(계단) | 서버 chaserHint.floor (game.ts:163) 는 시각용 | 같은 층에서 보일 때만 heel-stair. 다른 층에서 계단 건너 소리(−9 dB)는 안 남 | 소재 있음 (heel-stair 재사용. SOUND.md 2 "계단 위 구두는 양쪽 층에서 들린다". 서버 chaserHint가 층과 near만 줘서 걸음마다는 못 틈 → 신호가 모자랄 수 있음, T3-40이 먼저 확인) |
+| 층 이동(계단) | 서버 chaserHint.floor (game.ts:163) 는 시각용 | 같은 층에서 보일 때만 heel-stair. 다른 층에서 계단 건너 소리(−9 dB)는 안 남 | 구현됨(계단 예고가 보이는 구간만, T3-40a: snap.cf≠0이면 −9 dB. 계단실 밖 다른 층 구두는 서버 신호(층·near)에 위치가 없어 불가 — 필요하면 integrator가 chaserHint 확장). 원래 메모: heel-stair 재사용. SOUND.md 2 "계단 위 구두는 양쪽 층에서 들린다". 서버 chaserHint가 층과 near만 줘서 걸음마다는 못 틈 → 신호가 모자랄 수 있음, T3-40이 먼저 확인) |
 | 문 열기 1.5초 | 서버 noise door (room.ts:713) | slide (같은 소리) | 구현됨 |
 | 전등 끄기·문 닫기·수도 잠그기 | 서버 obj/noise | 같은 소리들 | 구현됨 |
 | 대사 신호 (자막) | night.ts:211 chaserSay, say() | 음성 없음(SOUND.md: 녹음 없음) | 구현됨(의도) |
@@ -93,8 +93,8 @@ noise 종류 `NoiseKind` 11개 중 소리를 낸 것은 game.ts:121-130 한 곳.
 | 밤 시작 B0 | night.ts:343 nightOpen | fabric, school, wind, 60초 뒤 night 앞 5초 | 구현됨 |
 | 막 전환 (층으로 판단) | game.ts:153 actMusic | 2막 night, 3막 home, 한 번만 | 구현됨 |
 | 숨음·추격 중 음악 내림 | night.ts:387 tension | duckTo | 구현됨 |
-| 일시정지 | transition.ts:275 phase paused (자막만) | 반복음·음악이 그대로 계속 나는지 확인 안 됨. 소리 내림 코드 없음 | 소재 있음 (engine.duckTo/stopAll 연결. 재개 때 현재 장면만. 서버 phase 신호로 가능) |
-| 재개 | phase playing 되돌아옴 | | 소재 있음 (위와 한 묶음) |
+| 일시정지 | transition.ts:275 phase paused (자막만) | 반복음·음악이 그대로 계속 나는지 확인 안 됨. 소리 내림 코드 없음 | 구현됨 (T3-40a: scenes.pauseSound → engine.setPaused, 마스터 0.06초 내림, 반복음은 자리 유지) |
+| 재개 | phase playing 되돌아옴 | | 구현됨 (위와 한 묶음: 재개 때 놓친 일회음은 틀지 않음) |
 | 5분 전 | night.ts:222, teacher.ts:158 → broadcastChime | bell 330→440→550 | 구현됨 |
 | 유인 방송 | night.ts:223 announce broadcast, 그 층만 | bell 차임(개인) | 구현됨 |
 | 방송 버튼 누르는 순간·방송실 마이크 | C2S broadcast, 소리 없음 | 없음 | **소재 필요** (N10) |
@@ -111,7 +111,7 @@ noise 종류 `NoiseKind` 11개 중 소리를 낸 것은 game.ts:121-130 한 곳.
 | 코코아 받음·다 마심 | night.ts:155, player/demo.ts:94 `cocoaChime` | mug (파일 로드 전엔 합성 두 음) | 구현됨 |
 | 구출 중(5초 누르기) | rescue 버튼, 소리 없음 | kettle만 | 구현됨(의도: 새 소리 없음) |
 | 구출 완료(당한 사람·구한 사람) | night.ts:200, 206 | key | 구현됨 |
-| 스스로 일어남 (by null) | night.ts:195 | 포트·음악만 내림. 빈 머그 소리 없음 | 소재 있음 (mug 한 번, SOUND.md "혼자 60초를 채우면 빈 머그 소리") |
+| 스스로 일어남 (by null) | night.ts:195 | 포트·음악만 내림. 빈 머그 소리 없음 | 구현됨 (T3-40a: night.ts rescued by null → mug) |
 | 풀려난 뒤 복도로 | night.ts:199 leaveOffice | kettle·음악 0.4초에 내림, wind | 구현됨 |
 | 남이 잡힘·남이 구출됨 | 자막만 | 의도 무음 | 구현됨 |
 
@@ -171,3 +171,7 @@ N5·N6은 4단계 시작 때 필요하다. N2·N9는 선택(없어도 게임은 
 - **H-28 (Astra)**: 8절 N1·N3·N4·N10 + 4단계 대비 N5·N6·N9 + 선택 N2. 파일 8개.
 - **T3-40 (연결, client-dev)**: lantern(peek), 형광등 상시음(켜진 방), smartBoard 켜기·상시음, 정수기 drink, 스스로 일어남 mug, 웅크리기 fabric 짧게, 일시정지·재개 소리 내림, 수도 거리 갱신, 층 건너 구두 소리(신호 모자라면 서버 chaserHint 확장을 integrator에게). 새 소재 N1·N3·N4·N10이 오면 잠긴 문·분필·마이크도 같이.
 - **4단계(T4-2·T4-3)**: 퍼즐 4종·쪽지·악기·칠판 표식·에필로그·멋 부리기는 7절 표대로 신호가 생길 때 연결. SOUND_COVERAGE.md 7절을 그 작업의 읽기 목록에 넣을 것.
+
+## 11. T3-40a 결과 (12/13)
+
+9건 중 8건 연결, 정수기 drink 1건 보류(정수기 사물 없음). 코드: audio/ambience.ts(새 파일: 켜진 방 전등음·수도 거리), engine.setPaused, scenes.pauseSound, chaser/view.ts(lantern, 계단 건너 −9 dB), ui/night.ts(웅크리기 천·스스로 일어남 mug), ui/game.ts(smartBoard 딸깍, ambience 호출 0.25초). 시험장 `?mode=sound`에서 일시정지 마스터 0.001, 재개 0.8, lantern·mug·fabric·roomhum played 3·dropped 0 확인.

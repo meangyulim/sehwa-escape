@@ -78,6 +78,7 @@ class Engine {
   private noiseBuf: AudioBuffer | null = null;
   private media: MediaChannel | null = null;
   private unlocked = false;
+  private paused = false;
   /** debug: how many sample voices were started / dropped (?mode=sound and the browser check read this) */
   stats = { played: 0, dropped: 0, silent: 0 };
 
@@ -137,7 +138,9 @@ class Engine {
     this.media ??= createMediaChannel(navigator as never, () => new Audio());
     this.media.set(!this.silent);
   }
-  private applyMaster() { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : this.stored.volume, this.ctx.currentTime, .02); }
+  private applyMaster() { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.silent || this.paused ? 0 : this.stored.volume, this.ctx.currentTime, this.paused ? .06 : .02); }
+  /** the teacher paused the round: everything goes quiet at once; declared loops keep their place and the current scene is simply heard again on resume (no replay of missed one-shots) */
+  setPaused(on: boolean): void { if (this.paused === on) return; this.paused = on; this.applyMaster(); }
 
   // ---------- context ----------
   unlock(): AudioContext | null {
@@ -150,7 +153,7 @@ class Engine {
       // last stage: a soft limiter so overlapping voices never clip (SOUND.md: final peak <= -1 dBFS)
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .2;
-      this.master = ctx.createGain(); this.master.gain.value = this.silent ? 0 : this.stored.volume;
+      this.master = ctx.createGain(); this.master.gain.value = this.silent || this.paused ? 0 : this.stored.volume;
       const makeup = ctx.createGain(); makeup.gain.value = MAKEUP;
       this.master.connect(makeup); makeup.connect(lim); lim.connect(ctx.destination);
       this.duckNode = ctx.createGain();

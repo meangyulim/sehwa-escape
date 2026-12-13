@@ -55,6 +55,9 @@ export function actMusic(act: 1 | 2 | 3): void {
   if (act === 3) engine.setLoop('music', { name: 'home', once: true, level: .8, fade: 1.5 });
 }
 
+/** 일시정지: 모든 소리를 바로 내린다. 재개하면 지금 장면의 반복음만 이어지고 놓친 일회음은 틀지 않는다. */
+export function pauseSound(on: boolean): void { engine.setPaused(on); }
+
 /** 숨었거나 추격당하는 동안 개인 음악·공기를 걷는다(놓치면 1초에 걸쳐 원래대로). */
 export function tension(on: boolean): void { engine.duckTo(on ? .2 : 1, on ? .6 : 1); }
 
@@ -83,7 +86,7 @@ export function escaped(): void {
 /** B5·B6 귀가 명단: 음악 없음. 펜과 먼 귀뚜라미만. 나머지 소리는 모두 끈다. rows = 펜으로 ✓를 칠 횟수 */
 export function results(rows: number): void {
   engine.stopAll(.4);
-  for (const k of ['air', 'wind', 'music', 'motif', 'lights', 'kettle']) engine.clearLoop(k, .8);
+  for (const k of ['air', 'wind', 'music', 'motif', 'lights', 'roomhum', 'kettle']) engine.clearLoop(k, .8);
   engine.setLoop('far', { name: 'crickets', level: 1, fade: 2 });
   const n = Math.min(Math.max(rows, 0), 8);
   for (let i = 0; i < n; i++) later(1200 + i * 950, () => engine.play(i % 2 ? 'check-b' : 'check-a', { db: -2 }));

@@ -12,7 +12,7 @@ import type { Art } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
 import type { World } from '../world';
 import { createChalkBoard } from './chalk';
-import { dayCut } from '../audio/scenes';
+import { dayCut, pauseSound } from '../audio/scenes';
 import type { RemoteView } from './remote';
 import { layout, ui, type Message, type Phase, type RoundNet } from './session';
 
@@ -266,6 +266,7 @@ export function startFlow(c: FlowCtx) {
   }
 
   function update() {
+    pauseSound(phase === 'paused');
     if (phase === 'ended') {
       root.classList.add('blackout', 'dismissed');
       dropCover();

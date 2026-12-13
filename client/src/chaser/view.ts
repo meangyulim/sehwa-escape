@@ -19,6 +19,8 @@ export interface ChaserPose {
   pose?: CharState | null;
   /** 처음 놓을 때 groundAt 의 기준 높이(월드 절대). 위·아래층 계단실의 교무부장님은 그 층 바닥 높이 */
   y?: number;
+  /** 다른 층에서 계단 너머로 보이는 중(snap.cf != 0): 구두 소리를 −9 dB 더 줄인다(SOUND.md 믹싱 2) */
+  cross?: boolean;
 }
 
 const ICON: Record<number, string> = { 0: '♪', 1: '?', 2: '!', 3: '?', 4: '♪' };
@@ -66,6 +68,9 @@ export class ChaserView {
   private placed = false;
   private speed = 0;
   private stepAcc = 0;
+  /** lantern lift sound: the last pose and a short cooldown so a jittering speed cannot ring it twice */
+  private wasPeek = false;
+  private lanternCool = 0;
   private shownMode = -1; private pop = 0;
   private floor: FloorId | null = null;
   private y = NaN;
@@ -122,7 +127,7 @@ export class ChaserView {
   /** 듣는 사람이 있는 층에서만 보이고 들린다 */
   update(dt: number, viewerFloor: FloorId): void {
     const p = this.target;
-    if (!p || p.floor !== viewerFloor) { this.hide(); return; }
+    if (!p || p.floor !== viewerFloor) { this.wasPeek = false; this.hide(); return; }
     this.show();
     const k = 1 - Math.exp(-dt * 14);
     const px = this.x, pz = this.z;
@@ -156,6 +161,10 @@ export class ChaserView {
     else if (this.speed <= 0.2 && (p.mode === CHASER_STATE.SUSPECT || p.mode === CHASER_STATE.SEARCH)) st = 'peek';
     if (p.pose) st = p.pose;
     this.character.setState(st);
+    // suspicion: stops and lifts the lantern (SOUND.md: once, 7 m)
+    this.lanternCool = Math.max(0, this.lanternCool - dt);
+    if (st === 'peek' && !this.wasPeek && this.lanternCool === 0) { this.lanternCool = 3; this.audio.sample('lantern', { x: this.x, z: this.z }); }
+    this.wasPeek = st === 'peek';
     this.character.setAlert(ALERT[p.mode] ?? 'patrol');
     this.character.update(dt, this.speed);
 
@@ -164,7 +173,7 @@ export class ChaserView {
       const run = this.speed > 3;
       this.stepAcc += moved;
       const stride = run ? STRIDE_RUN : STRIDE_WALK;
-      if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }, { surface: stair !== null ? 'stair' : surfaceAt(p.floor, this.x, this.z) }); }
+      if (this.stepAcc >= stride) { this.stepAcc -= stride; this.audio.play(run ? 'chaserStepRun' : 'chaserStep', { x: this.x, z: this.z }, { surface: stair !== null ? 'stair' : surfaceAt(p.floor, this.x, this.z), extraDb: p.cross ? -9 : 0 }); }
     } else this.stepAcc = 0;
 
     if (!DEBUG_ICON) return;

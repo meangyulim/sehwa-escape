@@ -3,7 +3,7 @@ import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
-import { broadcastChime, dayCut, nightOpen, results, stopAllScenes, waitMusic } from '../audio/scenes';
+import { broadcastChime, dayCut, nightOpen, pauseSound, results, stopAllScenes, waitMusic } from '../audio/scenes';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
 import { teacherWatch } from './teacherWatch';
@@ -70,6 +70,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     dialog.showModal();
   }
   function render() {
+    pauseSound(phase === 'paused');
     waitMusic(phase === 'lobby');     // the class speaker plays the waiting music (SOUND.md); the sound button turns it on
     get('strong').textContent = phase === 'intro' ? ui.day : ui.phase[phase];
     start.textContent = phase === 'ended' ? ui.newRound : ui.start;

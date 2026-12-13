@@ -468,9 +468,10 @@
 - [ ] **T3-41 벽-바닥·벽-천장 틈 빛샘 (T3-37 남은 것)** · art-director — Neon H-27 '상' 중 못 고친 것: 1F 생물실 남벽 위 검은 삼각 틈, 4.5F 강당 동남 모서리 세로 빛샘, 5F·6F 자습실 오른쪽 벽-바닥 흰 줄, B1 지구과학실 남벽 아래 흰 줄. world-builder는 창 달빛 바닥 무늬(데칼) 가장자리를 의심했지만 원인 미확정. 할 일: 원인 찾기(데칼·그림자 바이어스·벽 판 높이·청크 경계 중 무엇인지) → 고치기, 같은 원인이 다른 방에도 있으면 같이. 1F→B1 하행 계단이 아직 어두운 것도 계단 조명으로 읽히게(T3-37 결과 줄).
   구역: client/src/world/**, client/src/art/**. T3-36 뒤(같은 사람·같은 파일).
   확인: tools/floor-review-capture.ts --floors 1F,4.5F,5F,6F,B1 전후 해당 장 직접 보기, fps 전후, typecheck·test·build·lint.
-- [ ] **T3-40a 있는 소재로 빠진 소리 연결 9건** · client-dev — T3-39 SOUND_COVERAGE.md의 '소재 있음·연결 안 됨' 9건: 교무부장님 랜턴, 전자칠판·형광등 상시음, 정수기 마시는 소리, 스스로 일어날 때 머그, 웅크리기 천 소리, 일시정지 때 소리 내림, 수도 소리 거리 갱신, 계단 건너 층의 구두 소리, 밤 방 안 전등 소리. SOUND.md 규칙(채널·우선·거리·층)대로.
+- [x] **T3-40a 있는 소재로 빠진 소리 연결 9건** · client-dev — T3-39 SOUND_COVERAGE.md의 '소재 있음·연결 안 됨' 9건: 교무부장님 랜턴, 전자칠판·형광등 상시음, 정수기 마시는 소리, 스스로 일어날 때 머그, 웅크리기 천 소리, 일시정지 때 소리 내림, 수도 소리 거리 갱신, 계단 건너 층의 구두 소리, 밤 방 안 전등 소리. SOUND.md 규칙(채널·우선·거리·층)대로.
   구역: client/src/audio/**, client/src/ui/(game.ts·night.ts·remote.ts·hudAudio.ts 등 소리 호출만), client/src/chaser/view.ts(소리 호출만), docs/SOUND.md·SOUND_COVERAGE.md 표 갱신. **client/src/world는 건드리지 않는다**(T3-36·T3-37·T3-41) — 위치가 필요하면 이미 있는 layout·객체 좌표를 읽기만.
   확인: 각 건 ?mode=sound 시험 버튼이나 Playwright로 재생 확인(played 증가·동시 12개 한도 안), 일시정지 때 내려가는지, typecheck·test·build·lint.
+  결과(12/13, client-dev): 9건 중 8건 연결(lantern·전등/전자칠판 상시음·mug·웅크리기 천·일시정지·수도 거리·계단 건너 −9 dB·smartBoard 딸깍), 정수기 drink는 정수기 사물이 없어 보류. 새 audio/ambience.ts, SOUND_COVERAGE.md 11절. typecheck·lint·test 305·build 통과, 시험장 재생 확인(played 3, dropped 0).
 - [ ] **T3-40b 새 소재 8개 연결** · client-dev — H-28(Astra) 뒤. sehwa-sound-src\h28\trial의 WAV를 기존 규격 mp3로 바꿔 client/public/audio에 넣고 manifest·연결(N1 잠긴 문, N2 점프 이륙, N3·N4 분필 줍기·던지기, N10 방송 마이크는 지금 신호에, N5·N6·N9는 4단계 신호가 생기면 쓰도록 manifest와 시험장에만). 확인: 시험장 재생, ffmpeg 음량·피크 측정 표, 첫 로딩 크기 변화 없음, typecheck·test·build·lint.
 - [ ] **T3-27 multi-check 구출 구간 안정화** · qa-runner — 교무부장님이 가까이 남아 있으면 B의 구출 경로를 다른 계단·층으로 돌리거나, 교사 화면 기능(예: 일시정지 뒤 위치 확인)으로 시나리오를 결정적으로 만든다. 게임 코드는 고치지 않는다. 탭 크래시가 다시 나오면 GPU 인자·메모리 기록을 남긴다. 5회 연속 PASS가 목표.
 - [x] **T3-22 소리 전체: 배경음·효과음 (선생님 직접 요청 12/13)** · ① Codex Astra H-24a(조사·받기·듣고 고르기, 12/13 선생님: "아스트라는 소리를 들을 수 있다") → ② 총괄 확인 → ③ Codex Astra H-24b(게임에 넣기) (원래 T5-1을 당겨 옴)
