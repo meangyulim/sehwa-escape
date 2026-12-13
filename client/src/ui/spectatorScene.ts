@@ -97,5 +97,5 @@ export function createSpectatorScene(panel: HTMLElement) {
     art.frame(dt,time);
     return pose ? ui.watchState[pose[4]] : ui.alerts[snap.c![3]];
   }
-  return {draw,reset() { last = 0; }};
+  return {draw,reset() { last = 0; }, dispose() { renderer.dispose(); renderer.forceContextLoss(); }};
 }

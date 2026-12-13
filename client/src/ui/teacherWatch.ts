@@ -1,11 +1,11 @@
 import type { PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { ObjState } from '@sehwa/shared/types';
 import type { GameNet } from '../net';
-import { colors, teamName, ui, type Phase } from './session';
+import { colors, teamName, ui, type Phase, type RoundNet } from './session';
 import type { createSpectatorScene } from './spectatorScene';
 import './teacherWatch.css';
 
-export function teacherWatch(desk: HTMLElement, net: GameNet, roster: () => PlayerInfo[], phase: () => Phase) {
+export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, roster: () => PlayerInfo[], phase: () => Phase) {
   const panel = document.createElement('div');
   panel.className = 'watch';
   panel.setAttribute('role','region');
@@ -42,7 +42,7 @@ export function teacherWatch(desk: HTMLElement, net: GameNet, roster: () => Play
     worlds.hidden = true;
     desk.classList.remove('spectating');
     desk.scrollTop = scroll;
-    net.unwatch();
+    live.unwatch();
   }
   function describe(target: WatchTarget, floor = '', state = ui.noPositions) {
     const p = 'p' in target ? roster().find(p => p.id === target.p) : undefined;
@@ -60,7 +60,7 @@ export function teacherWatch(desk: HTMLElement, net: GameNet, roster: () => Play
     if (!requested) return;
     frame = requestAnimationFrame(draw);
     if (!ready || !scene) return;
-    const snap = net.getInterpolated(now);
+    const snap = live.getInterpolated(now);
     if (!snap) return;
     const state = scene.draw(now,requested,snap,roster(),phase(),states,revision);
     if (state !== undefined) {
@@ -91,7 +91,7 @@ export function teacherWatch(desk: HTMLElement, net: GameNet, roster: () => Play
     panel.classList.remove('live');
     describe(target);
     if (!scene) void load();
-    net.watch(target);
+    live.watch(target);
   }
   function cycle(delta: number) {
     const people = roster();
@@ -110,7 +110,12 @@ export function teacherWatch(desk: HTMLElement, net: GameNet, roster: () => Play
   };
   window.addEventListener('keydown', e => {
     if (requested && e.key === 'Escape') close();
-  });
+  }, { signal: net.signal });
+  net.signal.addEventListener('abort', () => {
+    requested = null;
+    cancelAnimationFrame(frame);
+    scene?.dispose();
+  }, { once:true });
   net.on('overview', m => {
     const ids = m.c.map(c => c[1]).sort((a,b) => a-b);
     if (ids.join() === options.join()) return;

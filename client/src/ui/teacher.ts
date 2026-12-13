@@ -1,24 +1,23 @@
 import { RULES } from '@sehwa/shared/constants';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
-import { clock, colors, duration, full, label, members, teamName, ui, type Message, type Net } from './session';
+import { clock, colors, duration, full, label, members, teamName, ui, type Message, type RoundNet } from './session';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
 import { teacherWatch } from './teacherWatch';
-import type { GameNet } from '../net';
 
 const badge = (n: number) => `<span class="chip" style="--color:${colors[n]}">${teamName(n)}</span>`;
 const keyIcons = (n: number) => Array.from({ length: RULES.KEYS_TO_WIN }, (_, i) =>
   `<i class="ico${i < n ? ' got' : ''}" style="--i:var(--i-key)"></i>`).join('');
 
-export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
+export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
   let players = welcome.players;
   let { phase, endsAt } = welcome;
   let board: TeamStatus[] = [];
   const count = welcome.teams;
   const teams = Array.from({ length: count }, (_, i) => i+1);
   root.innerHTML = `<div class="desk">
-    <header><span>${ui.room} <b class="code"></b></span><strong class="stamp"></strong><time></time>
+    <header><strong class="stamp"></strong><time></time>
       <div><button class="key amber" data-sfx="paper">${ui.start}</button><button class="key" data-sfx="paper">${ui.pause}</button><button class="key" data-sfx="paper">${ui.end}</button></div>
     </header>
     <div class="desk-sheets">
@@ -33,13 +32,11 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
     </section></div><dialog class="paper"></dialog></div>`;
   const get = <E extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<E>(selector)!;
   const [start,pause,end] = Array.from(root.querySelectorAll('header button')) as [HTMLButtonElement,HTMLButtonElement,HTMLButtonElement];
-  get('.code').textContent = welcome.room;
-  start.onclick = () => net.send({ t:'admin', cmd:'start' });
+  start.onclick = () => net.send({ t:'admin', cmd:phase === 'ended' ? 'new' : 'start' });
   pause.onclick = () => net.send({ t:'admin', cmd:phase === 'paused' ? 'resume' : 'pause' });
   end.onclick = () => net.send({ t:'admin', cmd:'end' });
   const dialog = get<HTMLDialogElement>('dialog');
-  const spectator = 'watch' in net
-    ? teacherWatch(get('.desk'), net as GameNet, () => players, () => phase) : null;
+  const spectator = net.live ? teacherWatch(get('.desk'), net.live, net, () => players, () => phase) : null;
   const move = get<HTMLButtonElement>('.move-team');
   move.onclick = () => move.setAttribute('aria-pressed', String(move.getAttribute('aria-pressed') !== 'true'));
   function student(id: number) {
@@ -64,8 +61,9 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
     dialog.showModal();
   }
   function render() {
-    get('strong').textContent = ui.phase[phase];
-    start.disabled = phase !== 'lobby';
+    get('strong').textContent = phase === 'intro' ? ui.day : ui.phase[phase];
+    start.textContent = phase === 'ended' ? ui.newRound : ui.start;
+    start.disabled = phase !== 'lobby' && phase !== 'ended';
     pause.disabled = phase !== 'playing' && phase !== 'paused';
     pause.textContent = phase === 'paused' ? ui.resume : ui.pause;
     end.disabled = phase === 'ended';
@@ -109,6 +107,7 @@ export function showTeacher(root: HTMLElement, net: Net, welcome: Message<'welco
   }
   get('time').textContent = clock(duration);
   const timer = setInterval(tick, 500);
+  net.signal.addEventListener('abort', () => clearInterval(timer), { once:true });
   const map = teacherMap(get('.map'), count, phase, () => players, spectator?.watch);
   net.on('overview', map.update);
   // Only fakeNet sends single-floor snapshots to a teacher.

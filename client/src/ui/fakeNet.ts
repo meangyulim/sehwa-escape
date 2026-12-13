@@ -7,8 +7,7 @@ import type { C2S, PlayerInfo, PoseTuple, S2C, TeamStatus } from '@sehwa/shared/
 import { duration, floor, full, label, members, ui, type Message, type Net, type Phase } from './session';
 
 type DemoEvent = Message<'phase' | 'roster'> | { t: 'count'; count: number } |
-  { t: 'position'; point: PoseTuple } | { t: 'sync' };
-const room = '3026';
+  { t: 'position'; point: PoseTuple } | { t: 'sync' } | { t: 'new'; room: string };
 const door = floor.rooms.find(r => r.id === '2-1')!.doors[0]!.pos;
 const spawn = { f: floor.id, x: door.x - .68, z: -.65, yaw: -2.83 };
 const sample = (): PlayerInfo[] => [0,1,1,2,2,2,3,3,4,4,4,4,5,5,6,6,6].map((team, i) =>
@@ -20,6 +19,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   let players = sample();
   let phase: Phase = 'lobby', endsAt: number | null = null, remaining = duration * 1000;
   let teacher = false;
+  let room = '3026';
   let point: PoseTuple = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
   const objects = new Map(floor.objects.map(o => [o.id, { ...o }]));
   function emit(m: S2C) {
@@ -38,8 +38,24 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     post({ t: 'phase', phase, endsAt });
   }
   function finish() { emit({ t: 'end', teams: board() }); }
+  function welcome() {
+    emit({ t: 'welcome', players, role: teacher ? 'teacher' : 'student', room, token: '', phase, endsAt,
+      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count });
+    emit({ t: 'board', teams: board() });
+  }
+  function newRound(next: string) {
+    room = next;
+    phase = 'lobby';
+    remaining = duration * 1000;
+    endsAt = null;
+    players = players.map(p => ({ ...p, team: 0 }));
+    point = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
+    for (const o of floor.objects) objects.set(o.id, { ...o });
+    welcome();
+  }
   channel.onmessage = ({ data: m }: MessageEvent<DemoEvent>) => {
     if (m.t === 'sync') { if (teacher) sync(); }
+    else if (m.t === 'new') newRound(m.room);
     else if (m.t === 'position') point = m.point;
     else if (m.t === 'count') net.count = m.count;
     else if (m.t === 'roster') { players = m.players; emit(m); }
@@ -62,6 +78,11 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   }
   function admin(cmd: Extract<C2S, { t: 'admin' }>['cmd']) {
     if (!teacher) return;
+    if (cmd === 'new' && phase === 'ended') {
+      newRound(String(Number(room) + 1));
+      post({ t:'new', room });
+      return;
+    }
     if (cmd === 'start' && phase === 'lobby') {
       for (const p of players.filter(p => !p.team)) {
         p.team = board().sort((a,b) => members(players,a.team).length - members(players,b.team).length)[0]!.team;
@@ -81,6 +102,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     const t = performance.now() / 1000;
     const p: PoseTuple[] = teacher ? [point] : [];
     for (const { id, team } of players.slice(1)) {
+      if (!team) continue;
       const { x0, x1, z0 } = floor.rooms.find(r => r.id === '2-' + team)!.rect;
       const index = members(players,team).findIndex(m => m.id === id);
       p.push([id, x0+(x1-x0)*(index%2 ? .7 : .4), z0+2.6+Math.floor(index/2)*3, 1.57, 0, 0]);
@@ -92,16 +114,16 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     count: Number(RULES.MAX_TEAMS), move,
     connect() {},
     on<K extends S2C['t']>(type: K, handler: (m: Message<K>) => void) {
-      events.addEventListener(type, e => handler((e as CustomEvent).detail));
+      const listener = (e: Event) => handler((e as CustomEvent).detail);
+      events.addEventListener(type, listener);
+      return () => events.removeEventListener(type, listener);
     },
     send(m: C2S) {
       switch (m.t) {
         case 'hello':
           teacher = m.role === 'teacher';
           players.forEach(p => { if (p.team > net.count) p.team = 0; });
-          emit({ t: 'welcome', players, role: m.role, room, token: '', phase, endsAt,
-            pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count });
-          emit({ t: 'board', teams: board() });
+          welcome();
           if (teacher) sync(); else post({ t: 'sync' });
           setInterval(snapshot, 1000 / NET.TICK_HZ);
           break;

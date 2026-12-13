@@ -16,13 +16,13 @@ import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
-import { clock as formatTime, duration, layout, ui, type Message, type Net } from './session';
-import { formatNotice } from './particles';
+import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
+import { noticeParts } from './particles';
 import type { TouchControls } from './touchControls';
 
 export interface NightCtx {
   root: HTMLElement;
-  net: Net;
+  net: RoundNet;
   welcome: Message<'welcome'>;
   art: Art;
   world: World;
@@ -78,9 +78,16 @@ export function createNight(c: NightCtx) {
     speech.textContent = text;
     speechTimer = window.setTimeout(() => { speech.textContent = ''; }, FEEL.SUBTITLE_MS);
   }
-  function notify(text: string, length = 1.5) {
+  function notify(text: string | ReturnType<typeof noticeParts>, length = 1.5) {
     clearTimeout(noteTimer);
-    c.hint.textContent = text;
+    if (typeof text === 'string') c.hint.textContent = text;
+    else c.hint.replaceChildren(...text.map(part => {
+      if (typeof part === 'string') return part;
+      const name = document.createElement('span');
+      name.className = 'nickname';
+      name.textContent = part.nickname;
+      return name;
+    }));
     noteTimer = window.setTimeout(() => { c.hint.textContent = ''; }, FEEL.SUBTITLE_MS * length);
   }
 
@@ -148,7 +155,7 @@ export function createNight(c: NightCtx) {
     if (!active) return;
     const info = c.players().find(p => p.id === m.id);
     if (info && info.team === team()) {
-      notify(formatNotice(lines.teamCaught[0] ?? '', { name: info.name, room: holdRoom?.name ?? '' }));
+      notify(noticeParts(lines.teamCaught[0] ?? '', { name: info.name, room: holdRoom?.name ?? '' }));
     } else {
       const ci = remote.chaserInfo;
       if (ci && Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) <= CHASER.SIGHT) speak(m.line);
@@ -165,7 +172,7 @@ export function createNight(c: NightCtx) {
     const info = c.players().find(p => p.id === m.id);
     if (m.by === me) speak(lines.rescueTalk[0]?.rescuer ?? '');
     else if (info && info.team === team()) {
-      notify(formatNotice(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
+      notify(noticeParts(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
     }
   });
   net.on('chaserSay', m => {
@@ -202,8 +209,16 @@ export function createNight(c: NightCtx) {
   rescue.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); rescue.setPointerCapture(e.pointerId); press(); });
   rescue.addEventListener('pointerup', release);
   rescue.addEventListener('pointercancel', release);
-  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && active) press(); });
-  addEventListener('keyup', e => { if (e.code === 'KeyR') release(); });
+  const { signal } = net;
+  addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && active) press(); }, { signal });
+  addEventListener('keyup', e => { if (e.code === 'KeyR') release(); }, { signal });
+  signal.addEventListener('abort', () => {
+    clearTimeout(speechTimer);
+    clearTimeout(noteTimer);
+    style.remove();
+    cocoa.hide();
+    edge.set(false);
+  }, { once:true });
 
   /** A caught teammate within reach, while I stand free in the waiting room. */
   function findRescueTarget(): number {
@@ -263,6 +278,7 @@ export function createNight(c: NightCtx) {
       if (s) place(s);
       c.hint.textContent = '';
       setTimeout(() => {
+        if (signal.aborted) return;
         c.root.classList.remove('blackout', 'dismissed');
         c.hideStory();
       }, FEEL.NIGHT_FADE_MS);

@@ -3,13 +3,12 @@ import { CHASER, NET, PLAYER, RULES, WORLD } from '@sehwa/shared/constants';
 import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, InteractableDef, FloorId } from '@sehwa/shared/types';
 import type { fakeNet } from './fakeNet';
-import type { GameNet } from '../net';
 import { createArt } from '../art';
 import { GameAudio } from '../audio/gameAudio';
 import { createWorld } from '../world';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
-import { colors, floor, layout, ui, teamName, teamOf, label, full, type Net, type Message } from './session';
+import { colors, floor, layout, ui, teamName, teamOf, label, full, type RoundNet, type Message } from './session';
 import { dismissal } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
@@ -48,7 +47,8 @@ function signs(scene: THREE.Scene) {
   return (count: number) => { for (const s of group.children) s.visible = s.userData.team <= count; };
 }
 
-export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
+export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
+  const { signal } = net;
   const spawn = welcome.pos!;
   const count = () => demo?.count ?? RULES.MAX_TEAMS;
   let players = welcome.players;
@@ -75,7 +75,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     art.resize(innerWidth,innerHeight);
   }
   resize();
-  addEventListener('resize',resize);
+  addEventListener('resize',resize,{ signal });
   const updateSigns = signs(scene);
   const hint = root.querySelector<HTMLElement>('.hint')!;
   const panel = root.querySelector<HTMLElement>('.team')!;
@@ -114,7 +114,13 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
 
   const input = new InputState();
   const touch = new TouchControls(input,ui,root);
-  bindKeyboardMouse(input,canvas);
+  const unbind = bindKeyboardMouse(input,canvas);
+  signal.addEventListener('abort', () => {
+    unbind();
+    touch.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }, { once:true });
   const player = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
     onHide: spot => net.send({t:'hide',spot}), onLand: () => net.send({t:'land'}),
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); }
@@ -201,17 +207,17 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
     if (m.yaw !== null) player.yaw = m.yaw;
   });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
-  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net, player, remote, night, world, input } });
+  if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input } });
   // The dusk fade ended and the screen is black: the server's night is already running, join it.
   addEventListener('sehwa:B0', e => {
     seated = undefined;
     night.start((e as CustomEvent<{ spawn?: Message<'correct'> }>).detail.spawn);
-  });
+  }, { signal });
   let prev = performance.now(), lastSent = 0, time = 0, preset = '';
   function frame(now:number) {
     const dt = Math.min(.1,(now-prev)/1000);
     prev = now;
-    if (transition.ended) return;
+    if (signal.aborted || transition.ended) return;
     requestAnimationFrame(frame);
     if (transition.paused) return;
     time += dt;
@@ -225,7 +231,7 @@ export function showLobby(root: HTMLElement, net: Net, welcome: Message<'welcome
       }
     }
     // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
-    const smooth = (net as Partial<Pick<GameNet,'getInterpolated'>>).getInterpolated?.(now) ?? null;
+    const smooth = net.live?.getInterpolated(now) ?? null;
     audio.setListener(player.pos,player.yaw);
     night.update(dt,now,smooth?.ts ?? null);
     const room = world.roomAt(player.pos.x,player.pos.z);

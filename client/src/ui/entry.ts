@@ -1,5 +1,6 @@
 import { RULES } from '@sehwa/shared/constants';
-import { label, ui, type Net, type Hello } from './session';
+import { label, roundNet, ui, type Net, type Hello } from './session';
+import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
 import { school } from './school';
 import './stage.css';
@@ -7,7 +8,7 @@ import './stage.css';
 type Preview = ReturnType<typeof fakeNet>;
 
 // The production module is supplied separately by server-dev (count = welcome.teams, move = setTeam).
-const modules = import.meta.glob<{ net: Preview }>('../net/index.ts');
+const modules = import.meta.glob<{ net: GameNet }>('../net/index.ts');
 
 const serverKey = 'sehwa.serverUrl';
 
@@ -83,12 +84,12 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const fake = query.get('fake') === '1';
   const root = document.createElement('main');
   root.className = 'stage';
+  document.documentElement.dataset.hand = query.get('hand') === 'pen' ? 'pen' : 'gaegu';
   const rotate = document.createElement('div');
   rotate.className = 'stage-rotate';
   rotate.textContent = ui.rotate;
   document.body.append(root, rotate);
 
-  const room = `<label>${ui.room}<input name="room" autocomplete="off" ${teacher ? `placeholder="${ui.newRoom}"` : 'required'}></label>`;
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span>${texts[i]}</span></label>`).join('');
   const counts = ['4','5','6'];
@@ -111,11 +112,11 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     <div class="brand"><h1>${ui.title}</h1></div>
     <div class="gate-wrap"><form class="paper ruled tape two gate" autocomplete="off">
       <h2>${teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
-      ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>${room}
+      ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>
       <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['shared','separate'],[ui.shared,ui.separate],'shared')}</fieldset>
       <fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset></div>`
-      : `${room}<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
-      <p role="alert"></p><button class="key ink" data-sfx="paper">${teacher ? ui.create : ui.enter} <span>→</span></button>
+      : `<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
+      <p role="alert"></p><p role="status"></p><button class="key ink" data-sfx="paper">${ui.enter} <span>→</span></button>
       <details>
         <summary>${ui.serverOverride}<small></small></summary>
         <div>
@@ -128,28 +129,32 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     </form></div></div>`;
   const form = root.querySelector('form')!;
   const readServer = setupServer(form);
-  const code = form.querySelector<HTMLInputElement>('[name=room]')!;
   const button = form.querySelector('button')!;
-  const error = form.querySelector('p')!;
-  code.oninput = () => {
-    button.firstChild!.textContent = (teacher && !code.value.trim() ? ui.create : ui.enter) + ' ';
-    form.querySelectorAll('fieldset').forEach(f => f.disabled = !!code.value.trim());
-  };
+  const error = form.querySelector('p[role=alert]')!;
+  const status = form.querySelector('p[role=status]')!;
+  const nickname = form.querySelector<HTMLInputElement>('[name=nickname]');
+  let stopLogin = () => {};
   function fail(text: string) {
+    stopLogin();
+    status.textContent = '';
+    if (nickname) nickname.readOnly = false;
+    button.innerHTML = `${ui.enter} <span>→</span>`;
     error.textContent = text;
     button.disabled = false;
   }
   async function login() {
+    if (button.disabled) return;
     const override = readServer();
     if (override === null) return;
     button.disabled = true;
     error.textContent = '';
     const data = new FormData(form);
+    if (nickname) nickname.readOnly = true;
     const hello: Hello = teacher
-      ? { t: 'hello', role: 'teacher', room: code.value.trim(), name: ui.teacher,
+      ? { t: 'hello', role: 'teacher', name: ui.teacher,
           mode: data.get('mode') === 'separate' ? 'separate' : 'shared', pin: String(data.get('pin')),
           teams: Number(data.get('count') || RULES.MAX_TEAMS) }
-      : { t: 'hello', role: 'student', room: code.value.trim(), name: String(data.get('nickname') || label(ui.demoStudent,1)).trim() };
+      : { t: 'hello', role: 'student', name: fake ? label(ui.demoStudent,1) : String(data.get('nickname')).trim() };
     if (teacher) (form.elements.namedItem('pin') as HTMLInputElement).value = '';
     try {
       const mount = teacher ? (await import('./teacher')).showTeacher : (await import('./lobby')).showLobby;
@@ -166,12 +171,27 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
         net = demo = mod.net;
         url = override || (await (await fetch('./config.json', { cache: 'no-store' })).json()).serverUrl;
       }
-      net.on('error', m => { if (form.isConnected) fail(ui[m.code]); });
-      net.on('welcome', m => {
-        if (m.role !== (teacher ? 'teacher' : 'student') || !form.isConnected) return;
-        root.replaceChildren();
-        mount(root, net, m, demo);
+      const offError = net.on('error', m => {
+        if (m.code !== 'noClass' || teacher) return fail(ui[m.code]);
+        // The network layer keeps retrying hello. Announce the wait just once.
+        if (!status.textContent) {
+          status.textContent = ui.noClass;
+          button.textContent = ui.waitingForClass;
+        }
       });
+      let round: AbortController | undefined;
+      let room: string | undefined;
+      const offWelcome = net.on('welcome', m => {
+        if (m.role !== hello.role || room === m.room) return;
+        offError();
+        round?.abort();
+        round = new AbortController();
+        room = m.room;
+        root.className = 'stage';
+        root.replaceChildren();
+        mount(root, roundNet(net, round.signal), m, demo);
+      });
+      stopLogin = () => { offError(); offWelcome(); };
       await net.connect(url);
       net.send(hello);
     } catch {

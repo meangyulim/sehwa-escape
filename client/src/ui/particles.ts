@@ -6,13 +6,23 @@ function ending(word: string) {
   return /[036mn]/i.test(last) ? 1 : 0;
 }
 
-// Substitute once so a nickname containing a placeholder or "$&" stays literal.
-export function formatNotice(template: string, fields: Record<string, string>) {
-  return template.replace(/\{(name|by|room)\}(\(이\)가|\(을\)를|\(으\)로)?/g, (_, key: string, pair?: string) => {
+// Keep nicknames separate from handwritten particles, including literal "$&" or braces.
+export function noticeParts(template: string, fields: Record<string, string>) {
+  const parts: (string | { nickname: string })[] = [];
+  let start = 0;
+  for (const match of template.matchAll(/\{(name|by|room)\}(\(이\)가|\(을\)를|\(으\)로)?/g)) {
+    const key = match[1]!, pair = match[2];
     const word = fields[key] ?? '';
-    if (!pair || !word) return word;
+    parts.push(template.slice(start, match.index), key === 'room' ? word : { nickname: word });
+    start = match.index + match[0].length;
+    if (!pair || !word) continue;
     const final = ending(word);
-    if (pair === '(으)로') return word + (final && final !== 8 ? '으로' : '로');
-    return word + (final ? pair[1] : pair[3]);
-  });
+    parts.push(pair === '(으)로' ? (final && final !== 8 ? '으로' : '로') : (final ? pair[1]! : pair[3]!));
+  }
+  parts.push(template.slice(start));
+  return parts;
+}
+
+export function formatNotice(template: string, fields: Record<string, string>) {
+  return noticeParts(template, fields).map(part => typeof part === 'string' ? part : part.nickname).join('');
 }

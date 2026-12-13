@@ -14,7 +14,7 @@
 .school { position:fixed; inset:0; width:100%; height:100% }
 .brand { position:absolute; left:7vw; top:12vh; pointer-events:none }
 .brand h1 {
-  width:4.2em; color:var(--paper); font:900 clamp(46px,6.2vw,88px)/1.04 var(--serif); letter-spacing:-.03em; word-break:keep-all;
+  width:4.2em; color:var(--paper); font:var(--hand-bold) clamp(58px,7.8vw,112px)/.95 var(--hand); letter-spacing:-.03em; word-break:keep-all;
   text-shadow:0 3px 0 rgba(14,22,38,.55),0 14px 40px rgba(10,16,30,.85);
 }
 .brand h1::after { content:''; display:block; width:1.3em; height:.09em; margin-top:.28em; background:var(--amber); border-radius:2px; box-shadow:0 0 18px rgba(255,200,120,.5) }
@@ -38,7 +38,6 @@
 .gate input::placeholder { color:rgba(30,42,68,.38); font:500 15px var(--sans) }
 .gate .options { margin-top:16px }
 .gate fieldset { border:0; padding:0; margin:12px 0 0; min-width:0; display:flex; gap:4px 14px; flex-wrap:wrap; transition:opacity .15s }
-.gate fieldset:disabled { opacity:.35 }
 .gate legend { margin-bottom:2px; width:100% }
 .gate fieldset input { position:absolute; opacity:0; pointer-events:none }
 .gate fieldset span {
@@ -57,6 +56,7 @@
 .gate .key span { color:var(--amber); font-size:22px; margin-left:4px; transition:transform .15s }
 @media (hover:hover) { .gate .key:hover:enabled span { transform:translateX(4px) } }
 .gate p:not(:empty) { margin-top:12px }
+.gate [role=status] { color:var(--ink); font:600 16px/1.5 var(--sans); word-break:keep-all }
 
 /* ---------- 교사 화면: 밤 교무실 책상 위 종이 두 장 ---------- */
 .desk {
@@ -72,18 +72,12 @@
 .desk .tape::before,.desk .tape.two::after { top:-9px; left:-16px; width:62px; height:22px; transform:rotate(-36deg) }
 .desk .tape.two::after { left:auto; right:-16px; transform:rotate(36deg) }
 .desk header { display:flex; align-items:center; gap:clamp(14px,2.4vw,34px) }
-.desk header>span {
-  display:flex; flex-direction:column; justify-content:center; height:56px; padding:0 18px 0 16px; color:var(--ink-soft);
-  font:700 12px/1.1 var(--sans); background:var(--grain),var(--paper); border-radius:4px; border-left:8px solid var(--ink);
-  box-shadow:0 3px 0 rgba(4,8,18,.5),0 10px 18px -8px rgba(4,8,18,.7);
-}
-.desk .code { color:var(--ink); font:900 30px/1 var(--serif); letter-spacing:.06em; margin-top:3px }
 .desk header strong { color:var(--amber); border-color:var(--amber); font-size:16px; mix-blend-mode:normal; transform:rotate(-5deg) }
 .desk time { color:var(--paper); font:700 40px/1 var(--serif); letter-spacing:.02em; text-shadow:0 2px 0 rgba(4,8,18,.6) }
 .desk header div { display:flex; gap:12px; margin-left:auto }
 .desk header .key { min-width:104px; height:54px }
 .desk section { padding:20px 20px 18px }
-.desk h2 { display:flex; align-items:baseline; gap:14px; min-height:34px; font:800 22px/1.2 var(--serif); letter-spacing:-.02em }
+.desk h2 { display:flex; align-items:baseline; gap:14px; min-height:34px; font:var(--hand-bold) 28px/1.15 var(--hand); letter-spacing:-.02em }
 .desk h2 span { font:600 14px var(--sans); color:var(--ink-soft) }
 .desk h2 .status { margin-left:auto; display:flex; align-items:center; gap:8px; color:#9a6524; font-weight:700 }
 .desk h2 .status:not(:empty)::before { content:''; width:12px; height:12px; border-radius:50%; background:var(--amber); box-shadow:0 0 0 3px rgba(255,200,120,.3),0 0 10px var(--amber) }
@@ -198,12 +192,12 @@
 }
 .lobby .hint {
   transform:rotate(-.8deg); padding:11px 22px 12px 24px;
-  font:600 16px/1.3 var(--sans); white-space:nowrap; border-radius:2px;
+  font:400 23px/1.12 var(--hand); white-space:nowrap; border-radius:2px;
 }
 .lobby .hint.tape::before { top:-11px; left:-14px; width:52px; height:22px; transform:rotate(-24deg) }
 .night .hint {
   filter:brightness(.9); white-space:normal; word-break:keep-all; overflow-wrap:anywhere;
-  max-width:100%; text-align:center; font-family:var(--sys);
+  max-width:100%; text-align:center;
 }
 .lobby .caption { bottom:19%; left:0; padding:0 10vw }
 .lobby :is(.caption,.speech) {
@@ -225,10 +219,10 @@
 .stage-rotate { display:none }
 @media (max-height:620px) {
   .brand { left:5vw; top:9vh }
-  .brand h1 { font-size:clamp(34px,5.6vw,52px) }
+  .brand h1 { font-size:clamp(40px,7.2vw,68px) }
   .gate {
     right:3vw; bottom:-26px; width:min(480px,58vw); padding:16px 22px 44px 52px;
-    display:grid; grid-template-columns:1fr 1fr; column-gap:18px;
+    display:grid; grid-template-columns:minmax(0,1fr);
   }
   .gate>:is(h2,.options,p,.key) { grid-column:1 / -1 }
   .gate h2 { font-size:21px; margin-bottom:0 }
@@ -243,12 +237,11 @@
   .gate fieldset span { font-size:14px; padding:0 2px 0 24px }
   .gate .key { height:52px; margin-top:8px; font-size:17px }
   .desk header .key { min-width:84px; height:52px; padding:0 12px }
-  .desk .code { font-size:24px }
   .desk time { font-size:30px }
   .desk section { padding:10px 14px 14px }
-  .desk h2 { font-size:18px }
+  .desk h2 { font-size:23px }
   .lobby .hud-lines { left:6vw; right:220px; --base:max(16px,env(safe-area-inset-bottom)) }
-  .lobby .hint { font-size:14px; padding:9px 16px 10px 18px }
+  .lobby .hint { font-size:20px; padding:9px 16px 10px 18px }
 }
 @media (max-width:740px) {
   .desk header { gap:10px; flex-wrap:wrap }

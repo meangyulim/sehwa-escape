@@ -1,8 +1,10 @@
 // Font subsetter for the UI (T2-6). No dependencies: reads TrueType (also variable, glyf+gvar),
 // keeps only the characters the UI uses, writes WOFF2 (null glyf/loca transform, brotli from node:zlib).
 // Usage: npx tsx tools/fonts.ts            -> client/src/ui/fonts/*.woff2 + sizes printed
-// Sources are OFL fonts installed on the dev PC (see docs/LICENSES.md). Re-run after adding UI text.
+// OFL sources: SEHWA_FONT_DIR (Windows fonts) and SEHWA_HAND_FONT_DIR (~/sehwa-fonts).
+// See docs/LICENSES.md. Re-run after adding UI text.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
@@ -10,6 +12,7 @@ import { brotliCompressSync, constants } from 'node:zlib';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'client/src/ui/fonts');
 const WINFONTS = process.env.SEHWA_FONT_DIR ?? 'C:/Windows/Fonts';
+const HAND_FONTS = process.env.SEHWA_HAND_FONT_DIR ?? join(homedir(), 'sehwa-fonts');
 
 type Tables = Map<string, Buffer>;
 
@@ -20,6 +23,34 @@ function readSfnt(buf: Buffer): Tables {
     t.set(buf.toString('latin1', r, r + 4), buf.subarray(buf.readUInt32BE(r + 8), buf.readUInt32BE(r + 8) + buf.readUInt32BE(r + 12)));
   }
   return t;
+}
+
+// Rebuild the format 0 name table in every locale. The original family is reserved
+// under the OFL. Preserve all other records (including 0, 13 and 14) byte for byte.
+function renamePen(name: Buffer): Buffer {
+  if (name.readUInt16BE(0) !== 0) throw new Error('Unsupported pen name table');
+  const names = new Map([
+    [1, 'Sehwa Pen'], [3, 'SehwaPen-Regular-Subset'], [4, 'Sehwa Pen Regular'],
+    [6, 'SehwaPen-Regular'], [16, 'Sehwa Pen'], [17, 'Regular'],
+  ]);
+  const count = name.readUInt16BE(2), base = name.readUInt16BE(4);
+  const header = Buffer.from(name.subarray(0, base));
+  const strings: Buffer[] = [];
+  let offset = 0;
+  for (let i = 0; i < count; i++) {
+    const r = 6 + 12 * i;
+    const replacement = names.get(name.readUInt16BE(r + 6));
+    const start = base + name.readUInt16BE(r + 10);
+    let value = name.subarray(start, start + name.readUInt16BE(r + 8));
+    if (replacement) {
+      value = name.readUInt16BE(r) === 1 ? Buffer.from(replacement, 'ascii') : Buffer.from(replacement, 'utf16le').swap16();
+    }
+    header.writeUInt16BE(value.length, r + 8);
+    header.writeUInt16BE(offset, r + 10);
+    strings.push(value);
+    offset += value.length;
+  }
+  return Buffer.concat([header, ...strings]);
 }
 
 function readCmap(cmap: Buffer): Map<number, number> {
@@ -182,10 +213,15 @@ function woff2(tables: Tables): Buffer {
 }
 
 // ---- character set: every string the UI can show (lines.json) + UI literals in code + ASCII ----
-function uiText(): string {
+const lines = JSON.parse(readFileSync(join(ROOT, 'data/lines.json'), 'utf8'));
+function textOf(data: unknown): string {
   let s = '';
   const walk = (o: unknown): void => { if (typeof o === 'string') s += o; else if (o && typeof o === 'object') Object.values(o).forEach(walk); };
-  walk(JSON.parse(readFileSync(join(ROOT, 'data/lines.json'), 'utf8')));
+  walk(data);
+  return s;
+}
+function uiText(): string {
+  let s = textOf(lines);
   for (const dir of ['client/src/ui', 'client/src/art/lookdev']) {
     for (const f of readdirSync(join(ROOT, dir))) if (/\.(ts|css)$/.test(f)) {
       for (const m of readFileSync(join(ROOT, dir, f), 'utf8').matchAll(/['"`]([^'"`\n]*[가-힣][^'"`\n]*)['"`]/g)) s += m[1];
@@ -194,22 +230,33 @@ function uiText(): string {
   for (let c = 0x20; c < 0x7f; c++) s += String.fromCharCode(c);
   return s + '→←✓·–—…×◆~「」‘’“”○●';
 }
-const SERIF_EXTRA = '0123456789:/ -–·.,!?~…';
 
 function chars(s: string): number[] { return [...new Set([...s].map(c => c.codePointAt(0)!))].filter(c => c > 0x1f).sort((a, b) => a - b); }
 
+const uiChars = chars(uiText());
+// Only titles use bold. The regular hand is for paper notes, board text and notifications.
+const { ui } = lines;
+const headings = textOf([ui.title, ui.section, ui.ranking, ui.moveTeam]);
+const handChars = chars(textOf([
+  ui, lines.teamCaught, lines.rescued, lines.fiveMin, lines.broadcast, lines.startBoard, lines.ending,
+  lines.lateJoin, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실',
+]));
 const jobs = [
-  { src: 'NotoSansKR-VF.ttf', out: 'sehwa-sans.woff2', text: uiText() },
-  // Serif = headings, titles, numbers, captions. Same text set so captions and stamps never fall back.
-  { src: 'NotoSerifKR-VF.ttf', out: 'sehwa-serif.woff2', text: uiText() + SERIF_EXTRA },
+  { dir: WINFONTS, src: 'NotoSansKR-VF.ttf', out: 'sehwa-sans.woff2', characters: uiChars },
+  { dir: WINFONTS, src: 'NotoSerifKR-VF.ttf', out: 'sehwa-serif.woff2', characters: uiChars },
+  { dir: HAND_FONTS, src: 'NanumPenScript-Regular.ttf', out: 'sehwa-pen.woff2', characters: handChars, rename: renamePen },
+  { dir: HAND_FONTS, src: 'Gaegu-Regular.ttf', out: 'gaegu-regular.woff2', characters: handChars },
+  { dir: HAND_FONTS, src: 'Gaegu-Bold.ttf', out: 'gaegu-bold.woff2', characters: chars(headings) },
 ];
 if (!existsSync(OUT)) mkdirSync(OUT, { recursive: true });
 let total = 0;
 for (const job of jobs) {
-  const { tables, missing } = subset(readSfnt(readFileSync(join(WINFONTS, job.src))), chars(job.text));
+  const { characters } = job;
+  const { tables, missing } = subset(readSfnt(readFileSync(join(job.dir, job.src))), characters);
+  if (job.rename) tables.set('name', job.rename(tables.get('name')!));
   const data = woff2(tables);
   writeFileSync(join(OUT, job.out), data);
   total += data.length;
-  console.log(`${job.out}: ${(data.length / 1024).toFixed(1)} KB, ${chars(job.text).length} chars${missing.length ? `, missing ${missing.join('')}` : ''}`);
+  console.log(`${job.out}: ${(data.length / 1024).toFixed(1)} KB, ${characters.length} chars${missing.length ? `, missing ${missing.join('')}` : ''}`);
 }
 console.log(`total ${(total / 1024).toFixed(1)} KB`);

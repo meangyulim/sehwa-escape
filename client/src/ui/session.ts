@@ -2,6 +2,7 @@ import { RULES } from '@sehwa/shared/constants';
 import { buildLayout } from '@sehwa/shared/layout';
 import type { C2S, PlayerInfo, S2C } from '@sehwa/shared/protocol';
 import type { BuildingDef } from '@sehwa/shared/types';
+import type { GameNet } from '../net';
 import building from '../../../data/building.json';
 import lines from '../../../data/lines.json';
 
@@ -11,7 +12,24 @@ export type Hello = Extract<C2S, { t: 'hello' }>;
 export interface Net {
   connect(url: string): void | Promise<void>;
   send(msg: C2S): void;
-  on<K extends S2C['t']>(type: K, handler: (msg: Message<K>) => void): void;
+  on<K extends S2C['t']>(type: K, handler: (msg: Message<K>) => void): () => void;
+}
+// A new room reuses the socket. Only the entry listener survives the previous round.
+export interface RoundNet extends Net {
+  signal: AbortSignal;
+  live?: GameNet;
+}
+export function roundNet(net: Net, signal: AbortSignal): RoundNet {
+  return {
+    signal, live: 'watch' in net ? net as GameNet : undefined,
+    connect: url => net.connect(url),
+    send: msg => { if (!signal.aborted) net.send(msg); },
+    on(type, handler) {
+      const off = net.on(type, handler);
+      signal.addEventListener('abort', off, { once: true });
+      return off;
+    },
+  };
 }
 export const ui = lines.ui;
 export const layout = buildLayout(building as BuildingDef);

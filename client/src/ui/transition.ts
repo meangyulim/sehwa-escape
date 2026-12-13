@@ -1,6 +1,6 @@
 import type { Art } from '../art';
 import { unlockHudAudio } from './hudAudio';
-import { ui, type Message, type Net } from './session';
+import { ui, type Message, type RoundNet } from './session';
 
 function ring() {
   const ctx = unlockHudAudio();
@@ -17,7 +17,7 @@ function ring() {
   });
 }
 
-export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Message<'welcome'>) {
+export function dismissal(root: HTMLElement, art: Art, net: RoundNet, welcome: Message<'welcome'>) {
   const caption = root.querySelector<HTMLElement>('.caption')!;
   let phase = welcome.phase, started = false, fading = false, done = false;
   let story = '', spawn: Message<'correct'> | undefined, showStory = true;
@@ -26,7 +26,7 @@ export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Messag
     fading = true;
     root.classList.add('blackout');
     setTimeout(() => {
-      if (phase !== 'playing' || done) return;
+      if (net.signal.aborted || phase !== 'playing' || done) return;
       done = true;
       caption.textContent = story;
       window.dispatchEvent(new CustomEvent('sehwa:B0',{detail:{story,spawn}}));
@@ -51,7 +51,7 @@ export function dismissal(root: HTMLElement, art: Art, net: Net, welcome: Messag
     ring();
     caption.textContent = ui.dismissal;
     setTimeout(() => {
-      if (phase === 'ended') return;
+      if (net.signal.aborted || phase === 'ended') return;
       if (phase !== 'paused') caption.textContent = '';
       art.playDusk(10,blackout);
     },2200);
