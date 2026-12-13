@@ -8,7 +8,7 @@ import { capacity, colors, full, label, members, teamName, ui } from './session'
 export interface BoardOptions {
   count: number;
   players: PlayerInfo[];
-  /** Student: my team (0 = none). The card turns solid and gets a stamp. */
+  /** Student: my team (0 = none). The card gets an amber outline, a marked name and a stamp. */
   mine?: number;
   /** Student: a card was pressed (full cards too: the caller shows ui.teamFull). */
   pick?: (team: number) => void;
@@ -48,7 +48,21 @@ export function renderBoard(host: HTMLElement, o: BoardOptions) {
       if (p.id === 0) el.className = 'me';
       names.append(el);
     }
+    // Empty seats up to the capacity: the card reads as a roster with room left, not as an empty box.
+    for (let k = list.length; k < cap; k++) {
+      const seat = document.createElement('span');
+      seat.className = 'seat';
+      seat.setAttribute('aria-hidden', 'true');
+      names.append(seat);
+    }
     card.append(head, names);
+    if (o.mine === n) {
+      const stamp = document.createElement('span');
+      stamp.className = 'stamp tt-stamp';
+      stamp.setAttribute('aria-hidden', 'true');
+      stamp.textContent = ui.stamp;
+      card.append(stamp);
+    }
     return card;
   }));
 }
