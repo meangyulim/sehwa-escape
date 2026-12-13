@@ -742,13 +742,14 @@
   할 것(하): 메모 띠 44px, 폰 아래 안전 여백, 퀴즈 제출 버튼 폭, 아침 시계 잘림, 대기 화면 멋 항목 높이. 문구 손질(동시 스위치 기다림 문장, '내기', 보상 종이 말투, '눈에 잘 띈다')은 T4-8 planner 커밋 뒤 lines.json에서.
   art-director 확인(12/13): 태블릿·폰(844×390) 캡처로 ①~⑧ 다 봄 → tools/out/t49/(memo·puzzle·style-tablet·style-phone·finale·finale-phone). 통과: 메모 목표 전문·쪽지 n/7 44px·교무실 배지 띠 아래·태블릿 '교무실:' 줄, 쪽지 종이 공용 ✓, B5·B6 제목이 쪽지 뷰어 제목과 같은 명조로 순번보다 위·집게·B6 3단, B7 창 꺼짐, 앉으면 이동 버튼·걷기 안내 숨김, 물티슈 재료·'꾹 눌러 닦기'. 고침: ⑧ 대기석 달력은 교무실 서쪽 끝(대기석에서 27m)에 있었고 동그라미 연결(ctx.calendar)도 없었다 → world/special.ts buildHoldOffice 에서 달력을 대기석 쪽 탕비 선반 위(옛 게시판 자리, SPACES office)로 옮기고 동그라미 연결, 앉은 시점에 두 날짜가 보임(tablet/phone-calendar.png) · ① 폰 가로(844)에서 코코아 쪽지가 위 가운데였음 → overlay.ts 미디어 조건에 (max-height:460px) 더해 메모 띠 아래 왼쪽 · ⑦ 물티슈 버튼이 화면 가운데(달력 아래 날짜)를 가림 → 조사 버튼 바로 위로(styleUi.css). style-capture.ts에 --size. STYLE 6절 '잡힌 뒤 대기석' 줄. 참고: memo-capture·puzzle-capture는 다른 캡처와 동시에 돌리면 교사 PIN 입력·순간이동이 빗나가 실패한다(혼자 돌리면 통과).
 
-- [ ] **T4-10 탈출한 뒤 따라가기 관전 + 동시 스위치 혼자 풀림 (P-27 지시 1, Q-16 ②)** · server-dev(opus, 계약·서버 먼저) → client-dev(sonnet, 화면) — 읽기: PLANNING_INBOX P-27 지시 1, GDD 4절 '탈출한 뒤'·7절 스위치, STORY 5절 B5a, CONTRACTS 3절 5번, T3-16 교사 관전 결과 줄
+- [x] **T4-10 탈출한 뒤 따라가기 관전 + 동시 스위치 혼자 풀림 (P-27 지시 1, Q-16 ②)** · server-dev(opus, 계약·서버 먼저) → client-dev(sonnet, 화면) — 읽기: PLANNING_INBOX P-27 지시 1, GDD 4절 '탈출한 뒤'·7절 스위치, STORY 5절 B5a, CONTRACTS 3절 5번, T3-16 교사 관전 결과 줄
   server-dev: ① 계약 — 탈출한 학생이 교사 관전과 같은 따라가기 구독을 쓸 수 있게(대상 층 snap만, 답·종이·남의 메모 정보는 싣지 않음), 남은 학생 수는 roster로 ② 동시 스위치: 끊기지 않은 조원이 1명뿐인 조는 혼자 눌러도 풀림 + 테스트 1건 + CONTRACTS 3절 5번 예외 한 줄.
   client-dev: B5 뒤 1초 페이드 → 교사 관전 따라가기 화면 재사용(처음 대상 교무부장님, ◀ ▶ 아직 안 나간 학생), 맨 위 한 줄 ui.afterEscape, 종이·답·미니맵·단면도·조작 버튼·남색 조임·심장 소리 없음. 예외: 따라가던 학생이 나가거나 끊기면 교무부장님으로 / 마지막 조는 B5 뒤 바로 B6 / 탈출 뒤 재접속은 B5 없이 이 화면 / separate 모드 해당 없음.
   완료 기준: 탭 3개(1조 탈출·2조 진행·교사)로 1조 탭이 교무부장님을 따라가는 캡처 1장(위 한 줄과 ◀ ▶만), 2조가 나가면 n이 줄고, 판이 끝나면 세 탭이 함께 B6, 콘솔 오류 0.
   - [x] server-dev 몫 결과(12/13): 탈출한 학생도 C `watch`(shared 밤·일시정지, 대상 `{c:0}`·안 나간·안 끊긴 학생, 그 밖은 `{c:0}`으로 답, 따라가던 학생이 나가거나 끊기면 서버가 `watching {c:0}`) — 층 메시지(snap·noise·chaserSay·hideOpen)를 따라가는 층으로, objs 없음, 답·종이 정보 없음. net은 학생도 재접속 뒤 다시 보냄(새로고침이면 클라가 roster의 escaped를 보고 `net.watch({c:0})`). sync: 연결된 조원 1명뿐이면 한 번 누르면 풀림(`syncStep` solo). CONTRACTS 3절 1번·5번·1절 net + 변경 기록. 테스트 +5(서버 4·net 1, 기존 sync 테스트는 2조에 1명 추가), typecheck·test 439·lint 통과. client-dev 몫은 남음.
   - [x] client-dev 몫 결과(12/13): ui/afterEscape.ts·css 신설(B5 뒤 1초 페이드, 맨 위 ui.afterEscape 한 줄+◀ ▶ 56px, 처음 {c:0}, 따라가던 학생이 나가면 교무부장님으로, 판 끝나면 페이드 아웃돼 B6), finale.afterDoor·shown·skipDoor, game.ts 연결(따라가는 동안 게임 프레임 정지, 탈출 뒤 새로고침은 roster로 B5 없이 진입), tools/after-escape-capture.ts(solo 2조 → tools/out/after-escape/after.png), tsc·lint 통과. 3탭 캡처·콘솔 오류 0은 solo 1탭에서 확인(오류 0), 실서버 3탭은 qa 몫.
   client-dev 참고(server-dev 전달): 새로고침으로 기억이 없을 때는 roster에서 자기 상태가 escaped면 net.watch({c:0})를 부를 것. 관전 중 snap·소리·대사·hideOpen은 따라가는 층으로 옴. n은 roster에서 셈.
+  결과(12/14, qa-runner): 실서버 3탭 완료 기준 ①~⑥ 통과 — tools/after-escape-check.ts(8799, 1조·2조 실제 퍼즐로 탈출, 3조 대기). 위 한 줄과 ◀ ▶만, ▶로 2조 따라감, 2조가 나가면 n 2→1·교무부장님 복귀, 교사 종료 시 세 탭 함께 B6, 새로고침(별명 다시 입력)하면 B5 없이 따라가기 화면, 콘솔 오류 0.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
@@ -761,6 +762,7 @@
 - [ ] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
 - [ ] **T5-3 성능·안정화**(저사양 태블릿 프로파일, 재접속, 30명 30분 부하) · integrator(opus) + Codex Astra 6.3(측정 도구)
   지표 요청(P-27 ⑤, qa-runner, 부하 시험 때 함께): 봇이 걸어서(순간이동 없이) 칠판 순서대로 퍼즐 방을 돌 때 조별 탈출 시각 — 첫 조와 마지막 조의 차이 = 탈출 뒤 관전 길이. 첫 조 중앙값이 12분보다 이르면 상수를 만지지 말고 Q로.
+  확인(12/14 T4-10 시험에서): 새로고침하면 입장 폼이 다시 나와 별명을 다시 넣어야 자리(토큰)를 되찾음 — 수업 중 태블릿 새로고침·잠자기 복귀 때 자동 재접속이 맞는지 보고, 아니면 저장된 토큰으로 바로 들어가게.
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [ ] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
   ⛳ 최종: 실제 한 반 리허설.
