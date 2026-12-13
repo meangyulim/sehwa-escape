@@ -689,12 +689,13 @@
 - [ ] **T4-3 스토리 연출 B0~B7, 체크리스트 결과 화면, 에필로그, 엔딩 분기** · Codex Astra 6.3(결과 화면 등 ui/) + client-dev(sonnet, 연출) + art-director(opus) — 읽기: STORY 전체, ART_SIGNATURE 4·5절
   추가(P-14): 에필로그 뒤 아침 5초 컷(T1-0j 아침 프리셋, 쪽지 3장 이상이면 책상마다 소보로빵, 합장 인사, 대사 없음 — STORY 4-1절).
   추가(P-25 ③): 읽기에 GDD 4절 '잡힘' 하위 2줄, SPACES office(달력·분실물 상자 자리).
-- [ ] **T4-4 콘텐츠 확장** · content-writer(12/13 규칙: Gemini는 검수만 → 쓰기는 Claude, 검수는 T4-5 Neon; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
+- [x] **T4-4 콘텐츠 확장** · content-writer(12/13 규칙: Gemini는 검수만 → 쓰기는 Claude, 검수는 T4-5 Neon; 교무부장님 대사·쪽지 새 안은 planner 채택) — 읽기: data/*.json의 _note, STORY 쪽지 절
   할 일: 퍼즐 variants 6개씩, quiz 120문항, lines 배열 8~10개씩. 
   완료 기준: `tools/validate-data.ts` 통과(스키마, 정답 인덱스 범위, 중복 id 없음). 퀴즈 정답은 integrator가 무작위 20문항 검수.
   ⛳ 선생님 확인: 한 조(4명)로 처음부터 끝까지 플레이. 소요 시간·난이도·퀴즈 내용 검수.
   추가(P-25 ②): 읽기에 GDD 7절 '첫 5분'. `lines.startBoard`(routes·spare)와 퍼즐 `lead`를 변형마다 맞추기.
   순서(총괄 12/13): T4-1(server-dev)이 data/puzzles.json을 읽고 고칠 수 있으므로 **quiz.json 120문항과 lines 배열 먼저**, puzzles.json 변형 6개씩은 T4-1 결과 줄이 생긴 뒤. 글자가 늘면 `npx tsx tools/fonts.ts` 다시(T3-64). 커밋은 총괄.
+  결과(12/13, content-writer): quiz 120문항(과목별 13~14), lines.chaser 5개 배열 9줄(기존 앞 3줄 유지), puzzles 변형 6개씩(locker·piano·keybox·library·indicator·circuit). 퀴즈·동시 스위치는 변형 없음(조별 고정 무작위·두 방 3초). 카페 금고는 답이 장수+종료시로 고정이라 1개 유지. style 대사는 T4-7에서. fonts.ts 재생성, validate-data 통과. ⛳ 선생님 플레이 확인 남음.
 
 - [ ] **T4-5 한국어 문장 검수** · Antigravity (COLLAB 4-2절, T4-4 직후) — 퀴즈·퍼즐 문구는 직접 수정, 대사·쪽지는 제안 표만. 총괄이 제안을 STORY 3절 기준으로 채택 여부 결정.
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
