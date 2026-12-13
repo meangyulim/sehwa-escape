@@ -12,6 +12,7 @@ CC0 등 재배포가 자유로운 것만 사용한다. 내려받기 전에 라�
 | 음악 | xkeril · stixthule · deadrobotmusic | [대기](https://freesound.org/people/xkeril/sounds/826622/) · [밤](https://freesound.org/people/stixthule/sounds/566107/) · [귀가](https://freesound.org/people/deadrobotmusic/sounds/575477/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 각 작품 페이지에서 확인, 표기 의무 없음 | 저장소 밖 시험 wait.wav · night.wav · home.wav, 1,762,212 B · 게임 미적용 | 2026-12-13 |
 | 청취 후 제외 | Freesound 16개 · OpenGameArt 2개 | [18개 출처·제외 이유](SOUND_ASSETS.md#받은-뒤-제외) | CC0 1.0 · 각 작품 페이지에서 확인 | 미사용, 저장소 밖 수신본만 보관 | 2026-12-13 |
 | 효과음 | H-28 · Freesound 공개 HQ MP3 19개 중 9개 채택 · 10개 제외 | [작품별 출처·게시자·사용 구간과 제외 내역](SOUND_ASSETS.md#h-28) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 각 작품 페이지에서 확인, 표기 의무 없음 | 저장소 밖 시험 WAV 10개 · 134,840 B · 게임 미적용 | 2026-12-13 |
+| 효과음 | H-31 · Freesound 공개 HQ MP3 6개 중 2개 채택 · 4개 제외 | [Bpianoholic · 심장 한 박](https://freesound.org/people/Bpianoholic/sounds/493132/) · [wlabarron · 은신처 걸쇠](https://freesound.org/people/wlabarron/sounds/509112/) · [사용 구간과 제외 내역](SOUND_ASSETS.md#h-31) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 각 작품 페이지에서 확인, 표기 의무 없음 | 저장소 밖 시험 `heart-beat.wav` · `hide-latch.wav` 합계 44,248 B · 게임 미적용 | 2026-12-13 |
 | (없음) | T1-0 기준 장면은 외부 파일을 쓰지 않음: 가구·캐릭터는 코드 저폴리(`client/src/art/props.ts`, `characters.ts`), 하늘·무늬는 셰이더 | — | — | — | 2026-12-12 |
 
 만드는 법: `npx tsx tools/fonts.ts`(의존성 없음, glyf·gvar 부분 글꼴 + WOFF2). OFL은 글꼴과 함께 저작권·라이선스 문구를 요구한다 → 부분 글꼴의 name 표(0·13·14번)에 그대로 남아 있다.

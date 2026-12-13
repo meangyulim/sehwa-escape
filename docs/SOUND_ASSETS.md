@@ -152,3 +152,28 @@ Chrome의 Web Audio로 디코딩한 7개 모두 `manifest.ts`의 길이보다 52
 | N6 | [JPolito · 391704](https://freesound.org/people/JPolito/sounds/391704/) | CC0 | [`391704_149792-hq.mp3`](https://cdn.freesound.org/previews/391/391704_149792-hq.mp3) · 15,168 B | 쇠가 여러 번 맞닿아 풀림보다 잠긴 채 흔드는 동작에 가깝다. |
 | N9 | [o_ciz · 475440](https://freesound.org/people/o_ciz/sounds/475440/) | CC0 | [`475440_7009965-hq.mp3`](https://cdn.freesound.org/previews/475/475440_7009965-hq.mp3) · 353,856 B | 두꺼운 천이 넓게 펄럭여 얼굴을 가볍게 닦는 동작보다 크다. |
 | N10 | [AnLorenzo · 341342](https://freesound.org/people/AnLorenzo/sounds/341342/) | CC0 | [`341342_2180480-hq.mp3`](https://cdn.freesound.org/previews/341/341342_2180480-hq.mp3) · 25,872 B | 저음이 여러 번 울렁여 스위치를 켜기보다 마이크를 문지르는 것처럼 들린다. |
+
+## H-31
+
+**결과** — 심장 한 박과 은신처 걸쇠 후보를 각각 3개씩 듣고 1개씩 골랐다. 시험 WAV 2개(44,248 B)는 `C:\Users\LIM\sehwa-sound-src\h31\trial\`에 저장했다. 게임 연결은 T3-70b에서 진행한다.
+
+- 2026-12-13에 Freesound 작품 6개의 배포 페이지에서 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)과 상업적 복제·수정·배포 허용 문구를 확인했다. 표기 의무가 없고 작품 설명에 재배포·AI 학습을 제한하는 조건이 없었다. 로그인 없이 각 페이지가 공개한 HQ MP3만 받았다.
+- `h31\fs-작품번호\`의 MP3 6개(1,016,933 B)와 시험 WAV를 합쳐 **1,061,181 B**다. 아래 구간은 MP3 기준이다. 앞뒤 무음을 자르고 양끝을 짧게 감쇠한 뒤 모노 24 kHz, 16비트 PCM으로 저장했다. 피크는 저장한 WAV에서 측정했다.
+
+### 채택한 소리
+
+| 동작 · 시험본 | 게시자 · 작품 번호 | 라이선스 | 입력 파일 · 크기 | 구간 → 길이 | 피크(dBFS) | 청취 판단 |
+|---|---|---|---|---|---:|---|
+| 심장 한 박<br>`heart-beat.wav` · 19,244 B | [Bpianoholic · 493132](https://freesound.org/people/Bpianoholic/sounds/493132/) | CC0 | [`493132_8342372-hq.mp3`](https://cdn.freesound.org/previews/493/493132_8342372-hq.mp3) · 76,800 B | 0.220–0.620 → 0.40초 | −12.90 | 마이크 가까이에서 친 손뼉으로 만든 소리다. 낮고 둥근 첫 울림이 나고 약 0.22초 뒤에 작은 울림이 따라온다. 분당 120회에서도 다음 박까지 0.10초가 비어 두 박이 한 묶음으로 들린다. |
+| 은신처 걸쇠<br>`hide-latch.wav` · 25,004 B | [wlabarron · 509112](https://freesound.org/people/wlabarron/sounds/509112/) | CC0 | [`509112_3782735-hq.mp3`](https://cdn.freesound.org/previews/509/509112_3782735-hq.mp3) · 43,680 B | 0.148–0.668 → 0.52초 | −12.13 | 찬장의 자석 걸쇠가 풀리며 짧게 달칵하고 문짝이 낮게 울린다. 닫는 소리를 빼고 저역 잡음과 날카로운 고음을 줄였다. 문이 열리는 1.5초 중 뒤쪽은 조용히 남아 빛이 들어오는 순간을 살린다. |
+
+심장 소리는 분당 60·90·120회(음량 0.3·0.65·1.0)로 반복해 들었다. 걸쇠는 `slide`·`rail`·`lock-open`과 이어 듣고, 저장한 두 시험본을 분당 120회에서 겹쳐 들었다. 걸쇠의 첫 금속음과 뒤따르는 낮은 박동이 구분된다.
+
+### 제외한 후보
+
+| 동작 | 게시자 · 작품 번호 | 라이선스 | 입력 파일 · 크기 | 제외 이유 |
+|---|---|---|---|---|
+| 심장 한 박 | [Ultra-Edward · 790471](https://freesound.org/people/Ultra-Edward/sounds/790471/) | CC0 | [`790471_16786392-hq.mp3`](https://cdn.freesound.org/previews/790/790471_16786392-hq.mp3) · 75,864 B | 마이크를 톡톡 건드리는 두 타격이 비슷한 세기로 튀어 손끝으로 두드리는 느낌이 강하다. |
+| 심장 한 박 | [Kevinflo · 91257](https://freesound.org/people/Kevinflo/sounds/91257/) | CC0 | [`91257_727342-hq.mp3`](https://cdn.freesound.org/previews/91/91257_727342-hq.mp3) · 450,262 B | 통 뚜껑과 큰북의 속 빈 울림이 길게 남아 두 번째 쿵이 북을 치는 소리처럼 들린다. |
+| 은신처 걸쇠 | [timonunderwater · 532787](https://freesound.org/people/timonunderwater/sounds/532787/) | CC0 | [`532787_4682347-hq.mp3`](https://cdn.freesound.org/previews/532/532787_4682347-hq.mp3) · 223,447 B | 학교 문이 묵직하게 부딪히고 경첩이 높게 삐걱거려 작은 칸 문을 여는 장면에 과하다. |
+| 은신처 걸쇠 | [SholeColtis · 683414](https://freesound.org/people/SholeColtis/sounds/683414/) | CC0 | [`683414_14670263-hq.mp3`](https://cdn.freesound.org/previews/683/683414_14670263-hq.mp3) · 146,880 B | 앞부분은 바람 같은 저음에 걸쇠가 묻히고 뒤쪽은 짧고 높은 끼익 소리가 두 번 튄다. |
