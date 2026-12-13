@@ -29,8 +29,8 @@
       "requires": ["p-5f-locker"], "reward": { "key": "A", "noteId": "n2" } },
 
     { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치", "goal": "2-3반 스위치", "memoLine": "B",
-      "prompt": "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 방화문 잠금이 풀림'.",
-      "lead": "출입증이 나왔다. 컴퓨터실습실에 대 보자.",
+      "prompt": "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 교탁 서랍이 열림 -학생회-'.",
+      "lead": "교탁 서랍에 출입증이 있다. 컴퓨터실습실에 대 보자.",
       "requires": ["p-5f-locker"], "reward": { "item": "officePass", "noteId": "n3", "score": 50 } },
 
     { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "컴퓨터실습실", "memoLine": "B",
@@ -98,7 +98,7 @@
 
     { "id": "p-6f-cafe", "kind": "code", "roomId": "6f-cafe", "title": "카페의 작은 금고", "goal": "카페 금고", "memoLine": "extra",
       "prompt": "커피 머신 옆 작은 금고. '체크리스트는 모두 몇 장?' 그리고 '오늘 야자 종료 시각은?' (세 자리)",
-      "variants": [ { "answer": "710", "clue": "금고 옆 낙서: '장 수 + 종료 시(時, 12시간제)'" } ],
+      "variants": [ { "answer": "722", "clue": "금고 옆 낙서: '장 수 + 종료 시(時), 적힌 그대로'" } ],
       "reward": { "noteId": "n7", "score": 300 } }
   ],
   "specials": [

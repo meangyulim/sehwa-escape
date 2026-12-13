@@ -128,6 +128,7 @@
     "spare": "여벌 하나는 지하에."
   },
   "ending": {
+    "checklistTitle": "퇴근 전 체크리스트 (7/7)",
     "cocoaMark": "코코아",
     "low": {
       "chaser": "조심히 들어가~ 내일 보자.",
@@ -206,6 +207,7 @@
     "floor": "3층 평면도",
     "section": "건물 단면도",
     "watch": "관전",
+    "afterEscape": "아직 {n}명이 학교에 있다.",
     "backToMap": "지도로",
     "prevStudent": "이전 학생",
     "nextStudent": "다음 학생",
