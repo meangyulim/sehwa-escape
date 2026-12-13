@@ -144,10 +144,10 @@ export function createFinale(o: FinaleOpts) {
   }
 
   // ---------- B6: the checklist ----------
-  function sheet(final: TeamStatus[]) {
+  function sheet(final: TeamStatus[], ps?: readonly PlayerInfo[]) {
     const me = final.find(t => t.team === o.team());
     const got = me?.escapedRank != null;
-    const players = o.players();
+    const players = ps ?? o.players();
     markCaught(players);
     const order = [...new Set([...final.map(t => t.team), ...players.map(p => p.team)])]
       .sort((a, b) => {
@@ -173,6 +173,7 @@ export function createFinale(o: FinaleOpts) {
     const blocks = order.map(t => block(t, players.filter(p => p.team === t), final.find(x => x.team === t)?.escapedRank ?? null)).filter(b => b.count > 0);
     for (const b of blocks) grid.append(b.el);
     if (blocks.length <= 2) paper.classList.add('few');
+    grid.style.setProperty('--n', String(Math.min(blocks.length, 6)));   // phone: one row of up to 6 columns (T5-8)
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
