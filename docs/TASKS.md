@@ -796,10 +796,13 @@
 
 - [ ] **T5-8 귀가 명단 30명 한 장** · client-dev(sonnet) — 읽기: PLANNING_INBOX P-28 지시 2, STORY 5절 B6, `tools/finale-capture.ts`
   6조×5명, 두 조 미탈출 판으로 B6를 띄워 태블릿 1280×800·폰 844×390 모두 스크롤 없이 제목→30명 이름·✓(코코아 ✓ 포함)→마지막 줄까지 한 장. 넘치면 종이 전체를 줄인다(이름 빼거나 접지 않음, 폰 이름 글씨 12px 아래면 6조 한 줄 6칸). 순번은 나간 네 조만. 최대 길이 별명도 한 번(코코아 ✓와 겹치지 않게, 넘치면 별명 말줄임). 캡처 2장 직접 열어 보기.
-- [ ] **T5-9 같은 별명 = 같은 자리** · server-dev(opus) — 읽기: PLANNING_INBOX P-28 지시 3, GDD 3-2절, CONTRACTS 3절 hello, T5-3 결과 줄(savedSession)
+- [x] **T5-9 같은 별명 = 같은 자리** · server-dev(opus) — 읽기: PLANNING_INBOX P-28 지시 3, GDD 3-2절, CONTRACTS 3절 hello, T5-3 결과 줄(savedSession)
   탭을 닫았다 새로 열거나 기기를 바꿔 같은 수업에 같은 별명을 넣으면, 그 별명 자리가 끊겨 있을 때 그 자리(조·순번·잡힘·멋·위치)로 돌아간다. 접속 중이면 지금처럼 거절. 끊긴 채 끝난 학생도 B6에 한 줄. 완료 = 밤 도중 탭 닫고 새 탭에서 같은 별명 → 같은 조·같은 자리, B6에 그 이름 한 줄, `ui.afterEscape`의 n·현관 과반 모수에 유령 자리 없음. 이미 그렇게 되면 테스트만 더하고 끝. `tools/reconnect-check.ts`에 '탭 닫고 같은 별명' 한 줄 추가. CONTRACTS 고치면 기록.
-- [ ] **T5-10 교사 안내에 두 마디** · content-writer(sonnet) — 읽기: PLANNING_INBOX P-28 지시 1, `docs/TEACHER_GUIDE.md`, T5-9 결과 줄
+  결과(12/14, server-dev): 원래는 같은 별명 검사가 없어 새 자리가 생겼음 → hub.hello 학생 길에서 room.byName(공백 뺀 뒤 대소문자·NFC 무시)으로 같은 별명 자리를 찾아, 끊겨 있으면 room.attach(같은 id·token·조·좌석·잡힘·멋·위치, late 없음), 접속 중이면 error badName '이미 쓰는 별명'(연결 유지). 프로토콜 변경 없음, CONTRACTS 3절 학생 hello에 기록. 테스트 5건(밤 잡힌 채 닫고 새 탭·졸음 복귀와 과반 모수 2·접속 중 거절 NFC/NFD·대기 화면 조 유지·끊긴 채 끝나도 명단 한 줄), 테스트 도우미 기본 별명은 학생1·학생2…로. reconnect-check ⑥ '밤에 탭 닫고 새 탭 같은 별명 → 같은 id·밤·R1 한 줄' PASS(전 항목 PASS·콘솔 0). typecheck·server test 283 통과. 참고: 태블릿을 끄듯 닫아 소켓이 반쯤 살아 있으면 하트비트(10~20초)가 끊을 때까지 '다른 별명을 입력해 주세요'가 뜸 — 교사 안내에 '잠깐 뒤 같은 별명으로 다시'(T5-10).
+  추가(12/14, server-dev, 총괄 요청): 반쯤 살아 있는 연결 — 같은 별명인데 자리가 접속 중이면 바로 거절하지 않고 옛 소켓에 ping, SRV.NAME_PROBE_MS(2초) 안에 pong·메시지가 없으면 옛 소켓을 끊고 새 연결이 자리를 이음(답이 오면 badName). hub.ts Probe·settleProbes, 테스트 1건(hardening), reconnect-check ⑦ '응답 없는 옛 소켓 + 새 탭 같은 별명 → 같은 id 3.3초, 옛 소켓 끊김, R2 한 줄' PASS(전 항목 PASS). CONTRACTS 3절 갱신. 그래서 T5-10에 '잠깐 뒤 다시' 문구는 필요 없음(2초 안에 이어짐).
+- [x] **T5-10 교사 안내에 두 마디** · content-writer(sonnet) — 읽기: PLANNING_INBOX P-28 지시 1, `docs/TEACHER_GUIDE.md`, T5-9 결과 줄
   6절 맨 위 시작 전 한마디, 3절 5번 첫 조가 나갔을 때 한마디, 6절 '말하지 않는 것' 한 줄(P-28 문장 그대로). 5절에 T5-9 결과대로 '탭을 닫았어도 같은 별명으로 다시 들어오면 같은 자리' 한 구절. 비밀값·주소 하드코딩 금지. 한 장 분량 유지.
+  결과(12/14, content-writer): TEACHER_GUIDE 6절 맨 위 시작 전 한마디·끝에 '말하지 않는 것' 한 줄, 3절 5번 첫 조 한마디, 5절 '탭을 닫았어도 같은 별명이면 같은 자리'(T5-9 2초 이어받기라 '잠깐 뒤' 문구 없음). 비밀값 없음(총괄 확인).
 
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [x] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
