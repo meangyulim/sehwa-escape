@@ -60,7 +60,7 @@
         {"id":"2f-g2-office","name":"2학년부 교무실","type":"office","w":1.2},
         {"id":"2f-computer","name":"컴퓨터실습실","type":"computer","w":1.3},
         {"id":"2f-info","name":"교육정보실","type":"room","w":0.7},
-        {"id":"2f-main-office","name":"중앙교무실(행정부)","type":"office","w":2},
+        {"id":"2f-main-office","name":"교무실","type":"office","w":2},
         {"id":"2f-vice","name":"교감실","type":"office","w":0.6},
         {"id":"2f-lounge-m","name":"휴게실(남)","type":"room","w":0.5},
         {"id":"2f-lounge-f","name":"휴게실(여)","type":"room","w":0.5},

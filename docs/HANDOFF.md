@@ -180,3 +180,9 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 완료 기준: 파일 1개, 지시 ≤3, 다른 파일 변경 없음.
 결과: `docs/reviews/2026-12-13-stage3-plan-astra.md`에 낮 단서 활용·두 급식실 구별·무음 퍼즐 중 위험 신호 3건의 근거와 완료 기준 기록. Q-9는 ‘딩’ 같은 층 20m·방송 현행 유지 권고(최종 결정은 planner).
 총괄 확인(12/13): 파일 1개, 지시안 3개, 다른 파일 변경 없음 → T3-12 planner가 채택 여부 결정.
+
+## H-20 [Codex Astra 6.3] 교사 화면 관전 (T3-16 ②, 선생님 직접 요청) — 상태: 대기(T3-16 ① server-dev 뒤)
+읽기: docs/TASKS.md T3-16(① 결과 줄 포함), docs/CONTRACTS.md 1절(world·art·chaser 인터페이스)과 3절 1번의 교사·관전 줄, docs/STYLE.md 6절, docs/ART.md 6절, client/src/ui/(teacher·teacherMap·teacherPreview·remote).ts, data/lines.json 맨 위 _note
+구역: `client/src/ui/`(css 포함), `data/lines.json`의 `ui.*` 새 키, 폰트 다시 만들기(`npx tsx tools/fonts.ts`). 관전 화면을 띄우려고 `client/src/main.ts`의 모드 연결이 꼭 필요하면 최소한으로만 고치고 결과에 적는다. server·shared·net·world·chaser·art는 고치지 않는다(인터페이스로만 쓴다).
+할 일: ① 교사 단면도·펼친 층 평면도에서 학생 점이나 이름, 교무부장님 점을 누르면 3D 관전 화면으로: 대상의 층을 학생 화면과 같은 월드·조명으로 그리고, 대상 뒤 위쪽에서 부드럽게 따라가는 3인칭 카메라(벽이 사이에 끼면 카메라를 당겨 벽을 뚫지 않게). 대상이 계단으로 층을 옮기면 화면도 따라간다. ② 위쪽 띠: 대상 이름·조·층·상태(숨음·잡힘 등), ◀ ▶로 다른 학생, '교무부장님' 버튼(separate 밤이면 조 세계 고르기), '지도로'(PC는 Esc). 구석에 작은 단면도를 남겨 다른 점을 누르면 바로 바꾼다. ③ 학생의 퍼즐 종이·HUD는 띄우지 않는다(교실 TV에 띄워도 답이 새지 않게). 잡힌 학생은 지금처럼 앉아서 머그. 상태 아이콘(♪?!)은 교사 화면 평면도 규칙대로 관전 화면에서도 대상 위에 작게 보여도 된다. ④ 지도 화면일 때는 3D 그리기를 멈춰 교사 기기 부담을 없앤다. 관전 중 중급 태블릿 30fps.
+완료 기준: 로컬 서버 + 교사 탭 + 학생 2탭(또는 봇)으로 캡처 `tools/out/spectate/` — 3층 학생 따라가기, 계단으로 다른 층 따라가기, 교무부장님 따라가기, 지도로 돌아온 화면, 태블릿 크기 1장. 콘솔 에러 0, typecheck·test·build·lint 통과, 구역 밖 변경 없음(main.ts를 고쳤으면 결과에 적기). 새 글자는 결과에 적기. 임시 TEACHER_PIN은 환경변수로만, 띄운 프로세스는 끝나면 끈다(8787은 상시 서버가 쓰므로 다른 포트로).

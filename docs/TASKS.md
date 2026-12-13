@@ -346,6 +346,12 @@
 - [ ] **T3-15 설치 뒤 작은 고칠 것 (12/13 미니PC 설치에서 발견)** · client-dev(sonnet) + server-dev(opus)
   ① (client-dev) Pages → 터널 → 미니PC 끝까지 시험(`tools/multi-check.ts --base https://meangyulim.github.io/sehwa-escape/ --server wss://<터널>`) 15개 중 'edge squeeze was on while A was the target'만 FAIL — H-18(밤 UI) 뒤 쫓기는 학생 화면 가장자리 남색 조임이 꺼졌는지, 시험의 선택자가 낡았는지 확인해 고친다. 결과 `tools/out/pages-tunnel/`.
   ② (server-dev) `server/scripts/start-tunnel.ps1`: git commit이 실패하면(예: user.email 없음) 바뀐 config.json이 작업 트리에 남아, 다음 `-SetUrl`이 원격과 비교하지 않고 'remote already points at'으로 끝난다 → 원격(`origin/main`) 내용과 비교하고, 실패 때 파일을 되돌린다. 테스트용으로 띄운 start-tunnel.ps1이 뮤텍스를 쥐고 남지 않게(T2-5a 때 띄운 것이 남아 있었음).
+- [ ] **T3-16 교사 화면 관전 (선생님 직접 요청 12/13)** · ① server-dev(opus) → ② Codex Astra H-20(ui/)
+  읽기: CONTRACTS 3절 1번의 교사 줄(교사는 플레이어가 아니다·overview), shared/protocol.ts의 `snap`·`overview`·`obj`/`objs`, GDD 145줄(교사 화면 = 단면도).
+  ① (server-dev) 계약 + 서버 + client/src/net: 교사 연결의 C `watch`로 학생 한 명 또는 교무부장님(separate 밤은 조 세계마다 하나)을 따라가기 시작·바꾸기·그만두기(교사 아니면 `error notAllowed`). 따라가는 동안 서버는 그 대상이 있는 층·세계를 그 층 학생이 받는 것과 같은 `snap`(같은 빈도, 대상이 층을 바꾸면 자동으로 따라감)과 그 세계의 `objs`(시작·세계가 바뀔 때)·`obj`로 교사에게 보낸다. 교사는 여전히 players·추격 대상·과반 모수·snap의 p에 들지 않는다. 대상이 끊기거나 나가면 어떻게 할지 계약에 적는다. client/src/net에 관전 시작·그만두기 함수와 교사용 snap 경로. 메시지 모양은 server-dev가 정하고 CONTRACTS 3절 1번 + '계약 변경 기록'에 남긴다.
+  완료 기준(①): 테스트(관전 시작·층 이동 따라감·대상 바꿈·그만둠·학생이 watch 보내면 거부·separate 세계), typecheck·test·build·lint, 교사 1명이 관전해도 stage3-check load 틱이 지금보다 눈에 띄게 늘지 않음(짧게 5분이면 됨). 이 PC의 8787은 상시 서버(`C:\Users\LIM\sehwa-server`, 예약 작업)가 쓰므로 시험은 다른 PORT로, 상시 서버·터널은 건드리지 않는다.
+  ② (Codex H-20, ① 뒤) 교사 화면에서 점·이름을 누르면 3D 관전 화면, 지도로 돌아가기. 세부는 HANDOFF H-20.
+  기본값(총괄): 관전 화면에는 학생의 퍼즐 종이·HUD를 띄우지 않고 3D 세계만 보인다(교실 TV에 띄워도 다른 조에 답이 새지 않게). GDD 반영은 다음 planner 호출 때 함께.
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
