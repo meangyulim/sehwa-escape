@@ -64,6 +64,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   }
   resize();
   addEventListener('resize',resize,{ signal });
+  visualViewport?.addEventListener('resize',resize,{ signal });
+  addEventListener('orientationchange',resize,{ signal });
   const panel = root.querySelector<HTMLElement>('.team')!;
   const hint = root.querySelector<HTMLElement>('.hint')!;
   function roster() {

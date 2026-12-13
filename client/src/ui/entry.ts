@@ -2,6 +2,7 @@ import { RULES } from '@sehwa/shared/constants';
 import { label, roundNet, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
+import { mountFullscreenButton, tryFullscreen } from './fullscreen';
 import './stage.css';
 
 type Preview = ReturnType<typeof fakeNet>;
@@ -88,6 +89,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   rotate.className = 'stage-rotate';
   rotate.textContent = ui.rotate;
   document.body.append(root, rotate);
+  mountFullscreenButton();
 
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span>${texts[i]}</span></label>`).join('');
@@ -152,6 +154,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   }
   async function login() {
     if (button.disabled) return;
+    void tryFullscreen();
     const override = readServer();
     if (override === null) return;
     button.disabled = true;

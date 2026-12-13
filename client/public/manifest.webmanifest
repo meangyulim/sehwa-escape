@@ -1,0 +1,12 @@
+{
+  "name": "세화여고 탈출하기",
+  "short_name": "세화 탈출",
+  "start_url": "./?mode=lobby",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0e1626",
+  "theme_color": "#0e1626",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

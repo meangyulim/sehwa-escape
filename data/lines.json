@@ -113,6 +113,9 @@
   "board": {"_note": "시작 교실 칠판 글씨(STORY 4-1절). 낮 컷 칠판 가운데 한 줄. 구석 주번은 서버가 intro.clue로 보낸 글자, 밤 가운데 글씨는 startBoard.", "dayHead": "야자 22:00 종료"},
   "ui": {
     "title": "세화여고 탈출하기",
+    "fullscreen": "전체화면",
+    "exitFullscreen": "전체화면 끄기",
+    "addToHome": "공유 → 홈 화면에 추가로 열면 주소창 없이 볼 수 있어요.",
     "teacher": "교사 입장",
     "student": "학생 입장",
     "pin": "교사 PIN",
