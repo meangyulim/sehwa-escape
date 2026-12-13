@@ -233,7 +233,18 @@ function uiText(): string {
 
 function chars(s: string): number[] { return [...new Set([...s].map(c => c.codePointAt(0)!))].filter(c => c > 0x1f).sort((a, b) => a - b); }
 
-const uiChars = chars(uiText());
+// T4: puzzle and quiz text (data/puzzles.json, data/quiz.json) is shown on screen in the UI font. Keys starting with '_' are authoring notes.
+function dataText(file: string): string {
+  let s = '';
+  const walk = (o: unknown): void => {
+    if (typeof o === 'string') s += o;
+    else if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (!k.startsWith('_')) walk(v);
+  };
+  walk(JSON.parse(readFileSync(join(ROOT, 'data', file), 'utf8')));
+  return s;
+}
+const uiChars = chars(uiText() + dataText('puzzles.json') + dataText('quiz.json'));
 // The hand font (regular and bold) can be put on any UI heading or note, including text that lives in
 // .ts/.css template strings, so it gets every UI character plus the paper notes. A partial bold set made
 // headings mix two fonts inside one word (T3-25).
