@@ -179,20 +179,16 @@ function fillWithGaps(list: RoomDef[], from: number, to: number, gaps: Interval[
   fillWithGaps(list.slice(best), g.r, to, gaps.slice(1), put);
 }
 
-interface ElevSlot { def: RoomDef; l: number; r: number }
-
-/** 남쪽 줄 배치: 별동 방은 [0, annexW]를, 본관 방은 [annexW, extent]를 w 비율로 채운다. 남쪽 계단·엘리베이터 칸은 비워 두고, 엘리베이터는 그 칸에 방으로 넣는다. */
-function placeSouth(fd: FloorDef, annexW: number, extent: number, plans: StairPlan[] = [], elev: ElevSlot | null = null): SouthSlot[] {
+/** 남쪽 줄 배치: 별동 방은 [0, annexW]를, 본관 방은 [annexW, extent]를 w 비율로 채운다. 남쪽 계단 칸은 비워 둔다. */
+function placeSouth(fd: FloorDef, annexW: number, extent: number, plans: StairPlan[] = []): SouthSlot[] {
   const ann = fd.south.filter((d) => d.zone === 'annex' || d.zone === 'end');
   const main = fd.south.filter((d) => d.zone !== 'annex' && d.zone !== 'end');
   const out: SouthSlot[] = [];
   fillWithGaps(ann, 0, annexW, [], (def, x0, x1) => out.push({ def, x0, x1, annex: true }));
   const gaps: Interval[] = plans.filter((p) => p.south && !fd.south.some((d) => d.id === p.host))
     .map((p) => ({ l: p.x - LAYOUT.STAIR_W / 2, r: p.x + LAYOUT.STAIR_W / 2 }));
-  if (elev) gaps.push({ l: elev.l, r: elev.r });
   gaps.sort((p, q) => p.l - q.l);
   fillWithGaps(main, ann.length > 0 ? annexW : 0, extent, gaps, (def, x0, x1) => out.push({ def, x0, x1, annex: false }));
-  if (elev) { out.push({ def: elev.def, x0: elev.l, x1: elev.r, annex: false }); out.sort((p, q) => p.x0 - q.x0); }
   for (const p of plans) {   // 현관 안 계단: 방 칸의 동쪽 끝에 붙이고, 방(홀)은 그만큼 줄인다
     const slot = out.find((q) => q.def.id === p.host);
     if (slot) { slot.x1 = p.x - LAYOUT.STAIR_W / 2; slot.inside = true; }
@@ -210,22 +206,14 @@ function annexWidth(def: BuildingDef, fd: FloorDef): number {
   return sw * (fd.partial ? LAYOUT.ROOM_UNIT_W : WORLD.L / all);
 }
 
-/** 엘리베이터 칸 중심 x: anchor 층 남쪽 줄(엘리베이터 없이 배치)에서 after 방의 동쪽 끝. 데이터에 없으면 null */
-function elevatorX(def: BuildingDef): number | null {
+/** 엘리베이터 칸(T3-35): 북쪽 줄, 중앙계단(stairIndex)의 바로 서쪽에 붙는다. 그 계단이 이어진 부분 층이 아닌 층에만 있다. 모든 층 같은 x */
+function elevatorRect(def: BuildingDef, fd: FloorDef, plans: StairPlan[]): Rect | null {
   const e = def.elevator;
-  if (!e) return null;
-  const fd = def.floors.find((f) => f.id === e.anchor.floor);
-  const slot = fd && placeSouth(fd, annexWidth(def, fd), WORLD.L).find((q) => q.def.id === e.anchor.after);
-  if (!slot) throw new Error(`elevator anchor ${e.anchor.floor}/${e.anchor.after} not found`);
-  return slot.x1;
-}
-
-/** 이 층의 엘리베이터 칸. 부분 층이거나 칸이 본관 남쪽 줄 [annexW, L] 밖이면 없음 */
-function elevatorSlot(def: BuildingDef, fd: FloorDef, ex: number | null): ElevSlot | null {
-  if (ex === null || !def.elevator || fd.partial) return null;
-  const half = def.elevator.widthM / 2;
-  if (ex - half < annexWidth(def, fd) + EPS || ex + half > WORLD.L - EPS) return null;
-  return { def: { id: `${fd.id.toLowerCase()}-elev`, name: '엘리베이터', type: 'elevator' }, l: ex - half, r: ex + half };
+  if (!e || fd.partial) return null;
+  const p = plans.find((q) => q.idx === e.nextToStair);
+  if (!p || p.south) return null;
+  const x1 = p.x - LAYOUT.STAIR_W / 2;
+  return { x0: x1 - e.widthM, x1, z0: Z_NORTH_BACK, z1: Z_NORTH_WALL };
 }
 
 /** 반층 방(P-10): 계단실 뒷벽(z=Z_NORTH_BACK) 북쪽, 계단 중심 x(+dxM) 기준 폭 widthM·깊이 depthM. 문은 남벽의 계단참 구간에 고르게 */
@@ -253,7 +241,7 @@ function mergedGaps(ivs: Interval[]): { c: number; w: number }[] {
   return out.map((q) => ({ c: (q.l + q.r) / 2, w: q.r - q.l }));
 }
 
-function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: number | null): FloorLayout {
+function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): FloorLayout {
   const A = annexWidth(def, fd);
   const plans = connectedStairs(fd, allStairs);
   // 북쪽 계단은 z0=-7.5..z1=-1.5 (입구는 z1 쪽), 남쪽 계단은 z0=1.5..z1=9 (입구는 z0 쪽)
@@ -272,7 +260,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
   const dw = WORLD.DOOR_W;
 
   // --- 남쪽(별동 + 본관) ---
-  const slots = placeSouth(fd, A, ext, plans, elevatorSlot(def, fd, ex));
+  const slots = placeSouth(fd, A, ext, plans);
   const annexSlots = slots.filter((s) => s.annex);
   const annexRooms: RoomLayout[] = annexSlots.map((s, i) => {
     const band = i === annexSlots.length - 1;   // 가장 동쪽 별동 방은 복도 폭까지 차지
@@ -286,10 +274,11 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
     .map((s) => makeRoom(s.def, fd.id, { x0: s.x0, x1: s.x1, z0: Z_SOUTH_WALL, z1: Z_SOUTH_BACK }));
 
   // --- 북쪽(본관): 중심 비율 + 계단실 회피 ---
+  const elevRect = elevatorRect(def, fd, plans);
   const sortedNorth = [...fd.north].sort((p, q) => (p.x ?? 0) - (q.x ?? 0));
   const widths = sortedNorth.map((d) => (d.type === 'wc' ? LAYOUT.WC_W : LAYOUT.NORTH_ROOM_W));
   const desired = sortedNorth.map((d) => A + (d.x ?? 0) * (ext - A));
-  const placed = placeNorth(widths, desired, northStairs.map((s) => ({ l: s.x0, r: s.x1 })), A, fd.partial ? Infinity : ext);
+  const placed = placeNorth(widths, desired, [...northStairs.map((s) => ({ l: s.x0, r: s.x1 })), ...(elevRect ? [{ l: elevRect.x0, r: elevRect.x1 }] : [])], A, fd.partial ? Infinity : ext);
   if (fd.partial) for (const iv of placed) ext = Math.max(ext, iv.r);
   const northRooms = sortedNorth.map((d, i) => {
     const iv = placed[i]!;
@@ -315,12 +304,14 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
     if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w / 2, z: Z_SOUTH_BACK }, isExit: true });
     if (insideHalls.has(r.id)) r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z: SIDE_DOOR_Z }, isExit: false });   // 홀 → 계단
   }
+  const elevRoom = elevRect ? makeRoom({ id: `${fd.id.toLowerCase()}-elev`, name: '엘리베이터', type: 'elevator' }, fd.id, elevRect) : null;
+  if (elevRoom) elevRoom.doors.push({ roomId: elevRoom.id, pos: { x: (elevRect!.x0 + elevRect!.x1) / 2, z: Z_NORTH_WALL }, isExit: false });   // 문은 복도 쪽이지만 늘 닫혀 있다(Q-2): 벽은 막아 둔다
   for (const r of northRooms) {
     r.doors.push({ roomId: r.id, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: Z_NORTH_WALL }, isExit: false });
   }
   const southRooms = [...annexRooms, ...mainRooms];
   const mezzRooms = mezzanineRooms(fd, plans, stairs);
-  rooms.push(...southRooms, ...northRooms, ...mezzRooms);
+  rooms.push(...southRooms, ...northRooms, ...(elevRoom ? [elevRoom] : []), ...mezzRooms);
 
   // --- 벽 ---
   const stairC = northStairs.map((s) => (s.x0 + s.x1) / 2);
@@ -368,7 +359,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[], ex: 
     if (i === annexRooms.length - 1) walls.push(...vLineWithGaps(x1, z0, Z_SOUTH_BACK, vGaps(x1)));
   });
   // 북쪽 방·계단실 옆벽 + 뒷벽(반층 방 문이 난 계단실 뒷벽은 그 문 자리를 뺀다)
-  const northBoxes: Rect[] = [...northRooms.map((r) => r.rect), ...northStairs];
+  const northBoxes: Rect[] = [...northRooms.map((r) => r.rect), ...(elevRect ? [elevRect] : []), ...northStairs];
   const mezzDoors = mezzRooms.flatMap((r) => r.doors);
   for (const b of northBoxes) {
     addV(b.x0, Z_NORTH_BACK, Z_NORTH_WALL);
@@ -707,13 +698,12 @@ function buildNav(floors: FloorLayout[]): NavNode[] {
 /** 계단 계획: 기본은 xRatio×L(북쪽 줄), alignToRoom 이면 그 방(1층 현관) 중심 x, south 지정이면 남쪽 줄. 서→동 정렬. */
 function resolveStairs(def: BuildingDef): StairPlan[] {
   const southIdx = new Set(def.stairs.south ?? []);
-  const ex = elevatorX(def);
   return def.stairs.xRatio.map((r, idx): StairPlan => {
     const floors = def.stairs.floors?.[idx] ?? undefined;
     const host = def.stairs.alignToRoom?.[idx] ?? undefined;
     if (host) {   // 그 방(1층 현관) 중심 x에 맞춘다. south 지정이면 방 안 동쪽 끝(남쪽 줄)
       for (const fd of def.floors) {
-        const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L, [], elevatorSlot(def, fd, ex)).find((q) => q.def.id === host);
+        const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L).find((q) => q.def.id === host);
         if (!slot) continue;
         if (southIdx.has(idx)) return { idx, x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors };
         return { idx, x: (slot.x0 + slot.x1) / 2, south: false, floors };
@@ -735,8 +725,7 @@ function checkMezzanines(def: BuildingDef, plans: StairPlan[]): void {
 export function buildLayout(def: BuildingDef): Layout {
   const plans = resolveStairs(def);
   checkMezzanines(def, plans);
-  const ex = elevatorX(def);
-  const floors = def.floors.map((f) => buildFloor(def, f, plans, ex));
+  const floors = def.floors.map((f) => buildFloor(def, f, plans));
   return { floors, nav: buildNav(floors) };
 }
 

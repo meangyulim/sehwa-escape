@@ -1,4 +1,5 @@
 // 사물 뚫림 점검 (T3-30). npx tsx tools/collide-check.ts [--floors B1,1F,...] [--min-h 0.5] [--verbose] [--json out.json]
+// 갇힘·도달 검사(은신처·사물·방 안 닫힌 빈 칸)도 실패로 센다.
 // 월드(?mode=world&collide=1)가 만들어지는 동안 기록한 지오메트리 상자 중 "바닥에 선 단단한 물건"을 골라
 // 충돌 상자(world.colliders)·벽과 맞대어, 덮이지 않은 것을 묶음(클러스터)으로 보고한다. 빠진 것이 0이어야 통과(종료코드 0).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -108,15 +109,30 @@ function reach(d: Dump): string[] {
   const out: string[] = [];
   for (const h of d.hides) { const k = dist(h.x, h.z, 1.3); if (k > 1.0) out.push(`은신처 ${h.id} 가까운 통로까지 ${k > 90 ? '>1.3' : k.toFixed(2)} m  (${h.x.toFixed(1)}, ${h.z.toFixed(1)})`); }
   for (const o of d.objs) { const k = dist(o.x, o.z, 1.6); if (k > 1.45) out.push(`사물 ${o.id}(${o.kind}) 가까운 통로까지 ${k > 90 ? '>1.6' : k.toFixed(2)} m  (${o.x.toFixed(1)}, ${o.z.toFixed(1)})`); }
-  for (const r of d.rooms) {   // 갇힌 빈 칸: 방 안에서 걸을 수 있는데 문에서 못 가는 칸이 많으면 새 상자가 길을 닫은 것
+  for (const r of d.rooms) {   // 갇힌 빈 칸: 방 안에서 걸을 수 있는데 문에서 못 가는 덩어리. 폭 0.8 m 미만 틈·1 m² 미만은 사람이 설 수 없어 무시
     if (r.type === 'wc') continue;
-    let free = 0, lost = 0;
+    const mark = new Uint8Array(nx * nz);
+    const lines: string[] = [];
+    let total = 0;
     for (let x = r.rect.x0 + 0.5; x < r.rect.x1 - 0.5; x += S) for (let z = r.rect.z0 + 0.5; z < r.rect.z1 - 0.5; z += S) {
-      const k = iz(z) * nx + ix(x);
-      if (blocked[k]) continue;
-      free++; if (!seen[k]) lost++;
+      const k0 = iz(z) * nx + ix(x);
+      if (blocked[k0] || seen[k0] || mark[k0]) continue;
+      const st2 = [k0]; mark[k0] = 1; let n = 0, bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+      while (st2.length) {
+        const c = st2.pop()!, ci = c % nx, cj = (c - ci) / nx, px = xs0 + (ci + 0.5) * S, pz = zs0 + (cj + 0.5) * S;
+        n++; bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); bz0 = Math.min(bz0, pz); bz1 = Math.max(bz1, pz);
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const a2 = ci + di, b2 = cj + dj, n2 = b2 * nx + a2;
+          if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= nz || mark[n2] || blocked[n2] || seen[n2]) continue;
+          const qx = xs0 + (a2 + 0.5) * S, qz = zs0 + (b2 + 0.5) * S;
+          if (qx < r.rect.x0 || qx > r.rect.x1 || qz < r.rect.z0 || qz > r.rect.z1) continue;
+          mark[n2] = 1; st2.push(n2);
+        }
+      }
+      const area = n * S * S;
+      if (area >= 1.0 && Math.min(bx1 - bx0, bz1 - bz0) + S >= 0.8) { total += area; lines.push(`     └ 덩어리 ${area.toFixed(1)} m²  x ${bx0.toFixed(1)}..${bx1.toFixed(1)}  z ${bz0.toFixed(1)}..${bz1.toFixed(1)}`); }
     }
-    if (lost > 40 && lost / Math.max(1, free) > 0.1) out.push(`방 ${r.id} 걸을 수 있는 칸 중 ${(lost * S * S).toFixed(1)} m² (${Math.round((100 * lost) / free)}%)가 문에서 닿지 않음`);
+    if (lines.length) { out.push(`방 ${r.id} 문에서 닿지 않는 빈 칸 ${total.toFixed(1)} m²`); out.push(...lines); }
   }
   return out;
 }
@@ -170,6 +186,7 @@ try {
     try { await page.waitForFunction('window.__collide != null', undefined, { timeout: 90_000 }); } catch { console.log(f, '시간 초과'); await page.close(); continue; }
     const d = (await page.evaluate('window.__collide')) as Dump;
     await page.close();
+    if (arg('dump', '')) writeFileSync(arg('dump', '').replace('%f', f), JSON.stringify(d));
     const pr = arg('probe', '');
     if (pr) { const [px, pz] = pr.split(',').map(Number) as [number, number]; const f2 = (b: B): string => b.map((n) => n.toFixed(2)).join(' '); for (const g of [...d.geos, ...d.inst]) if (g.b[0]! < px + 0.6 && g.b[3]! > px - 0.6 && g.b[2]! < pz + 0.6 && g.b[5]! > pz - 0.6) console.log('  geo', g.k, f2(g.b)); for (const c of d.boxes) if (c[0]! < px + 0.6 && c[3]! > px - 0.6 && c[2]! < pz + 0.6 && c[5]! > pz - 0.6) console.log('  box', f2(c)); }
     const raw = analyze(d);
@@ -177,7 +194,7 @@ try {
     if (rr) for (const it of raw.filter((q) => q.room === rr)) console.log('  raw', it.k, it.b.map((n) => n.toFixed(2)).join(' '), 'h', it.rel.toFixed(2), 'unc', it.unc.toFixed(2));
     const cl = cluster(raw);
     const rc = reach(d);
-    if (rc.length) { console.log(`${f}  (참고) 도달 못 하는 것 ${rc.length}`); for (const l of rc) console.log('   ' + l); }
+    if (rc.length) { console.log(`${f}  도달 못 하는 것 ${rc.filter((l) => !l.startsWith('     └')).length}`); for (const l of rc) console.log('   ' + l); missing += rc.filter((l) => !l.startsWith('     └')).length; }
     const lw = lockerWalk(d);
     if (lw.length) { console.log(`${f}  사물함 걷기 실패 ${lw.length}`); for (const l of lw) console.log('   ' + l); missing += lw.length; }
     missing += cl.length;

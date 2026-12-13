@@ -311,7 +311,7 @@ describe('stairwell centre wall and stair nodes (T3-1c)', () => {
 });
 
 describe('elevator (Q-2, T3-0)', () => {
-  it('same x on every non-partial floor, between 2-8 and 2-7 on 4F, door on the corridor but the wall stays closed, no nav nodes', () => {
+  it('same x on every non-partial floor, north row right west of the central stair, door on the corridor but the wall stays closed, no nav nodes (T3-35)', () => {
     const xs: number[] = [];
     for (const f of layout.floors) {
       const e = f.rooms.filter((r) => r.type === 'elevator');
@@ -321,14 +321,15 @@ describe('elevator (Q-2, T3-0)', () => {
       expect(r.id).toBe(`${f.id.toLowerCase()}-elev`);
       xs.push((r.rect.x0 + r.rect.x1) / 2);
       const d = r.doors[0]!;
-      expect(d.pos.z).toBeCloseTo(WORLD.CORRIDOR_HALF);
+      expect(d.pos.z).toBeCloseTo(-WORLD.CORRIDOR_HALF);
+      const st = f.stairs.find((q) => q.z1 < 0 && Math.abs(q.x0 - r.rect.x1) < 1e-6);
+      expect(st, `${f.id} central stair touches the elevator`).toBeTruthy();
       expect(segmentsBlock(f.walls, { x: d.pos.x, z: 0 }, roomCenter(r))).toBe(true);
-      expect(layout.nav.some((n) => n.floor === f.id && n.pos.x > r.rect.x0 && n.pos.x < r.rect.x1 && n.pos.z > WORLD.CORRIDOR_HALF)).toBe(false);
+      expect(layout.nav.some((n) => n.floor === f.id && n.pos.x > r.rect.x0 && n.pos.x < r.rect.x1 && n.pos.z < -WORLD.CORRIDOR_HALF)).toBe(false);
     }
     for (const x of xs) expect(x).toBeCloseTo(xs[0]!);
-    const e4 = getRoom(layout, '4f-elev')!;
-    expect(getRoom(layout, '2-8')!.rect.x1).toBeCloseTo(e4.rect.x0);
-    expect(getRoom(layout, '2-7')!.rect.x0).toBeCloseTo(e4.rect.x1);
+    const e4 = getRoom(layout, '4f-elev')!;   // 2-8·2-7 경계 맞은편(복도 건너), 2-8 중심에서 6m 안
+    expect(Math.abs((e4.rect.x0 + e4.rect.x1) / 2 - (getRoom(layout, '2-8')!.rect.x0 + getRoom(layout, '2-8')!.rect.x1) / 2)).toBeLessThan(6);
   });
 });
 
@@ -337,7 +338,7 @@ describe('single-loaded corridor (P-10)', () => {
     for (const f of layout.floors) {
       if (f.id === '6F') continue;
       const ext = floorExtent(f);
-      const north = f.rooms.filter((r) => Math.abs(r.rect.z1 + WORLD.CORRIDOR_HALF) < 1e-6 && r.rect.z0 < -WORLD.CORRIDOR_HALF);
+      const north = f.rooms.filter((r) => r.type !== 'elevator' && Math.abs(r.rect.z1 + WORLD.CORRIDOR_HALF) < 1e-6 && r.rect.z0 < -WORLD.CORRIDOR_HALF);
       const backed = north.reduce((q, r) => q + r.rect.x1 - r.rect.x0, 0) + f.stairs.filter((s) => s.z1 < 0).reduce((q, s) => q + s.x1 - s.x0, 0);
       expect(backed / ext, f.id).toBeLessThan(0.5);
       const openings = [...north.map((r) => ({ c: r.doors[0]!.pos.x, h: WORLD.DOOR_W / 2 })),

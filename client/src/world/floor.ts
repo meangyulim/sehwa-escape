@@ -285,7 +285,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
   }
 
-  // 엘리베이터(방 type 'elevator', 남쪽 줄·문이 복도로): 스테인리스 문 + 주황 벽. 안내문 '야간 운행 정지 -교무부-'(Q-2)
+  // 엘리베이터(방 type 'elevator', 북쪽 줄 중앙계단 서쪽·문이 복도로): 스테인리스 문 + 주황 벽. 안내문 '야간 운행 정지 -교무부-'(Q-2)
   for (const r of floor.rooms) {
     if (r.type !== 'elevator') continue;
     const door = r.doors[0];

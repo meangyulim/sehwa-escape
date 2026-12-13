@@ -293,18 +293,18 @@ function keyBox(): P.Part[] {
 function buildLab(rm: Rm): void {
   const id = rm.r.id;
   const bench = (): P.Part[] => [
-    at0(pp(rbox(1.0, 0.05, 2.0, 0.012), 0xe9ebee), 0, 0.9, 0),
-    at0(pp(rbox(0.9, 0.82, 1.9, 0.012), 0xcfd3d8, 0xaeb3ba), 0, 0.41, 0),
-    at0(pp(box(0.3, 0.12, 0.4), 0x9aa4ac), 0, 0.92, 0.7),                       // 싱크
-    at0(pp(cyl(0.012, 0.012, 0.3, 6), 0xd4d8dc), -0.15, 1.05, 0.7),
-    at0(pp(cyl(0.012, 0.012, 0.18, 6).rotateZ(Math.PI / 2), 0xd4d8dc), -0.06, 1.2, 0.7),   // 구부러진 수도꼭지
+    at0(pp(rbox(1.0, 0.05, 1.6, 0.012), 0xe9ebee), 0, 0.9, 0),
+    at0(pp(rbox(0.9, 0.82, 1.5, 0.012), 0xcfd3d8, 0xaeb3ba), 0, 0.41, 0),   // 길이 1.6: 줄 사이 0.8m 틈으로 건너다닌다(T3-34)
+    at0(pp(box(0.3, 0.12, 0.4), 0x9aa4ac), 0, 0.92, 0.5),                       // 싱크
+    at0(pp(cyl(0.012, 0.012, 0.3, 6), 0xd4d8dc), -0.15, 1.05, 0.5),
+    at0(pp(cyl(0.012, 0.012, 0.18, 6).rotateZ(Math.PI / 2), 0xd4d8dc), -0.06, 1.2, 0.5),   // 구부러진 수도꼭지
     at0(pp(rbox(0.16, 0.16, 0.16, 0.02), 0x3a78d8), 0.1, 0.99, -0.55),           // 파란 교반기
   ];
   const stool = (): P.Part[] => [at0(pp(cyl(0.2, 0.17, 0.05, 10), 0xf1f2f4), 0, 0.46, 0), at0(pp(cyl(0.03, 0.03, 0.44, 6), 0xd4d8dc), 0, 0.22, 0)];
   const cols = [rm.x0 + rm.w / 3, rm.x0 + (2 * rm.w) / 3], rows = [rm.cz - 2.4, rm.cz, rm.cz + 2.4];
   const bx: { x: number; y: number; z: number }[] = [], st: { x: number; y: number; z: number; ry?: number }[] = [];
   for (const x of cols) for (const z of rows) {
-    bx.push({ x, y: rm.base, z }); solid(rm, x, z, 1.0, 2.0, 0.95); blob(rm, x, z, 1.3, 2.3);
+    bx.push({ x, y: rm.base, z }); solid(rm, x, z, 1.0, 1.6, 0.95); blob(rm, x, z, 1.3, 1.9);
     st.push({ x: x + 0.75, y: rm.base, z: z - 0.5 }, { x: x - 0.75, y: rm.base, z: z + 0.5 });
   }
   inst(rm, bench(), bx); inst(rm, stool(), st);
@@ -403,7 +403,7 @@ function buildMusic(rm: Rm): void {
 
 // ───────────── 도서관 ─────────────
 function buildLibrary(rm: Rm): void {
-  const len = rm.d - 3.0;
+  const len = rm.d - 4.0;   // 서가 끝이 창가 바 의자(벽에서 1.25m)에 닿지 않게(T3-34)
   const shelfAt = (x: number, seed: number): void => {
     const z0 = rm.sgn > 0 ? rm.z0 + 2.4 : rm.z0 + 0.6;
     const zc = z0 + len / 2;
@@ -426,8 +426,8 @@ function buildLibrary(rm: Rm): void {
   for (let k = 0; k < 3; k++) sq(rm, 0.02, 0.18, 0.5, rm.x0 + 1.52, 0.3 + k * 0.25, cz - 0.6 + 0.0, 0x8a6a48);
   // 창가 바 테이블 + 빨간 의자 + 펜던트 조명(먼 벽)
   const wz = rm.sgn > 0 ? rm.z1 - 0.5 : rm.z0 + 0.5;
-  blk(rm, 0.6, 0.05, rm.w - 4, rm.cx, 1.0, wz, 0xc9a27a); blk(rm, 0.5, 0.95, rm.w - 4, rm.cx, 0.05, wz, 0xb08a60);
-  solid(rm, rm.cx, wz, 0.6, rm.w - 4, 1.0);
+  blk(rm, rm.w - 4, 0.05, 0.6, rm.cx, 1.0, wz, 0xc9a27a); blk(rm, rm.w - 4, 0.95, 0.5, rm.cx, 0.05, wz, 0xb08a60);   // 가로(x)로 긴 바 테이블 — 가로·세로가 바뀌어 방을 세로로 가로질렀다(T3-34)
+  solid(rm, rm.cx, wz, rm.w - 4, 0.6, 1.0);
   const stoolsXf: { x: number; y: number; z: number }[] = [];
   for (let k = 0; k < Math.floor((rm.w - 4) / 1.1); k++) stoolsXf.push({ x: rm.x0 + 2.4 + k * 1.1, y: rm.base, z: wz - rm.sgn * 0.75 });
   inst(rm, [at0(pp(cyl(0.22, 0.2, 0.06, 10), 0xc4382f), 0, 0.72, 0), at0(pp(cyl(0.02, 0.02, 0.7, 5), 0x8a9098), 0, 0.36, 0)], stoolsXf);
@@ -446,14 +446,14 @@ function buildLibrary(rm: Rm): void {
 function buildComputer(rm: Rm): void {
   const rowsX = 5, per = 6, pitch = Math.min(2.0, (rm.w - 3.4) / (rowsX - 1));
   const monitors: { x: number; y: number; z: number; ry?: number }[] = [], chairs: { x: number; y: number; z: number; ry?: number }[] = [];
-  const zA = rm.cz - ((per - 1) * 1.0) / 2;
+  const zA = rm.cz - ((per - 1) * 0.9) / 2;   // 좌석 간격 0.9: 책상 줄 끝에 0.8m 이상 남아 줄 사이로 들어갈 수 있다(T3-34)
   for (let i = 0; i < rowsX; i++) {
     const x = rm.x0 + 2.4 + i * pitch;
-    blk(rm, 0.8, 0.04, per * 1.0 + 0.3, x, 0.72, rm.cz, 0xf3f3f1, 0xdcdcda);
-    for (const e of [-1, 1]) blk(rm, 0.76, 0.7, 0.03, x, 0.02, rm.cz + e * (per * 0.5 + 0.1), 0xe0e0de);
-    solid(rm, x, rm.cz, 0.9, per * 1.0 + 0.3, 0.8);
+    blk(rm, 0.8, 0.04, per * 0.9 + 0.3, x, 0.72, rm.cz, 0xf3f3f1, 0xdcdcda);
+    for (const e of [-1, 1]) blk(rm, 0.76, 0.7, 0.03, x, 0.02, rm.cz + e * (per * 0.45 + 0.1), 0xe0e0de);
+    solid(rm, x, rm.cz, 0.9, per * 0.9 + 0.3, 0.8);
     for (let k = 0; k < per; k++) {
-      const z = zA + k, idx = i * per + k;
+      const z = zA + k * 0.9, idx = i * per + k;
       monitors.push({ x: x - 0.12, y: rm.base + 0.74, z });
       chairs.push({ x: x + 0.7, y: rm.base, z, ry: face(-1, 0) });
       if (idx === 17) {   // 한 대만 켜져 있다(퍼즐)
@@ -571,14 +571,22 @@ function buildStudy(rm: Rm): void {
     ];
     const cs: { x: number; y: number; z: number; ry?: number }[] = [];
     const nz = Math.max(2, Math.floor((rm.d - 1.6) / 0.95)), nx = Math.max(2, Math.floor((rm.w - 3.5) / 3.0));
+    const colPitch = (rm.w - 5.5) / Math.max(1, nx - 1);   // 마지막 줄 동쪽(문 쪽)에 2m 넘게 비워 출입구가 막히지 않게(T3-34)
+    const rowsZ: number[] = [];
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      const x = rm.x0 + 2.0 + i * ((rm.w - 3.5) / Math.max(1, nx - 1));
+      const x = rm.x0 + 2.0 + i * colPitch;
       const z = rm.z0 + 0.9 + k * 0.95;
-      if (Math.abs(z - rm.cz) < 0.2 && i % 2 === 0) continue;
+      if (Math.abs(z - rm.cz) < 0.8) continue;   // 가운데 가로 통로(T3-34)
       cs.push({ x, y: rm.base, z, ry: 0 });
+      rowsZ.push(z);
     }
     inst(rm, carrel(), cs);
-    for (let i = 0; i < nx; i++) solid(rm, rm.x0 + 2.0 + i * ((rm.w - 3.5) / Math.max(1, nx - 1)) + 0.3, rm.cz, 1.5, rm.d - 1.2, 1.2);
+    const zN = rowsZ.filter((z) => z < rm.cz), zS = rowsZ.filter((z) => z > rm.cz);
+    for (let i = 0; i < nx; i++) for (const zs of [zN, zS]) {
+      if (!zs.length) continue;
+      const a = Math.min(...zs) - 0.47, b2 = Math.max(...zs) + 0.47;
+      solid(rm, rm.x0 + 2.0 + i * colPitch + 0.3, (a + b2) / 2, 1.5, b2 - a, 1.2);
+    }
     // 한 자리만 스탠드가 켜져 있다(STORY 6절)
     const lx = rm.x0 + 2.0, lz = rm.z0 + 0.9 + 2 * 0.95;
     rm.b.add('props', at(paint(cyl(0.03, 0.04, 0.02, 8), 0x2a2e35), lx - 0.2, rm.base + 0.77, lz + 0.2));
@@ -722,7 +730,8 @@ function buildExit(rm: Rm): void {
     for (let t = 0; t < 3; t++) for (let m = 0; m < 4; m++) sq(rm, 0.34, 0.2, 0.01, x - 0.5 + m * 0.34, 0.45 + t * 0.32, z + 0.1, BOOKS[(k + t + m) % BOOKS.length]!);
     solid(rm, x, z, 1.4, 0.4, 1.4);
   }
-  blk(rm, 2.2, 0.08, 0.5, rm.cx, 0.42, rm.cz, 0xb9895a); blk(rm, 2.0, 0.4, 0.4, rm.cx, 0.02, rm.cz, 0x8a6a48); solid(rm, rm.cx, rm.cz, 2.2, 0.5, 0.5);
+  const bw = Math.min(2.2, rm.w - 1.8);   // 좁은 현관 홀은 벤치 양옆에 0.9m 이상 남겨 안쪽 칸이 갇히지 않게(T3-34)
+  blk(rm, bw, 0.08, 0.5, rm.cx, 0.42, rm.cz, 0xb9895a); blk(rm, bw - 0.2, 0.4, 0.4, rm.cx, 0.02, rm.cz, 0x8a6a48); solid(rm, rm.cx, rm.cz, bw, 0.5, 0.5);
   // 야간 보안 잠금 패널(열쇠 조각 슬롯 3개) — 주 현관 문 옆
   if (rm.r.id.includes('main')) {
     const px = rm.cx + 1.4, pz = rm.z1 - 0.1;

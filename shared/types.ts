@@ -24,8 +24,8 @@ export interface BuildingDef {
     floors?: (FloorId[] | null)[];     // [i]=층 목록이면 i번째 계단은 그 층에만 있다 (null=전 층)
   };
   annex?: { widthM: number };                                       // 서쪽 별동(회색 건물, 1층만 복도 없음) 폭. zone='annex' 방이 서쪽부터 이 폭을 채운다
-  /** 엘리베이터(Q-2, T3-0): anchor 층의 남쪽 줄에서 after 방 동쪽 끝 x 에 폭 widthM 칸. 부분 층이 아닌 모든 층의 같은 x 에 type 'elevator' 방(id `<층 소문자>-elev`)으로 끼운다 */
-  elevator?: { anchor: { floor: FloorId; after: string }; widthM: number };
+  /** 엘리베이터(Q-2, T3-0, T3-35): 북쪽 줄, xRatio 의 nextToStair 번째 계단 바로 서쪽에 붙는 폭 widthM 칸. 부분 층이 아닌 모든 층의 같은 x 에 type 'elevator' 방(id `<층 소문자>-elev`)으로 놓는다 */
+  elevator?: { nextToStair: number; widthM: number };
   /** 서쪽 끝 잠긴 연결문(세화고 쪽, T3-0). 그 층 서쪽 벽(x=0)에 'locked' 문 사물(id `<층 소문자>-westlink`)만 둔다. 지나갈 수 없다 */
   westLink?: { floors: FloorId[] };
   holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 3단계부터 2f-main-office(P-24)
