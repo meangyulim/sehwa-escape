@@ -117,4 +117,12 @@ export const RULES = {
   BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, MAX_TEAMS: 6, MAX_PER_TEAM: 6,
   BROADCASTS_PER_TEAM: 2,              // 전교 방송은 조마다 이만큼(Q-9, GDD 5절 '방송'). 남은 횟수는 board 의 TeamStatus.broadcastsLeft ★
 } as const;
-export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450], PUZZLE: 100, CAUGHT: -50, RESCUE: 30 } as const;
+export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450], PUZZLE: 100, CAUGHT: -50, RESCUE: 30,
+  STYLE: 50,                           // 멋을 유지한 채 탈출: 항목(PlayerInfo.style & STYLE_MASK 의 비트) 하나당 조 점수 ★ (GDD 4-2, T4-7)
+} as const;
+// 멋 부리기와 단속(GDD 4-2, T4-7). 판정은 server/src/style.ts
+export const STYLE = {
+  SIGHT_PER_ITEM: 2,                   // 항목 하나당 그 학생에 대한 교무부장님 시야 거리 +m ★ (3개면 +6m)
+  WIPE_S: 3,                           // 잡힌 뒤 물티슈로 지우기: C wipe hold 누적 시간 ★. 다 지워야 구출된다
+  MIRROR_S: 2,                         // 화장실 거울에서 틴트·귀걸이 다시 하기: 이 시간 그 자리에 묶이고(무방비) 끝나야 바뀐다 ★
+} as const;

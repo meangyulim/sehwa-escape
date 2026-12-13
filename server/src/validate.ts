@@ -61,6 +61,10 @@ export function parseC2S(raw: unknown): C2S | null {
       return isNum(m.x) && isNum(m.z) ? { t: 'throw', x: m.x, z: m.z } : null;
     case 'land': return { t: 'land' };
     case 'greet': return { t: 'greet' };
+    case 'style':   // 멋 부리기(T4-7): 비트 합(0~255 정수), at = 거울(화장실 수도꼭지) 사물 id
+      if (!isInt(m.style) || m.style < 0 || m.style > 255 || (m.at !== undefined && !isStr(m.at, 64))) return null;
+      return m.at === undefined ? { t: 'style', style: m.style } : { t: 'style', style: m.style, at: m.at as string };
+    case 'wipe': return typeof m.hold === 'boolean' ? { t: 'wipe', hold: m.hold } : null;
     case 'watch': {
       const w = m.target;
       if (w === null) return { t: 'watch', target: null };

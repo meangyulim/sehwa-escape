@@ -36,7 +36,7 @@ export type WatchTarget = { p: number } | { c: number };
 //   교사 token 으로 재접속하면 pin 은 다시 묻지 않는다. admin·setTeam 은 교사로 확인된 연결에서만 받고, 그 밖에서는 error notAllowed.
 //   teams: 새 수업의 조 수(4~RULES.MAX_TEAMS, 기본 RULES.MAX_TEAMS, 범위 밖은 가까운 값으로). 교사가 새 수업을 열 때만 쓰고 나머지는 무시.
 // 학생: 지금 수업에 들어간다. 수업이 없거나 끝난 판이면 error noClass(연결은 그대로) — 클라 net 이 CLASS_RETRY_MS 마다 같은 hello 를 다시 보낸다.
-// 대기(lobby)·낮 컷(intro) 동안 서버가 받는 학생 메시지는 team(lobby 만)뿐이다. pose·interact·hide 등은 조용히 버린다(T3-20).
+// 대기(lobby)·낮 컷(intro) 동안 서버가 받는 학생 메시지는 team·style(lobby 만)뿐이다. pose·interact·hide 등은 조용히 버린다(T3-20).
 export type C2S =
   | { t: 'hello'; room?: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode; teams?: number }  // token 있으면 재접속
   | { t: 'team'; team: number }                                                    // 대기 화면 조 카드 누르기(lobby 만, 1~조 수, 정원 검사만 — 자리 무관, T3-20). 다시 누르면 옮김
@@ -61,10 +61,19 @@ export type C2S =
   | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode' | 'difficulty'; arg?: string | number }
   | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 정원 무시(T3-20 — 실제 수업의 조에 맞추는 용도)
   | { t: 'watch'; target: WatchTarget | null }                                     // 교사 관전 시작·바꾸기(target), 그만두기(null). 교사 아니면 error notAllowed (T3-16)
+  // 멋 부리기(GDD 4-2, T4-7). style = 원하는 STYLE_BIT 합. 대기(lobby): 대기 화면 토글 — style & STYLE_MASK 그대로(다른 비트 무시).
+  //   밤(playing): 화장실 거울 — at = 화장실(wc) 수도꼭지 사물 id, free·손 닿는 거리(PLAYER.REACH)·벽 너머 아님. TINT·EARRING 만 바뀌고 HOOD·GYM 은 그대로(사복은 다시 못 입음).
+  //   STYLE.MIRROR_S 동안 그 자리에 묶였다가(간식처럼 무방비, 잡히면 취소) 바뀐다 → S roster. 그 밖(낮 컷·일시정지·조건 틀림)은 error notAllowed
+  | { t: 'style'; style: number; at?: string }
+  // 잡힌 뒤 물티슈로 지우기(GDD 4-2, T4-7): 화면을 문지르는 동안 hold true, 손 떼면 false. 누른 시간을 더해 STYLE.WIPE_S 가 차면 서버가 지운다 → S roster.
+  //   잡힌 본인이고 멋 비트(style & STYLE_MASK)가 있을 때만 의미가 있다(아니면 조용히 버림). 다 지울 때까지 구출 불가(rescue → error notAllowed).
+  //   안 문질러도 caught.releaseAt 이 되면 서버가 저절로 지운다(끊긴 학생이 갇히지 않게)
+  | { t: 'wipe'; hold: boolean }
   | { t: 'greet' };                                                                // 옛 낮 대기실의 합장 인사. T3-20부터 낮 순찰 교무부장님이 없어 서버는 무시한다(옛 클라 호환으로 타입만 남김)
 
 // ---------- 서버 -> 클라 ----------
-// style: 멋 부리기 비트(GDD 4-2, STYLE_BIT). 0 = 교복 그대로. 바뀌면 S `roster` 로 다시 알린다. 동작은 T4-7
+// style: 멋 부리기 비트(GDD 4-2, STYLE_BIT) + STYLE_GYM·STYLE_WIPED. 0 = 교복 그대로. 바뀌면(C style, 잡혀서 지움) S `roster` 로 다시 알린다(T4-7).
+//  멋을 유지한 채 탈출 = 조 탈출 때 escaped 이고 style & STYLE_MASK 비트 하나당 SCORE.STYLE(점수는 그때 조 점수에 더함). 결과 이름 옆 별·조 전원 칭호 lines.style.titleAllStyled 는 클라가 끝난 roster 로 센다
 export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
 // broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
 // items(T4-0 ⑧): 조가 가진 퍼즐 보상 아이템(PuzzleDef.reward.item — flashlight·officePass·safeHint·broadcastKey 등). **조 공동 소지**:
@@ -155,3 +164,6 @@ export const STYLE_MASK = 7;
  *  잡혀서 후드를 지울 때 서버가 HOOD 를 끄고 이것을 켠다. 판 끝까지 꺼지지 않는다(사복은 다시 못 입음, GDD 4-2).
  *  STYLE_MASK 밖이라 멋 부리기 개수(시야 보정·점수·별)에 들지 않는다 — 셀 때는 style & STYLE_MASK */
 export const STYLE_GYM = 8;
+/** PlayerInfo.style 의 16 비트(T4-7): 잡혀서 멋을 지운 적이 있다. 판 끝까지 꺼지지 않는다(STYLE_MASK 밖).
+ *  할 일 메모의 별 줄 ui.memo.style: (style & STYLE_MASK) 또는 이 비트가 있으면 보이고, style & STYLE_MASK 가 0 이면 줄을 긋는다 */
+export const STYLE_WIPED = 16;

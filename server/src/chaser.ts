@@ -36,6 +36,7 @@ import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, pointLevel, ro
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, InteractableDef, Layout, NavNode, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { detour, furnitureBlocksSight } from './furniture';
+import { styleSight } from './style';
 
 export type ChaserMode = keyof typeof CHASER_STATE;
 /** main = 교무부장님, helper = 보조 순찰자(당직 선생님 실루엣, GDD 5절 (c)) */
@@ -52,6 +53,7 @@ export interface ChaserPlayer {
   immune?: boolean;          // 구출 직후 무적(RESCUE_GRACE_S) — 쫓지도 잡지도 않는다
   hide?: string;             // 숨은 은신처 id(state hidden 일 때, T3-69)
   hideAt?: number;           // 그 은신처에 들어간 시각(아무 시계, 클수록 늦게 들어옴) — 수색 열기에서 '가장 늦게 들어온 학생'
+  style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋 항목 하나당 이 학생에 대한 시야 거리 +STYLE.SIGHT_PER_ITEM
 }
 export interface ChaserNoise { floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }   // by = 소리 낸 플레이어 id(사물·엘리베이터 등은 생략)
 export interface ChaserInput {
@@ -274,10 +276,10 @@ function inFov(s: ChaserState, p: Vec2): boolean {
   return Math.abs(wrap(Math.atan2(dz, dx) - s.yaw)) <= (s.tune.FOV_DEG * Math.PI) / 360;
 }
 
-/** 원뿔 시야(FOV_DEG, SIGHT) + 벽·닫힌 문 가림 + 창 엿보기. 숨은 사람은 보이지 않는다 — 숨는 걸 봤으면 와서 열고(T3-69 ①), 수색 중 한 곳을 연다(②) */
+/** 원뿔 시야(FOV_DEG, SIGHT + 멋 보정) + 벽·닫힌 문 가림 + 창 엿보기. 숨은 사람은 보이지 않는다 — 숨는 걸 봤으면 와서 열고(T3-69 ①), 수색 중 한 곳을 연다(②) */
 function sees(s: ChaserState, p: ChaserPlayer, v: View): boolean {
   if (p.floor !== s.floor || p.state !== 'free') return false;
-  if (dist(s.pos, p.pos) > s.tune.SIGHT || !inFov(s, p.pos)) return false;
+  if (dist(s.pos, p.pos) > styleSight(s.tune.SIGHT, p.style ?? 0) || !inFov(s, p.pos)) return false;   // 멋 부린 학생은 더 멀리서 보인다(T4-7)
   if (furnitureBlocksSight(v.layout, v.fl.id, s.pos, p.pos)) return false;   // 키 큰 가구(T3-52) — 창 엿보기로도 못 본다
   if (!segmentsBlock(v.walls, s.pos, p.pos)) return true;
   // 창 엿보기: 웅크리면 창턱에 가려진다

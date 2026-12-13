@@ -711,7 +711,8 @@
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
   추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).
-- [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + Codex Astra 6.3(대기 화면의 토글 3개, GDD 4-2절·P-26) + client-dev(거울에서 다시 바르기·물티슈 연출) — 대사는 data/lines.json `style`.
+- [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + client-dev(대기 화면 토글 3개 — 12/13 규칙: Astra는 소재만 · 거울에서 다시 바르기·물티슈 연출, T4-3 다음) — 대사는 data/lines.json `style`.
+  결과(12/13, server-dev 몫 ✓): 새 server/src/style.ts(순수 판정)·style.test.ts 16개. C `style {style, at?}`(대기 토글 / 밤 wc 수도꼭지 거울 TINT·EARRING만, MIRROR_S 2초 묶임) · C `wipe {hold}`(누적 WIPE_S 3초, 안 하면 releaseAt에 저절로, 지우기 전 구출 거부) · 시야 SIGHT+2m×개수 · 탈출 때 개수×SCORE.STYLE 50 · `STYLE_WIPED`(16, 메모 줄 긋기용). 잡힘 대사 = lines.style.spotNight[틴트·후드·귀걸이 순 짝](켠 것 중 하나), spotDay는 서버 안 씀(낮 순찰 없음), wipe·selfWipe는 짝 없음(클라 연출이 고름). 남음: Astra 토글 UI(C style 보내기), client-dev 거울·물티슈 연출(C wipe hold, roster style로 ch.setStyle/setGym). typecheck·test 430·build 통과.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
@@ -770,3 +771,4 @@
 - 12/13 · T3-52 types `Footprint {x0,z0,x1,z1,h}`·`Layout.furniture?: Partial<Record<FloorId, Footprint[]>>`(buildLayout 은 안 채움, 서버 data.ts 가 data/footprints.json 을 붙임) / 새 생성물 data/footprints.json(tools/footprints.ts, 손으로 고치지 않음) / 서버 furniture.ts `detour`·`furnitureBlocksSight`·`loadFootprints`(solo 가 브라우저에서 import) / CONTRACTS 1절(footprints 줄·server 줄 furniture), 2절(가구 발자국), 4절(가구: 길·시야·잡기 규칙), 5절(footprints.json) · 교무부장님도 가구를 돌아서 다니기 · integrator
 - 12/13 · T3-68 constants `CHASER.HIDE_SEEN_S·HIDE_OPEN_S·SEARCH_OPEN_R`, `DifficultyTune`에 `HIDE_SEEN_S·SEARCH_OPEN_R`(쉬움 0.5·3 / 보통 1.0·4 / 어려움 1.0·6) / protocol S `hideOpen {f, spot, why:'seen'|'search', step:'start', doneAt} | {…, step:'end', found}`, `HideOpenWhy`, `ChaserSayKey`에 'sawHide'·'checkHide'·'emptyHide'(foundHide는 caught.line) / CONTRACTS 3절 4번 '보고 있으면 무효' → '숨기는 되고 본 은신처로 와서 연다'(서버 동작은 T3-69, 4절 79행 낮은 가구는 4단계 ⓔ 때) · Q-15 보는 앞 숨기·수색 중 열기 · integrator
 - 12/13 · T4-0 types `KeyId`·`MemoLineId`, `PuzzleDef.lead?`·`goal?`·`memoLine?` / 새 `shared/memo.ts` `MemoStep`·`memoSkeleton`·`keyLineOrder`·`memoView`(`MemoView`·`MemoRow`·`MemoNow`·`MemoTeam`) / protocol `welcome.memo?: MemoStep[]`(학생, 늘), `TeamStatus.items?`(조 공동 보상 아이템)·`notes?`(모은 쪽지), `caught.clue?`(잡힌 본인만, 달력), `puzzleResult.reward.lead?`, `STYLE_GYM`(8) / CONTRACTS 1절(memo 줄, art `ch.setGym`)·3절 1·2·5·6·7·13번·4절(clue 예외 둘, 조 아이템, 잡힌 학생 standUp만) · P-25·Q-12·T3-53 · integrator
+- 12/13 · T4-7 protocol C `style {style, at?}`·C `wipe {hold}`, 상수 `STYLE_WIPED`(16) / constants `STYLE {SIGHT_PER_ITEM 2, WIPE_S 3, MIRROR_S 2}`·`SCORE.STYLE` 50 / CONTRACTS 3절 13번 동작 · GDD 4-2 멋 부리기(선택·거울·물티슈·시야·보너스) · server-dev
