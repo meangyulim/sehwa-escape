@@ -13,7 +13,7 @@ import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN } from '..
 import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
 import { buildClassroom, buildGenericRoom, buildWc } from './rooms';
-import { buildSpecialRoom } from './special';
+import { buildDecoratedRoom, buildSpecialRoom } from './special';
 import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
@@ -145,7 +145,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
     if (r.type === 'classroom') buildClassroom(ctx, ch, r);
     else if (r.type === 'wc') buildWc(ctx, ch, r);
-    else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
+    else if (r.type === 'room' || r.type === 'locked') { if (!buildDecoratedRoom(ctx, ch, r)) buildGenericRoom(ctx, ch, r); }
     else buildSpecialRoom(ctx, ch, r);
   }
   const mezz: MezzBuild[] = ctx.mezzRooms.map((r) => buildMezzRoom(ctx, r));

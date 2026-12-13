@@ -7,11 +7,14 @@ import * as P from '../art/props';
 import type { RoomLayout } from '@sehwa/shared/types';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
-import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, makeRm, type Rm } from './furn';
+import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, makeRm, type Rm, type Xf } from './furn';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { partitionGeom } from './partition';
 import { mergeAll } from './util';
 import { paperQuad } from '../art/paper';
+import {
+  attendanceRack, boxStack, coatStand, confTable, doorLockSign, microwave, miniFridge, mugTray, waterPurifier, wallTV, whiteboard,
+} from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
 const pp = (g: THREE.BufferGeometry, c: number, bottom?: number): P.Part => part('props', paint(g, c, bottom));
@@ -88,12 +91,15 @@ function deskUnit(chair = true, v = 0): P.Part[] {
 }
 
 // ───────────── 교무실류 ─────────────
+/** 학년부 교무실의 학년 색(T3-46a) */
+const GRADES: Record<string, { accent: number }> = { '2f-g1-office': { accent: 0x5aa860 }, '2f-g2-office': { accent: 0x4a78b8 } };
 function buildOffice(rm: Rm): void {
   const id = rm.r.id;
   if (isHoldRoom(id)) { buildHoldOffice(rm); return; }
   if (id.includes('principal')) { buildPrincipal(rm); return; }
   if (id.includes('vice')) { buildVice(rm); return; }
   const main = id.includes('main-office');
+  const grade = GRADES[id], headX = rm.x0 + rm.w - 2.0;
   const cols = Math.max(1, Math.floor((rm.w - 3.4) / 2.2) + 1), rows = Math.max(1, Math.floor((rm.d - 2.0) / 1.7) + 1);
   const xfs: { x: number; y: number; z: number; ry?: number }[] = [];
   {
@@ -101,6 +107,7 @@ function buildOffice(rm: Rm): void {
       const x = cols > 1 ? rm.x0 + 1.4 + (i * (rm.w - 3.4)) / (cols - 1) : rm.cx - 0.4, z = rows > 1 ? rm.z0 + 1.1 + (j * (rm.d - 2.2)) / (rows - 1) : rm.cz;
       // 문 앞 줄은 문 폭만큼 책상을 비운다(T3-30: 책상 상자가 문 바로 앞을 막아 방에 못 들어갔다)
       const doorRow = rm.sgn > 0 ? j === 0 : j === rows - 1;
+      if (grade && cols > 1 && i === cols - 1 && j === rows - 1) continue;   // 창가 학년부장 책상 자리(T3-46a)
       if (doorRow && rm.r.doors.some((dr) => x + 0.2 + 0.5 > dr.pos.x - 0.75 && x + 0.2 - 0.5 < dr.pos.x + 0.75)) continue;
       xfs.push({ x, y: rm.base, z });
       solid(rm, x + 0.2, z, 1.0, 1.4, 1.1); blob(rm, x + 0.3, z, 1.5, 1.6);
@@ -110,9 +117,10 @@ function buildOffice(rm: Rm): void {
   }
   // 벽 캐비닛 줄(문 반대 벽 쪽)
   const wallZ = rm.sgn > 0 ? rm.z1 - 0.25 : rm.z0 + 0.25;
-  const nCab = Math.min(Math.floor(rm.w / 1.1), 8);
+  const nCab = Math.min(Math.floor(rm.w / 1.1), 8, grade ? Math.floor((headX - rm.x0 - 2.2) / 1.1) + 1 : 8);
   for (let k = 0; k < nCab; k++) blk(rm, 1.0, 1.8, 0.45, rm.x0 + 0.7 + k * 1.1, 0, wallZ, 0x9aa0a6, 0x7c8288);
   if (nCab) solid(rm, rm.x0 + 0.7 + ((nCab - 1) * 1.1) / 2, wallZ, (nCab - 1) * 1.1 + 1.0, 0.5, 1.8);   // 캐비닛 줄 전체(T3-30: 방 폭과 어긋나 빠졌다)
+  if (grade) gradeOffice(rm, grade.accent, headX);
   if (main) {
     // 열쇠함(퍼즐) · 큰 달력(단서) · 전기포트와 코코아 · 대기석 소파 3 + 담요
     P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
@@ -1244,6 +1252,127 @@ function buildExit(rm: Rm): void {
     sq(rm, 0.34, 0.12, 0.02, px, 1.6, pz - 0.035, 0x15171a);
   }
   lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), 2, CEIL_CLASS, 1);
+}
+
+// ───────────── 2층 방별 꾸밈(T3-46a, docs/ROOM_BRIEFS.md 2층 표) ─────────────
+// 학년부 교무실은 office 줄에서(buildOffice 가 id 로 나눈다), 이사장실(locked)·교육정보실·휴게실·회의실·평가관리실(room/locked)은 buildDecoratedRoom 이 맡는다.
+// 공통 부품은 kit.ts. 문 앞 1.5m·문 폭은 비우고, 가구마다 충돌 상자를 함께 둔다(은신·앉는 자리는 막지 않는다).
+
+/** 이사장실(2f-chair, type locked): 쓰는 방이지만 주인이 자리를 비우고 블라인드를 내려 둔다. 안은 비운다(벽·바닥·천장만).
+ *  문 옆 번호키 도어락 + 출입 금지 판, 복도 쪽 미닫이 창과 남쪽 바깥 창 블라인드를 모두 끝까지 내려 밖에서 아무것도 안 보이게 한다 */
+function buildChairman(rm: Rm): void {
+  const ds = [...rm.r.doors].sort((a, b) => a.pos.x - b.pos.x);
+  if (ds[0]) P.place(rm.ch.batch, doorLockSign(), ds[0].pos.x - 0.75, rm.ctx.FY, rm.r.rect.z0 - T / 2, face(0, -1));
+  if (ds.length >= 2) {   // 복도 쪽 창(문과 문 사이): 흰 블라인드 판(objects.ts 블라인드와 같은 자리·치수, 늘 내려감)
+    const w0 = ds[0]!.pos.x + 0.75, w1 = ds[1]!.pos.x - 0.75;
+    if (w1 - w0 > 1.0) rm.ch.batch.add('props', at(paint(box(w1 - w0 - 0.04, 1.28, 0.02), PAL.blind, 0xdcd8cc), (w0 + w1) / 2, rm.base + 1.625, rm.r.rect.z0 + T / 2 + 0.012));
+  }
+  const { xs, ww } = southWindows(rm.r);
+  const zf = rm.r.rect.z1 - T / 2 - 0.12;
+  xs.forEach((x) => P.place(rm.ch.batch, combiBlind(ww + 0.08, WIN_S[1] - WIN_S[0] - 0.02), x, rm.base + WIN_S[1] + 0.07, zf));
+}
+
+/** 학년부 교무실(2f-g1/g2-office) 학년 표시: 앞(서쪽) 벽 학년 일정 화이트보드·출석부 꽂이(10칸)·제출물 상자 탑, 창가 학년부장 큰 책상. accent = 학년 색 */
+function gradeOffice(rm: Rm, accent: number, headX: number): void {
+  const fN = face(0, -1), hz = rm.z1 - 1.5;
+  put(rm, execDesk(1.6, 0.8, OAK, OAK_D), headX, hz, fN);
+  put(rm, deskTopItems(0.8, 1.6), headX, hz, fN);
+  put(rm, execChair(0x22262c), headX - 0.05, rm.z1 - 0.75, fN);
+  solid(rm, headX, hz, 1.6, 0.8, 0.8); blob(rm, headX, hz, 2.0, 1.2);
+  put(rm, whiteboard(2.2, 0.95, 'plan', accent), rm.x0, rm.cz - 0.7, Math.PI);
+  put(rm, attendanceRack(accent), rm.x0, rm.cz + 1.2, Math.PI);
+  put(rm, boxStack(5, accent), rm.x0 + 0.55, rm.z0 + 0.95); solid(rm, rm.x0 + 0.55, rm.z0 + 0.95, 0.6, 0.5, 1.35);
+  put(rm, boxStack(3, accent), rm.x0 + 0.55, rm.z1 - 1.1); solid(rm, rm.x0 + 0.55, rm.z1 - 1.1, 0.6, 0.5, 0.8);
+}
+
+/** 노트북 한 대(책상 부품 좌표, 윗면 0.72): 열린 화면은 앞(-x) 쪽, 앉는 사람은 +x */
+function laptop(): P.Part[] {
+  return [
+    at0(pp(box(0.22, 0.014, 0.32), 0x2f343c), 0.06, 0.727, 0),
+    at0r(pp(box(0.01, 0.2, 0.32), 0x15181c), -0.05, 0.83, 0, 0, 0, -0.2),
+  ];
+}
+/** 교육정보실(2f-info) = 컴퓨터실: 노트북이 놓인 책상 4개씩 모둠(2×2 섬) 4곳, 가운데 교사 컴퓨터 책상. 문 앞 1.5m 비움 */
+function buildInfoRoom(rm: Rm): void {
+  const desks: Xf[] = [], chairs: Xf[] = [];
+  for (const cxx of [rm.cx - 2.55, rm.cx + 2.55]) for (const czz of [4.4, 6.8]) {
+    for (const dz of [-0.36, 0.36]) for (const s of [-1, 1]) {
+      const ry = s < 0 ? Math.PI : 0;
+      desks.push({ x: cxx + s * 0.25, y: rm.base, z: czz + dz, ry });
+      chairs.push({ x: cxx + s * 0.95, y: rm.base, z: czz + dz, ry });
+    }
+    solid(rm, cxx, czz, 1.0, 1.45, 0.8); blob(rm, cxx, czz, 2.6, 1.9);
+  }
+  inst(rm, [...P.desk(), ...laptop()], desks); inst(rm, P.chair(), chairs);
+  // 가운데 교사 컴퓨터 책상(앉는 쪽 = 남쪽, 모둠 쪽을 본다 → 책상 부품 앞이 북쪽)
+  const tx = rm.cx, tz = rm.cz;
+  inst(rm, deskUnit(true, 0), [{ x: tx, y: rm.base, z: tz, ry: face(0, -1) }]);
+  solid(rm, tx, tz, 1.5, 1.0, 1.1); blob(rm, tx, tz, 2.2, 1.8);
+  put(rm, wallTV(1.6), rm.x0, rm.cz, Math.PI);   // 서쪽 벽 대형 화면(대기 붉은 점)
+  lights(rm, 3, 2, CEIL_CLASS, 1);
+}
+
+/** 교직원 휴게실(2f-lounge-m/f): 창 아래 소파(개어 둔 담요)·낮은 탁자·러그, 한쪽 벽에 정수기·전자레인지 올린 장·작은 냉장고, 반대쪽 구석 옷걸이. 여는 좌우 거울, 소파 색만 다르다 */
+function buildLoungeRoom(rm: Rm): void {
+  const male = rm.r.id === '2f-lounge-m', sg = male ? 1 : -1, S = rm.z1, ry = male ? 0 : Math.PI;
+  const wx = (off: number): number => (sg > 0 ? rm.x1 - off : rm.x0 + off);
+  const sofaCol = male ? 0x4e6070 : 0x7a5a64, sofaC = male ? 0x62788a : 0x94707c;
+  sq(rm, 2.6, 0.012, 1.8, rm.cx, 0, S - 1.4, male ? 0x4a5a4e : 0x7a6258); sq(rm, 2.45, 0.014, 1.65, rm.cx, 0, S - 1.4, male ? 0x6a7a6c : 0x9a8070);   // 러그
+  put(rm, sofa(1.9, sofaCol, sofaC), rm.cx, S - 0.45, face(0, -1));
+  solid(rm, rm.cx, S - 0.45, 1.9, 0.78, 0.85);
+  sq(rm, 0.5, 0.07, 0.38, rm.cx - 0.5, 0.41, S - 0.52, male ? 0xc8a878 : 0xa8c0b0); sq(rm, 0.5, 0.012, 0.05, rm.cx - 0.5, 0.48, S - 0.52, male ? 0x8a6a4a : 0x6a8a7a);   // 개어 둔 담요
+  put(rm, lowTable(1.0, 0.55, 0xb08a60, 0x8c6c4a), rm.cx, S - 1.75, Math.PI / 2);
+  solid(rm, rm.cx, S - 1.75, 1.0, 0.55, 0.45); blob(rm, rm.cx, S - 1.2, 2.6, 1.8);
+  // 가전 벽: 정수기(구석) · 낮은 장(전자레인지·포트·머그) · 작은 냉장고
+  put(rm, waterPurifier(), wx(0.24), S - 0.45, ry); solid(rm, wx(0.24), S - 0.45, 0.4, 0.36, 1.0);
+  blk(rm, 0.5, 0.85, 1.3, wx(0.3), 0, S - 1.55, 0xc9b79a, 0x9c8a6c); blk(rm, 0.54, 0.03, 1.34, wx(0.3), 0.85, S - 1.55, 0x6a5a4a);
+  solid(rm, wx(0.3), S - 1.55, 0.55, 1.3, 0.9);
+  put(rm, microwave(), wx(0.3), S - 1.2, ry, 0.88);
+  put(rm, mugTray(), wx(0.3), S - 1.95, ry, 0.88);
+  put(rm, miniFridge(), wx(0.3), S - 2.75, ry); solid(rm, wx(0.3), S - 2.75, 0.55, 0.55, 0.9);
+  put(rm, coatStand(male ? 0x3a4a5a : 0x8a4a5a), sg > 0 ? rm.x0 + 0.45 : rm.x1 - 0.45, 4.7); solid(rm, sg > 0 ? rm.x0 + 0.45 : rm.x1 - 0.45, 4.7, 0.4, 0.4, 1.0);
+  lights(rm, 1, 2, CEIL_CLASS, 1);
+}
+
+/** 교직원 회의실(2f-meeting, 북쪽 줄): 긴 회의 탁자(생수병 줄·자료 묶음) + 회색 사무 의자 8, 북쪽 벽 지우다 만 화이트보드, 동쪽 벽 TV */
+function buildMeetingRoom(rm: Rm): void {
+  const N = rm.z0, tz = rm.cz - 0.4, tLen = 3.8, tDep = 1.1;
+  put(rm, confTable(tLen, tDep), rm.cx, tz, Math.PI / 2);
+  solid(rm, rm.cx, tz, tLen, tDep, 0.8); blob(rm, rm.cx, tz, 4.6, 2.2);
+  const ch: Xf[] = [];
+  for (const k of [-1, 0, 1]) { ch.push({ x: rm.cx + k * 1.2, y: rm.base, z: tz + 0.95, ry: face(0, -1) }); ch.push({ x: rm.cx + k * 1.2, y: rm.base, z: tz - 0.95, ry: face(0, 1) }); }
+  ch.push({ x: rm.cx - 2.35, y: rm.base, z: tz, ry: face(1, 0) }); ch.push({ x: rm.cx + 2.35, y: rm.base, z: tz, ry: face(-1, 0) });
+  inst(rm, officeChair(), ch);
+  for (const c of ch) solid(rm, c.x, c.z, 0.6, 0.6, 1.05);
+  for (let k = 0; k < 5; k++) put(rm, P.bottle(), rm.cx - 1.5 + k * 0.75, tz, 0, 0.775);                 // 줄지은 생수병(한 가지)
+  for (const k of [-1, 0, 1]) for (const s of [-1, 1]) sq(rm, 0.3, 0.02 + ((k + 1 + (s > 0 ? 1 : 0)) % 2) * 0.012, 0.22, rm.cx + k * 1.2, 0.775, tz + s * 0.32, 0xf1ede2);   // 자리마다 회의 자료 묶음
+  put(rm, whiteboard(2.4, 1.0, 'erased'), rm.cx, N, face(0, 1));
+  put(rm, wallTV(1.4), rm.x1, tz, 0);
+  put(rm, P.clock(10, 10), rm.x0 + 0.01, tz, 0, 2.2);
+  put(rm, bigPlant(8), rm.x1 - 0.4, rm.z0 + 0.4); solid(rm, rm.x1 - 0.4, rm.z0 + 0.4, 0.44, 0.44, 0.9);
+  lights(rm, 2, 1, CEIL_CLASS, 1);
+}
+
+/** 평가관리실(2f-exam, 잠김): 안은 비우고, 복도 쪽 벽(문 옆)에 번호키 도어락(빨간 점) + 출입 금지 판 */
+function buildExamRoom(rm: Rm): void {
+  const d = rm.r.doors[0];
+  if (d) P.place(rm.ch.batch, doorLockSign(), d.pos.x - 0.75, rm.ctx.FY, rm.r.rect.z1 + T / 2, face(0, 1));
+  lights(rm, 1, 1, CEIL_CLASS, 1);
+}
+
+const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
+  '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': buildLoungeRoom, '2f-lounge-f': buildLoungeRoom, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
+};
+/** office 줄에서 buildOffice 가 id 로 나누는 방 */
+const OFFICE_DECOR = ['2f-g1-office', '2f-g2-office'];
+/** 방 id 별 전용 꾸밈이 있는 방 전부(roomDecor.ts 의 'done' 과 같아야 한다 — 단위 테스트) */
+export const DONE_ROOM_IDS: readonly string[] = [...Object.keys(ROOM_BUILDERS), ...OFFICE_DECOR];
+/** type 'room'/'locked' 방 중 id 전용 꾸밈이 있으면 꾸미고 true, 없으면 false(옛 일반 방 꾸밈으로) */
+export function buildDecoratedRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boolean {
+  const f = ROOM_BUILDERS[r.id];
+  if (!f) return false;
+  f(makeRm(ctx, ch, r));
+  return true;
 }
 
 /** 특별실이면 꾸미고 true. 그 밖(교실·화장실·일반 방·엘리베이터·잠긴 방)은 false */
