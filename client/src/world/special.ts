@@ -12,6 +12,7 @@ import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { partitionGeom } from './partition';
 import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
+import { officeInterior2F } from './holdOffice2f';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
@@ -134,7 +135,7 @@ function buildOffice(rm: Rm): void {
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}`, { x: rm.x0 + 0.7, z: rm.cz - 1.5, r: 2.2 });
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}|clue`, { x: rm.x0 + 0.7, z: rm.cz + 1.6, r: 2.2 });
     const cal = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({
-      map: textTexture([{ text: '12월', x: 128, y: 44, size: 50, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => ({ text: String(r * 7 + c + 1 > 31 ? '' : r * 7 + c + 1), x: 22 + c * 34, y: 100 + r * 44, size: 24, color: c === 0 ? '#c4452f' : '#2a2e35' })))], 256, 300, '#f4f0e4'), roughness: 0.9, color: 0xbab6aa,
+      map: textTexture([{ text: '11월', x: 128, y: 44, size: 50, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => ({ text: String(r * 7 + c + 1 > 30 ? '' : r * 7 + c + 1), x: 22 + c * 34, y: 100 + r * 44, size: 24, color: c === 0 ? '#c4452f' : '#2a2e35' })))], 256, 300, '#f4f0e4'), roughness: 0.9, color: 0xbab6aa,
     }));
     cal.position.set(rm.x0 + 0.03, rm.base + 1.6, rm.cz + 1.6); cal.rotation.y = Math.PI / 2;
   {   // 잡힌 학생의 단서: 날짜에 빨간 동그라미(T4-2-2). 기본 그림은 복사해 두고 지울 때 되돌린다
@@ -146,7 +147,7 @@ function buildOffice(rm: Rm): void {
         g.putImageData(plain, 0, 0);
         g.strokeStyle = '#c4452f'; g.lineWidth = 3.5;
         for (const d of days) {
-          if (d < 1 || d > 31) continue;
+          if (d < 1 || d > 30) continue;   // 11월(게임 날짜 11/26, Q-19)
           const r = Math.floor((d - 1) / 7), c = (d - 1) % 7;
           g.beginPath(); g.ellipse(22 + c * 34, 100 + r * 44, 17, 14, -0.15, 0, Math.PI * 2); g.stroke();
         }
@@ -758,7 +759,7 @@ function buildHoldOffice(room: Rm): void {
     // 잡힌 학생의 단서 = 그 날짜에 빨간 동그라미(rm.ctx.calendar). 기본 그림은 복사해 두고 지울 때 되돌린다
     {
       const S = 2;   // 512×600 캔버스(동그라미·숫자가 흐려지지 않게)
-      const calTex = textTexture([{ text: '12월', x: 128 * S, y: 44 * S, size: 50 * S, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((cc) => ({ text: String(r * 7 + cc + 1 > 31 ? '' : r * 7 + cc + 1), x: (22 + cc * 34) * S, y: (100 + r * 44) * S, size: 24 * S, color: cc === 0 ? '#c4452f' : '#2a2e35' })))], 256 * S, 300 * S, '#f4f0e4');
+      const calTex = textTexture([{ text: '11월', x: 128 * S, y: 44 * S, size: 50 * S, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((cc) => ({ text: String(r * 7 + cc + 1 > 30 ? '' : r * 7 + cc + 1), x: (22 + cc * 34) * S, y: (100 + r * 44) * S, size: 24 * S, color: cc === 0 ? '#c4452f' : '#2a2e35' })))], 256 * S, 300 * S, '#f4f0e4');
       calTex.anisotropy = 4;
       const cal = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({ map: calTex, roughness: 0.9, color: 0xbab6aa }));
       cal.position.set(rm.x1 - 0.035, rm.base + 1.56, kz + 0.05); cal.rotation.y = -Math.PI / 2;
@@ -771,7 +772,7 @@ function buildHoldOffice(room: Rm): void {
           g.putImageData(plain, 0, 0);
           g.strokeStyle = '#c4452f'; g.lineWidth = 4 * S; g.lineCap = 'round';
           for (const d of days) {
-            if (d < 1 || d > 31) continue;
+            if (d < 1 || d > 30) continue;   // 11월(게임 날짜 11/26, Q-19)
             const r = Math.floor((d - 1) / 7), cc = (d - 1) % 7;
             g.beginPath(); g.ellipse((22 + cc * 34) * S, (100 + r * 44) * S, 17 * S, 15 * S, -0.15, 0.2, Math.PI * 2.08); g.stroke();   // 펜으로 한 번에 그린 동그라미(끝이 살짝 겹침)
           }
@@ -808,8 +809,10 @@ function buildHoldOffice(room: Rm): void {
   };
   for (const xp of isl) strip(xp, zs[0]! - 0.6, zs[2]! + 0.6);
   const aisleX = [rm.x0 + (isl[0]! - 0.7 - rm.x0) / 2, ...isl.slice(1).map((x, i) => (x + isl[i]!) / 2), (isl[isl.length - 1]! + lounge0) / 2 + 0.3];
-  for (const x of aisleX) for (const z of [rm.z0 + 0.75, rm.cz, rm.z1 - 0.9]) down(x, z);
+  const real2F = rm.ctx.floor.id === '2F';   // T5-17 ⑨: 복도 쪽 통로 위는 배플 천장(아래 officeInterior2F)이라 그 줄 다운라이트는 없다
+  for (const x of aisleX) for (const z of real2F ? [rm.cz, rm.z1 - 0.9] : [rm.z0 + 0.75, rm.cz, rm.z1 - 0.9]) down(x, z);
   if (seats.length) for (const dx of [-0.9, 0.9]) for (const dz of [-1.1, 1.1]) down(c.x + dx, c.z + dz);
+  if (real2F) tubes.push(...officeInterior2F(rm, { isl, zs, lounge0 }));
   const g = mergeAll([...tubes, ...shades]);
   if (g) { const m = new THREE.Mesh(g, rm.ctx.M.officeGlow); m.name = `${rm.r.id}-warmglow`; rm.ch.innerGroup.add(m); }
   // 문 안쪽 위: 복도에서 다가가면 이 점광이 문 유리·문틈·복도 벽과 천장을 호박색으로 물들인다(새는 빛)

@@ -61,11 +61,12 @@ export function slidingWindow(w: number, h: number, frost = 0, deco = 0, seed = 
  * 글자 면은 놓는 쪽이 같은 아틀라스로 양면(±x)에 붙인다(signFace). 판 중심 = (0, 0, SIGN_OUT).
  */
 export const SIGN = { w: 0.36, h: 0.16, t: 0.03, out: 0.26 } as const;
-export function protrudingSign(): Part[] {
+/** plate = 판 색(기본 흰 판, 2층 교무 구역은 짙은 파랑 T5-17) */
+export function protrudingSign(plate: [number, number] = [0xf4f2ee, 0xe2dfd8]): Part[] {
   return [
     P('props', at(paint(rbox(0.03, 0.2, 0.1, 0.006), 0xd8dade), 0, 0, 0.015)),                                 // 벽 받침
     P('props', at(paint(box(0.02, 0.02, SIGN.out - SIGN.w / 2 + 0.02), 0xb8bcc2), 0, SIGN.h / 2 - 0.02, (SIGN.out - SIGN.w / 2) / 2 + 0.01)),   // 팔
-    P('props', at(paint(rbox(SIGN.t, SIGN.h + 0.02, SIGN.w + 0.02, 0.008), 0xf4f2ee, 0xe2dfd8), 0, 0, SIGN.out)),
+    P('props', at(paint(rbox(SIGN.t, SIGN.h + 0.02, SIGN.w + 0.02, 0.008), plate[0], plate[1]), 0, 0, SIGN.out)),
   ];
 }
 /** 팻말 글자 면 한 장(아틀라스 rows 줄 중 i번째). side = +1(+x 면) / -1(-x 면). 위치는 팻말 중심 기준 */

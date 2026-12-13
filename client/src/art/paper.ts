@@ -47,7 +47,7 @@ export function paperAtlas(): THREE.CanvasTexture {
   });
   // 2 급식 안내
   cell(2, (x, y) => {
-    text('12월 급식 안내', x + CW / 2, y + 34, 24);
+    text('11월 급식 안내', x + CW / 2, y + 34, 24);
     c.strokeStyle = grey; c.lineWidth = 2;
     for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) c.strokeRect(x + 18 + i * 44, y + 66 + j * 62, 44, 62);
     c.fillStyle = soft;

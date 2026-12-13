@@ -10,6 +10,7 @@ import type { FloorCtx } from './ctx';
 import { T } from './dims';
 import type { Interactable } from './types';
 import { glassDoorParts } from './partition';
+import { entryAtlasMaterial, entryDoorParts, officeDoorParts } from './floor2f';
 import { mergeAll } from './util';
 
 class Obj implements Interactable {
@@ -42,19 +43,28 @@ export function buildObjects(ctx: FloorCtx): Objects {
   // ---- 문짝(미닫이) 인스턴스: 몸체·유리 두 메시, 층의 모든 문 ----
   const leaves = ctx.doorLeaves.filter((l) => byId.has(l.id));
   const cur = leaves.map(() => 0), tgt = leaves.map(() => 0);
-  // 모양 세 가지: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts), 2 = 화장실 문(불투명, T3-49). 모양마다 몸체·유리 인스턴스 메시 한 쌍(유리 없는 모양은 몸체만)
-  const styleOf = leaves.map((l) => (l.style === 'glass' ? 1 : l.style === 'wc' ? 2 : 0));
-  interface LeafMesh { body: THREE.InstancedMesh; glass: THREE.InstancedMesh | null }
-  const meshes: (LeafMesh | null)[] = [0, 1, 2].map((k) => {
+  // 모양: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts), 2 = 화장실 문(불투명, T3-49), 3 = 2층 교무 구역 흰 문(좁은 세로 유리),
+  // 4 = 중앙교무실 유리문(밤색 틀 + 젖빛 시트 + '통' 종이, T5-17). 모양마다 재질 키별 인스턴스 메시(문짝 수만큼)
+  const STYLES = ['wood', 'glass', 'wc', 'office', 'entry'] as const;
+  const styleOf = leaves.map((l) => Math.max(0, STYLES.indexOf((l.style ?? 'wood') as typeof STYLES[number])));
+  interface LeafMesh { body: THREE.InstancedMesh; extra: THREE.InstancedMesh[] }
+  const partsOf = (k: number): P.Part[] => k === 1 ? glassDoorParts() : k === 2 ? P.wcDoor() : k === 3 ? officeDoorParts() : k === 4 ? entryDoorParts() : P.slidingDoor();
+  const meshes: (LeafMesh | null)[] = STYLES.map((_, k) => {
     const n = styleOf.filter((s) => s === k).length;
     if (!n) return null;
-    const parts = k === 1 ? glassDoorParts() : k === 2 ? P.wcDoor() : P.slidingDoor();
+    const parts = partsOf(k);
     const body = new THREE.InstancedMesh(P.mergeColored(parts.filter((p) => p.key === 'props')), M.props, n);
-    const gp = parts.filter((p) => p.key === 'glass');
-    const glass = gp.length ? new THREE.InstancedMesh(P.mergeColored(gp), M.glass, n) : null;
     body.castShadow = false; body.receiveShadow = true;
-    if (glass) glass.renderOrder = 2;
-    return { body, glass };
+    const extra: THREE.InstancedMesh[] = [];
+    for (const key of [...new Set(parts.map((p) => p.key))].filter((q) => q !== 'props')) {
+      const gp = parts.filter((p) => p.key === key);
+      const geo = key === 'entryPaper' ? gp[0]!.g : P.mergeColored(gp);
+      const mt = key === 'entryPaper' ? entryAtlasMaterial() : (M as unknown as Record<string, THREE.Material>)[key]!;
+      const im = new THREE.InstancedMesh(geo, mt, n);
+      im.castShadow = false; im.renderOrder = key === 'entryPaper' ? 3 : 2;
+      extra.push(im);
+    }
+    return { body, extra };
   });
   const mat = new THREE.Matrix4();
   // 보이는 범위의 문짝만 앞 칸으로 모아 그린다(slotOf[i] = 그 모양 메시의 인스턴스 칸, -1 = 안 그림)
@@ -65,21 +75,19 @@ export function buildObjects(ctx: FloorCtx): Objects {
     const l = leaves[i]!, m = meshes[styleOf[i]!]!, ry = l.ry ?? 0;
     mat.makeRotationY(ry);
     mat.setPosition(l.x + cur[i]! * Math.cos(ry), l.y ?? FY, l.z - cur[i]! * Math.sin(ry));
-    m.body.setMatrixAt(slot, mat); m.glass?.setMatrixAt(slot, mat);
+    m.body.setMatrixAt(slot, mat); for (const e of m.extra) e.setMatrixAt(slot, mat);
   };
   const pack = (camX: number, R: number): void => {
-    const n = [0, 0, 0];
+    const n = STYLES.map(() => 0);
     leaves.forEach((l, i) => { slotOf[i] = Math.abs(l.x - camX) < R ? n[styleOf[i]!]!++ : -1; });
     leaves.forEach((_, i) => writeLeaf(i));
     meshes.forEach((m, k) => {
       if (!m) return;
-      m.body.count = n[k]!;
-      m.body.instanceMatrix.needsUpdate = true;
-      if (m.glass) { m.glass.count = n[k]!; m.glass.instanceMatrix.needsUpdate = true; }
+      for (const im of [m.body, ...m.extra]) { im.count = n[k]!; im.instanceMatrix.needsUpdate = true; }
     });
   };
   // 처음 칸 배정: 모양별로 차례대로
-  { const n = [0, 0, 0]; leaves.forEach((_, i) => { slotOf[i] = n[styleOf[i]!]!++; }); }
+  { const n = STYLES.map(() => 0); leaves.forEach((_, i) => { slotOf[i] = n[styleOf[i]!]!++; }); }
   leaves.forEach((l, i) => {
     const st = byId.get(l.id)!.state;
     tgt[i] = st === 'open' ? l.slide : 0; cur[i] = tgt[i]!;
@@ -89,7 +97,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
   for (const m of meshes) {
     if (!m) continue;
     // 문짝은 층 전체에 퍼져 있어 한 덩어리로 컬링하면 비효율이지만 수가 적다(26개 × 약 550삼각형)
-    for (const im of m.glass ? [m.body, m.glass] : [m.body]) {
+    for (const im of [m.body, ...m.extra]) {
       im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.frustumCulled = false;
       ctx.group.add(im);
     }
@@ -166,14 +174,14 @@ export function buildObjects(ctx: FloorCtx): Objects {
   return {
     list, byId, setState, lit, pack,
     update(dt) {
-      const dirty = [false, false];
+      const dirty = STYLES.map(() => false);
       for (let i = 0; i < leaves.length; i++) {
         const d = tgt[i]! - cur[i]!;
         if (Math.abs(d) < 1e-4) continue;
         cur[i] = cur[i]! + Math.sign(d) * Math.min(Math.abs(d), SLIDE_SPEED * dt);
         writeLeaf(i); dirty[styleOf[i]!] = true;
       }
-      meshes.forEach((m, k) => { if (m && dirty[k]) { m.body.instanceMatrix.needsUpdate = true; if (m.glass) m.glass.instanceMatrix.needsUpdate = true; } });
+      meshes.forEach((m, k) => { if (m && dirty[k]) for (const im of [m.body, ...m.extra]) im.instanceMatrix.needsUpdate = true; });
     },
   };
 }

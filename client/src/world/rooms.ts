@@ -62,7 +62,7 @@ function getBoardMats(): THREE.MeshStandardMaterial[] {
   };
   boardMats = [
     mk([
-      { text: '12/12 (금)', x: 160, y: 70, size: 44, color: 'rgba(240,240,230,0.9)', font: pen },
+      { text: '11/26 (목)', x: 160, y: 70, size: 44, color: 'rgba(240,240,230,0.9)', font: pen },
       { text: '수행평가 D-3 !!', x: 640, y: 150, size: 78, color: 'rgba(242,240,232,0.92)', font: pen, rot: -0.04 },
       { text: '야자 끝나고 교무실 들르기', x: 600, y: 250, size: 46, color: 'rgba(255,214,120,0.85)', font: pen, rot: -0.02 },
       { text: '주번: 칠판 지우기', x: 1040, y: 320, size: 34, color: 'rgba(240,240,230,0.6)', font: pen },

@@ -35,12 +35,65 @@ function glow(color: number, k: number, fog = true): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: c, fog });
 }
 
+/** 작은 반복 무늬 캔버스(T5-17, 2층 실제 사진의 바닥·벽지). 노드 테스트(document 없음)에서는 null → 단색 */
+function patternTexture(px: number, draw: (g: CanvasRenderingContext2D, n: number) => void): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  draw(g, px);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+/** 돌기 고무 타일(계단참·교무실 앞 로비): 한 장 0.5m 에 동그란 돌기 10×10 */
+function rubberDots(): THREE.Texture | null {
+  return patternTexture(160, (g, n) => {
+    g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, n, n);
+    const s = n / 10;
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+      const x = (i + 0.5) * s, y = (j + 0.5) * s;
+      g.fillStyle = '#a9adb3'; g.beginPath(); g.arc(x + 0.9, y + 1.1, s * 0.3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#dfe1e4'; g.beginPath(); g.arc(x - 0.3, y - 0.3, s * 0.27, 0, Math.PI * 2); g.fill();
+    }
+  });
+}
+/** 은은한 잎 무늬 흰 벽지(2층 교무 구역 복도 벽): 한 장 0.8m */
+function leafPaper(): THREE.Texture | null {
+  return patternTexture(256, (g, n) => {
+    g.fillStyle = '#f7f5ef'; g.fillRect(0, 0, n, n);
+    const leaf = (x: number, y: number, r: number, a: number) => {
+      g.save(); g.translate(x, y); g.rotate(a);
+      g.fillStyle = 'rgba(186,180,160,0.07)'; g.beginPath(); g.ellipse(0, 0, r, r * 0.42, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(170,164,144,0.1)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke();
+      g.restore();
+    };
+    for (const [x, y, r, a] of [[40, 50, 13, 0.6], [150, 30, 11, -0.5], [210, 120, 14, 1.1], [90, 150, 12, -0.9], [30, 215, 11, 0.3], [180, 220, 13, -0.2], [120, 90, 9, 2.2], [235, 40, 10, 1.6], [60, 110, 9, -1.4]] as const)
+      for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) leaf(x + dx, y + dy, r, a);
+  });
+}
+/** 큰 포세린 타일 줄눈(교무실 바닥, 0.6×1.2m 판): 한 장 1.2m, 색은 정점색(책상 구역 베이지 · 통로 짙은 회색) */
+function tileGrout(): THREE.Texture | null {
+  return patternTexture(256, (g, n) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, n, n);
+    g.fillStyle = 'rgba(0,0,0,0.035)';
+    for (let i = 0; i < 400; i++) g.fillRect((i * 97) % n, (i * 57) % n, 2, 2);
+    g.fillStyle = '#9d978c'; g.fillRect(0, 0, n, 2); g.fillRect(0, 0, 2, n); g.fillRect(n / 2, 0, 2, n);
+  });
+}
+
 export function createMaterials() {
   const m = {
     wall: std(PAL.wall, 0.92, { pattern: 'paint', noise: 0.06, noiseScale: 0.9, contact: 0.4 }),
     wainscot: std(PAL.wainscot, 0.55, { pattern: 'panel', noise: 0.06, contact: 0.3 }),
     floorWood: std(PAL.floorClass, 0.5, { pattern: 'planks', noise: 0.1, noiseScale: 0.7, rough: 0.3 }),
     floorCorr: std(PAL.floorCorr, 0.6, { pattern: 'terrazzo', noise: 0.1, noiseScale: 0.5, rough: 0.5 }),
+    /** 2층 복도(T5-17, SPACES '2층 복도'): 윤이 나는 회갈색 점박이 타일 — 같은 테라조 무늬, 따뜻한 회갈색 + 낮은 거칠기(달빛·손전등이 길게 비친다) */
+    floorCorr2: std(0xb4a593, 0.3, { pattern: 'terrazzo', noise: 0.12, noiseScale: 0.5, rough: 0.35 }),
+    /** 돌기 고무 타일(계단참·교무실 앞 로비, T5-17): 밝은 회색 + 동그란 돌기, 무광 */
+    rubber: std(0xd2d5d8, 0.82, { pattern: 'none', noise: 0.05, noiseScale: 2, contact: 0 }, { map: rubberDots() }),
+    /** 잎 무늬 흰 벽지(2층 교무 구역 복도 벽, T5-17) */
+    wallLeaf: std(0xf2efe6, 0.9, { pattern: 'none', noise: 0.04, noiseScale: 0.9, contact: 0.4 }, { map: leafPaper() }),
+    /** 교무실 바닥 큰 타일(T5-17 ⑨): 정점색 = 책상 구역 베이지 포세린 / 통로 짙은 회색 돌 무늬, 줄눈 텍스처 */
+    officeTile: std(0xffffff, 0.38, { pattern: 'none', noise: 0.07, noiseScale: 1.4, rough: 0.3, contact: 0 }, { vertexColors: true, map: tileGrout() }),
     /** 회색 카펫·무광 장판(자습실·에듀테크실). 결 없이 고운 얼룩만, 광택 없음 */
     carpet: std(PAL.carpet, 0.97, { pattern: 'none', noise: 0.12, noiseScale: 3.2, contact: 0 }),
     /** 교감실 흰 벽(T3-43). 무늬·결은 wall 과 같다 */
@@ -93,9 +146,11 @@ export function createMaterials() {
   // 벽은 그림자 지도에 양면을 그린다(T3-41): 기본(뒷면만)이면 방 쪽 면 깊이가 저장돼 bias(−0.0008 × 깊이 범위 ≈ 8cm)만큼
   // 벽 밑·모서리로 달빛이 새어 바닥에 흰 줄이 났다. 양면이면 바깥 면이 가려 벽 두께(18cm)가 여유가 된다. 드로콜·삼각형 변화 없음
   for (const k of ['wall', 'wallWhite', 'wainscot', 'brick'] as const) m[k].shadowSide = THREE.DoubleSide;
+  // 캔버스 무늬 재질은 월드 좌표 UV(한 장 = m, geo.Batch 의 worldUV)
+  m.rubber.userData.tile = 0.5; m.wallLeaf.userData.tile = 0.8; m.officeTile.userData.tile = 1.2;
   // 타일 텍스처(docs/ASSETS.md 텍스처 표, Codex 생성 대기). 파일이 있으면 자동으로 입힌다. tile = 한 장이 덮는 m
   const TEX: [keyof typeof m, string, number][] = [
-    ['floorWood', 'tex-floor-wood.webp', 1.2], ['floorCorr', 'tex-floor-corridor.webp', 1.2],
+    ['floorWood', 'tex-floor-wood.webp', 1.2], ['floorCorr', 'tex-floor-corridor.webp', 1.2], ['floorCorr2', 'tex-floor-corridor.webp', 1.2],
     ['wall', 'tex-wall-paint.webp', 2.0], ['wallWhite', 'tex-wall-paint.webp', 2.0], ['ceiling', 'tex-wall-paint.webp', 2.0],
     ['wainscot', 'tex-wood-panel.webp', 1.0],
   ];

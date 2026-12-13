@@ -228,6 +228,8 @@ function uiText(): string {
     }
   }
   for (let c = 0x20; c < 0x7f; c++) s += String.fromCharCode(c);
+  // 월드 캔버스 글자 중 Sehwa 서체로 그리는 것(교무실 입구 종이·글자, T5-17)
+  s += '중앙교무실 학생 출입통제 -교무부- 11.17(화) ~ 12.15(화)';
   return s + '→←✓·–—…×◆~「」‘’“”○●';
 }
 

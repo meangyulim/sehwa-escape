@@ -15,6 +15,16 @@ import { box, rbox, paint, at, textTexture } from '../art/geo';
 import * as P from '../art/props';
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_SHAFT, STEPS, TREAD } from './dims';
+import { floorExtent } from '@sehwa/shared/layout';
+
+/** 중앙계단(층 가운데에 가장 가까운 계단): 계단참 청록 사선 칠 + 큰 흰 층 숫자 + 베이지 디딤판·남색 모서리 + 돌기 고무 타일(T5-17, SPACES '중앙계단 2층 계단참').
+ *  모든 층이 같은 방식으로 그 층 숫자를 단다(가정 — REVIEW_QUEUE R-11) */
+function isCentral(ctx: FloorCtx, s: StairInfo): boolean {
+  const mid = floorExtent(ctx.floor) / 2;
+  const best = [...ctx.floor.stairs].sort((a, c) => Math.abs((a.x0 + a.x1) / 2 - mid) - Math.abs((c.x0 + c.x1) / 2 - mid))[0];
+  return !!best && Math.abs((best.x0 + best.x1) / 2 - s.cx) < 0.01;
+}
+const BEIGE = 0xd9ccb0, BEIGE_D = 0xb9ab8e, NAVY = 0x22305a, MINT = 0xa9ddd2, TEAL = 0x1f7f7c;
 
 export interface StairInfo {
   x0: number; x1: number; z0: number; z1: number;
@@ -78,16 +88,22 @@ export function stairLinkRel(s: StairInfo, x: number, z: number, rel: number): '
 export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel: string, up: string, down: string, hasMezz: boolean): void {
   const { FY, Y } = ctx;
   const b = ch.batch;
-  const { x0, x1, cx, zE0, zE1, rise, tread, steps, dy } = info;
+  const { x0, x1, cx, zE0, zE1, rise, steps, dy } = info;
+  const treadD = info.tread;
   const zN = info.z0, zS = info.z1;
   const hw = (x1 - x0) / 2 - 0.06;                  // 한쪽 계단 폭
   const xW = x0 + hw / 2, xE = x1 - hw / 2;
   const zMid = (zE0 + zE1) / 2, runL = zE0 - zE1;
   const pitTop = -2 * dy;                            // 구덩이 바닥(아래 층 바닥) 높이
+  const central = isCentral(ctx, info);
+  const fk = ctx.floor.id === '2F' ? 'floorCorr2' : 'floorCorr';   // 입구 바닥 = 그 층 복도 바닥
+  const landKey = central ? 'rubber' : 'floorCorr', entryKey = central ? 'rubber' : fk;
+  /** 디딤판·챌판: 중앙계단은 밝은 베이지(정점색), 그 밖은 복도 바닥 재질 */
+  const tread = (g: THREE.BufferGeometry, top = true) => central ? b.add('props', paint(g, top ? BEIGE : BEIGE_D, BEIGE_D)) : b.add('floorCorr', g);
 
   // 천장 · 입구 구역 바닥
   b.add('ceiling', at(box(x1 - x0, 0.12, zS - zN), cx, Y(CEIL_SHAFT) + 0.06, (zN + zS) / 2));
-  b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY - 0.05, (zS + zE0) / 2));
+  b.add(entryKey, at(box(x1 - x0, 0.1, zS - zE0), cx, FY - 0.05, (zS + zE0) / 2));
 
   // 중앙 벽(두 계단 사이): 구덩이 바닥부터 천장까지
   const wallBot = info.hasDown ? FY + pitTop : FY - 0.3;
@@ -106,24 +122,25 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   /** 올라가는 쪽(북쪽으로 갈수록 높아짐)과 내려가는 쪽 얇은 계단. y0 = 계단이 시작하는 바닥 높이(층 바닥 기준), dir +1 = 북쪽으로 오르막 */
   const thinFlight = (xc: number, y0: number, dir: 1 | -1): void => {
     for (let i = 0; i < steps; i++) {
-      const top = y0 + dir * rise * (i + 1), zc = zE0 - tread * (i + 0.5);
-      b.add('floorCorr', at(box(wTread, 0.1, tread), xc, FY + top - 0.05, zc));
-      const zf = dir > 0 ? zE0 - tread * i : zE0 - tread * (i + 1);   // 올라가는 쪽은 남쪽 끝, 내려가는 쪽은 북쪽 끝에 챌판
-      b.add('floorCorr', at(box(wTread, rise, 0.03), xc, FY + top + (dir > 0 ? -rise / 2 : rise / 2), zf));
-      // 내려가는 계단은 위에서 보면 윗면만 보여 평평한 어두운 바닥 같다 — 단 모서리에 밝은 미끄럼 방지 띠를 둬 읽히게 한다(T3-37)
-      if (dir < 0) b.add('props', at(paint(box(wTread, 0.02, 0.05), 0x9aa0a8), xc, FY + top + 0.005, zf + 0.03));
+      const top = y0 + dir * rise * (i + 1), zc = zE0 - treadD * (i + 0.5);
+      tread(at(box(wTread, 0.1, treadD), xc, FY + top - 0.05, zc));
+      const zf = dir > 0 ? zE0 - treadD * i : zE0 - treadD * (i + 1);   // 올라가는 쪽은 남쪽 끝, 내려가는 쪽은 북쪽 끝에 챌판
+      tread(at(box(wTread, rise, 0.03), xc, FY + top + (dir > 0 ? -rise / 2 : rise / 2), zf), false);
+      // 내려가는 계단은 위에서 보면 윗면만 보여 평평한 어두운 바닥 같다 — 단 모서리에 밝은 미끄럼 방지 띠를 둬 읽히게 한다(T3-37). 중앙계단은 남색 논슬립
+      if (dir < 0) b.add('props', at(paint(box(wTread, 0.02, 0.05), central ? NAVY : 0x9aa0a8), xc, FY + top + 0.005, zf + 0.03));
+      else if (central) b.add('props', at(paint(box(wTread, 0.02, 0.05), NAVY), xc, FY + top + 0.005, zf - 0.025));
     }
   };
   // 올라가는 서쪽 W(F): 속이 찬 계단(걷는 계단)
   if (info.hasUp) {
     for (let i = 0; i < steps; i++) {
-      const z = zE0 - tread * (i + 0.5), top = rise * (i + 1);
-      b.add('floorCorr', at(box(wTread, top, tread), xW, FY + top / 2, z));
-      b.add('props', at(paint(box(wTread, 0.02, 0.04), 0x4a5058), xW, FY + top + 0.005, z + tread / 2 - 0.02));
+      const z = zE0 - treadD * (i + 0.5), top = rise * (i + 1);
+      tread(at(box(wTread, top, treadD), xW, FY + top / 2, z));
+      b.add('props', at(paint(box(wTread, 0.02, 0.04), central ? NAVY : 0x4a5058), xW, FY + top + 0.005, z + treadD / 2 - 0.02));
     }
-    b.add('floorCorr', at(box(x1 - x0, 0.12, zE1 - zN), cx, FY + dy - 0.06, (zE1 + zN) / 2));                          // 위 층참(폭 전체)
+    b.add(landKey, at(box(x1 - x0, 0.12, zE1 - zN), cx, FY + dy - 0.06, (zE1 + zN) / 2));                          // 위 층참(폭 전체)
     thinFlight(xE, 2 * dy, -1);                                                                                         // E(F): 위층 입구(+3.6)로 내려가는 쪽
-    b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY + 2 * dy - 0.05, (zS + zE0) / 2));                       // 위층 입구 바닥
+    b.add(entryKey, at(box(x1 - x0, 0.1, zS - zE0), cx, FY + 2 * dy - 0.05, (zS + zE0) / 2));                       // 위층 입구 바닥
   } else {
     // 올라가는 계단 없음(맨 위층, T3-51): 서쪽 반쪽 입구를 천장까지 벽으로 막는다 — 밟고 들어가 떨어지는 길도, 위로 가는 계단도 없다
     b.add('wall', at(box(cx - x0, Y(CEIL_SHAFT) + 0.06 - FY, T), (x0 + cx) / 2, (FY + Y(CEIL_SHAFT) + 0.06) / 2, zE0 - T / 2));
@@ -132,20 +149,20 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   // 내려가는 동쪽 E(F-1)
   if (info.hasDown) {
     thinFlight(xE, 0, -1);
-    b.add('floorCorr', at(box(x1 - x0, 0.12, zE1 - zN), cx, FY - dy - 0.06, (zE1 + zN) / 2));                          // 아래 층참(폭 전체)
+    b.add(landKey, at(box(x1 - x0, 0.12, zE1 - zN), cx, FY - dy - 0.06, (zE1 + zN) / 2));                          // 아래 층참(폭 전체)
     thinFlight(xW, -2 * dy, 1);                                                                                         // W(F-1)
-    b.add('floorCorr', at(box(x1 - x0, 0.1, zS - zE0), cx, FY + pitTop - 0.05, (zS + zE0) / 2));                        // 아래층 입구 바닥
+    b.add(entryKey, at(box(x1 - x0, 0.1, zS - zE0), cx, FY + pitTop - 0.05, (zS + zE0) / 2));                        // 아래층 입구 바닥
   } else {
-    b.add('floorCorr', at(box(wTread, 0.1, zE0 - zN), xE, FY - 0.05, (zE0 + zN) / 2));                                  // 내려가는 계단 없음: 평평
+    b.add(landKey, at(box(wTread, 0.1, zE0 - zN), xE, FY - 0.05, (zE0 + zN) / 2));                                  // 내려가는 계단 없음: 평평
   }
 
   // 난간: 중앙 벽 양쪽과 바깥벽 쪽에 경사를 따라가는 손잡이
-  const ang = Math.atan2(rise, tread), len = Math.hypot(runL, rise * steps);
+  const ang = Math.atan2(rise, treadD), len = Math.hypot(runL, rise * steps);
   const rail = (x: number, y0: number, dir: 1 | -1): void => {
     const g = rbox(0.05, 0.045, len, 0.012); g.rotateX(dir > 0 ? ang : -ang);
     b.add('metal', g.translate(x, FY + y0 + dir * dy / 2 + 0.92, zMid));
     // 공중에 떠 보이지 않게 난간 기둥(3칸마다)
-    for (let i = 1; i < steps; i += 3) b.add('metal', at(box(0.04, 1.0, 0.04), x, FY + y0 + dir * rise * (i + 0.5) + 0.42, zE0 - tread * (i + 0.5)));
+    for (let i = 1; i < steps; i += 3) b.add('metal', at(box(0.04, 1.0, 0.04), x, FY + y0 + dir * rise * (i + 0.5) + 0.42, zE0 - treadD * (i + 0.5)));
   };
   if (info.hasUp) { rail(cx - 0.1, 0, 1); rail(x0 + 0.06, 0, 1); rail(cx + 0.1, 2 * dy, -1); rail(x1 - 0.06, 2 * dy, -1); }
   if (info.hasDown) { rail(cx + 0.1, 0, -1); rail(x1 - 0.06, 0, -1); rail(cx - 0.1, -2 * dy, 1); rail(x0 + 0.06, -2 * dy, 1); }
@@ -187,13 +204,15 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     }
     // 내려가는 단 윗면: 아래 층참 빛이 단 끝(모서리)에 맺힌다. 아래로 갈수록 밝고, 단마다 모서리가 밝아 톱니처럼 읽힌다
     for (let i = 0; i < steps; i++) {
-      const k = 0.35 + 0.65 * ((i + 1) / steps), top = -rise * (i + 1), zc = zE0 - tread * (i + 0.5);
-      const g = new THREE.PlaneGeometry(hw - 0.1, tread - 0.02).rotateX(-Math.PI / 2);
+      const k = 0.35 + 0.65 * ((i + 1) / steps), top = -rise * (i + 1), zc = zE0 - treadD * (i + 0.5);
+      const g = new THREE.PlaneGeometry(hw - 0.1, treadD - 0.02).rotateX(-Math.PI / 2);
       const uv = g.getAttribute('uv');
       for (let j = 0; j < uv.count; j++) uv.setY(j, uv.getY(j) > 0.5 ? k : 0.3 * k);   // v 1 = 북쪽(아래 단 쪽) 모서리
       ctx.stairGlow.push(g.translate(xE, Y(top) + 0.006, zc));
     }
   }
+
+  if (central) centralStairPaint(ctx, ch, info, floorLabel, up, down);
 
   // 층 표시판(복도 쪽 벽면)
   const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: info.hasUp ? `↑ ${up}   ↓ ${down}` : `↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
@@ -203,4 +222,107 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
 
   ctx.stairs.push(info);
   void PAL;
+}
+
+/** 중앙계단 벽 칠(T5-17): 계단 기울기를 따라가는 민트 판 + 그 위 청록 띠, 층참 뒷벽의 큰 청록 사선 면, 큰 흰 층 숫자.
+ *  한 층 월드가 보여 주는 계단 통로(아래층 입구 ~ 위층 입구)를 모두 칠한다 — 위·아래 층 월드와 같은 높이에 같은 무늬가 오도록 높이 L(층 바닥) 기준 반복 */
+function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, up: string, down: string): void {
+  const b = ch.batch, { x0, x1, zE0, zE1, dy } = s, zN = s.z0, zS = s.z1;
+  const FY = ctx.FY, H = 3.6;
+  const xW = x0 + T / 2 + 0.004, xE = x1 - T / 2 - 0.004, zB = zN + T / 2 + 0.004;
+  /** 옆벽 판(벽 면 x, 벽 안쪽을 보는 방향 nx): (z, y) 꼭짓점 다각형 */
+  const sidePoly = (x: number, nx: 1 | -1, pts: [number, number][], col: number) => {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))));
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) { const u = pos.getX(i), v = pos.getY(i); pos.setXYZ(i, x, v, u); }
+    b.add('props', paint(fixWinding(g, nx), col));
+  };
+  /** 계단 한 줄(입구 L → 층참 Lz)을 따라가는 민트 판(높이 1.0) + 청록 띠(0.14) */
+  const flight = (x: number, nx: 1 | -1, L: number, Lz: number) => {
+    const top = (z: number) => (z >= zE0 ? L : z <= zE1 ? Lz : L + (Lz - L) * (zE0 - z) / (zE0 - zE1)) + 1.0;
+    const zs = [zS - T / 2, zE0, zE1, zN + T / 2];
+    const bottom = zs.map((z) => [z, top(z) - 1.1] as [number, number]).reverse();
+    sidePoly(x, nx, [...zs.map((z) => [z, top(z)] as [number, number]), ...bottom], MINT);
+    sidePoly(x + nx * 0.001, nx, [...zs.map((z) => [z, top(z) + 0.14] as [number, number]), ...zs.map((z) => [z, top(z)] as [number, number]).reverse()], TEAL);
+  };
+  for (const k of [-1, 0, 1]) {
+    const L = FY + k * H;
+    flight(xW, 1, L, L + dy);   // 서쪽: 올라가는 계단
+    flight(xE, -1, L, L - dy);  // 동쪽: 내려가는 계단
+  }
+  // 층참 뒷벽(북쪽 벽 안쪽 면): 아래 민트 판(창 아래까지) + 동쪽 큰 청록 사선 면(창을 피해)
+  for (const land of [FY - dy, FY + dy, FY - dy - H, FY + dy + H]) {
+    const back = (pts: [number, number][], col: number, dz = 0) => {
+      const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+      b.add('props', paint(g.translate(0, 0, zB + dz), col));
+    };
+    back([[x0, land - 0.1], [x1, land - 0.1], [x1, land + 0.55], [x0, land + 0.55]], MINT);
+    back([[x0, land + 0.55], [x1, land + 0.55], [x1, land + 0.69], [x0, land + 0.69]], TEAL, 0.001);
+    back([[x1 - 1.15, land + 0.69], [x1 - T / 2, land + 0.69], [x1 - T / 2, land + 2.9]], TEAL, 0.001);
+  }
+  // 가운데 기둥(두 계단 사이 벽의 남쪽 끝 면): 청록
+  {
+    const yb = s.hasDown ? FY - 2 * dy : FY - 0.3;
+    b.add('props', paint(at(box(0.17, FY + CEIL_SHAFT - yb, 0.006), s.cx, (yb + FY + CEIL_SHAFT) / 2, zE0 + 0.024), TEAL));
+  }
+  // 큰 흰 층 숫자(높이 0.8m, 굵은 고딕): 층마다 입구 동쪽 벽 + 오르는 계단 위 서쪽 벽. 위·아래 층 것도 그 높이에 같이 그린다
+  const num = (l: string) => (l === '옥상' || !l ? '' : l.replace('F', ''));
+  const levels = [{ k: -1, t: num(down) }, { k: 0, t: num(own) }, { k: 1, t: s.hasUp ? num(up) : '' }].filter((q) => q.t);
+  const texts = [...new Set(levels.map((q) => q.t))];
+  if (!texts.length) return;
+  let tex: THREE.Texture | null = null;
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas'); cv.width = 128 * texts.length; cv.height = 152;
+    const g = cv.getContext('2d') as CanvasRenderingContext2D;
+    g.fillStyle = '#f6f6f2'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    texts.forEach((t, i) => { g.font = `900 ${t.length > 1 ? 104 : 136}px 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`; g.fillText(t, 64 + 128 * i, 82); });
+    const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4; tex = ct;
+  }
+  const geos: THREE.BufferGeometry[] = [];
+  const quad = (i: number, w: number, h: number) => {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, (i + uv.getX(j)) / texts.length);
+    return g;
+  };
+  for (const q of levels) {
+    const L = FY + q.k * H, i = texts.indexOf(q.t);
+    geos.push(quad(i, 0.62, 0.74).rotateY(-Math.PI / 2).translate(xE - 0.003, L + 1.45, (zS - T / 2 + zE0) / 2));   // 입구 옆 동쪽 벽(서쪽을 본다)
+    geos.push(quad(i, 0.62, 0.74).rotateY(Math.PI / 2).translate(xW + 0.003, L + 2.25, zE0 - 0.85));             // 오르는 계단 위 서쪽 벽(동쪽을 본다)
+  }
+  const merged = geos.length ? mergeGeo(geos) : null;
+  if (!merged) return;
+  const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.9, color: 0xdcdcd6, depthWrite: false }));
+  m.name = `stair-numbers-${own}`; m.renderOrder = 2;
+  ch.group.add(m);
+}
+
+/** ShapeGeometry 를 옆벽에 세웠을 때 앞면이 계단 쪽을 보도록 감기 방향을 맞춘다 */
+function fixWinding(g: THREE.BufferGeometry, n: 1 | -1): THREE.BufferGeometry {
+  g.computeVertexNormals();
+  const nr = g.getAttribute('normal') as THREE.BufferAttribute;
+  if (Math.sign(nr.getX(0)) !== n && g.index) {
+    const ix = g.index.array as Uint16Array | Uint32Array;
+    for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]!; ix[i + 1] = ix[i + 2]!; ix[i + 2] = t; }
+    g.index.needsUpdate = true;
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+function mergeGeo(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+  for (const g of gs) {
+    const base = pos.length / 3, gi = g.index!;
+    pos.push(...(g.getAttribute('position').array as Float32Array));
+    uv.push(...(g.getAttribute('uv').array as Float32Array));
+    nor.push(...(g.getAttribute('normal').array as Float32Array));
+    for (let i = 0; i < gi.count; i++) idx.push(base + gi.getX(i));
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
 }

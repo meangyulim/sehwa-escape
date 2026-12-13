@@ -19,6 +19,7 @@ import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './m
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
 import { buildPartition } from './partition';
+import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, buildEntrance, dressCorridor2F, signText2F, blueSignTexture } from './floor2f';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -139,7 +140,13 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const ch = chunkAt((x0 + x1) / 2);
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (r.dy !== undefined) continue;   // 반층 방은 mezz.ts 가 따로 만든다
-    if (r.type !== 'wc') {
+    if (r.type !== 'wc' && isHoldRoom(r.id) && floor.id === '2F') {
+      // 중앙교무실 바닥 두 가지(T5-17 ⑨): 복도 쪽 통로(약 1.3m) = 짙은 회색 돌 무늬 타일, 책상 구역 = 베이지·크림 큰 포세린 타일. 경계 직선
+      const za = z0 + T / 2 + 1.3;
+      ch.batch.add('officeTile', paint(at(box(w, 0.1, za - z0), cx, FY - 0.05, (z0 + za) / 2), 0x6e7072));
+      ch.batch.add('officeTile', paint(at(box(w, 0.1, z1 - za), cx, FY - 0.05, (za + z1) / 2), 0xe6dcc8));
+      ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
+    } else if (r.type !== 'wc') {
       ch.batch.add(r.type === 'study' || r.type === 'edutech' ? 'carpet' : 'floorWood', at(box(w, 0.1, d), cx, FY - 0.05, cz));
       ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
     }
@@ -200,7 +207,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   // ---- 복도 바닥·천장·형광등·유도등 ----
   for (const c of chunks) {
     const w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2;
-    c.batch.add('floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));
+    c.batch.add(is2F(ctx) ? 'floorCorr2' : 'floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));   // 2층: 회갈색 윤 타일(T5-17)
     c.batch.add('ceiling', at(box(w, 0.12, 3), cx, Y(CEIL_CORR) + 0.06, 0));
     for (let x = 2 + Math.ceil((c.x0 - 2) / 3.2) * 3.2; x < c.x1; x += 3.2) if (x > 1 && x < ext - 1) P.place(c.batch, P.fluorescent(1.25), x, Y(CEIL_CORR), 0);
   }
@@ -236,7 +243,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       ch.batch.add('props', at(paint(rbox(1.08, 0.08, T + 0.04, 0.01), PAL.frame), d.pos.x, Y(DOOR_H) + 0.04, wallZ));
     }
     if (r.type === 'wc') {
-      ctx.signs.push({ label: '화장실', x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI });
+      // 2층 교무 구역 화장실(남·여교사용)은 문 위 검정 사각 팻말(floor2f)로 — 돌출 '화장실' 팻말은 달지 않는다(T5-17)
+      if (!(is2F(ctx) && /wc-[mf]$/.test(r.id))) ctx.signs.push({ label: '화장실', x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI });
       // T3-49 ⑦: 화장실 입구도 문 사물(닫힘 = 길·시야를 막는다)이라 문짝을 그린다. 없으면 닫힌 문 너머 세면대가 보였다
       doors.forEach((d) => ctx.doorLeaves.push({ id: `${r.id}-door${r.doors.indexOf(d) + 1}`, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: 0.92, style: 'wc' }));
       continue;
@@ -247,19 +255,29 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI,
       });
     }
-    // 문짝(미닫이): 첫 문은 +x, 둘째 문은 -x 쪽으로 밀린다
-    doors.forEach((d, idx) => {
-      const id = `${r.id}-door${r.doors.indexOf(d) + 1}`;
-      ctx.doorLeaves.push({ id, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: (idx % 2 === 0 ? 1 : -1) * 0.92 });
-    });
     // 대기 방(교무실, T3-5): 시트지가 안쪽 호박색 불빛에 비쳐 빛나고(warmFrost), 복도 바닥·맞은편 벽에 빛이 샌다(decals warmSpill)
     const hold = isHoldRoom(r.id);
+    // 2층(T5-17): 중앙교무실 복도 입구 = 밤색 프레임 유리벽 + 미닫이 유리문(문 동작은 그대로), 교무 구역 방 문 = 흰 문 + 좁은 세로 유리
+    const entry = hold && is2F(ctx) && onSouth ? entryDoor(r) : null;
+    const office2F = is2F(ctx) && r.type !== 'classroom' && r.type !== 'computer';
+    // 문짝(미닫이): 첫 문은 +x, 둘째 문은 -x 쪽으로 밀린다
+    doors.forEach((d, idx) => {
+      const di = r.doors.indexOf(d), id = `${r.id}-door${di + 1}`;
+      const style = entry && entry.idx === di ? 'entry' as const : office2F ? 'office' as const : undefined;
+      ctx.doorLeaves.push({ id, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: (idx % 2 === 0 ? 1 : -1) * 0.92, ...(style ? { style } : {}) });
+    });
+    if (entry) {
+      const ep = entryPanes(entry.x);
+      ctx.addHole(wallZ, ep.x0, entry.x - 0.5, 0, DOOR_H);
+      ctx.addHole(wallZ, entry.x + 0.5, ep.x1, 0, DOOR_H);
+      buildEntrance(ctx, ch, entry.x);
+    }
     if (hold) ctx.warmSpill = { wins: [], doors: doors.map((d) => d.pos.x), wallZ, side };
     if (doors.length >= 2) {
-      const w0 = doors[0]!.pos.x + 0.75, w1 = doors[1]!.pos.x - 0.75;
+      const w0 = doors[0]!.pos.x + 0.75, w1 = entry ? entryPanes(entry.x).x0 - 0.25 : doors[1]!.pos.x - 0.75;
       if (w1 - w0 > 1.0) {
         ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1]);
-        const win = slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, hold ? 2 : 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60));
+        const win = entry ? woodInteriorWindow(w1 - w0, IWIN[1] - IWIN[0], 'warmFrost') : slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, hold ? 2 : 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60));
         if (hold) {
           for (const q of win) if (q.key === 'frost') q.key = 'warmFrost';
           ctx.warmSpill!.wins.push({ x0: w0, x1: w1, n: Math.max(2, Math.round((w1 - w0) / 0.95)) });
@@ -397,6 +415,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const plainRects = floor.rooms.filter((r) => isHoldRoom(r.id) || r.partition || floor.rooms.some((q) => q.partition?.to === r.id)).map((r) => r.rect);
   const plainAt = (x: number, z: number) => plainRects.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
   const wsSides = (sides: number[], probe: (s: number) => [number, number]) => sides.filter((s) => !plainAt(...probe(s)));
+  // 2층 교무 구역(대기 방 교무실 + 유리 칸막이로 이어진 교감실) 복도 벽 = 잎 무늬 벽지(T5-17)
+  const leafZone: [number, number][] = plainRects.map((q) => [q.x0, q.x1]);
   for (const [k, solids] of hLines) {
     const z = k / 100;
     const thick = zKey(z) === zKey(SOUTH_Z) ? T + 0.1 : T;
@@ -408,7 +428,15 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
         const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
         const ch = chunkAt(mid);
         for (const g of holedWall('x', s0 - 0.03, s1 + 0.03, z, 0, H + 0.06, thick, holesFor(z, s0, s1).map(([a, b, c, d]) => [a + 0.03, b + 0.03, c, d] as [number, number, number, number]))) ch.batch.add('wall', g.translate(0, FY, 0));
-        if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, wsSides([-1, 1], (sd) => [mid, z + sd * 0.4]), [], FY);
+        if (is2F(ctx) && (zKey(z) === zKey(1.5) || zKey(z) === zKey(-1.5))) {
+          // 2층(T5-17): 복도 쪽은 나무 허리판 대신 흰 벽 + 민트 걸레받이, 교무 구역(교무실·교감실 줄)은 잎 무늬 벽지
+          const south = zKey(z) === zKey(1.5), face = south ? z - T / 2 : z + T / 2, sd: 1 | -1 = south ? -1 : 1;
+          if (south) wainscot(ch.batch, 'x', s0, s1, z, wsSides([1], (q) => [mid, z + q * 0.4]), [], FY);
+          const hs = holesFor(z, s0, s1);
+          baseboard(ch.batch, FY, s0, s1, face, sd, hs.filter((h) => h[2] < 0.12).map(([a, b]) => [s0 + a, s0 + b] as [number, number]));
+          if (south && leafZone.some(([a, b]) => mid > a && mid < b)) leafOverlay(ch.batch, FY, s0, s1, face, sd, hs);
+        }
+        else if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, wsSides([-1, 1], (sd) => [mid, z + sd * 0.4]), [], FY);
         else if (zKey(z) === zKey(-1.5)) wainscot(ch.batch, 'x', s0, s1, z, [1], [], FY);
         else if (zKey(z) === zKey(SOUTH_Z)) wainscot(ch.batch, 'x', s0, s1, z, [-1], [], FY, 0.85);
       }
@@ -473,6 +501,13 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     if (!has) chunkAt(x).batch.add('wall', at(box(T, CEIL_CORR, 3.2), x, Y(CEIL_CORR / 2), 0));
   }
 
+  // ---- 2층 복도 살림(T5-17) ----
+  if (is2F(ctx)) {
+    const hold = floor.rooms.find((r) => isHoldRoom(r.id));
+    const zone = plainRects.length ? { x0: Math.min(...plainRects.map((q) => q.x0)), x1: Math.max(...plainRects.map((q) => q.x1)) } : null;
+    dressCorridor2F(ctx, { southRooms, northRooms, ext, entryX: hold ? entryDoor(hold)?.x ?? null : null, holdRect: zone });
+  }
+
   // ---- 병합: 청크 묶음 ----
   const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal', 'stall', 'lacquer'];
   for (const c of chunks) {
@@ -498,6 +533,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
 
 /** 반 팻말·화장실 팻말: 문 위에서 복도로 직각으로 튀어나온 양면 판(prefabs.protrudingSign). 글자는 한 장의 아틀라스, 층 전체를 한 메시로 */
 function buildSigns(ctx: FloorCtx): void {
+  if (ctx.floor.id === '2F') { buildSigns2F(ctx); return; }
   const labels = [...new Set(ctx.signs.map((s) => s.label).filter(Boolean))];
   if (!labels.length) return;
   const rows = labels.length;
@@ -515,6 +551,28 @@ function buildSigns(ctx: FloorCtx): void {
   }
   const g = mergeAll(geos);
   if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; ctx.group.add(mesh); }
+}
+
+/** 2층 팻말(T5-17, SPACES '방 문과 팻말'): 교무 구역 방은 짙은 파랑 바탕 + 흰 글씨 + 작은 영문, 화장실은 흰 판 그대로.
+ *  글자는 '교무실'이 교무실 하나뿐이게(학년부 교무실 → 'N학년부실', Q-19 ②). 판 색별 아틀라스 하나씩 */
+function buildSigns2F(ctx: FloorCtx): void {
+  const signs = ctx.signs.filter((s) => s.label).map((s) => ({ ...s, label: signText2F(s.label), blue: s.label !== '화장실' }));
+  for (const blue of [true, false]) {
+    const list = signs.filter((s) => s.blue === blue);
+    const labels = [...new Set(list.map((s) => s.label))];
+    if (!labels.length) continue;
+    const rows = labels.length;
+    const tex = blue ? blueSignTexture(labels) : textTexture(labels.map((l, i) => ({ text: l, x: 128, y: 64 * i + 32, size: l.length > 4 ? 26 : l.length > 3 ? 36 : 42, color: '#1a1c20' })), 256, 64 * rows, '#f4f2ee');
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: blue ? 0xc8ccd6 : 0xbdb9b0 });
+    const geos: THREE.BufferGeometry[] = [];
+    for (const s of list) {
+      P.place(ctx.chunkAt(s.x).batch, protrudingSign(blue ? [0x1d3b86, 0x172f6c] : undefined), s.x, s.y, s.z, s.ry);
+      const m = new THREE.Matrix4().makeRotationY(s.ry).setPosition(s.x, s.y, s.z);
+      for (const side of [1, -1] as const) geos.push(signFace(labels.indexOf(s.label), rows, side).applyMatrix4(m));
+    }
+    const g = mergeAll(geos);
+    if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.name = blue ? 'signs-blue' : 'signs'; ctx.group.add(mesh); }
+  }
 }
 
 /** 잡지 전시 선반 (벽 부착, 표지가 보이게 비스듬히). 표지는 바랜 단색 */
