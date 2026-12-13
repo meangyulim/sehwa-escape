@@ -773,6 +773,9 @@
   구역(12/14 총괄): 측정 도구는 qa-runner(sonnet)로(12/13 규칙: Astra는 소재만). 서버 틱(봇 30 + 2탭 15분 평균 2.84ms, 목표 2ms)·저사양 프로파일·재접속(새로고침·잠자기 복귀)·30명 30분.
   저사양(qa-runner, 12/14): tools/perf-profile.ts(운영 빌드 vite preview, solo 밤 20곳x5초, Chrome 1280x800). CPU 4배 저품질 평균 fps 최저 36.3(5F 화장실)·30 미만 0곳(1%low는 프레임 한 번 36ms라 27~28 — 거의 전 지점), 고품질 4배는 29.3(2F 급식실) 등 2곳 미달. 로딩 첫 화면 0.71MB·solo 밤까지 1.09MB(dist 4.09MB), 힙 5분 +1.2MB. 결과 tools/out/perf-profile/result.json. headless 데스크톱 GPU라 GPU 부담은 과소평가.
   결과(12/14, integrator): ① 재접속 — 원인: 토큰은 탭에 남지만 이름이 없어 입장 폼이 자동으로 넘어가지 않았고, 잠자기 뒤 반쯤 끊긴 소켓을 알아챌 방법이 없었음. net이 이름까지 기억(savedSession)해 새로고침이면 폼 없이 같은 자리(교사는 PIN 없이), 10초(WAKE_MS) 넘게 숨겼다 보이면·online·bfcache 복귀면 wake로 바로 다시 붙음, 버린 소켓의 늦은 메시지 무시, CLOSE 코드 뒤에는 wake 안 함. 테스트 net 2건 + tools/reconnect-check.ts(실서버: 대기·밤 새로고침, 숨김 10.5초, 와이파이 끊김 2초, 교사 새로고침, 콘솔 0 — 전부 PASS), after-escape-check ⑤는 폼 없이로 고침. ② 30명 30분(bots --local): 틱 평균 0.25ms·최대 4.4ms·오류 0·끊김 0, RSS -9.7%, 힙은 밤 시작 뒤 16.1→17.0MB(20분, 누수로 보지 않음). ③ 봇 30 + 2탭 15분: 평균 0.605ms(옛 2.84 → 소켓 스레드 T3-10 효과), 최대 7.41ms 3구간 — 같은 PC의 Chrome 2탭(탭 프레임 2초 끊김) 경합, 봇만일 때는 없음. ④ 걷기 지표 → PLANNING_INBOX Q-17, 실제 태블릿 잠자기 → REVIEW_QUEUE R-8. typecheck·test 441·build 통과.
+- [ ] **T5-5 물티슈로 입술 닦는 모습 연결** · client-dev(sonnet) — 읽기: T5-2a 3차 결과 줄(characters.ts `setWipe(k)`), T4-7 결과 줄(C `wipe {hold}`, roster style)
+  할 것: 잡힌 학생이 물티슈 버튼을 누르는 동안 그 학생 캐릭터에 setWipe(닦은 정도 0~1)를 불러 오른손 물티슈·입가 좌우 닦기가 보이게(본인 화면이 3인칭이 아니면 다른 학생 화면·교사 관전에서 보이는 쪽). 다 지워지면 setWipe(0)·setStyle 갱신. 서버가 닦은 정도를 roster/snap에 싣지 않으면 계약 고치지 말고 hold 시작·끝 시각으로 클라에서 추정. 캡처 1장(다른 학생 탭에서 닦는 모습).
+
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [x] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
   ⛳ 최종: 실제 한 반 리허설.
