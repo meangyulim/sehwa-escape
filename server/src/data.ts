@@ -31,3 +31,5 @@ export interface SpecialDef { id: string; kind: string; roomId: string; requires
 export const SPECIALS: SpecialDef[] = ((puzzlesJson as unknown as { specials?: SpecialDef[] }).specials ?? []);
 /** puzzles.json puzzles. T3-20은 시작 교실 사물함(roomId '@start')의 조별 clue 만 쓴다(variant.ts startClue). 판정은 T4-1 */
 export const PUZZLES: PuzzleDef[] = ((puzzlesJson as unknown as { puzzles?: PuzzleDef[] }).puzzles ?? []);
+/** puzzles.json startRooms: n조 시작 교실 방 id(roomId '@start' 퍼즐의 방, CONTRACTS 4절) */
+export const START_ROOMS: string[] = ((puzzlesJson as unknown as { startRooms?: string[] }).startRooms ?? []);

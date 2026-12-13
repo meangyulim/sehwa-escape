@@ -6,6 +6,8 @@ import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
 import { FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES } from './data';
 import { startClue } from './variant';
+import { pickVariant } from './puzzles';
+import { keyLineOrder, memoSkeleton, memoView } from '@sehwa/shared/memo';
 import { Hub } from './hub';
 import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, type Room, type Session } from './room';
 import { SRV } from './tuning';
@@ -46,6 +48,8 @@ function student(code: string, name = '학생') {
   return { ...st, id: w?.you, w };
 }
 function player(room: Room, id: number) { return room.players.get(id)!; }
+/** 퍼즐 보상 아이템은 조 공동(T4-0 ⑧): 그 학생 조에 넣는다 */
+function giveItem(room: Room, id: number, item: string) { room.prog(player(room, id).team).items.push(item); }
 /** 교사 '시작' → 낮 한 컷(RULES.INTRO_S, T3-20)을 지나 밤 시계 0초까지 */
 function begin(ts: Session) { send(ts, { t: 'admin', cmd: 'start' }); now += RULES.INTRO_S * 1000; hub.tick(now); }
 /** 서버가 받아들이는 속도(걷기)로 직선 이동하며 pose 를 보낸다 */
@@ -522,7 +526,8 @@ describe('night chaser, caught, released (T2-3)', () => {
     const caught = t.c.last('caught')!;
     expect(caught).toMatchObject({ id: a!.id, releaseAt: at + RULES.SELF_RELEASE_S * 1000 });
     expect(chaserLines.caught).toContain(caught.line);
-    expect(a!.c.last('caught')).toEqual(caught);
+    expect(caught.clue).toBeUndefined();   // 대기석 달력 clue 는 잡힌 본인에게만(T4-0 ③)
+    expect(a!.c.last('caught')).toEqual({ ...caught, clue: expect.stringContaining('달력') });
     expect(a!.c.last('correct')).toMatchObject({ f: HOLD.floor, why: 'caught' });
     expect(p.x).toBeGreaterThan(HOLD.rect.x0); expect(p.x).toBeLessThan(HOLD.rect.x1);
     expect(p.z).toBeGreaterThan(HOLD.rect.z0); expect(p.z).toBeLessThan(HOLD.rect.z1);
@@ -690,7 +695,7 @@ describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
     inStudio(t.room, a!.id);
     send(a!.s, { t: 'broadcast', floor: '4F' });
     expect(a!.c.last('error')?.msg).toContain('열쇠');                   // 열쇠 없음
-    player(t.room, a!.id).items.add('broadcastKey');
+    giveItem(t.room, a!.id, 'broadcastKey');
     const errs = a!.c.of('error').length;
     send(a!.s, { t: 'broadcast', floor: '4F' });
     expect(a!.c.of('error')).toHaveLength(errs);
@@ -713,7 +718,7 @@ describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
     send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 2 });
     begin(t.s);
     inStudio(t.room, a.id);
-    player(t.room, a.id).items.add('broadcastKey');
+    giveItem(t.room, a.id, 'broadcastKey');
     send(a.s, { t: 'broadcast', floor: '4F' });
     expect(a.c.last('announce')?.kind).toBe('broadcast');
     expect(b.c.last('announce')?.kind).not.toBe('broadcast');
@@ -729,7 +734,7 @@ describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
     chaserAway(t.room);
     const left = (team: number) => a.c.last('board')!.teams.find((q) => q.team === team)!.broadcastsLeft;
     expect(left(1)).toBe(RULES.BROADCASTS_PER_TEAM);
-    for (const q of [a, b]) { inStudio(t.room, q.id); player(t.room, q.id).items.add('broadcastKey'); }
+    for (const q of [a, b]) { inStudio(t.room, q.id); giveItem(t.room, q.id, 'broadcastKey'); }
     for (let i = 0; i < RULES.BROADCASTS_PER_TEAM; i++) {
       inStudio(t.room, a.id);
       const n = a.c.of('announce').length;
@@ -763,7 +768,7 @@ describe('broadcast lure (T3-2, CONTRACTS 3절 7)', () => {
     const t = teacher();
     const a = student(t.code);
     inStudio(t.room, a.id);
-    player(t.room, a.id).items.add('broadcastKey');
+    giveItem(t.room, a.id, 'broadcastKey');
     send(a.s, { t: 'broadcast', floor: '4F' });
     expect(a.c.of('announce')).toHaveLength(0);
   });
@@ -872,7 +877,7 @@ describe('3단계 리뷰(T3-10)', () => {
     }
     const studio = getRoom(LAYOUT, '1f-broadcast')!;
     t.room.place(player(t.room, b.id), { f: studio.floor, x: (studio.rect.x0 + studio.rect.x1) / 2, z: studio.rect.z0 - 0.25, yaw: 0 }, 'spawn', now);
-    player(t.room, b.id).items.add('broadcastKey');
+    giveItem(t.room, b.id, 'broadcastKey');
     const n = b.c.of('error').length;
     send(b.s, { t: 'broadcast', floor: '4F' });
     expect(b.c.of('error').length).toBe(n + 1);
@@ -1336,5 +1341,166 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     now += RULES.INTRO_S * 1000 + 100; hub.tick(now);
     expect(t.room.phase).toBe('ended');
     expect(t.c.of('phase').map((m) => m.phase)).toEqual(['intro', 'ended']);
+  });
+});
+
+describe('first five minutes: code puzzle, team rewards, teamStatus, exit (T4-1a)', () => {
+  const LOCKER = PUZZLES.find((q) => q.id === 'p-5f-locker')!;
+  const EXIT_ROOM = getRoom(LAYOUT, '1f-door-main')!;
+  /** 1조 a·b, 2조 c. 밤 시작 자리 = 각 조 시작 교실 좌석(5층 3-1·3-2). 교무부장님은 멀리 */
+  function night() {
+    const t = teacher();
+    const a = student(t.code, 'a'), b = student(t.code, 'b'), c = student(t.code, 'c');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+    begin(t.s);
+    chaserAway(t.room);
+    return { t, a, b, c };
+  }
+  const answerOf = (code: string, team: number) => pickVariant(LOCKER, code, team)!.answer as string;
+  const afterWelcome = (c: FakeConn) => c.msgs[c.msgs.map((m) => m.t).lastIndexOf('welcome') + 1];
+  function toExit(room: Room, id: number, dx = 0) {
+    const c = roomCenter(EXIT_ROOM);
+    room.place(player(room, id), { f: EXIT_ROOM.floor, x: c.x + dx, z: c.z, yaw: 0 }, 'spawn', now);
+  }
+
+  it('memo skeleton in every student welcome; empty teamStatus to each student when the night begins', () => {
+    const { t, a, c } = night();
+    expect(a.w.memo).toEqual(memoSkeleton(PUZZLES));
+    expect(JSON.stringify(a.w.memo)).not.toContain(answerOf(t.code, 1));   // 정답·단서 없음
+    expect(t.c.last('welcome')!.memo).toBeUndefined();
+    expect(a.c.last('teamStatus')!.status).toMatchObject({ team: 1, keys: [], solved: [], items: [], notes: [], escapedRank: null });
+    expect(c.c.last('teamStatus')!.status.team).toBe(2);
+    expect(t.c.of('teamStatus')).toHaveLength(0);
+  });
+
+  it('teammate A solves the locker → A gets the reward paper, B gets flashlight in the same teamStatus, other team unchanged', () => {
+    const { t, a, b, c } = night();
+    send(a.s, { t: 'puzzleOpen', id: LOCKER.id });
+    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: LOCKER.id, prompt: LOCKER.prompt, clue: startClue(PUZZLES, t.code, 1) });
+    const cBefore = c.c.last('teamStatus')!;
+    const nc = c.c.msgs.length;
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: '0000' === answerOf(t.code, 1) ? '9999' : '0000' });
+    expect(a.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: LOCKER.id, ok: false });
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: answerOf(t.code, 1) });   // 너무 빨리
+    expect(a.c.last('error')?.code).toBe('cooldown');
+    now += SRV.PUZZLE_TRY_MS;
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: answerOf(t.code, 1) });
+    expect(a.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: LOCKER.id, ok: true, reward: { item: 'flashlight', note: 'n1', lead: LOCKER.lead } });
+    const sa = a.c.last('teamStatus')!.status, sb = b.c.last('teamStatus')!.status;
+    expect(sb).toEqual(sa);
+    expect(sb).toMatchObject({ team: 1, solved: [LOCKER.id], items: ['flashlight'], notes: ['n1'], keys: [] });
+    expect(sb.score).toBe(SCORE.PUZZLE + (LOCKER.reward.score ?? 0));
+    expect(c.c.last('teamStatus')).toEqual(cBefore);
+    expect(c.c.msgs.slice(nc).some((m) => m.t === 'teamStatus' || m.t === 'puzzleResult')).toBe(false);
+    ticks(1);
+    expect(c.c.last('board')!.teams.find((q) => q.team === 2)).toMatchObject({ items: [], solved: [], score: 0 });
+    // 조가 이미 풀었다 → B 가 열어도 거부. 2조는 자기 교실에서 자기 변형으로
+    now += 1000;
+    send(b.s, { t: 'puzzleOpen', id: LOCKER.id });
+    expect(b.c.last('error')?.code).toBe('notAllowed');
+    send(c.s, { t: 'puzzleOpen', id: LOCKER.id });
+    expect(c.c.last('puzzle')!.clue).toBe(startClue(PUZZLES, t.code, 2));
+  });
+
+  it('server checks: outside the room, unknown id, engine not yet built, requires, caught student', () => {
+    const { t, a } = night();
+    send(a.s, { t: 'puzzleOpen', id: 'nope' });
+    expect(a.c.last('error')?.code).toBe('notAllowed');
+    send(a.s, { t: 'puzzleOpen', id: 'p-4f-piano' });                       // 다른 방 + sequence(T4-1)
+    expect(a.c.last('error')?.code).toBe('notAllowed');
+    const before = a.c.of('puzzle').length;
+    t.room.place(player(t.room, a.id), t.room.spawnSpot(SRV.NIGHT_FLOOR, a.id), 'spawn', now);   // 5층 복도(교실 밖)
+    send(a.s, { t: 'puzzleOpen', id: LOCKER.id });
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: answerOf(t.code, 1) });
+    expect(a.c.of('puzzle')).toHaveLength(before);
+    expect(a.c.of('puzzleResult')).toHaveLength(0);
+    // 잡힌 학생: standUp 말고는 notAllowed, pose 는 조용히
+    chaserAt(t.room, a.id); ticks(1);
+    expect(player(t.room, a.id).state).toBe('caught');
+    const ne = a.c.of('error').length;
+    for (const m of [{ t: 'puzzleOpen', id: LOCKER.id }, { t: 'useExit' }, { t: 'land' }, { t: 'hide', spot: 'x' }]) send(a.s, m);
+    expect(a.c.of('error').slice(ne).map((e) => e.code)).toEqual(['notAllowed', 'notAllowed', 'notAllowed', 'notAllowed']);
+  });
+
+  it('third wrong answer of the team makes a puzzleFail noise at the student', () => {
+    const { t, a, b } = night();
+    const wrong = answerOf(t.code, 1) === '0000' ? '9999' : '0000';
+    for (const s of [a, b, a]) { now += SRV.PUZZLE_TRY_MS; send(s.s, { t: 'puzzleTry', id: LOCKER.id, answer: wrong }); }
+    const n = b.c.of('noise').filter((q) => q.kind === 'puzzleFail');
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ f: SRV.NIGHT_FLOOR, x: player(t.room, a.id).x });
+  });
+
+  it('late joiner 3 minutes into the night and token reconnect get the team status right after welcome', () => {
+    const { t, a } = night();
+    now += SRV.PUZZLE_TRY_MS;
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: answerOf(t.code, 1) });
+    now += 180_000; hub.tick(now);
+    const d = student(t.code, 'd');
+    expect(d.w.late).toBe(true);
+    expect(d.w.memo).toEqual(memoSkeleton(PUZZLES));
+    const team = player(t.room, d.id).team;
+    expect(afterWelcome(d.c)).toEqual({ t: 'teamStatus', status: t.room.statusOf(team) });
+    // a 새로고침(token 재접속): 손전등이 처음부터 켜지게
+    const r = connect();
+    send(r.s, { t: 'hello', name: 'a', role: 'student', token: a.w.token });
+    expect(afterWelcome(r.c)).toMatchObject({ t: 'teamStatus', status: { team: 1, items: ['flashlight'] } });
+    // 밤에 교사가 2조로 옮기면 새 조 진행
+    send(t.s, { t: 'setTeam', id: a.id, team: 2 });
+    expect(r.c.last('teamStatus')!.status).toMatchObject({ team: 2, items: [] });
+  });
+
+  it('broadcast key is team property: a teammate who did not solve can use it', () => {
+    const { t, a, b } = night();
+    t.room.prog(1).items.push('broadcastKey');
+    const studio = getRoom(LAYOUT, '1f-broadcast')!;
+    const c = roomCenter(studio);
+    t.room.place(player(t.room, b.id), { f: studio.floor, x: c.x, z: c.z, yaw: 0 }, 'spawn', now);
+    send(b.s, { t: 'broadcast', floor: '3F' });
+    expect(b.c.last('announce')).toMatchObject({ kind: 'broadcast', floor: '3F' });
+    expect(a.c.last('announce')).toMatchObject({ kind: 'broadcast' });
+  });
+
+  it('exit: needs 3 keys (BONUS counts) and a majority of the team in the hall; whole team escapes; last team out ends the game', () => {
+    const { t, a, b, c } = night();
+    toExit(t.room, a.id);
+    send(a.s, { t: 'useExit' });
+    expect(a.c.last('error')).toMatchObject({ code: 'notAllowed', msg: expect.stringContaining('열쇠') });
+    t.room.prog(1).keys.push('A', 'BONUS', 'C');
+    send(a.s, { t: 'useExit' });                                                // b 는 5층 → 1/2 는 과반 아님
+    expect(a.c.last('error')).toMatchObject({ code: 'notAllowed', msg: expect.stringContaining('절반') });
+    toExit(t.room, b.id, 0.4);
+    send(a.s, { t: 'useExit' });
+    expect(a.c.last('announce')).toMatchObject({ kind: 'escape' });
+    expect(c.c.last('announce')).toMatchObject({ kind: 'escape' });
+    expect([player(t.room, a.id).state, player(t.room, b.id).state]).toEqual(['escaped', 'escaped']);
+    const s1 = b.c.last('teamStatus')!.status;
+    expect(s1.escapedRank).toBe(1);
+    expect(s1.score).toBe(SCORE.ESCAPE[0]);
+    expect(t.c.last('board')!.teams[0]!.escapedRank).toBe(1);
+    expect(t.room.phase).toBe('playing');                                      // 2조가 남았다
+    // 2조 혼자: 1/1 과반
+    t.room.prog(2).keys.push('A', 'B', 'C');
+    toExit(t.room, c.id);
+    send(c.s, { t: 'useExit' });
+    expect(c.c.last('teamStatus')!.status.escapedRank).toBe(2);
+    expect(t.room.phase).toBe('ended');
+    expect(t.c.last('end')!.teams[1]!.score).toBe(SCORE.ESCAPE[1]);
+  });
+
+  it('solo walk-through with only what the client is told: wake at the seat → chalkboard clue → locker → flashlight', () => {
+    const t = teacher('shared', 4);
+    const me = student(t.code, '나');
+    begin(t.s);
+    chaserAway(t.room);
+    const clue = me.c.last('intro')!.clue!;                                     // 칠판 구석 '오늘 주번 ○번, ○번'
+    expect(me.c.last('correct')).toMatchObject({ f: '5F', why: 'spawn' });     // 시작 교실 좌석에서 깨어남
+    const code = (clue.match(/\d+/g) ?? []).slice(0, 2).map((n) => n.padStart(2, '0')).join('');
+    send(me.s, { t: 'puzzleOpen', id: LOCKER.id });
+    expect(me.c.last('puzzle')!.prompt).toBe(LOCKER.prompt);
+    now += SRV.PUZZLE_TRY_MS;
+    send(me.s, { t: 'puzzleTry', id: LOCKER.id, answer: code });
+    expect(me.c.last('puzzleResult')).toMatchObject({ ok: true, reward: { item: 'flashlight' } });
+    expect(memoView(me.c.last('teamStatus')!.status, me.w.memo!).now).toMatchObject({ kind: 'row', row: { line: keyLineOrder(1)[0] } });
   });
 });
