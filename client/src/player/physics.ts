@@ -79,6 +79,52 @@ export function rectSegments(r: Rect): Segment[] {
   return [{ a, b }, { a: b, b: c }, { a: c, b: d }, { a: d, b: a }];
 }
 
+/** 가구 충돌 상자(World.colliders 의 THREE.Box3 와 같은 모양, three 의존 없이). y 는 월드 절대 높이 */
+export interface BoxLike { readonly min: { x: number; y: number; z: number }; readonly max: { x: number; y: number; z: number } }
+
+/** 원 (p, r) 이 상자 바닥면(xz)에 파고들어 있나(맞닿음은 아님) */
+export function boxOverlaps(p: Vec2, r: number, b: BoxLike): boolean {
+  const cx = Math.max(b.min.x, Math.min(p.x, b.max.x)), cz = Math.max(b.min.z, Math.min(p.z, b.max.z));
+  return Math.hypot(p.x - cx, p.z - cz) < r - 1e-3;
+}
+
+/** 층의 가구 충돌 상자를 격자에 넣어 두고 근처 것만 선분(상자 테두리)으로 꺼낸다(T3-49). 층당 300~400개라 전부 검사하지 않는다 */
+export class BoxGrid {
+  private readonly cells = new Map<number, number[]>();
+  private readonly segs: Segment[][];
+  private readonly stamp: Uint32Array;
+  private tick = 0;
+  constructor(readonly boxes: readonly BoxLike[], private readonly cell = 2) {
+    this.segs = boxes.map((b) => rectSegments({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z }));
+    this.stamp = new Uint32Array(boxes.length);
+    boxes.forEach((b, i) => {
+      for (let cx = this.ci(b.min.x); cx <= this.ci(b.max.x); cx++) for (let cz = this.ci(b.min.z); cz <= this.ci(b.max.z); cz++) {
+        const k = this.key(cx, cz);
+        (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(i);
+      }
+    });
+  }
+  private ci(v: number): number { return Math.floor(v / this.cell); }
+  private key(cx: number, cz: number): number { return (cx + 1000) * 4096 + (cz + 1000); }
+  /** (x,z) 에서 reach 안에 있고, 높이가 몸 높이 [y0, y1] 과 겹치는 상자 번호 */
+  near(x: number, z: number, reach: number, y0: number, y1: number): number[] {
+    const out: number[] = [];
+    const t = ++this.tick;
+    for (let cx = this.ci(x - reach); cx <= this.ci(x + reach); cx++) for (let cz = this.ci(z - reach); cz <= this.ci(z + reach); cz++) {
+      for (const i of this.cells.get(this.key(cx, cz)) ?? []) {
+        if (this.stamp[i] === t) continue;
+        this.stamp[i] = t;
+        const b = this.boxes[i]!;
+        if (b.max.y <= y0 || b.min.y >= y1) continue;
+        if (x < b.min.x - reach || x > b.max.x + reach || z < b.min.z - reach || z > b.max.z + reach) continue;
+        out.push(i);
+      }
+    }
+    return out;
+  }
+  segments(i: number): readonly Segment[] { return this.segs[i]!; }
+}
+
 /** 교실 책상 충돌(책상 위로는 못 올라간다). 월드가 놓는 책상과 같은 classroomSeats 결과. */
 export function deskSegments(floor: FloorLayout): Segment[] {
   const out: Segment[] = [];

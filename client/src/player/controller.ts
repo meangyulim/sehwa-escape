@@ -4,7 +4,7 @@ import { PLAYER } from '@sehwa/shared/constants';
 import { getFloor } from '@sehwa/shared/layout';
 import { nextState, OBJ, sightWalls, type NoiseKind } from '@sehwa/shared/interactables';
 import type { FloorId, InteractableDef, Layout, ObjAction, Segment, Vec2, FloorLayout } from '@sehwa/shared/types';
-import { deskSegments, escapeOverlap, moveCircle } from './physics';
+import { BoxGrid, boxOverlaps, deskSegments, escapeOverlap, moveCircle, type BoxLike } from './physics';
 import type { InputState } from './input';
 import type { ObjectSync, RequestResult } from './objects';
 import { FEEL } from './tuning';
@@ -27,10 +27,14 @@ export interface PlayerHooks {
   onFloorChange?(id: FloorId): void;
 }
 
-/** world 의 groundAt·stairLink 만 쓴다(CONTRACTS World 줄). 안 주면 평평한 층 바닥 */
+/** world 의 groundAt·stairLink·colliders·walls 만 쓴다(CONTRACTS World 줄). 안 주면 평평한 층 바닥, 가구 충돌 없음 */
 export interface Terrain {
   groundAt(x: number, z: number, nearY?: number): number;
   stairLink(x: number, z: number, y: number): FloorId | null;
+  /** 지금 층의 가구 충돌 상자(T3-49). 층이 바뀌면 다른 배열을 돌려준다 */
+  colliders?(): readonly BoxLike[];
+  /** 층 벽 + 월드가 더한 벽(화장실 칸막이·가림벽). 층 벽은 sightWalls 로 이미 막으므로 더한 벽만 골라 쓴다 */
+  walls?(): readonly Segment[];
 }
 
 /** 지금 '조사' 버튼이 하는 일. key 는 lines.json ui.act 의 키 */
@@ -63,6 +67,11 @@ export class PlayerController {
   private colliders: Segment[] = [];
   private seenVersion = -1;
   private desks: Segment[] = [];
+  // 가구 충돌(T3-49): 월드가 준 상자 배열(바뀌면 격자를 다시 만든다), 월드가 더한 벽, 시작할 때 몸이 이미 들어가 있던 상자(나올 때까지 안 막는다)
+  private boxSrc: readonly BoxLike[] | null = null;
+  private grid: BoxGrid | null = null;
+  private extraWalls: Segment[] = [];
+  private readonly inside = new Set<number>();
   private readonly objs: InteractableDef[] = [];
 
   constructor(
@@ -97,6 +106,7 @@ export class PlayerController {
     this.floor = getFloor(this.layout, id);
     if (pos) { this.pos = { ...pos }; this.footY = this.floor.y; }
     this.loadFloor();
+    if (pos) this.markInside();
   }
 
   /** 서버가 위치를 옮길 때(잡힘 등). 은신·웅크림 해제 */
@@ -105,6 +115,7 @@ export class PlayerController {
     this.crouching = false; this.y = 0; this.vy = 0;
     this.setFloor(floor, pos);
     this.footY = this.terrain ? this.terrain.groundAt(pos.x, pos.z, this.floor.y) : this.floor.y;
+    this.markInside();
   }
 
   private loadFloor(): void {
@@ -114,11 +125,50 @@ export class PlayerController {
     this.prompt = null;
   }
 
+  /** 월드의 가구 상자 배열이 바뀌었으면(처음·층 이동·계단) 격자와 더한 벽을 다시 만든다 */
+  private syncBoxes(): void {
+    const src = this.terrain?.colliders?.() ?? null;
+    if (src === this.boxSrc) return;
+    this.boxSrc = src;
+    this.grid = src ? new BoxGrid(src) : null;
+    const own = new Set(this.floor.walls);
+    this.extraWalls = (this.terrain?.walls?.() ?? []).filter((w) => !own.has(w));
+    this.seenVersion = -1;
+    this.markInside();
+  }
+
+  /** 몸 높이와 겹치는 근처 상자 번호. 지금 몸이 들어가 있는 상자(대기석·시작 의자·쉬는 자리 등)는 뺀다 */
+  private nearBoxes(p: Vec2, reach: number): number[] {
+    if (!this.grid) return [];
+    return this.grid.near(p.x, p.z, reach, this.footY + FEEL.BODY_STEP, this.footY + FEEL.BODY_TOP).filter((i) => !this.inside.has(i));
+  }
+  private boxSegments(p: Vec2, reach: number): Segment[] {
+    const out: Segment[] = [];
+    for (const i of this.nearBoxes(p, reach)) out.push(...this.grid!.segments(i));
+    return out;
+  }
+
+  /** 서버가 놓은 자리(잡혀 앉는 대기석·시작 의자·쉬는 자리 등)가 상자 안이면 밀어내지 않고, 그 상자는 몸이 빠져나갈 때까지 막지 않는다 */
+  private markInside(): void {
+    this.inside.clear();
+    if (!this.grid) return;
+    for (const i of this.grid.near(this.pos.x, this.pos.z, PLAYER.RADIUS, this.footY + FEEL.BODY_STEP, this.footY + FEEL.BODY_TOP)) {
+      if (boxOverlaps(this.pos, PLAYER.RADIUS, this.grid.boxes[i]!)) this.inside.add(i);
+    }
+  }
+  private releaseInside(): void {
+    for (const i of this.inside) if (!boxOverlaps(this.pos, PLAYER.RADIUS, this.grid!.boxes[i]!)) this.inside.delete(i);
+  }
+
   private rebuildColliders(): void {
-    this.colliders = [...sightWalls(this.floor, (id) => this.sync.stateOf(id)), ...this.desks];
+    this.colliders = [...sightWalls(this.floor, (id) => this.sync.stateOf(id)), ...this.extraWalls, ...this.desks];
     this.seenVersion = this.sync.version ?? 0;
     // 안전장치(T3-21d): 시작·순간이동·문 닫힘 뒤 충돌체와 겹쳐 있으면 가장 가까운 빈 자리로 (겹친 채로는 사방이 막힌다)
-    if (!this.hiddenIn) this.pos = escapeOverlap(this.pos, PLAYER.RADIUS, this.colliders);
+    if (!this.hiddenIn) {
+      const before = this.pos;
+      this.pos = escapeOverlap(this.pos, PLAYER.RADIUS, this.colliders);
+      if (this.pos !== before) this.markInside();
+    }
   }
 
   update(dtRaw: number): void {
@@ -128,6 +178,7 @@ export class PlayerController {
     this.yaw += look.yaw;
     this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
     const edges = this.input.takeEdges();
+    this.syncBoxes();
     if ((this.sync.version ?? 0) !== this.seenVersion) this.rebuildColliders();
 
     if (this.hiddenIn) {
@@ -185,7 +236,9 @@ export class PlayerController {
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     const dx = (fx * my + rx * mx) / Math.max(1, Math.hypot(mx, my)) * speed * dt;
     const dz = (fz * my + rz * mx) / Math.max(1, Math.hypot(mx, my)) * speed * dt;
-    this.pos = moveCircle(this.pos, { x: dx, z: dz }, PLAYER.RADIUS, this.colliders);
+    const segs = this.grid ? [...this.colliders, ...this.boxSegments(this.pos, Math.hypot(dx, dz) + PLAYER.RADIUS + 0.1)] : this.colliders;
+    this.pos = moveCircle(this.pos, { x: dx, z: dz }, PLAYER.RADIUS, segs);
+    if (this.inside.size) this.releaseInside();
   }
 
   // ───────── 점프 ─────────
@@ -272,8 +325,9 @@ export class PlayerController {
   }
 
   private leaveHide(notify: boolean): void {
-    if (this.enterPos) this.pos = moveCircle(this.enterPos, { x: 0, z: 0 }, PLAYER.RADIUS, this.colliders);
+    if (this.enterPos) this.pos = moveCircle(this.enterPos, { x: 0, z: 0 }, PLAYER.RADIUS, [...this.colliders, ...this.boxSegments(this.enterPos, PLAYER.RADIUS + 0.1)]);
     this.hiddenIn = null; this.enterPos = null;
+    this.markInside();
     if (notify) this.hooks.onHide?.(null);
   }
 

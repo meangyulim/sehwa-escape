@@ -42,16 +42,18 @@ export function buildObjects(ctx: FloorCtx): Objects {
   // ---- 문짝(미닫이) 인스턴스: 몸체·유리 두 메시, 층의 모든 문 ----
   const leaves = ctx.doorLeaves.filter((l) => byId.has(l.id));
   const cur = leaves.map(() => 0), tgt = leaves.map(() => 0);
-  // 모양 두 가지: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts). 모양마다 몸체·유리 인스턴스 메시 한 쌍
-  const styleOf = leaves.map((l) => (l.style === 'glass' ? 1 : 0));
-  interface LeafMesh { body: THREE.InstancedMesh; glass: THREE.InstancedMesh }
-  const meshes: (LeafMesh | null)[] = [0, 1].map((k) => {
+  // 모양 세 가지: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts), 2 = 화장실 문(불투명, T3-49). 모양마다 몸체·유리 인스턴스 메시 한 쌍(유리 없는 모양은 몸체만)
+  const styleOf = leaves.map((l) => (l.style === 'glass' ? 1 : l.style === 'wc' ? 2 : 0));
+  interface LeafMesh { body: THREE.InstancedMesh; glass: THREE.InstancedMesh | null }
+  const meshes: (LeafMesh | null)[] = [0, 1, 2].map((k) => {
     const n = styleOf.filter((s) => s === k).length;
     if (!n) return null;
-    const parts = k === 1 ? glassDoorParts() : P.slidingDoor();
+    const parts = k === 1 ? glassDoorParts() : k === 2 ? P.wcDoor() : P.slidingDoor();
     const body = new THREE.InstancedMesh(P.mergeColored(parts.filter((p) => p.key === 'props')), M.props, n);
-    const glass = new THREE.InstancedMesh(P.mergeColored(parts.filter((p) => p.key === 'glass')), M.glass, n);
-    body.castShadow = false; body.receiveShadow = true; glass.renderOrder = 2;
+    const gp = parts.filter((p) => p.key === 'glass');
+    const glass = gp.length ? new THREE.InstancedMesh(P.mergeColored(gp), M.glass, n) : null;
+    body.castShadow = false; body.receiveShadow = true;
+    if (glass) glass.renderOrder = 2;
     return { body, glass };
   });
   const mat = new THREE.Matrix4();
@@ -63,20 +65,21 @@ export function buildObjects(ctx: FloorCtx): Objects {
     const l = leaves[i]!, m = meshes[styleOf[i]!]!, ry = l.ry ?? 0;
     mat.makeRotationY(ry);
     mat.setPosition(l.x + cur[i]! * Math.cos(ry), l.y ?? FY, l.z - cur[i]! * Math.sin(ry));
-    m.body.setMatrixAt(slot, mat); m.glass.setMatrixAt(slot, mat);
+    m.body.setMatrixAt(slot, mat); m.glass?.setMatrixAt(slot, mat);
   };
   const pack = (camX: number, R: number): void => {
-    const n = [0, 0];
+    const n = [0, 0, 0];
     leaves.forEach((l, i) => { slotOf[i] = Math.abs(l.x - camX) < R ? n[styleOf[i]!]!++ : -1; });
     leaves.forEach((_, i) => writeLeaf(i));
     meshes.forEach((m, k) => {
       if (!m) return;
-      m.body.count = m.glass.count = n[k]!;
-      m.body.instanceMatrix.needsUpdate = true; m.glass.instanceMatrix.needsUpdate = true;
+      m.body.count = n[k]!;
+      m.body.instanceMatrix.needsUpdate = true;
+      if (m.glass) { m.glass.count = n[k]!; m.glass.instanceMatrix.needsUpdate = true; }
     });
   };
   // 처음 칸 배정: 모양별로 차례대로
-  { const n = [0, 0]; leaves.forEach((_, i) => { slotOf[i] = n[styleOf[i]!]!++; }); }
+  { const n = [0, 0, 0]; leaves.forEach((_, i) => { slotOf[i] = n[styleOf[i]!]!++; }); }
   leaves.forEach((l, i) => {
     const st = byId.get(l.id)!.state;
     tgt[i] = st === 'open' ? l.slide : 0; cur[i] = tgt[i]!;
@@ -85,11 +88,11 @@ export function buildObjects(ctx: FloorCtx): Objects {
   });
   for (const m of meshes) {
     if (!m) continue;
-    m.body.instanceMatrix.needsUpdate = true; m.glass.instanceMatrix.needsUpdate = true;
-    m.body.computeBoundingSphere(); m.glass.computeBoundingSphere();
     // 문짝은 층 전체에 퍼져 있어 한 덩어리로 컬링하면 비효율이지만 수가 적다(26개 × 약 550삼각형)
-    m.body.frustumCulled = false; m.glass.frustumCulled = false;
-    ctx.group.add(m.body, m.glass);
+    for (const im of m.glass ? [m.body, m.glass] : [m.body]) {
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.frustumCulled = false;
+      ctx.group.add(im);
+    }
   }
 
   // ---- 전등 스위치 판(층 전체 한 메시) + 방 불빛 ----
@@ -170,7 +173,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
         cur[i] = cur[i]! + Math.sign(d) * Math.min(Math.abs(d), SLIDE_SPEED * dt);
         writeLeaf(i); dirty[styleOf[i]!] = true;
       }
-      meshes.forEach((m, k) => { if (m && dirty[k]) { m.body.instanceMatrix.needsUpdate = true; m.glass.instanceMatrix.needsUpdate = true; } });
+      meshes.forEach((m, k) => { if (m && dirty[k]) { m.body.instanceMatrix.needsUpdate = true; if (m.glass) m.glass.instanceMatrix.needsUpdate = true; } });
     },
   };
 }

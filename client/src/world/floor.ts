@@ -197,6 +197,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
     if (r.type === 'wc') {
       ctx.signs.push({ label: '화장실', x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI });
+      // T3-49 ⑦: 화장실 입구도 문 사물(닫힘 = 길·시야를 막는다)이라 문짝을 그린다. 없으면 닫힌 문 너머 세면대가 보였다
+      doors.forEach((d) => ctx.doorLeaves.push({ id: `${r.id}-door${r.doors.indexOf(d) + 1}`, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: 0.92, style: 'wc' }));
       continue;
     }
     if (doors.length && r.type !== 'elevator') { // T3-47: 엘리베이터는 이름 팻말 없음

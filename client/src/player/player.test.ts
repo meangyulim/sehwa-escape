@@ -135,3 +135,52 @@ describe('objects and hiding', () => {
     expect(pc.hiddenIn).toBeNull(); expect(seen).toEqual([spot.id, null]);
   });
 });
+
+describe('furniture boxes from the world (T3-49)', () => {
+  // a flat 3F corridor stretch with one cabinet box, one rug and one shelf above head height, fed like World.colliders()
+  const { out } = classDoor();
+  const fy = f3.y;
+  const box = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => ({ min: { x: x0, y: fy + y0, z: z0 }, max: { x: x1, y: fy + y1, z: z1 } });
+  const cab = box(out.x + 1.0, out.z - 0.4, out.x + 1.6, out.z + 0.4, 0, 1.8);
+  const terrain = (boxes: ReturnType<typeof box>[]) => ({ groundAt: () => fy, stairLink: () => null, colliders: () => boxes, walls: () => f3.walls });
+  const east = yawFacing({ x: 1, z: 0 });
+
+  it('a cabinet box blocks the player like a wall (before: walked through)', () => {
+    const { pc, objs, input } = make(out, east);
+    pc.setTerrain(terrain([cab]));
+    input.kbY = 1; run(pc, objs, 2);
+    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + 0.02);
+    expect(pc.pos.x).toBeGreaterThan(cab.min.x - PLAYER.RADIUS - 0.05);
+  });
+
+  it('rugs (low) and things above head height do not block', () => {
+    const { pc, objs, input } = make(out, east);
+    pc.setTerrain(terrain([box(out.x + 1.0, out.z - 0.4, out.x + 1.6, out.z + 0.4, 0, 0.05), box(out.x + 1.0, out.z - 0.4, out.x + 1.6, out.z + 0.4, 1.9, 2.4)]));
+    input.kbY = 1; run(pc, objs, 1.5);
+    expect(pc.pos.x).toBeGreaterThan(out.x + 2.0);
+  });
+
+  it('a spot the server put inside a box (hold seat, start chair) is not pushed out; the box blocks again once left', () => {
+    const inBox = { x: (cab.min.x + cab.max.x) / 2, z: out.z };
+    const { pc, objs, input } = make(inBox, east);
+    pc.setTerrain(terrain([cab]));
+    run(pc, objs, 0.2);
+    expect(pc.pos).toEqual(inBox);                     // not moved by escapeOverlap
+    input.kbY = 1; run(pc, objs, 1.5);                 // walks out east
+    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS);
+    input.kbY = -1; run(pc, objs, 1.5);                // and back west: now it is solid
+    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS - 0.02);
+    input.kbY = 0; pc.teleport('3F', inBox); run(pc, objs, 0.1);   // teleport (caught → hold seat) into it again
+    expect(pc.pos).toEqual(inBox);
+  });
+
+  it('a new box list (floor change) rebuilds the grid', () => {
+    const { pc, objs, input } = make(out, east);
+    let list = [box(0, 0, 0.1, 0.1, 0, 1)];
+    pc.setTerrain({ ...terrain([]), colliders: () => list });
+    run(pc, objs, 0.1);
+    list = [cab];
+    input.kbY = 1; run(pc, objs, 2);
+    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + 0.02);
+  });
+});

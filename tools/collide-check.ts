@@ -50,6 +50,7 @@ function analyze(d: Dump): Item[] {
     if (g.k.startsWith('inst:') && rel1 <= 1.0 && Math.max(w, dd) <= 0.75) continue;   // 의자·스툴: 앉고 일어나는 물건이라 막지 않는다(결정)
     if (room?.type === 'wc' && rel1 > 2.4 && Math.min(w, dd) < 0.45 && Math.max(w, dd) < 0.8) continue;   // 열린 칸 문짝(숨는 칸 안쪽, 일부러 비움)
     if (w > 12 || dd > 12) continue;   // 방 전체를 덮는 바닥·벽 판
+    if (Math.min(w, dd) < 0.3 && rel1 > 1.9 && d.rooms.some((q) => q.doors.some((dr) => Math.abs(dr.pos.x - cx) < 1.5 && Math.abs(dr.pos.z - cz) < 0.3))) continue;   // 문짝(닫힘은 문 선분이 막는다, T3-49 화장실 문짝)
     // 덮임 판정: 0.06 격자
     let tot = 0, unc = 0;
     for (let x = x0 + 0.03; x < x1; x += 0.06) for (let z = z0 + 0.03; z < z1; z += 0.06) {
