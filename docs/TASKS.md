@@ -362,12 +362,17 @@
   ② (Codex H-21, H-20 뒤) 입장 화면에서 방 코드 칸 없애기, 교사 화면의 방 코드 표시 정리, '수업이 아직 안 열림' 대기 문구(lines.json ui).
   결과 ①(12/13, server-dev): [x] 서버 지금 수업 하나(Hub.current), 교사 PIN = 붙기/없거나 끝났으면 새로, 학생 hello 방 코드 무시 → 없으면 `error noClass`(net이 3초마다 재시도), 새 판 = 교사 `admin new`(ended만, 연결된 사람 모두 새 방 lobby로 옮김). hello.room 선택·무시(옛 클라 호환). 테스트 room.test 'one class per server' 6개(밤 시작 자리·교무실 출발 판마다 고정 포함)·net.test 실제 ws·client net 3개, typecheck·test 277·build·lint 통과. `ui.noClass` 임시 문구 넣음(② 다듬기). ②가 할 일: entry의 방 코드 칸·교사 방 코드 표시 제거, noClass 대기 화면, 판 끝 화면에 '새 판'(admin new) 버튼, 다른 room의 welcome이 다시 오면 낮 대기실로.
   총괄 확인 ①(12/13): server·shared·net 테스트 258 통과(전체는 server-dev 277), typecheck 오류 0. lines.json은 ui.noClass 한 줄만 이 커밋에(나머지는 H-20 몫).
-- [ ] **T3-18 시작 흐름 다시 짜기 (Q-11, 선생님 직접 결정)** · planner(fable)
+- [x] **T3-18 시작 흐름 다시 짜기 (Q-11, 선생님 직접 결정)** · planner(fable)
   보고 첫 줄에 지금 쓰는 모델 이름. 읽기: PLANNING_INBOX Q-11, GDD 3-1·4·8절, STORY 4-1·5절(B0), PLANNING_INBOX P-23·P-25, TASKS T3-17.
   할 일: Q-11의 ①~⑤에 답해 새 P-번호로 PLANNING_INBOX에 적고, GDD·STORY의 해당 절을 고친다. 선생님 결정(시작 전 3D 없음·대기 화면에서 조·낮은 시작 애니메이션으로·스폰 고정·중간 참여)은 바꾸지 않고 그 안에서 설계한다. 구현 작업은 TASKS에 새 항목으로(서버 계약 → 대기 화면 UI → 시작 애니메이션 순, 담당 구역은 COLLAB 표대로). 코드는 고치지 않는다.
   완료 기준: P-번호 1개, GDD·STORY 고친 절 목록, 새 TASKS 항목, Q-11 체크.
+  결과(12/13, planner = Fable 5.2): P-26 — 대기 화면(2D) 조 카드 3×2, 정원 그대로·교사 옮기기는 정원 무시, 낮 = 시작 때 20초 한 컷(그 조 5층 3-N반 자리, 칠판 주번·복선 대사 4줄), 조작 안내는 밤 첫 60초 ui.nightHints, 늦은 학생은 컷 없이 밤부터(lateJoin·5초 무적), 교사 관전 GDD 8절, 중앙교무실→교무실. GDD 2·3-1·3-2·4·4-2·5·6·6-1·7·8, STORY 1·3·4-1·5(A0), ART_SIGNATURE, SPACES, IDEAS 고침, lines.json 덧붙임.
+  총괄 확인(12/13): lines.json에 H-20(관전)·T3-17(noClass)·P-26 키가 모두 남아 있음, 새 작업 T3-20·T3-21·H-23로 옮김.
 - [ ] **T3-19 손글씨 글꼴·입장 화면 그림 (선생님 직접 요청 12/13)** · Codex Astra H-21(글꼴) → H-22(그림)
   선생님 승인: 나눔펜·개구 손글씨 글꼴 내려받기(총괄이 받아 둠 `C:\Users\LIM\sehwa-fonts\`, 저장소 밖), 둘을 비교 캡처한 뒤 하나로. 입장 화면에 그림(ASSETS.md 절차, 원래 T5-0의 타이틀 그림을 당겨 옴).
+- [ ] **T3-20 시작 흐름 계약 + 서버** · server-dev(opus), T3-17 ①과 같은 묶음(hello가 겹침). 읽기: GDD 3-1·3-2절, CONTRACTS 3절 1번, shared/protocol.ts. 할 일: ① 대기 중에는 위치·snap을 주고받지 않는다(학생은 조 카드 선택 메시지만, 정원 검사·옮기기·교사 조 수 변경·교사 옮기기는 정원 무시) ② '시작' → 조 확정(미정 자동 배정)·좌석 배정(조 안 순번 → 그 조 5층 3-N반 좌석, 판마다 같음) → 낮 컷 구간 `INTRO_S` 20초(shared 상수) 뒤 밤 시계 0초. 시작 신호에 컷 시작 시각과 그 조의 사물함 clue 한 줄을 싣는다(T4-0 ②의 '로비에서 clue'를 이것으로 바꿈). 컷 구간에는 입력 무시·교무부장님 2층 교무실 정지·타이머 정지·일시정지 거부 ③ 컷 도중 입장 = 자동 배정 후 밤부터, 밤 중 첫 입장 = 인원 적은 조·시작 교실 문 앞·5초 무적 ④ 서버의 낮 순찰 교무부장님 제거. 완료 기준: 항목마다 테스트(자리·교무부장님 출발 자리가 판마다 같음 포함), typecheck·test·build·lint, CONTRACTS·계약 변경 기록. (P-26)
+- [ ] **T3-21 낮 한 컷 + 밤 첫 60초 안내** · client-dev(sonnet, 연출·player) + art-director(opus, 5층 낮·전환 프리셋 값) — T3-20 뒤. 읽기: STORY 4-1절·5절 A0·B0, GDD 3-2절, ART_SIGNATURE 2-1절, lines `_note`. 할 일: 시작 신호에 맞춰 3D를 켜고 A0 타임라인대로 고정 카메라 컷(자막은 기존 자막 경로, 소리 꺼도 읽힘), 전환 끝 = 1막 밤 프리셋 값, 암전 → B0. 3초 넘게 늦으면 컷 없이 밤에 합류, 준비가 덜 된 태블릿도 같은 길. `ui.nightHints` 3줄(기존 `ui.hints` 자리), 중간 참여의 `lines.lateJoin`. 낮 3층 대기실 진입 코드와 3층 2-N반 조 팻말·칠판 주번은 걷어 낸다. 완료 기준: 컷 캡처 4장(칠판 / 앞문의 교무부장님 / 전환 중간 / B0 첫 화면 — 낮과 같은 구도), 두 탭에서 컷 대사 시각 차이 0.5초 이내, 30fps, 콘솔 에러 0. (P-26) — art-director는 ART.md/STYLE의 '전환 10초' 표기를 8초로도 고친다
+- [ ] **H-23 대기 화면 UI + 도구 고치기 (P-26)** · Codex Astra — T3-20 뒤, H-21 다음. 세부는 HANDOFF H-23.
 - [ ] **T3-13 딩·방송 횟수 규칙 (Q-9 답)** · server-dev(opus) — T3-10 뒤
   읽기: PLANNING_INBOX Q-9 답, GDD 5절 '층 이동', CONTRACTS 3절 7번
   엘리베이터 딩: 같은 층 20m, 추격 중이면 무시, 체류 재시작은 한 방문에 1번. 방송: 조마다 2번, 남은 횟수를 클라에 전달(CONTRACTS 3절 7번에 한 줄·계약 기록). `lines.broadcast` 1줄 확정.
@@ -394,7 +399,7 @@
 ## 4단계 — 퍼즐과 스토리
 - [ ] **T4-0 4단계 계약 (P-25)** · integrator(opus) — T3-10·T3-13 뒤, T4-1 전에
   읽기: PLANNING_INBOX P-25 전문, GDD 4절 '잡힘'·7절 '첫 5분', SPACES office, shared/types.ts PuzzleDef, data/puzzles.json `lead`·`_note`, CONTRACTS 3절 5번·4절
-  ① `PuzzleDef.lead?: string` ② 로비(낮)에서 서버가 그 조의 사물함 clue 한 줄을 내려줌(메시지·필드) ③ 대기석의 그 조 학생에게는 puzzleOpen 없이 교무실 달력 clue가 보임(계약 예외 한 줄) ④ 잡힌 학생의 조작은 '조사'(대기석 분실물 상자 notes.lostbox)와 '일어나기'뿐.
+  ① `PuzzleDef.lead?: string` ② (P-26으로 바뀜) 그 조의 사물함 clue 한 줄은 T3-20이 시작 신호에 실음 — T4-0에서는 확인만 ③ 대기석의 그 조 학생에게는 puzzleOpen 없이 교무실 달력 clue가 보임(계약 예외 한 줄) ④ 잡힌 학생의 조작은 '조사'(대기석 분실물 상자 notes.lostbox)와 '일어나기'뿐.
   완료 기준: 계약 테스트, typecheck·test·build, CONTRACTS·계약 변경 기록.
 - [ ] **T4-1 서버 퍼즐 엔진 4종 + 열쇠·점수·탈출** · server-dev(opus) — 읽기: ARCHITECTURE 7절, CONTRACTS 4절, types PuzzleDef, data/puzzles.json
   추가(P-25): 읽기에 GDD 4절 '잡힘' 하위 2줄·7절 '첫 5분', SPACES office. 교무실 문에 출입증 조건 없음(열쇠함만 requires), 로비 사물함 clue, 대기석 달력 clue, 방송 횟수(T3-13). puzzles.json `startRooms` 3-1~3-6.
@@ -413,7 +418,7 @@
 - [ ] **T4-6 자동 완주 테스트 (AUTOPILOT 3절, 4단계 ⛳ 대체)** · Codex Astra 6.3 (tests/)
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
   추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).
-- [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + Codex Astra 6.3(낮 대기실 선택 UI) + client-dev(거울에서 다시 바르기·물티슈 연출) — 대사는 data/lines.json `style`.
+- [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + Codex Astra 6.3(대기 화면의 토글 3개, GDD 4-2절·P-26) + client-dev(거울에서 다시 바르기·물티슈 연출) — 대사는 data/lines.json `style`.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저

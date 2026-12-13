@@ -198,3 +198,8 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 구역: `client/public/img/`, `client/src/ui/`(입장 화면에 붙이기), `docs/ASSETS.md` 결과 줄.
 할 일: ASSETS.md 절차대로 밤 학교 타이틀 그림을 만들어 입장 화면(교사·학생)에 넣는다. 실존 인물·학생 얼굴·교무부장님 캐릭터 이미지 금지, 참고 사진 쓰지 않음. webp, 첫 로딩 5MB 안. 
 완료 기준: 캡처 `tools/out/entry-art/`(태블릿·폰·PC), 파일 크기, 콘솔 에러 0, typecheck·build·lint, 구역 밖 변경 없음.
+
+## H-23 [Codex Astra 6.3] 대기 화면 UI + 도구 고치기 (P-26) — 상태: 대기(T3-20 server-dev·H-21 뒤)
+구역: client/src/ui/(css 포함), data/lines.json ui 키, tools/(bots·multi-check·stage3-check), 폰트 다시 만들기. server·shared·net·world·player는 고치지 않는다.
+① 대기 화면: Codex Astra(ui/, H-21 뒤 — 입장 화면을 같이 만지므로 H-21에 합쳐도 됨). 읽기: GDD 3-1절·8절 첫 줄과 '교사 관전' 줄, T3-20 결과 줄, STYLE 6절. 할 일: 학생 대기 화면(조 카드·맨 위 한 줄 `ui.pickTeam`/`ui.waitStart`·접속 인원, 3D 캔버스 없음), 교사 대기 화면(같은 카드 판·조 미정 N명·조 수/모드·이름 눌러 옮기기·시작), `ui.phase.lobby` 글자를 '대기 중'으로·컷 구간 글자 '낮' 추가, 새 글자가 있으니 fonts 다시 만들기. 완료 기준: 태블릿·폰·PC 캡처(학생 30명 가짜 데이터로 6조 카드, 가득 찬 카드, 교사 화면), 처음 보는 사람이 설명 없이 조에 들어감, 대기 중 렌더 루프가 돌지 않음(프레임 콜백 0 확인), 콘솔 에러 0.
+② 도구: Codex Astra(tools/, T3-20 뒤): bots·multi-check·stage3-check가 '낮 대기실에서 앉아 조 정하기'를 가정한 곳을 조 카드 메시지와 20초 컷 대기로 바꾼다.
