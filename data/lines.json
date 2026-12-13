@@ -59,7 +59,7 @@
     "caught": [
       "찾았다~",
       "이제 됐다. 가자.",
-      "추웠지?",
+      "어휴, 밤공기가 차네~",
       "이제 더 안 돌아다녀도 돼~",
       "잠깐 선생님 따라오렴~",
       "벌써 몇 시인 줄 아니~?",
@@ -159,7 +159,7 @@
     "title": "세하여고 탈출하기",
     "fullscreen": "전체화면", "sound": {"on": "소리 켜짐", "off": "소리 꺼짐", "teacherOn": "교실 스피커 켜짐", "teacherOff": "교실 스피커 꺼짐", "hint": "이어폰을 쓰면 방향이 더 잘 들려요."},
     "exitFullscreen": "전체화면 끄기",
-    "addToHome": "공유 → 홈 화면에 추가로 열면 주소창 없이 볼 수 있어요.",
+    "addToHome": "공유 → '홈 화면에 추가'로 열면 주소창 없이 볼 수 있어요.",
     "iosHide": {"title": "주소창 없이 크게 보기", "quick": "바로 하기: 주소창의 '가가' 버튼 → '도구 막대 가리기'. 다시 보이게 하려면 화면 맨 위나 아래를 톡 눌러요.", "best": "가장 깔끔하게: 공유 → '홈 화면에 추가' → 홈 화면 아이콘으로 열기.", "landscape": "가로로 돌리면 더 넓게 보여요.", "close": "닫기"},
     "teacher": "교사 입장",
     "student": "학생 입장",
@@ -231,10 +231,10 @@
     "solved": "푼 퍼즐",
     "score": "점수",
     "rotate": "가로로 돌려 주세요",
-    "dismissal": "야자 하는 사람은 5층으로~",
+    "dismissal": "야자하는 사람은 5층으로~",
     "demoStudent": "학생 {n}",
     "interact": "조사",
-    "doorPush": "문 앞에서 [문 열기]를 누르면 열려요",
+    "doorPush": "문 앞에서 '문 열기'를 누르면 열려요.",
     "doorLocked": "잠겨 있어요",
     "run": "달리기",
     "crouch": "웅크리기",
@@ -244,11 +244,11 @@
     "stamp": "확인",
     "restart": "다시 시작",
     "pickTeam": "조를 골라 주세요.",
-    "waitStart": "선생님이 시작하면 다 같이 시작해요.",
+    "waitStart": "선생님이 시작하면 다 같이 출발해요.",
     "nightHints": [
       "왼쪽으로 걷고, 오른쪽을 밀어 둘러보세요.",
       "칠판 앞에서 '조사'를 눌러 보세요.",
-      "뛰면 발소리가 나요. 불빛이 다가오면 숨을 곳을 찾아요."
+      "뛰면 발소리가 나요. 불빛이 다가오면 숨을 곳을 찾으세요."
     ],
     "hints": [
       "왼쪽으로 걷고, 오른쪽을 밀어 둘러보세요.",
@@ -291,7 +291,7 @@
       "hood": "사복 후드",
       "earring": "귀걸이",
       "noticeable": "켜면 교무부장님 눈에 더 잘 띄어요",
-      "mirror": "다시 바르기",
+      "mirror": "다시 꾸미기",
       "wipe": "물티슈",
       "wipeHint": "꾹 눌러 닦기"
     },
@@ -317,7 +317,7 @@
       "chair.push": "의자 밀기",
       "chalk.pickup": "분필 줍기",
       "snack.eat": "먹기",
-      "elevatorCall.press": "호출 버튼",
+      "elevatorCall.press": "호출하기",
       "hideSpot.enter": "숨기",
       "hideIn.podium": "교탁 밑", "hideIn.cabinet": "청소도구함 안", "hideIn.stall": "화장실 칸 안", "hideIn.bench": "실험대 밑", "hideIn.shelf": "서가 사이", "hideIn.curtain": "무대 커튼 뒤",
       "hideSpot.leave": "나오기","rescue.hold": "구하기", "greet": "인사하기"
