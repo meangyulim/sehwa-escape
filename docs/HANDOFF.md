@@ -324,7 +324,7 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 결과(12/14, Neon): 명령 실행 없이 A4 1쪽 분량의 교사용 운영 안내를 `docs/TEACHER_GUIDE.md`에 표·목록 위주로 작성함(① 전날·10분 전 점검 ② 학생·교사 접속 주소 ③ 6단계 진행 순서 ④ 교사 화면 버튼 6종 ⑤ 문제 대처 3건 ⑥ 학생 사전 안내 3줄).
 실명·사진·PIN·서버/터널 주소·토큰 미포함 확인.
 
-## H-36 [Antigravity Neon] T5-2a 아트 패스 1차 화면 검수 — 상태: 대기
+## H-36 [Antigravity Neon] T5-2a 아트 패스 1차 화면 검수 — 상태: 진행
 명령은 실행하지 않는다. 파일 읽기와 결과 파일 쓰기만.
 읽기: `docs/ART.md` 2절(세 기둥), `docs/STYLE.md` 9절, 그리고 아래 캡처(이미지 파일을 직접 연다).
 - 아침 컷: `tools/out/morning-light/r5/high-arrive.png`·`low-arrive.png`
