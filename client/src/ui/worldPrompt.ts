@@ -61,7 +61,10 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
       }
       tag.classList.add('on');
       tag.classList.toggle('wp-faint', at.faint);
-      tag.style.transform = `translate(${Math.round(at.x - tag.offsetWidth / 2)}px,${Math.round(at.y - tag.offsetHeight - 10)}px)`;
+      // keep a gap above the bottom hint note (phone 812×375: the tag sat on the note and read as one paper)
+      const hint = document.querySelector<HTMLElement>('.hint:not(:empty)');
+      const ceilY = hint ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
+      tag.style.transform = `translate(${Math.round(at.x - tag.offsetWidth / 2)}px,${Math.round(Math.min(at.y - tag.offsetHeight - 10, ceilY))}px)`;
     } else tag.classList.remove('on');
 
     // other reachable objects: nearest few, dots only

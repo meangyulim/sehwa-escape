@@ -76,8 +76,8 @@ const CSS = `
 .hv-wood>i{background:linear-gradient(180deg,#2b1f16,#3b2a1c);box-shadow:inset 0 0 18px #000}
 .hv-stall>i{background:linear-gradient(90deg,#2c3a3d,#3a4b4e 50%,#2c3a3d);box-shadow:inset 0 0 12px #000}
 .hv-lab>i{background:linear-gradient(180deg,#1d2124,#2d3236);box-shadow:inset 0 0 16px #000}
-.hv-books>i{background:repeating-linear-gradient(90deg,#3a2a20 0 9px,#4a3a2c 9px 14px,#2c3a4a 14px 22px,#5a2a2a 22px 27px);box-shadow:inset 0 0 22px #000}
-.hv-cloth>i{background:repeating-linear-gradient(90deg,#4a1218 0 26px,#6a1c24 26px 40px,#38090e 40px 62px);box-shadow:inset 0 0 26px #000}
+.hv-books>i{background:repeating-linear-gradient(180deg,transparent 0 calc(20vh - 7px),#17110c calc(20vh - 7px) 20vh),repeating-linear-gradient(90deg,#2e231b 0 9px,#3a3026 9px 14px,#252f3a 14px 22px,#432427 22px 27px);box-shadow:inset 0 0 22px #000}
+.hv-cloth>i{background:repeating-linear-gradient(90deg,rgba(0,0,0,.42) 0,rgba(0,0,0,0) 22px,rgba(255,255,255,.04) 34px,rgba(0,0,0,.42) 62px),#3c1016;box-shadow:inset 0 0 26px #000}
 .hv-tag{position:fixed;z-index:26;left:max(16px,env(safe-area-inset-left));top:calc(max(32px,env(safe-area-inset-top)) + 44px);padding:0 12px;
   font:var(--hand-bold,700) 22px/34px var(--hand,sans-serif);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;transform:rotate(-1.2deg)}
 .hv-tag.on{opacity:1}
