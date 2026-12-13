@@ -8,6 +8,9 @@ CC0 등 재배포가 자유로운 것만 사용한다. 내려받기 전에 라�
 | 서체 | Noto Serif KR (가변) → `client/src/ui/fonts/sehwa-serif.woff2` (부분 글꼴) | 같은 곳 (`C:/Windows/Fonts/NotoSerifKR-VF.ttf`) | SIL OFL 1.1 — name 표 13·14번에서 확인. © 2017-2023 Adobe | sehwa-serif.woff2 (112KB) | 2026-12-12 |
 | 서체 | Nanum Pen Script Regular → Sehwa Pen (부분 글꼴) | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumpenscript) · `~/sehwa-fonts/NanumPenScript-Regular.ttf` | SIL OFL 1.1 · © 2010 NHN Corporation · OFL-nanumpenscript.txt의 예약 이름을 피하도록 모든 언어의 글꼴 이름과 식별자 변경, name 0·13·14 보존 | sehwa-pen.woff2 (90.7 KiB) | 2026-12-13 |
 | 서체 | Gaegu Regular·Bold (부분 글꼴) | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/gaegu) · `~/sehwa-fonts/Gaegu-{Regular,Bold}.ttf` | SIL OFL 1.1 · © 2018 The Gaegu Project Authors · OFL-gaegu.txt에 예약 이름 없음, name 0·13·14 보존 | gaegu-regular.woff2 (63.1 KiB), gaegu-bold.woff2 (9.3 KiB) | 2026-12-13 |
+| 효과음·환경음 | H-24a · Freesound 공개 HQ MP3 36개 | [배포 페이지·게시자·파일별 내역](SOUND_ASSETS.md#채택) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 각 작품 페이지에서 확인, 표기 의무 없음 | 저장소 밖 시험 WAV 42개, 2,977,460 B · 게임 미적용 | 2026-12-13 |
+| 음악 | xkeril · stixthule · deadrobotmusic | [대기](https://freesound.org/people/xkeril/sounds/826622/) · [밤](https://freesound.org/people/stixthule/sounds/566107/) · [귀가](https://freesound.org/people/deadrobotmusic/sounds/575477/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 각 작품 페이지에서 확인, 표기 의무 없음 | 저장소 밖 시험 wait.wav · night.wav · home.wav, 1,762,212 B · 게임 미적용 | 2026-12-13 |
+| 청취 후 제외 | Freesound 16개 · OpenGameArt 2개 | [18개 출처·제외 이유](SOUND_ASSETS.md#받은-뒤-제외) | CC0 1.0 · 각 작품 페이지에서 확인 | 미사용, 저장소 밖 수신본만 보관 | 2026-12-13 |
 | (없음) | T1-0 기준 장면은 외부 파일을 쓰지 않음: 가구·캐릭터는 코드 저폴리(`client/src/art/props.ts`, `characters.ts`), 하늘·무늬는 셰이더 | — | — | — | 2026-12-12 |
 
 만드는 법: `npx tsx tools/fonts.ts`(의존성 없음, glyf·gvar 부분 글꼴 + WOFF2). OFL은 글꼴과 함께 저작권·라이선스 문구를 요구한다 → 부분 글꼴의 name 표(0·13·14번)에 그대로 남아 있다.
