@@ -30,7 +30,7 @@ for (const f of layout.floors) {
     const n = Number(h.id.slice(h.id.lastIndexOf('-h') + 2));
     const { x, z } = h.pos;
     const near = boxes.filter((b) => inside(b, x, z, 1.4));
-    let what = '', ok = false;
+    let what: string, ok: boolean;
     switch (room.type) {
       case 'classroom':
         if (n === 1) { const b = near.find((q) => q[4]! >= 0.9 && inside(q, x + 0.08, z - 0.7)); ok = !!b; what = b ? `교탁 h${b[4]}` : '교탁 없음'; }
