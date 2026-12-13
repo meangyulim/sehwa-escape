@@ -746,6 +746,7 @@
   client-dev: B5 뒤 1초 페이드 → 교사 관전 따라가기 화면 재사용(처음 대상 교무부장님, ◀ ▶ 아직 안 나간 학생), 맨 위 한 줄 ui.afterEscape, 종이·답·미니맵·단면도·조작 버튼·남색 조임·심장 소리 없음. 예외: 따라가던 학생이 나가거나 끊기면 교무부장님으로 / 마지막 조는 B5 뒤 바로 B6 / 탈출 뒤 재접속은 B5 없이 이 화면 / separate 모드 해당 없음.
   완료 기준: 탭 3개(1조 탈출·2조 진행·교사)로 1조 탭이 교무부장님을 따라가는 캡처 1장(위 한 줄과 ◀ ▶만), 2조가 나가면 n이 줄고, 판이 끝나면 세 탭이 함께 B6, 콘솔 오류 0.
   - [x] server-dev 몫 결과(12/13): 탈출한 학생도 C `watch`(shared 밤·일시정지, 대상 `{c:0}`·안 나간·안 끊긴 학생, 그 밖은 `{c:0}`으로 답, 따라가던 학생이 나가거나 끊기면 서버가 `watching {c:0}`) — 층 메시지(snap·noise·chaserSay·hideOpen)를 따라가는 층으로, objs 없음, 답·종이 정보 없음. net은 학생도 재접속 뒤 다시 보냄(새로고침이면 클라가 roster의 escaped를 보고 `net.watch({c:0})`). sync: 연결된 조원 1명뿐이면 한 번 누르면 풀림(`syncStep` solo). CONTRACTS 3절 1번·5번·1절 net + 변경 기록. 테스트 +5(서버 4·net 1, 기존 sync 테스트는 2조에 1명 추가), typecheck·test 439·lint 통과. client-dev 몫은 남음.
+  client-dev 참고(server-dev 전달): 새로고침으로 기억이 없을 때는 roster에서 자기 상태가 escaped면 net.watch({c:0})를 부를 것. 관전 중 snap·소리·대사·hideOpen은 따라가는 층으로 옴. n은 roster에서 셈.
 
 ## 5단계 — 마감
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
