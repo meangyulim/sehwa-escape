@@ -4,7 +4,7 @@
 import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
-import { CHASER_STATE, STATE_CODE, NO_TARGET } from '@sehwa/shared/protocol';
+import { CHASER_STATE, STATE_CODE } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import building from '../../../data/building.json';
