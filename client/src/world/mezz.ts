@@ -162,6 +162,10 @@ function buildHall(rm: Rm): void {
   const n = Math.floor(rm.w / 0.5);
   for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.42, H - 1.3, 0.16), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
   for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
+  // 무대 옆 커튼 통로(은신처 m45-hall-h1, T3-59): 서쪽 벽과 무대 계단 사이 좁은 틈을 바닥까지 닿는 주름 커튼 두 줄로 감싼다. 트인 쪽은 남쪽 홀(통로 길이 2.6m)
+  for (const [cxp, off] of [[rm.x0 + 0.06, 0], [rm.x0 + 0.64, 1]] as const) for (let k = 0; k < 6; k++) {
+    rm.b.add('props', at(paint(box(0.06, 2.8, 0.42), (k + off) % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), cxp, rm.base + 1.4, rm.z0 + sd + 0.21 + k * 0.5));
+  }
   // 대형 스크린(희미한 대기 화면)
   rm.b.add('props', at(paint(rbox(10.2, 5.0, 0.08, 0.02), 0x15171a), rm.cx, rm.base + 4.6, rm.z0 + 0.55));
   const scr = glowPlane(rm, 9.8, 4.6, new THREE.Vector3(rm.cx, rm.base + 4.6, rm.z0 + 0.6), 0, 0xffffff, 1);

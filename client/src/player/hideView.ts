@@ -25,8 +25,7 @@ export function hideProfile(def: InteractableDef, room: RoomLayout | undefined):
   const p = def.pos;
   const n = Number(def.id.slice(def.id.lastIndexOf('-h') + 2)) || 1;
   if (!room) return { kind: 'bench', x: p.x, z: p.z, eye: 0.6, yaw: 0 };
-  const { x1, z0, z1 } = room.rect;
-  const midZ = (z0 + z1) / 2;
+  const { x1 } = room.rect;
   const door = room.doors.find((d) => !d.isExit) ?? room.doors[0];
   const toDoor = door ? yawTo(door.pos.x - p.x, door.pos.z - p.z) : 0;
   switch (room.type) {
@@ -34,13 +33,10 @@ export function hideProfile(def: InteractableDef, room: RoomLayout | undefined):
       // 둘째 = 뒷벽(동쪽) 청소도구함(안쪽 깊이 0.47), 첫째 = 교탁(은신처 점에서 −z 0.95 에 교탁 중심)
       if (n >= 2) return { kind: 'cabinet', x: x1 - HIDE.WALL_IN - 0.24, z: p.z + 0.1, eye: 1.55, yaw: Math.PI / 2 };
       return { kind: 'podium', x: p.x + 0.08, z: p.z - 0.7, eye: 0.72, yaw: -Math.PI / 2 };
-    case 'wc': {
-      const s = p.z > midZ ? 1 : -1;     // 안쪽 벽 방향
-      return { kind: 'stall', x: p.x, z: p.z + s * 0.2, eye: 1.45, yaw: yawTo(0, -s) };
-    }
+    case 'wc': return { kind: 'stall', x: p.x, z: p.z, eye: 1.45, yaw: Math.PI / 2 };   // 칸은 동쪽 벽 쪽, 문판이 서쪽(shared hideSpotsFor 의 칸 점 = 칸 가운데)
     case 'lab': return { kind: 'bench', x: p.x, z: p.z, eye: 0.55, yaw: toDoor };
     case 'library': return { kind: 'shelf', x: p.x, z: p.z, eye: 1.5, yaw: yawTo(0, door && door.pos.z < p.z ? -1 : 1) };
-    case 'hall': return { kind: 'curtain', x: p.x + 0.1, z: p.z, eye: 1.5, yaw: -Math.PI / 2 };
+    case 'hall': return { kind: 'curtain', x: p.x, z: p.z, eye: 1.5, yaw: Math.PI };   // 무대 옆 커튼 통로(서쪽 벽과 무대 계단 사이), 트인 쪽 = 남쪽 홀
     default: return { kind: 'bench', x: p.x, z: p.z, eye: 0.6, yaw: toDoor };
   }
 }

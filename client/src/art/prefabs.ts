@@ -246,7 +246,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
     p.push(P('props', at(paint(box(0.012, 0.1, 0.16), 0x1e2228), ax + 0.1, 0.38, az, 0, 0, 0.28)));   // 미끄럼 그림 띠
   }
 
-  // 칸 3개: 바닥부터 천장까지 닿는 짙은 회색 문, 칸 사이 회색 타일 벽. 가운데 칸 문은 조금 열림(숨기 지점)
+  // 칸 3개: 바닥부터 천장까지 닿는 짙은 회색 문, 칸 사이 회색 타일 벽. 둘째·셋째 칸 문은 조금 열림(숨기 지점)
   const xs = x1 - 1.55, n = 3, s0 = zp - 0.08, sL = (s0 - iz0) / n;
   for (let i = 0; i <= n; i++) {
     const z = s0 - sL * i;
@@ -257,7 +257,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
     // 문 양옆 앞판
     p.push(P('props', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x555a62), xs, ceil / 2, za - (sL - dw) / 4)));
     p.push(P('props', at(paint(box(0.05, ceil - 0.04, (sL - dw) / 2), STALL, 0x555a62), xs, ceil / 2, zb + (sL - dw) / 4)));
-    const open = i === 1;
+    const open = i >= 1;   // 둘째·셋째 칸 문이 조금 열림(숨기 지점 2곳 = shared/layout.ts hideSpotsFor wc)
     const door = paint(box(0.04, ceil - 0.06, dw - 0.02), 0x7c828c, 0x5c626a);   // 문은 앞판보다 한 톤 밝게
     const dcy = ceil / 2 - 0.01;
     // 문 면 디테일(T1-0k, 문 로컬 좌표 = 문 중심 기준 / 복도 쪽 면 x=-0.02): 가로 구분선 3줄 + 하단 킥플레이트 + 당김 손잡이

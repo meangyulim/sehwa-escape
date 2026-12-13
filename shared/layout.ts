@@ -121,8 +121,16 @@ function placeNorth(widths: number[], desired: number[], obstacles: Interval[], 
 
 /** 은신처 정원 기본값(GDD 4절 Q-8). BuildingDef.hideCapacity 에 없는 종류는 이 값 */
 export const HIDE_CAPACITY_DEFAULT = 1;
-/** 강당 커튼 은신처: 서쪽 벽에서 / 북쪽 벽에서(무대 깊이 5.6m 바로 앞, 월드 mezz.ts 무대 옆 계단의 서쪽) */
-const HALL_CURTAIN_DX = 0.6, HALL_CURTAIN_DZ = 6.1;
+/** 강당 커튼 은신처: 서쪽 벽에서 / 북쪽 벽에서(무대 깊이 5.6m + 1m, 월드 mezz.ts 무대 옆 계단 서쪽 커튼 통로 가운데) */
+const HALL_CURTAIN_DX = 0.45, HALL_CURTAIN_DZ = 6.6;
+/** 화장실 칸(art/prefabs.ts wcRoom 과 같은 식, 북쪽 줄 방 전용): 칸 3개 중 문이 조금 열린 둘째·셋째 칸 가운데. 벽 두께 절반 0.09 */
+const WC_STALL_X = 1.0;   // 동쪽 벽에서(칸 문판은 1.55 안쪽)
+function wcStallZ(r: Rect, i: number): number {
+  const s0 = r.z1 - 1.35 - 0.08, iz0 = r.z0 + 0.09, sL = (s0 - iz0) / 3;
+  return s0 - sL * (i + 0.5);
+}
+/** 도서관 서가 줄(world/special.ts buildLibrary): 서가 끝에서 이만큼 들어간 통로 안(양옆 서가가 길게 보이게) */
+const LIBRARY_AISLE_DEPTH = 2.3;
 
 function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideCapacity']): HideSpot[] {
   const { x0, x1, z0, z1 } = room.rect;
@@ -132,9 +140,9 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
   const pts: Vec2[] = [];
   switch (room.type) {
     case 'classroom': pts.push({ x: x0 + 1.0, z: deep(0.8) }, { x: x1 - 0.6, z: deep(0.6) }); break;       // 교탁 밑, 청소도구함
-    case 'wc': pts.push({ x: x0 + 1.0, z: deep(0.8) }, { x: x1 - 1.0, z: deep(0.8) }); break;             // 칸 2
+    case 'wc': pts.push({ x: x1 - WC_STALL_X, z: wcStallZ(room.rect, 1) }, { x: x1 - WC_STALL_X, z: wcStallZ(room.rect, 2) }); break;   // 칸 2(열린 칸)
     case 'lab': pts.push({ x: x0 + w / 3, z: mid }, { x: x0 + (2 * w) / 3, z: mid }); break;              // 실험대 밑 2
-    case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: mid }); break;         // 서가 사이 3
+    case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: deep(LIBRARY_AISLE_DEPTH) }); break;   // 서가 사이 3(문 쪽이 트인 통로, 안쪽 깊이)
     case 'hall': pts.push({ x: x0 + HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }); break;                   // 무대 옆 커튼 1(정원 4, Q-8). 무대는 북쪽 끝
     default: break;
   }
