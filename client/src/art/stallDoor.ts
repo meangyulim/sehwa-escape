@@ -6,20 +6,21 @@ import type * as THREE from 'three';
 import { STALL_DOOR } from './prefabs';
 
 export type StallPose = 'ajar' | 'wide' | 'closed';
-interface Rig { apply: (a: number) => void; ajar: number; wide: number; cur: number; tgt: number; speed: number }
+interface Rig { apply: (a: number) => void; ajar: number; wide: number; openWide: number; cur: number; tgt: number; speed: number }
 const rigs = new Map<string, Rig>();
 
 /** 닫는 시간(s)·활짝 여는 시간(s)·조금 열림으로 돌아가는 시간(s) */
 export const STALL_T = { CLOSE: 0.3, OPEN: 0.15, SETTLE: 0.4 } as const;
 
 export function registerStallDoor(spotId: string, group: THREE.Object3D, ajar: number): void {
-  registerDoorRig(spotId, (a) => { group.rotation.y = -a; }, ajar, STALL_DOOR.WIDE);
+  // 교무부장님이 여는 장면은 2.1rad(약 120°)까지: 안에서 경첩 틈을 보는 시선에서 문짝이 비켜나 그 뒤에 선 사람이 보이게(T3-71)
+  registerDoorRig(spotId, (a) => { group.rotation.y = -a; }, ajar, STALL_DOOR.WIDE, 2.1);
 }
 
 /** 문짝이 여럿이거나(양문) 도는 방향이 다른 문: apply(a) 가 a(0 = 닫힘 … wide)를 받아 문짝들을 돌린다 */
-export function registerDoorRig(spotId: string, apply: (a: number) => void, ajar: number, wide: number): void {
+export function registerDoorRig(spotId: string, apply: (a: number) => void, ajar: number, wide: number, openWide = wide): void {
   apply(ajar);
-  rigs.set(spotId, { apply, ajar, wide, cur: ajar, tgt: ajar, speed: 0 });
+  rigs.set(spotId, { apply, ajar, wide, openWide, cur: ajar, tgt: ajar, speed: 0 });
 }
 
 export function setStallDoor(spotId: string, pose: StallPose): void {
@@ -35,7 +36,7 @@ export function setStallDoor(spotId: string, pose: StallPose): void {
 export function setDoorProgress(spotId: string, from: number, k: number): void {
   const r = rigs.get(spotId);
   if (!r) return;
-  const a = doorCurve(from, r.wide, k);
+  const a = doorCurve(from, r.openWide, k);
   r.cur = r.tgt = a; r.speed = 0;
   r.apply(a);
 }

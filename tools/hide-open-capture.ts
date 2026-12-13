@@ -26,8 +26,12 @@ const room = fl.rooms.find((r) => r.id === spot.roomId)!;
 const def = fl.objects.find((o) => o.id === spot.id)!;
 const dir = def.dir;
 // 은신처 안 눈 자리와 트인 쪽(client player/hideView.ts hideProfile 과 같은 식 — 도구함만)
-const eye = kind === 'cabinet' ? { x: room.rect.x1 - 0.1 - 0.24, z: spot.pos.z + 0.1 } : { x: spot.pos.x, z: spot.pos.z };
-const fwd = kind === 'cabinet' ? { x: -1, z: 0 } : { x: dir.x, z: dir.z };
+const stallYaw = Math.PI / 2 + Math.atan2(0.255, 0.8);
+const eye = kind === 'cabinet' ? { x: room.rect.x1 - 0.1 - 0.24, z: spot.pos.z + 0.1 } : kind === 'stall' ? { x: spot.pos.x + 0.25, z: spot.pos.z + 0.1 } : { x: spot.pos.x, z: spot.pos.z };
+const fwd = kind === 'cabinet' ? { x: -1, z: 0 } : kind === 'stall' ? { x: -Math.sin(stallYaw), z: -Math.cos(stallYaw) } : { x: dir.x, z: dir.z };
+// 화장실 칸: 입구가 꺾여 들어가 '보는 앞에서 숨기'를 세우기 어렵다 → 숨은 뒤 서버 두뇌에 '본 은신처 열기'를 바로 건다(연출만 보는 캡처)
+const direct = kind === 'stall';
+const rc = { x: (room.rect.x0 + room.rect.x1) / 2, z: (room.rect.z0 + room.rect.z1) / 2 };
 console.log('spot', spot.id, room.id, 'pos', spot.pos, 'dir', dir);
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--hide-scrollbars'] });
@@ -51,7 +55,7 @@ try {
       for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) {
         const f = P[k]; if (f) P[k] = function (...a) { n++; return f.apply(this, a); };
       } })()`);
-  for (const pass of ['inside', 'outside'] as const) {
+  for (const pass of (direct ? ['inside'] : ['inside', 'outside']) as ('inside' | 'outside')[]) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const page = await ctx.newPage();
       try {
@@ -61,8 +65,9 @@ try {
         await page.waitForFunction(`(() => { const w = window; return !!w.__solo && !!w.__sehwa && w.__sehwa.night.active && w.__sehwa.world.floorId === '${floor}'; })()`, undefined, { timeout: 120_000 });
         await sleep(2500);
         // 학생: 은신처 앞 0.8m, 은신처를 본다
-        const sx = spot.pos.x + dir.x * 0.8, sz = spot.pos.z + dir.z * 0.8;
-        const yaw = Math.atan2(dir.x, dir.z);   // camera yaw: forward = (-sin, -cos) → toward the spot = -dir
+        let sx = spot.pos.x + dir.x * 0.8, sz = spot.pos.z + dir.z * 0.8;
+        if (direct) { const d = Math.hypot(rc.x - spot.pos.x, rc.z - spot.pos.z) || 1; sx = spot.pos.x + (rc.x - spot.pos.x) / d * 0.7; sz = spot.pos.z + (rc.z - spot.pos.z) / d * 0.7; }
+        const yaw = direct ? Math.atan2(-(spot.pos.x - sx), -(spot.pos.z - sz)) : Math.atan2(dir.x, dir.z);   // camera yaw: forward = (-sin, -cos) → toward the spot = -dir
         await page.evaluate(`(() => { const w = window; w.__ho = []; w.__sehwa.net.on('hideOpen', (m) => w.__ho.push({ step: m.step, at: performance.now() }));
           const pl = [...w.__solo.room.players.values()][0]; w.__solo.room.place(pl, { f: '${floor}', x: ${sx}, z: ${sz}, yaw: 0 }, 'spawn', Date.now()); })()`);
         await sleep(1200);
@@ -71,12 +76,21 @@ try {
         await sleep(400);
         // 교무부장님: 방 안, 학생 뒤쪽 4.5m 에서 학생을 보고 선다(순찰)
         const cx = sx + dir.x * 4.5, cz = sz + dir.z * 4.5;
-        await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(0); c.floor = '${floor}'; c.pos = { x: ${cx}, z: ${cz} }; c.lvl = 0;
+        if (direct) await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(0); c.floor = '${floor}'; c.lvl = 0; c.pos = { x: ${rc.x}, z: ${rc.z} }; c.mode = 'PATROL'; c.tasks = []; c.pauseS = 30; })()`);
+        else await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(0); c.floor = '${floor}'; c.pos = { x: ${cx}, z: ${cz} }; c.lvl = 0;
           c.yaw = Math.atan2(${sz - cz}, ${sx - cx}); c.mode = 'PATROL'; c.tasks = []; c.target = null; c.lure = null; c.leaving = null; c.pauseS = 0; c.spot = null; c.door = null; c.floorSince = c.t; })()`);
         await sleep(350);
         await page.evaluate('window.__sehwa.input.pressInteract()');
         await sleep(600);
         await page.evaluate(`(() => { const p = window.__sehwa.player; p.pitch = ${pitch}; })()`);
+        if (direct) {
+          await sleep(900);
+          const hid = await page.evaluate('window.__sehwa.player.hiddenIn');
+          console.log('hidden in', hid);
+          await page.evaluate(`(() => { const w = window; const c = w.__solo.room.chasers.get(0); const pl = [...w.__solo.room.players.values()][0];
+            c.pos = { x: ${spot.pos.x + dir.x * 0.5}, z: ${spot.pos.z + dir.z * 0.5} }; c.mode = 'CHASE'; c.target = pl.id; c.chaseS = 0; c.tasks = []; c.door = null; c.pauseS = 0; c.spot = null;
+            c.open = { id: pl.id, spot: '${spot.id}', why: 'seen', f: '${floor}', left: null }; })()`);
+        }
         await page.waitForFunction('window.__ho.length > 0', undefined, { timeout: 15_000 });
         const t0 = await page.evaluate('window.__ho[0].at') as number;
         const vnow = async () => await page.evaluate('performance.now()') as number;
@@ -95,7 +109,7 @@ try {
         };
         const endAt = async () => { await page.waitForFunction('window.__ho.length > 1', undefined, { timeout: 8000 }); return await page.evaluate('window.__ho[1].at') as number; };
         if (pass === 'inside') {
-          await freezeShot(170, '1-slit');
+          await freezeShot(direct ? 300 : 170, '1-slit');
           await freezeShot(820, '2-half');
           const e = await endAt();
           await freezeShot(550, '3-open', e);

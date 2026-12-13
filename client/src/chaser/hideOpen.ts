@@ -53,7 +53,7 @@ export class HideOpenFx {
   get opening(): boolean { return this.on; }
   get reason(): HideOpenWhy { return this.why; }
 
-  /** 내가 숨은 은신처가 열리기 시작했다. crack = 가운데 맞닿는 양문(청소도구함)이라 문틈 빛줄기가 있다.
+  /** 내가 숨은 은신처가 열리기 시작했다. crack = 화면 가운데에 문틈이 있다(청소도구함 양문 맞닿는 곳 · 화장실 칸은 시선이 경첩 틈을 향함) → 문틈 빛줄기.
    *  같은 spot 을 이미 열고 있으면 doneAt 만 늦춘다(일시정지 재개) */
   start(spot: string, why: HideOpenWhy, doneAt: number, serverNow: number, crack = false): void {
     if (this.on && this.spot === spot) { this.doneAt = Math.max(doneAt, serverNow + 250); return; }
