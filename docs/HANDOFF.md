@@ -241,3 +241,10 @@ typecheck·test 176개·build·lint 통과. `tools/out/ui-stage2/server-*.png` �
 ④ 주소창에 잘리는 배치 고치기: 화면 높이를 `100vh`로 잡은 곳을 `100dvh`(미지원 시 visualViewport 높이)로 바꾸고, 노치·홈바 안전 영역(`env(safe-area-inset-*)`) 안에 HUD 버튼을 둔다. 3D 캔버스 크기는 `visualViewport` resize·회전 때 다시 맞춘다(game.ts, spectatorScene.ts).
 ⑤ 문구는 lines.json `ui.fullscreen`·`ui.exitFullscreen`·`ui.addToHome`에.
 완료 기준: playwright 모바일 흉내(안드로이드 가로 812×375, 아이패드 1024×768, 아이폰 가로)로 입장·밤 HUD·교사 화면 캡처 — 아래쪽 버튼이 잘리지 않고 전체화면 버튼이 보임, 아이폰 흉내에서는 안내 쪽지가 뜸. 콘솔 오류 0, typecheck·test·build·lint 통과, 첫 로딩 증가량 적기.
+
+## H-26 [Codex Astra 6.3] 넣은 소리 짧은 청취 검수 (T3-22 마지막, Astra 한도 절약판) — 상태: 진행
+Astra는 소재 전용(COLLAB 12/13). 이번은 **듣기만** 한다. 음량·피크는 총괄이 ffmpeg로 이미 쟀다(최대 피크 −2.2 dBFS, 깨짐 없음) — 다시 재지 않는다.
+읽기: docs/SOUND.md 구현 절, client/src/audio/manifest.ts(어느 파일이 반복(loop)인지)
+구역: `docs/SOUND_ASSETS.md`에 'H-26 청취 결과' 절만 추가. 코드·소리 파일은 고치지 않는다.
+할 일: `client/public/audio/`의 mp3 중 ① 반복 파일(음악·환경음) 전부를 두 번 이어 붙여 들어 이음새에서 딸깍·끊김·음량 튐이 있는지, ② 교무부장님 구두 소리 3개와 잡힘·풀림·5분 전 차임을 한 번씩 들어 이 게임(밤 학교, 따뜻한 반전, 과한 공포 금지)에 어울리는지만 본다. 나머지 효과음은 듣지 않는다(한도 절약).
+완료 기준: 표(파일 → 문제 없음 / 고칠 것 한 줄: 몇 초에 무엇, 어떻게 고치면 되는지). 저장소 안 변경은 SOUND_ASSETS.md 한 절뿐.
