@@ -42,6 +42,8 @@ export interface FinaleOpts {
   notesMax: number;
   /** play the morning cut; call done when its 5 seconds are over */
   morning(buns: boolean, done: () => void): void;
+  /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
+  afterDoor?(): void;
   signal: AbortSignal;
 }
 
@@ -136,6 +138,7 @@ export function createFinale(o: FinaleOpts) {
       if (i < blk.count) { blk.check(i++); penSound(audio); later(B5_STEP_MS, next); return; }
       later(700, () => { chaser.textContent = tier.chaser; chaser.classList.add('show'); });
       later(3000, () => { students.textContent = tier.students; students.classList.add('show'); });
+      later(3000 + 2500, () => { if (!resultsShown) o.afterDoor?.(); });
     };
     later(1600, next);
   }
@@ -213,6 +216,10 @@ export function createFinale(o: FinaleOpts) {
   }
 
   return {
+    /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */
+    get shown() { return escapedShown || resultsShown; },
+    /** this tab came back after my team got out: no B5 */
+    skipDoor() { escapedShown = true; },
     /** ?debug=1 / captures: show the screens with fake data */
     debug: { door, sheet, epilogue, setTeams(t: TeamStatus[]) { teams = t; }, caught },
   };

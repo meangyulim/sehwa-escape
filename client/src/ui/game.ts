@@ -19,6 +19,7 @@ import { createNight } from './night';
 import { createMinimap } from './minimap';
 import { createWorldPrompt } from './worldPrompt';
 import { createFinale } from './finale';
+import { createAfterEscape } from './afterEscape';
 import { createMorning } from './morning';
 import { RemoteView, type Snapshot } from './remote';
 
@@ -189,8 +190,14 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     scene, camera, art, world, remote, audio, seat: () => seatPos, self: welcome.you, players: () => players,
     fade: (black, seconds) => { fadeEl.style.transitionDuration = `${seconds}s`; root.classList.toggle('blackout', black); },
   });
+  // T4-10: once my team is out I follow the chaser; the game frame below stops while that view is up
+  const after = createAfterEscape({ root, net, me: welcome.you, players: () => players, states: () => states, version: () => sync.version });
+  const iAmOut = () => players.find(p => p.id === welcome.you)?.state === 'escaped';
+  // a tab that (re)loads after my team got out has no B5: the roster says so and no door scene started
+  const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); after.start(); } }, 1500); };
+  net.on('roster', checkOut);
   const finale = createFinale({
-    root, net, audio, me: welcome.you, team, players: () => players, signal,
+    root, net, audio, me: welcome.you, team, players: () => players, signal, afterDoor: () => after.start(),
     notesMax: new Set((welcome.memo ?? []).map(s => s.note).filter(Boolean)).size || 7,
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
@@ -217,6 +224,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       if (morning.active && warm) { time += dt; morning.tick(dt,now); world.update(dt,time,camera.position); art.frame(dt,time); }
       return;
     }
+    if (after.active) return;     // T4-10: only the follow view draws (afterEscape.ts)
     if (flow.paused) return;      // the paused sound is handled by the flow (pauseSound)
     if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
@@ -236,6 +244,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     art.frame(dt,time);
   }
   player.update(0);
+  checkOut();
   requestAnimationFrame(frame);
 }
 
