@@ -65,7 +65,7 @@ const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
   // 교탁 밑: 위·양옆·아래를 판이 가리고 앞만 트인다
   podium: { cls: 'hv-wood', bars: [[0, 0, 1, 0.3], [0, 0.3, 0.12, 1], [0.88, 0.3, 1, 1], [0.12, 0.84, 0.88, 1]] },
   // 화장실 칸: 문은 3D 로 닫히니 가리개는 문 아래 틈으로 새는 바닥 빛 한 줄뿐
-  stall: { cls: 'hv-stall', bars: [[0, 0.95, 1, 1]] },
+  stall: { cls: 'hv-stall', bars: [[0.06, 0.962, 0.94, 1]] },
   // 실험대 밑: 대 상판 아래면이 위를 덮고 다리가 양옆
   bench: { cls: 'hv-lab', bars: [[0, 0, 1, 0.38], [0, 0.38, 0.09, 1], [0.91, 0.38, 1, 1]] },
   // 서가 사이: 책장 옆면이 양옆
@@ -80,7 +80,7 @@ const CSS = `
 .hv-root>.hv-vig{inset:0;box-shadow:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 38%,rgba(0,0,0,.72) 100%)}
 .hv-steel>i{background:linear-gradient(90deg,#14181c,#222a30 50%,#14181c);box-shadow:inset 0 0 14px #000}
 .hv-wood>i{background:linear-gradient(180deg,#2b1f16,#3b2a1c);box-shadow:inset 0 0 18px #000}
-.hv-stall>i{background:linear-gradient(0deg,rgba(214,232,238,.5),rgba(214,232,238,0))}
+.hv-stall>i:not(.hv-vig){background:linear-gradient(0deg,rgba(222,234,244,.55),rgba(222,234,244,.16) 35%,rgba(222,234,244,0));-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .hv-lab>i{background:linear-gradient(180deg,#1d2124,#2d3236);box-shadow:inset 0 0 16px #000}
 .hv-books>i{background:repeating-linear-gradient(180deg,transparent 0 calc(20vh - 7px),#17110c calc(20vh - 7px) 20vh),repeating-linear-gradient(90deg,#2e231b 0 9px,#3a3026 9px 14px,#252f3a 14px 22px,#432427 22px 27px);box-shadow:inset 0 0 22px #000}
 .hv-cloth>i{background:repeating-linear-gradient(90deg,rgba(0,0,0,.42) 0,rgba(0,0,0,0) 22px,rgba(255,255,255,.04) 34px,rgba(0,0,0,.42) 62px),#3c1016;box-shadow:inset 0 0 26px #000}

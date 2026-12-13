@@ -164,7 +164,10 @@
   },
   "lit_wc": {
     "exposure": 0.95,
-    "hemiInt": 0.85
+    "hemiInt": 2.6,
+    "low_hemiInt": 3.0,
+    "hemiGround": "#8A8A92",
+    "fillHigh": 0.55
   },
   "day": {
     "exposure": 1.0,
