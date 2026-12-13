@@ -24,6 +24,7 @@ import type { RemoteView } from './remote';
 import { clock as formatTime, duration, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
+import { createNightStyle } from './styleUi';
 import { createPuzzle } from './puzzle';
 import { edgeGlowOf, setEdgeGlow } from './paperSheet';
 import type { InputState } from '../player';
@@ -178,6 +179,12 @@ export function createNight(c: NightCtx) {
   // T4-2a: 할 일 메모 = 띠 + 줄 노트. welcome.memo(뼈대) + 내 조 TeamStatus 로만 그린다(서버 판정 없음)
   const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onNotes: () => puzzle.showNotes() });
   memo.load(welcome.memo);
+  // T4-7: mirror (re-apply tint / earring in a restroom), wipe (the tissue after being caught), and the memo's star line
+  const mineStyle = () => c.players().find(p => p.id === me)?.style ?? 0;
+  const styleUi = createNightStyle({ root: c.root, net, audio: c.audio, me, players: c.players, speak: t => speak(t) });
+  memo.setStyle(mineStyle());
+  net.on('roster', () => memo.setStyle(mineStyle()));
+  net.signal.addEventListener('abort', () => styleUi.dispose(), { once: true });
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
@@ -496,6 +503,7 @@ export function createNight(c: NightCtx) {
       if (caught) {
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         memoStep();
+        styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true });
         c.touch.sync(1, false);
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
@@ -508,6 +516,7 @@ export function createNight(c: NightCtx) {
       player.update(dt);
       hintsStep(dt);
       memoStep();
+      styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: !ended && !player.hiddenIn && !puzzle.open && !memo.open, caught: false });
       edgeStep();
       doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {

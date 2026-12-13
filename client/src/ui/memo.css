@@ -76,3 +76,6 @@
   background: linear-gradient(90deg, rgba(255, 170, 70, calc(var(--edge-l, 0) * .95)), rgba(255, 190, 100, calc(var(--edge-l, 0) * .35)) 18%, transparent 38%, transparent 62%, rgba(255, 190, 100, calc(var(--edge-r, 0) * .35)) 82%, rgba(255, 170, 70, calc(var(--edge-r, 0) * .95))) }
 @media (prefers-reduced-motion: reduce) { .memo-band, .paper-sheet { transition: none } .chk.draw path { animation-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .memo-band, .paper-sheet { display: none } }
+
+.mr-style .mr-box { display: grid; place-items: center; font: 14px/1 var(--sans); color: var(--ink-soft); border-style: dotted }
+.mr-style.struck .mr-text { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-soft) }

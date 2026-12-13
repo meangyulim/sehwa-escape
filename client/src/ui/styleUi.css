@@ -1,0 +1,35 @@
+/* 멋 부리기 UI (T4-7). 종이 + 잉크, 버튼 44px 이상. 호박색·빛남 없음(랜턴보다 눈에 띄면 안 된다). */
+.sty-toggles { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 8px 0 0 }
+.sty-toggles[hidden] { display: none }
+.sty-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px }
+.sty-toggle { min-width: 96px; min-height: 48px; padding: 0 16px; border: 2px solid var(--ink-faint); border-radius: 4px; color: var(--ink); cursor: pointer;
+  background: var(--grain), linear-gradient(176deg, #f7f3e9, var(--paper)); font: 400 20px/1 var(--hand); touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.sty-toggle[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700 }
+.sty-toggle[aria-pressed='true']::before { content: '\2713\00a0' }
+.sty-toggle:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
+.sty-note { margin: 0; font: 700 14px/1.2 var(--sans); color: var(--ink-soft) }
+.wait2d .sty-note { color: var(--chalk-soft) }
+
+/* 밤 거울 */
+.paper.sty-mirror { position: absolute; z-index: 29; left: 50%; bottom: max(112px, calc(env(safe-area-inset-bottom) + 100px)); transform: translate(-50%, 8px); display: none; align-items: center; gap: 10px;
+  padding: 8px 12px 12px; filter: brightness(.88); opacity: 0; transition: opacity .15s, transform .15s }
+.paper.sty-mirror.on { display: flex; opacity: 1; transform: translate(-50%, 0) }
+.sty-title { font: 700 15px/1 var(--sans); color: var(--ink-soft) }
+.sty-mirror.locked .sty-toggle { pointer-events: none; opacity: .6 }
+.sty-bar { position: absolute; left: 8px; right: 8px; bottom: 5px; height: 3px; background: var(--ink-faint); transform-origin: 0 50%; transform: scaleX(0); opacity: 0 }
+.sty-mirror.busy .sty-bar { opacity: 1; animation: sty-fill var(--run, 2s) linear forwards }
+@keyframes sty-fill { to { transform: scaleX(1) } }
+
+/* 잡힌 뒤 물티슈 */
+.sty-wipe { position: fixed; z-index: 27; right: max(236px, calc(env(safe-area-inset-right) + 236px)); bottom: max(34px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%;
+  border: 3px solid var(--paper-edge); background: conic-gradient(var(--paper) calc(var(--p, 0) * 360deg), rgba(14, 22, 38, .78) 0); color: var(--ink); display: none; align-items: center; justify-content: center;
+  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; font: 400 20px/1.1 var(--hand); box-shadow: 0 4px 0 rgba(4, 8, 18, .62) }
+.sty-wipe span { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: rgba(243, 238, 226, .9) }
+.sty-wipe.on { display: flex }
+/* 문지르는 동안 화면을 가로지르는 연한 닦임 */
+.sty-wipe-fx { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: repeating-linear-gradient(115deg, rgba(243, 238, 226, 0) 0 40px, rgba(243, 238, 226, .12) 40px 90px); background-size: 200% 100%; }
+.sty-wipe-fx.on { opacity: 1; animation: sty-rub .5s linear infinite alternate }
+@keyframes sty-rub { from { background-position: 0 0 } to { background-position: 120px 0 } }
+@media (prefers-reduced-motion: reduce) { .sty-wipe-fx.on { animation: none } .sty-mirror.busy .sty-bar { animation-duration: .01s } }
+@media (orientation: portrait) and (pointer: coarse) { .sty-mirror { display: none !important } }

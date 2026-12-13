@@ -715,6 +715,7 @@
   봇 4명이 퍼즐 정답을 서버에서 받아(테스트 모드 전용) 처음부터 탈출까지. 모든 퍼즐·열쇠·엔딩 분기·체크리스트 결과 화면이 한 번씩 실행되는지.
   추가(P-25): 4단계 끝 여러 층 시뮬에 '퍼즐 앞 20초 서 있기' 행동을 넣어 1인당 잡힘 1~3회 확인(넘으면 Q로).
 - [ ] **T4-7 멋 부리기와 단속 (GDD 4-2절, P-22)** · server-dev(opus: 시야 보정·보너스·물티슈 3초 판정) + client-dev(대기 화면 토글 3개 — 12/13 규칙: Astra는 소재만 · 거울에서 다시 바르기·물티슈 연출, T4-3 다음) — 대사는 data/lines.json `style`.
+  결과(12/13, client-dev): ui/styleUi.ts·styleUi.css(대기 토글 3개+'눈에 잘 띈다', 밤 화장실 거울 다시 바르기 2초, 잡힌 뒤 물티슈 3초 hold), remote.ts ch.setStyle·setGym, 메모 별 한 줄, 결과 체크리스트 별·'완전 범죄', lines.json ui.style 추가(tint·hood·earring·noticeable·mirror·wipe), tools/style-capture.ts(solo 실제 Room: 토글·거울 style 3→7·물티슈 →24 확인). 남음: 잡힘 연출의 캐릭터 입술 닦임 한 컷은 art 쪽, server-dev 몫은 이미 c16da20.
   결과(12/13, server-dev 몫 ✓): 새 server/src/style.ts(순수 판정)·style.test.ts 16개. C `style {style, at?}`(대기 토글 / 밤 wc 수도꼭지 거울 TINT·EARRING만, MIRROR_S 2초 묶임) · C `wipe {hold}`(누적 WIPE_S 3초, 안 하면 releaseAt에 저절로, 지우기 전 구출 거부) · 시야 SIGHT+2m×개수 · 탈출 때 개수×SCORE.STYLE 50 · `STYLE_WIPED`(16, 메모 줄 긋기용). 잡힘 대사 = lines.style.spotNight[틴트·후드·귀걸이 순 짝](켠 것 중 하나), spotDay는 서버 안 씀(낮 순찰 없음), wipe·selfWipe는 짝 없음(클라 연출이 고름). 남음: Astra 토글 UI(C style 보내기), client-dev 거울·물티슈 연출(C wipe hold, roster style로 ch.setStyle/setGym). typecheck·test 430·build 통과.
 
 ## 5단계 — 마감

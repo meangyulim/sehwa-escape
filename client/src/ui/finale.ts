@@ -5,7 +5,7 @@
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts).
 // Nothing here judges anything: the server says who escaped (teamStatus.escapedRank) and when it is over (S end).
-import type { PlayerInfo, TeamStatus } from '@sehwa/shared/protocol';
+import { STYLE_MASK, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { checkMark, penSound } from './check';
@@ -49,7 +49,7 @@ export function createFinale(o: FinaleOpts) {
   const caught = new Set<number>();
   let teams: TeamStatus[] = [];
   let layer: HTMLElement | null = null;
-  let escapedShown = false, resultsShown = false;
+  let escapedShown = false, resultsShown = false, doorUntil = 0;
   const timers = new Set<number>();
   const later = (ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.delete(id); if (!o.signal.aborted) fn(); }, ms); timers.add(id); };
   o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); }, { once: true });
@@ -64,9 +64,18 @@ export function createFinale(o: FinaleOpts) {
   net.on('teamStatus', ({ status }) => {
     const i = teams.findIndex(t => t.team === status.team);
     if (i >= 0) teams[i] = status; else teams.push(status);
-    if (status.team === o.team() && status.escapedRank != null && !escapedShown && !resultsShown) { escapedShown = true; later(900, () => door(status)); }
+    if (status.team === o.team() && status.escapedRank != null && !escapedShown && !resultsShown) {
+      escapedShown = true; later(900, () => door(status));
+      // the last team out gets S end in the same tick: B5 still plays to its end before B6 (door: 1.6 s + 0.8 s per name + 3 s lines + 2.5 s hold)
+      doorUntil = performance.now() + 900 + 1600 + o.players().filter(p => p.team === o.team()).length * B5_STEP_MS + 3000 + 2500;
+    }
   });
-  net.on('end', m => { teams = m.teams; if (!resultsShown) { resultsShown = true; sheet(m.teams); } });
+  net.on('end', m => {
+    teams = m.teams;
+    if (resultsShown) return;
+    resultsShown = true;
+    later(Math.max(0, doorUntil - performance.now()), () => sheet(m.teams));
+  });
 
   function open(): HTMLElement {
     layer?.remove();
@@ -82,7 +91,9 @@ export function createFinale(o: FinaleOpts) {
     l.append(img);
   }
 
-  /** One team's block of names. Rows start unchecked; check(i) draws the ✓ of row i (and the pen). */
+  const styled = (p: PlayerInfo) => p.state === 'escaped' && (p.style & STYLE_MASK) !== 0;
+
+/** One team's block of names. Rows start unchecked; check(i) draws the ✓ of row i (and the pen). */
   function block(t: number, members: readonly PlayerInfo[], rank: number | null) {
     const b = el('div', 'fin-team');
     const head = el('div', 'fin-head');
@@ -95,8 +106,10 @@ export function createFinale(o: FinaleOpts) {
       boxes.push(box);
       li.append(box, el('span', 'fr-name', p.name));
       if (caught.has(p.id)) li.append(el('small', 'fr-cocoa', COCOA));
+      if (styled(p)) li.append(el('small', 'fr-star', '\u2605'));     // kept the look all the way out (GDD 4-2)
       ul.append(li);
     }
+    if (members.length > 0 && members.every(styled)) head.append(el('span', 'fr-title', lines.style.titleAllStyled));
     b.append(head, ul);
     return { el: b, count: boxes.length, check(i: number) { boxes[i]?.append(checkMark(true)); } };
   }

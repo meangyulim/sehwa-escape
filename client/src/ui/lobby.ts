@@ -4,6 +4,7 @@ import type { fakeNet } from './fakeNet';
 import type { GameStart } from './game';
 import { full, label, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
+import { createStyleToggles } from './styleUi';
 import { waitMusic } from '../audio/scenes';
 
 export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
@@ -14,12 +15,14 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const mine = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const cover = document.createElement('div');
   cover.className = 'wait2d';
-  cover.innerHTML = '<header><h2></h2><span class="count"></span></header><p class="wait-note" role="status"></p><div></div>';
+  cover.innerHTML = '<header><h2></h2><span class="count"></span></header><p class="wait-note" role="status"></p><div></div><div class="sty"></div>';
   root.replaceChildren(cover);
   const title = cover.querySelector('h2')!;
   const people = cover.querySelector<HTMLElement>('.count')!;
   const noteEl = cover.querySelector<HTMLElement>('.wait-note')!;
   const board = cover.querySelector<HTMLElement>('.wait-note + div')!;
+  const styleHost = cover.querySelector<HTMLElement>('.sty')!;
+  const toggles = createStyleToggles(styleHost, bits => net.send({ t: 'style', style: bits }));
   signal.addEventListener('abort', () => { clearTimeout(noteTimer); waitMusic(false); }, { once: true });
   function say(text: string) {
     note = text; noteEl.textContent = text;
@@ -31,6 +34,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     title.textContent = phase === 'ended' ? ui.phase.ended : mine() ? ui.waitStart : ui.pickTeam;
     people.textContent = label(ui.connected, players.length);
     noteEl.textContent = note;
+    toggles.render(players.find(p => p.id === welcome.you)?.style ?? 0, phase === 'lobby');
     renderBoard(board, {
       count: count(), players, mine: mine(),
       pick: n => {

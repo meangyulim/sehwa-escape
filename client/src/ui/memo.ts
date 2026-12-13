@@ -1,6 +1,7 @@
 // 할 일 메모 UI (T4-2a, GDD 8절, Q-12): 왼쪽 위 종이 띠 한 줄(`□ 지금 할 일`) + 누르면 펴지는 줄 노트 한 장.
 // 서버는 새 메시지가 없다: welcome.memo(뼈대) + 내 조 TeamStatus(teamStatus·board)를 shared/memo.ts memoView 에 넣어 그린다.
 // 답·단서·층 번호·교무부장님 위치·점수·시간은 메모에 없다. 글자는 전부 data/lines.json(ui.memo, startBoard.spare).
+import { STYLE_MASK, STYLE_WIPED } from '@sehwa/shared/protocol';
 import { memoView, type MemoNow, type MemoRow, type MemoStep, type MemoTeam, type MemoView } from '@sehwa/shared/memo';
 import lines from '../../../data/lines.json';
 import type { GameAudio } from '../audio/gameAudio';
@@ -39,7 +40,7 @@ export function createMemo(o: MemoOpts) {
   let prevDone = new Map<string, boolean>();
   let shown = false, everShown = false;
   let shownKey: string | null = null, checking: number | null = null;
-  let caughtNames: string[] = [], caughtRoom = '';
+  let caughtNames: string[] = [], caughtRoom = '', styleBits = 0;
 
   // ---------- 띠 ----------
   const band = el('button', 'memo-band paper');
@@ -118,6 +119,13 @@ export function createMemo(o: MemoOpts) {
       c.append(el('span', 'mr-box'), el('span', 'mr-text', fill(L.caught, { room: caughtRoom, names: caughtNames.join(' · ') })));
       list.append(c);
     }
+    // 멋 부린 학생 본인에게만 별 한 줄(GDD 4-2): 보임 = 멋 비트 또는 WIPED, 다 지우면 줄이 그어진다
+    if ((styleBits & STYLE_MASK) !== 0 || (styleBits & STYLE_WIPED) !== 0) {
+      const st = el('li', 'mrow mr-style');
+      st.classList.toggle('struck', (styleBits & STYLE_MASK) === 0);
+      st.append(el('span', 'mr-box', '\u2605'), el('span', 'mr-text', L.style));
+      list.append(st);
+    }
     sheet.el.replaceChildren(head, list);
   }
 
@@ -154,6 +162,8 @@ export function createMemo(o: MemoOpts) {
       if (names.length === caughtNames.length && names.every((n, i) => n === caughtNames[i]) && room === caughtRoom) return;
       caughtNames = [...names]; caughtRoom = room; renderChip();
     },
+    /** 내 PlayerInfo.style (roster 때마다). 별 한 줄이 보이거나 그어진다 */
+    setStyle(bits: number) { if (bits === styleBits) return; styleBits = bits; if (view) renderSheet(view, new Set()); },
     /** 밤이 열렸고 낮 컷·잡힘 연출·결과가 아닐 때만 true. 처음 true 가 되면 0.45초에 들어오며 종이 소리 */
     setShown(on: boolean) {
       if (on === shown) return;

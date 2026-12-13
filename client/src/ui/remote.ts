@@ -2,7 +2,7 @@
 // Day and night share this. Everything shown comes from the server; nothing here decides a position or a state.
 import type * as THREE from 'three';
 import { CHASER } from '@sehwa/shared/constants';
-import { CHASER_STATE, STATE_CODE, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
+import { CHASER_STATE, STATE_CODE, STYLE_GYM, STYLE_MASK, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
@@ -133,12 +133,13 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0 };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
           r.style = info.style;
-          r.ch.setStyle(info.style);
+          r.ch.setStyle(info.style & STYLE_MASK);
+          r.ch.setGym((info.style & STYLE_GYM) !== 0);
         }
         r.seen = true;
         const step = Math.hypot(x - r.x, z - r.z);

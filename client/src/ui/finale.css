@@ -36,3 +36,6 @@
   .fin-last { margin-top: 8px; padding-top: 6px; font-size: 19px }
 }
 @media (prefers-reduced-motion: reduce) { .fin, .fin-bg, .fin-line, .fin-strip { transition-duration: .01s } }
+
+.fr-star { margin-left: 4px; font: 400 14px/1 var(--sans); color: var(--ink-soft) }
+.fin-head .fr-title { margin-left: auto; font: 400 16px/1 var(--hand); color: var(--stamp) }

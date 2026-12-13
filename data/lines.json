@@ -282,6 +282,16 @@
       "notes": "쪽지 {n}/{max}",
       "style": "멋 그대로 나가기"
     },
+    "style": {
+      "_note": "멋 부리기 UI 글자(GDD 4-2, T4-7). 토글 3개는 대기 화면, mirror는 밤 화장실 거울(틴트·귀걸이만), wipe는 잡힌 뒤 물티슈 버튼. noticeable은 토글 옆 한 줄.",
+      "title": "멋 부리기",
+      "tint": "틴트",
+      "hood": "사복 후드",
+      "earring": "귀걸이",
+      "noticeable": "눈에 잘 띈다",
+      "mirror": "다시 바르기",
+      "wipe": "물티슈"
+    },
     "teamUnset": "조 미정 {n}명",
     "cocoaLeave": "일어나기",
     "selfRelease": [
