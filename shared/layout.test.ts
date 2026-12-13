@@ -356,8 +356,8 @@ describe('elevator (Q-2, T3-0)', () => {
       expect(layout.nav.some((n) => n.floor === f.id && n.pos.x > r.rect.x0 && n.pos.x < r.rect.x1 && n.pos.z < -WORLD.CORRIDOR_HALF)).toBe(false);
     }
     for (const x of xs) expect(x).toBeCloseTo(xs[0]!);
-    const e4 = getRoom(layout, '4f-elev')!;   // 2-8·2-7 경계 맞은편(복도 건너), 2-8 중심에서 6m 안
-    expect(Math.abs((e4.rect.x0 + e4.rect.x1) / 2 - (getRoom(layout, '2-8')!.rect.x0 + getRoom(layout, '2-8')!.rect.x1) / 2)).toBeLessThan(6);
+    const e4 = getRoom(layout, '4f-elev')!;   // T3-67: 중앙계단이 3학년부 교무실 정면으로 옮겨져 엘리베이터는 3학년부 서쪽 이웃 2-7 맞은편(복도 건너), 2-7 중심에서 6m 안
+    expect(Math.abs((e4.rect.x0 + e4.rect.x1) / 2 - (getRoom(layout, '2-7')!.rect.x0 + getRoom(layout, '2-7')!.rect.x1) / 2)).toBeLessThan(6);
   });
 });
 

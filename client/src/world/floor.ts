@@ -286,7 +286,9 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     if (basement) { centers = [(r.rect.x0 + r.rect.x1) / 2]; ww = Math.min(3.2, w - 1.5); }
     else if (w >= 8) { centers = [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f); ww = 2.5; }
     else { const n = Math.max(1, Math.floor(w / 3.2)); centers = Array.from({ length: n }, (_, i) => r.rect.x0 + (w * (i + 0.5)) / n); ww = Math.min(2.5, w / n - 0.9); }
-    if (ww < 0.8) continue;
+    // T3-73: 현관 유리 양문(isExit 문) 구간에는 외벽 창을 두지 않는다(창틀·턱이 문짝을 가로질렀다)
+    centers = centers.filter((c) => !r.doors.some((d) => d.isExit && Math.abs(d.pos.x - c) < ww / 2 + 0.6));
+    if (ww < 0.8 || !centers.length) continue;
     const blindRnd = rng(hashStr(r.id) + 3);
     const [ws0, ws1] = basement ? B1_STRIP : WIN_S;
     centers.forEach((cx) => {

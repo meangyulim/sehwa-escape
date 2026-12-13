@@ -111,7 +111,7 @@ function buildOffice(rm: Rm): void {
       // 문 앞 줄은 문 폭만큼 책상을 비운다(T3-30: 책상 상자가 문 바로 앞을 막아 방에 못 들어갔다)
       const doorRow = rm.sgn > 0 ? j === 0 : j === rows - 1;
       if (grade && cols > 1 && i === cols - 1 && j === rows - 1) continue;   // 창가 학년부장 책상 자리(T3-46a)
-      if (doorRow && rm.r.doors.some((dr) => x + 0.2 + 0.5 > dr.pos.x - 0.75 && x + 0.2 - 0.5 < dr.pos.x + 0.75)) continue;
+      if (doorRow && rm.r.doors.some((dr) => x + 0.2 + 0.5 > dr.pos.x - 0.75 && x + 0.2 - 0.5 < dr.pos.x + (rm.w < 8 ? 1.2 : 0.75))) continue;   // 좁은 방(7m)은 문 동쪽 책상도 비워 뒤 통로가 막히지 않게(T3-67: 계단이 옮겨져 문 자리가 바뀜)
       xfs.push({ x, y: rm.base, z });
       solid(rm, x + 0.2, z, 1.0, 1.4, 1.1); blob(rm, x + 0.3, z, 1.5, 1.6);
     }
@@ -1165,6 +1165,7 @@ function buildStudy(rm: Rm): void {
     const xs: { x: number; y: number; z: number; ry?: number }[] = [];
     for (let i = 0; i < nx; i++) for (let r = 0; r < rows; r++) {
       const x = rm.x0 + 3.4 + i * 7, z = rm.z0 + 1.1 + r * 1.9;
+      if (Math.abs(z - rm.cz) < 0.8) continue;   // 가운데 기둥이 긴 책상을 뚫지 않게 이 줄은 통로로 비운다(T3-73)
       xs.push({ x, y: rm.base, z, ry: Math.PI / 2 });
       solid(rm, x, z, 6.0, 0.9, 1.2);
       for (let k = 0; k < 4; k++) ch.push({ x: x - 2.2 + k * 1.45, y: rm.base, z: z + 0.8, ry: face(0, -1) });
@@ -1176,7 +1177,7 @@ function buildStudy(rm: Rm): void {
   }
   lights(rm, Math.max(2, Math.floor(rm.w / 3.5)), 3, hallCeil, 2);
   // 와이어로 매단 긴 선형 LED(천장)
-  for (let k = 0; k < 3; k++) rm.b.add('lampTube', at(box(rm.w - 3, 0.04, 0.06), rm.cx, rm.base + hallCeil - 0.35, rm.z0 + (rm.d * (k + 0.5)) / 3));
+  for (let k = 0; k < 3; k++) rm.b.add('lampTube', at(box(rm.w - 3, 0.04, 0.06), rm.cx, rm.base + hallCeil - 0.35, rm.z0 + (rm.d * (k + 0.5)) / 3 + (k === 1 ? 0.7 : 0)));   // 가운데 줄은 기둥(0.6m)을 비껴(T3-73)
 }
 
 // ───────────── 에듀테크실 ─────────────
@@ -1227,8 +1228,9 @@ function buildHealth(rm: Rm): void {
     blk(rm, 2.0, 0.45, 0.9, rm.x1 - 1.3, 0.2, z, 0x9aa4ac); blk(rm, 1.95, 0.12, 0.85, rm.x1 - 1.3, 0.65, z, 0xf4f4f0, 0xd9d9d4);
     blk(rm, 0.5, 0.14, 0.5, rm.x1 - 0.5, 0.77, z, 0xe8e4d8);
     solid(rm, rm.x1 - 1.3, z, 2.0, 0.9, 0.8);
-    sq(rm, 0.02, 1.6, 1.0, rm.x1 - 2.4, 1.0, z, 0xbfd8e8);                                    // 커튼
+    sq(rm, 0.02, CEIL_CLASS - 0.5 - 0.06, 1.0, rm.x1 - 2.4, 0.5, z, 0xbfd8e8);              // 커튼(천장 레일에서 허리 아래까지, T3-73)
   }
+  sq(rm, 0.05, 0.04, 1.9 + 1.2, rm.x1 - 2.4, CEIL_CLASS - 0.06, rm.z0 + 1.4 + 0.95 - 0.0, 0xc9ced4);   // 천장 커튼 레일(두 침대 모두)
   blk(rm, 0.45, 1.8, 1.0, rm.x0 + 0.3, 0, rm.cz, 0xe4e4e0, 0xc8c8c4); sq(rm, 0.02, 1.6, 0.9, rm.x0 + 0.54, 0.1, rm.cz, 0x9fb4d8, undefined, 'glass');
   solid(rm, rm.x0 + 0.3, rm.cz, 0.45, 1.0, 1.8);
   blk(rm, 0.7, 0.04, 1.3, rm.x0 + 2.4, 0.72, rm.cz + 1.6, 0xc9a27a); blk(rm, 0.6, 0.7, 1.2, rm.x0 + 2.4, 0.02, rm.cz + 1.6, 0xb08a60);
