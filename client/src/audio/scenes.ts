@@ -94,4 +94,11 @@ export function results(rows: number): void {
   for (let i = 0; i < n; i++) later(1200 + i * 950, () => engine.play(i % 2 ? 'check-b' : 'check-a', { db: -2 }));
 }
 
+/** 아침 컷(STORY 아침, 5초): 귀뚜라미를 걷고 아침 학교 소리(`school` 고리)만 작게 1.5초에 걸쳐 올린다. 대사·음악 없음. morningEnd()로 끈다. */
+export function morningOpen(): void {
+  engine.clearLoop('far', .4);
+  engine.setLoop('air', { name: 'school', level: .35, fade: 1.5 });
+}
+export function morningEnd(): void { engine.clearLoop('air', .4); }
+
 export function stopAllScenes(): void { engine.clearAllLoops(.4); engine.stopAll(.2); }

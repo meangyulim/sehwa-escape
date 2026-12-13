@@ -57,10 +57,10 @@ type Spawn = { f: FloorId; x: number; z: number; yaw: number | null };
 
 const CSS = `
 .nt-rescue{position:fixed;z-index:25;right:max(236px,calc(env(safe-area-inset-right) + 236px));bottom:max(34px,env(safe-area-inset-bottom));width:92px;height:92px;border-radius:50%;
- border:3px solid #ffc878;background:conic-gradient(#ffc878 calc(var(--p,0)*360deg),rgba(14,22,38,.78) 0);color:#f3eee2;
+ border:0;background:conic-gradient(#ffc878 calc(var(--p,0)*360deg),#d3c8b0 0);color:#1e2a44;
  font:700 15px/1.1 Pretendard,system-ui,"Malgun Gothic",sans-serif;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;
  box-shadow:0 4px 0 rgba(4,8,18,.62),0 9px 14px -6px rgba(4,8,18,.7);-webkit-tap-highlight-color:transparent}
-.nt-rescue span{display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:rgba(14,22,38,.86)}
+.nt-rescue span{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;background:var(--grain),var(--paper);filter:brightness(.9)}
 .nt-rescue.on{display:flex}
 `;
 
@@ -387,6 +387,7 @@ export function createNight(c: NightCtx) {
     clearTimeout(speechTimer);
     clearTimeout(noteTimer);
     style.remove();
+    document.body.classList.remove('seated', 'caught');
     hideFx.dispose();
     cocoa.hide();
     edge.set(false);
@@ -502,6 +503,7 @@ export function createNight(c: NightCtx) {
       }
       doors.update(serverNow());
       document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
+      document.body.classList.toggle('caught', !!caught);                     // 잡힌 동안: 일반 조작(조이스틱·달리기·웅크리기·조사) 숨김, 잡힘 전용만
       if (caught) {
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         memoStep();

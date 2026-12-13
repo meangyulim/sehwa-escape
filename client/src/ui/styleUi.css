@@ -33,9 +33,9 @@
 /* 잡힌 뒤 물티슈 */
 /* 대기석에 앉아 있을 때만 보인다(이동 버튼이 숨은 자리): 조사 버튼 바로 위 — 화면 가운데의 달력·분실물 상자를 가리지 않게(T4-9 art 확인) */
 .sty-wipe { position: fixed; z-index: 27; right: max(20px, calc(env(safe-area-inset-right) + 20px)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 112px); width: 92px; height: 92px; border-radius: 50%; padding: 0;
-  border: 0; background: conic-gradient(var(--amber) calc(var(--p, 0) * 360deg), rgba(243, 238, 226, .5) 0); color: var(--paper); display: none; align-items: center; justify-content: center;
-  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 4px 0 rgba(4, 8, 18, .62) }
-.sty-wipe span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 84px; height: 84px; border-radius: 50%; background: rgba(14, 22, 38, .78); font: 800 15px/1.1 var(--sans) }
+  border: 0; background: conic-gradient(var(--amber) calc(var(--p, 0) * 360deg), var(--paper-edge) 0); color: var(--ink); display: none; align-items: center; justify-content: center;
+  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 5px 0 #b9ad94, 0 10px 14px -6px rgba(4, 8, 18, .6) }
+.sty-wipe span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; height: 80px; border-radius: 50%; background: var(--grain), var(--paper); filter: brightness(.9); font: 800 15px/1.1 var(--sans) }
 .sty-wipe span small { font: 600 11px/1.1 var(--sans); opacity: .8; word-break: keep-all }
 .sty-wipe:active span { transform: translateY(3px) }
 .sty-wipe.on { display: flex }

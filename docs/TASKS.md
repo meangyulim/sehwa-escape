@@ -755,13 +755,14 @@
 - [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
   총괄(12/14): title·cocoa·ending·note-paper·텍스처 5종 완료. 남은 목록 중 ui-icons.png·team-badges.png는 만들지 않음(SVG 아이콘·조 색 카드가 이미 있고, png는 공개 저장소 허용 목록 밖). posters-atlas.webp는 T5-2a에서 art-director가 필요 여부 결정 → 필요하면 HANDOFF H-번호로 Astra.
 - [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · → T3-22(Codex H-24)로 당겨 옴, 5단계에는 다듬기만
-- [ ] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
+- [x] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
   추가 목록(12/12): docs/reviews/2026-12-12-stage1.md '5단계 아트 패스(T5-2a)로' 7건(블라인드 그림자 모아레, 나무 패널 암부, 저품질 창빛·유도등 반사, 계단참 창, 화장실 칸 문 명도, 낮 블룸·반사, 교무부장님 라펠·앞머리 외곽선).
   추가(12/13): 잡힘 화면(코코아 머그·일어나기·구하기 버튼)을 T2-6 UI 규칙(STYLE 6절)에 맞추기. 잡힌 학생 화면에 일반 조작 버튼(달리기·조사)이 그대로 보임.
   추가(12/13, 3단계 검수): docs/reviews/2026-12-13-stage3.md '5단계 아트 패스로' 전부, 계단 층참 흰 선 1개, 5F 바닥-벽 가는 선, B1 지구과학실 띠창 위 하늘 한 줄. 급식실 문 위 큰 숫자 사인(P-25, SPACES cafeteria).
   결과(12/14, art-director 1차): 아침 컷 창틀 햇빛(sunPatch.ts, 바닥·책상 윗면·교무부장님 발치/몸 한쪽, 고·저 확인, ♪ debug 전용 확인) · 블라인드 그림자 모아레 제거 · 허리판 암부(색×텍스처 이중 곱) · 저품질 창빛 ×2.4·유도등 번짐(저 1.7, 낮 −88%) · 화장실 칸 문 명도+몰딩·거울 띠 · 라펠·앞머리 외곽선 · 급식실 2.5/3.5 사인 · B1 띠창 하늘 한 줄 · 실험실 4곳 표면·포스터·빛 한 점 · 특별실 프리셋. posters-atlas.webp = 만들지 않음(캔버스 포스터). STYLE 9절. typecheck·test 441·build 통과(lint 5건은 남의 파일 tools/escape-times.ts·perf-profile.ts). 남음: 음악실 피아노 광택, 방송실·6F 자습실·카페·도서관·교무실 세부, 계단참 창·흰 선·5F 바닥-벽 선, 강당 커튼 암부, 잡힘 때 입술 닦이는 컷, Antigravity 검수(H-36). 캡처 tools/out/morning-light/r5/, tools/out/t52a/.
   결과(12/14, art-director 2차 = H-36 상 7건): 저품질 아침 햇빛(바닥 더하기·책상 곱 분리, 백화·과포화 없앰) · 화장실 칸(stall 재질 자체광·몰딩, 거울 띠 가늘게) · 음악실 피아노 칠·향판·악보 · 실험실 프리미티브(교반기·암석 쟁반·비커·전원장치) · 소보로빵 · 급식실 사인 자체광 제거 + 계단실 하늘빛 위 끝 단절선 · 앞머리 빗금(외곽선 없는 메시)·라펠 그라데이션 · 저품질 복도 허리판. 검수 캡처에서 ♪ 숨김. typecheck·test 441·build 통과. 남음: 방송실·6F 자습실·카페·도서관·교무실 세부, 계단참 창·흰 선·5F 바닥-벽 선, 강당 커튼, 입술 닦이는 컷, 저품질 아침 TV 검은 판(하). 캡처 tools/out/t52b/.
   결과(12/14, art-director 3차): 음악실 피아노 문 쪽 시점 광택(뚜껑 안쪽·몸통 옆면 반사 lidSheen) · 방송실 레벨 미터·모니터 대기 화면·방음 홈 · 강당 커튼 한 단 밝게 · 계단참 창 = 하늘+지붕선(skyWin) · 꺼진 TV 낮 회남색(저품질 아침 검은 판 해결) · 물티슈 한 컷 art API `setWipe(k)`(lookdev ?wipe= 확인). 넘김 → client-dev: 잡힌 학생이 물티슈를 누르는 동안 그 캐릭터에 setWipe(진행도)를 부르기(ui/remote·styleUi, 진행도가 남에게 안 오면 hold 시작·끝만으로 0.5→1). 손대지 않음: 도서관·6F 카페·교무실·6F 자습실은 문 시점 캡처에서 이미 읽힘(세부 추가 없음). 남음: 계단 층참 흰 선·5F 바닥-벽 선은 stairs-walk·5F 복도 캡처에서 위치를 찾지 못함 — 검수 사진 경로가 있으면 다시. typecheck·test 441·build 통과. 캡처 tools/out/t52c/.
+  결과(12/14, art-director 마감): floor-review 결함 다시 찍음(tools/floor-review-capture.ts → tools/out/t52d/fr·fr4, 같은 시점) — 5F·6F 자습실 NE 벽-바닥 누광·뒤벽 흰 사각형, 4.5F 강당 동쪽 먼 모서리 세로 틈, 3.5F 급식실 먼 벽 틈, 3F·4F 교실 남서 모서리 빛샘 모두 지금 캡처에는 없음(이후 수정에서 사라진 것으로 보이며 언제 고쳐졌는지는 확인 안 함, 이번 코드 변경 없음). 2F 교실 남서 모서리(하)는 다시 찍지 않음. 계단 층참 흰 선은 재현 안 됨.
   맨 앞(P-27 지시 2, 12/13): 아침 5초 컷은 빛으로 읽힌다 — 창틀 모양 햇빛을 화면 안 책상 윗면 2개 이상과 바닥에, 교무부장님 발치와 몸 한쪽이 그 빛 안에(쪽지 3장 미만 조도 '아침'으로 읽히게). 아침 캡처의 ♪는 debug=1 전용 표시(학생 화면에는 없음 — 확인만). 남은 것: T4-7에서 넘긴 잡힘 때 입술 닦이는 캐릭터 컷, 화장실 거울 면.
 - [x] **T5-2 연출 다듬기**(전환, 파티클, 손전등, 튜토리얼 힌트) · client-dev
   구역(12/14 총괄): T5-2a와 나란히 진행 — client-dev는 client/src/ui/·player/·chaser/·audio 쪽만, art/·world/ 파일과 조명 값은 art-director 몫(필요하면 요청만). 3단계에서 넘어온 T3-15 화면 조임 다듬기 포함.
@@ -777,9 +778,15 @@
   할 것: 잡힌 학생이 물티슈 버튼을 누르는 동안 그 학생 캐릭터에 setWipe(닦은 정도 0~1)를 불러 오른손 물티슈·입가 좌우 닦기가 보이게(본인 화면이 3인칭이 아니면 다른 학생 화면·교사 관전에서 보이는 쪽). 다 지워지면 setWipe(0)·setStyle 갱신. 서버가 닦은 정도를 roster/snap에 싣지 않으면 계약 고치지 말고 hold 시작·끝 시각으로 클라에서 추정. 캡처 1장(다른 학생 탭에서 닦는 모습).
   결과(12/14, client-dev): client/src/ui/remote.ts — 잡힘 상태 + 지울 멋(STYLE_MASK) 남은 원격 학생에 setWipe(경과/WIPE_S, 0.05~0.95) 호출, 멋이 지워지거나 풀리면 setWipe(0). 서버가 누르는 중인지 싣지 않아 '잡힌 동안 계속 닦는 중'으로 추정(손 뗀 순간은 다른 화면에 안 보임; 정확히 하려면 roster에 wiping 비트 필요). typecheck 통과. 캡처는 미촬영(2탭 실행 필요).
 
-- [ ] **T5-5a 닦는 중을 정확히 보이기** · integrator(opus) — 읽기: CONTRACTS 13절(C `wipe {hold}`), T5-5 결과 줄, `client/src/ui/remote.ts` 물티슈 부분
+- [x] **T5-5a 닦는 중을 정확히 보이기** · integrator(opus) — 읽기: CONTRACTS 13절(C `wipe {hold}`), T5-5 결과 줄, `client/src/ui/remote.ts` 물티슈 부분
   문제: 지금은 잡힌 학생이 물티슈를 안 눌러도 남의 화면에서 3초 뒤 틴트가 거의 지워진 것처럼 보인다(서버가 누르는 중·닦은 정도를 안 실음) → 동료가 지워진 줄 알고 구출을 눌렀다가 거절당할 수 있다.
   할 것: 서버가 닦는 중(hold)·누적 정도를 남에게 알리는 최소 신호를 계약에 더하고(snap 비트 또는 roster 값, 대역폭 작게), remote.ts가 그 값으로 setWipe — 안 누르면 손 내리고 틴트 그대로. CONTRACTS·테스트. 2탭 실제 실행 캡처 1장(누를 때/뗐을 때).
+  결과(12/14, integrator): 원인 = 서버가 hold·누적을 안 실어 remote.ts가 '잡힌 동안 계속 닦음'으로 추정. 잡힌 학생 snap 자세 칸에 `WIPE_CODE`(server style.ts `wipePosture`·room.ts broadcastSnaps), remote.ts `wipeView`로 누를 때 setWipe(k)·뗐을 때 손 내리고 틴트 1−k 유지. 테스트 shared/protocol·server/style(snap 코드 흐름)·client/remote. typecheck·test 445 통과. 2탭 캡처 `npx tsx tools/wipe-remote-capture.ts`(자체 서버 8799·자체 Vite) → tools/out/t5-5a/b-before·b-holding·b-released.png: 안 누름 = 손 내림·틴트 그대로, 누름 = 손이 입가(k 0.4), 뗌 = 손 내림·틴트 옅어진 채(k 0.8).
+
+- [x] **T5-6 잡힘 화면 정리 + 아침 컷 소리** · client-dev(sonnet) — 읽기: STYLE 6절(종이·명찰 UI 규칙), T5-2a의 "추가(12/13)" 줄, STORY 45줄(아침 컷), `client/src/audio/scenes.ts`(results·escaped)
+  ① 잡힌 학생 화면: 일반 조작 버튼(달리기·조사·웅크리기·조이스틱)을 숨기고 잡힘 전용(코코아 머그·물티슈·일어나기/구하기)만 STYLE 6절 종이 UI로. 풀리면 원래대로. 폰·태블릿 캡처 각 1장을 직접 열어 본다.
+  ② 아침 컷(morning.ts)은 지금 소리가 없다: 결과 화면의 귀뚜라미를 걷고, 아침 학교 소리(`school` 고리, 작게, 1.5초 페이드 인)만. 대사·음악 없음. 컷이 끝나면 끈다. remote.ts·서버·protocol은 통합 담당이 고치는 중이니 건드리지 말 것.
+  결과(12/14, client-dev): night.ts 잡힌 동안 body.caught(조이스틱·달리기·웅크리기 숨김, 앉기 전엔 조사도 숨김, 앉은 뒤 조사=분실물 상자는 종이 쪽지 버튼) + 물티슈·구하기 버튼을 종이 재료로(memo.css·styleUi.css). 아침 컷: scenes.ts morningOpen/End(귀뚜라미 걷고 school 0.35 1.5초 페이드 인, 컷 끝에 끔), morning.ts 연결. typecheck 통과, 폰·태블릿 캡처 미촬영(2탭 실행 필요).
 
 - [ ] **T5-3a 한국어 문장 최종 검수** (UI 문구·교사용 안내 포함) · Antigravity
 - [x] **T5-4 교사용 운영 안내 1쪽**(docs/TEACHER_GUIDE.md) · Antigravity Neon (예비 content-writer)
@@ -832,3 +839,4 @@
 - 12/13 · T4-0 types `KeyId`·`MemoLineId`, `PuzzleDef.lead?`·`goal?`·`memoLine?` / 새 `shared/memo.ts` `MemoStep`·`memoSkeleton`·`keyLineOrder`·`memoView`(`MemoView`·`MemoRow`·`MemoNow`·`MemoTeam`) / protocol `welcome.memo?: MemoStep[]`(학생, 늘), `TeamStatus.items?`(조 공동 보상 아이템)·`notes?`(모은 쪽지), `caught.clue?`(잡힌 본인만, 달력), `puzzleResult.reward.lead?`, `STYLE_GYM`(8) / CONTRACTS 1절(memo 줄, art `ch.setGym`)·3절 1·2·5·6·7·13번·4절(clue 예외 둘, 조 아이템, 잡힌 학생 standUp만) · P-25·Q-12·T3-53 · integrator
 - 12/13 · T4-7 protocol C `style {style, at?}`·C `wipe {hold}`, 상수 `STYLE_WIPED`(16) / constants `STYLE {SIGHT_PER_ITEM 2, WIPE_S 3, MIRROR_S 2}`·`SCORE.STYLE` 50 / CONTRACTS 3절 13번 동작 · GDD 4-2 멋 부리기(선택·거울·물티슈·시야·보너스) · server-dev
 - 12/13 · T4-10 protocol 주석만(타입 변경 없음): C `watch`를 탈출한 학생도(shared 밤·일시정지, 대상 `{c:0}`·안 나간 학생, 그 밖은 `{c:0}`으로 답), S `watching` 학생 관전 규칙(층 메시지를 따라가는 층으로, 대상이 나가거나 끊기면 `{c:0}`) / CONTRACTS 3절 1번 '탈출한 학생의 관전' · 3절 5번 sync 혼자 풀림 예외 · 1절 net watch · server-dev
+- 12/14 · T5-5a protocol `WIPE_CODE {BASE 8, STEPS 10}`·`wipeCode(k, hold)`·`readWipe(code)` — 잡힌 학생의 `PoseTuple` 6번째 칸에 물티슈 누르는 중·닦은 정도(타입·대역폭 변화 없음) / CONTRACTS 3절 3번·13번 · integrator

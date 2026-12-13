@@ -15,6 +15,7 @@ import type { Art } from '../art';
 import { sunPatchMesh, type SunPlane } from '../art/sunPatch';
 import { Batch, paint, at, sphere, box } from '../art/geo';
 import type { GameAudio } from '../audio/gameAudio';
+import { morningOpen, morningEnd } from '../audio/scenes';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
 import { layout } from './session';
@@ -140,6 +141,7 @@ export function createMorning(c: MorningCtx) {
       c.camera.rotation.set(geo.pitch, geo.yaw, 0, 'YXZ');
       onDone = done; active = true; t0 = performance.now(); shownFade = false; fadedOut = false;
       c.fade(true, 0);
+      morningOpen();
     },
     tick(dt: number, now: number) {
       if (!active || !geo) return;
@@ -165,6 +167,7 @@ export function createMorning(c: MorningCtx) {
       c.remote.chaser.update(dt, START_FLOOR);
       if (t >= M.end) {
         active = false;
+        morningEnd();
         c.remote.chaser.set(null);
         if (fov0) { c.camera.fov = fov0; c.camera.updateProjectionMatrix(); }
         if (buns) { c.scene.remove(buns); buns.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); buns = null; }
