@@ -108,6 +108,8 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
       b.add('floorCorr', at(box(wTread, 0.1, tread), xc, FY + top - 0.05, zc));
       const zf = dir > 0 ? zE0 - tread * i : zE0 - tread * (i + 1);   // 올라가는 쪽은 남쪽 끝, 내려가는 쪽은 북쪽 끝에 챌판
       b.add('floorCorr', at(box(wTread, rise, 0.03), xc, FY + top + (dir > 0 ? -rise / 2 : rise / 2), zf));
+      // 내려가는 계단은 위에서 보면 윗면만 보여 평평한 어두운 바닥 같다 — 단 모서리에 밝은 미끄럼 방지 띠를 둬 읽히게 한다(T3-37)
+      if (dir < 0) b.add('props', at(paint(box(wTread, 0.02, 0.05), 0x9aa0a8), xc, FY + top + 0.005, zf + 0.03));
     }
   };
   // 올라가는 서쪽 W(F): 속이 찬 계단(걷는 계단)

@@ -6,7 +6,7 @@ import { Batch, box, rbox, cyl, sphere, paint, at, textTexture } from '../art/ge
 import * as P from '../art/props';
 import type { RoomLayout } from '@sehwa/shared/types';
 import type { Chunk, FloorCtx } from './ctx';
-import { CEIL_CLASS, T } from './dims';
+import { CEIL_CLASS, DOOR_H, T } from './dims';
 import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, makeRm, type Rm } from './furn';
 import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { mergeAll } from './util';
@@ -49,11 +49,12 @@ function deskUnit(chair = true): P.Part[] {
 function buildOffice(rm: Rm): void {
   const id = rm.r.id;
   if (isHoldRoom(id)) { buildHoldOffice(rm); return; }
-  const principal = id.includes('principal');
+  if (id.includes('principal')) { buildPrincipal(rm); return; }
+  if (id.includes('vice')) { buildVice(rm); return; }
   const main = id.includes('main-office');
   const cols = Math.max(1, Math.floor((rm.w - 3.4) / 2.2) + 1), rows = Math.max(1, Math.floor((rm.d - 2.0) / 1.7) + 1);
   const xfs: { x: number; y: number; z: number; ry?: number }[] = [];
-  if (!principal) {
+  {
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = cols > 1 ? rm.x0 + 1.4 + (i * (rm.w - 3.4)) / (cols - 1) : rm.cx - 0.4, z = rows > 1 ? rm.z0 + 1.1 + (j * (rm.d - 2.2)) / (rows - 1) : rm.cz;
       // 문 앞 줄은 문 폭만큼 책상을 비운다(T3-30: 책상 상자가 문 바로 앞을 막아 방에 못 들어갔다)
@@ -88,18 +89,378 @@ function buildOffice(rm: Rm): void {
     }
     solid(rm, rm.x1 - 1.0, rm.cz + 2.0, 1.1, 3.6, 0.9);
   }
-  if (principal) {
-    blk(rm, 1.0, 0.04, 2.2, rm.cx, 0.74, rm.cz, 0x8a5e3a, 0x6a4628);                      // 원목 책상
-    blk(rm, 0.9, 0.7, 2.0, rm.cx, 0.04, rm.cz, 0x7a5232);
-    solid(rm, rm.cx, rm.cz, 1.0, 2.2, 0.8);
-    for (let k = 0; k < 3; k++) blk(rm, 0.4, 2.0, 1.1, rm.x0 + 0.25 + 0, 0, rm.z0 + 1.0 + k * 1.15, 0x8a5e3a, 0x6a4628);   // 책장
-    solid(rm, rm.x0 + 0.25, rm.z0 + 1.0 + 1.15, 0.4, 3.4, 2.0);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.9 }));
-    flag.position.set(rm.x1 - 0.05, rm.base + 1.7, rm.cz); flag.rotation.y = -Math.PI / 2; rm.ch.innerGroup.add(flag);
-    sq(rm, 0.02, 0.2, 0.2, rm.x1 - 0.06, 1.6, rm.cz, 0xc4452f);
-    inst(rm, meshChair(0x4a3a2a), [{ x: rm.cx - 0.9, y: rm.base, z: rm.cz, ry: face(1, 0) }, { x: rm.cx + 1.0, y: rm.base, z: rm.cz - 1.0, ry: face(-1, 0) }]);
-  }
   lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, main ? 3 : 1);
+}
+
+// ───────────── 교장실·교감실 (T3-36) ─────────────
+// 한국 중·고등학교의 흔한 모습. 모두 버텍스 색 박스 조합을 방 묶음(rm.b)에 합친다 — 드로콜을 늘리지 않는다(새 InstancedMesh·Mesh 없음).
+// 글자·실제 학교 상징은 그리지 않고 색면만(액자 글씨 = 먹색 띠, 교기 = 남색 천 + 금색 술).
+const WAL = 0x6b4226, WAL_D = 0x4a2c18;   // 짙은 호두나무(교장실)
+const OAK = 0x9c7048, OAK_D = 0x6e4c2e;                     // 밝은 참나무(교감실)
+const GOLD = 0xc9a24a;
+const put = (rm: Rm, parts: P.Part[], x: number, z: number, ry = 0, h0 = 0): void => P.place(rm.b, parts, x, rm.base + h0, z, ry);
+const pk = (key: string, g: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): P.Part => part(key, at(g, x, y, z, ry, rx, rz));
+
+/** 큰 원목 책상(앞 = -x 손님 쪽, 길이 = z). 앞가림판, 양쪽 서랍장(서랍은 앉는 쪽 +x) */
+function execDesk(len: number, dep: number, col: number, colD: number): P.Part[] {
+  const ped = 0.46;
+  const p: P.Part[] = [
+    at0(pp(rbox(dep, 0.05, len, 0.015), col, colD), 0, 0.745, 0),                                         // 상판
+    at0(pp(rbox(dep - 0.04, 0.012, len - 0.06, 0.004), dark(col, 1.12)), 0, 0.775, 0),                   // 상판 윗면 결(밝은 띠)
+    at0(pp(box(0.04, 0.56, len - 2 * ped), dark(col, 0.85), colD), -dep / 2 + 0.06, 0.44, 0),             // 앞가림판
+  ];
+  for (const sz of [-1, 1]) {
+    const z = sz * (len / 2 - ped / 2 - 0.01);
+    p.push(at0(pp(rbox(dep - 0.04, 0.7, ped, 0.012), col, colD), 0, 0.37, z));                           // 서랍장
+    for (const y of [0.22, 0.45, 0.62]) p.push(at0(pp(box(0.01, 0.012, ped - 0.08), colD), dep / 2 - 0.015, y, z));      // 서랍 줄눈
+    for (const y of [0.33, 0.54, 0.68]) p.push(at0(pp(box(0.015, 0.02, 0.12), GOLD), dep / 2 - 0.01, y, z));             // 손잡이
+    p.push(at0(pp(box(0.01, 0.6, ped - 0.06), dark(col, 1.08)), -dep / 2 + 0.015, 0.37, z));            // 손님 쪽 장식판
+  }
+  return p;
+}
+/** 책상 위: 명패(손님 쪽), 결재판, 모니터, 펜꽂이, 전화. 책상 앞 = -x */
+function deskTopItems(dep: number, len: number, monitor = true): P.Part[] {
+  const t = 0.77;
+  const p: P.Part[] = [
+    pk('props', paint(rbox(0.07, 0.08, 0.34, 0.01), 0x1c1c1e), -dep / 2 + 0.12, t + 0.04, 0, 0, 0, 0.3),   // 명패(앞으로 기운 검은 몸)
+    pk('props', paint(box(0.006, 0.05, 0.28), GOLD), -dep / 2 + 0.085, t + 0.045, 0, 0, 0, 0.3),          // 금색 판(글씨 없음)
+    at0(pp(box(0.3, 0.012, 0.22), 0xf1ede2), 0.06, t + 0.006, -len * 0.18),                              // 서류
+    at0r(pp(box(0.32, 0.02, 0.24), 0x1e2a44), 0.04, t + 0.018, -len * 0.18 + 0.03, 0, 0.12, 0),          // 결재판(남색)
+    at0(pp(box(0.04, 0.012, 0.18), GOLD), -0.1, t + 0.03, -len * 0.18 + 0.03),                           // 결재판 집게
+    at0(pp(cyl(0.035, 0.035, 0.1, 8), 0x2a2a2e), -0.05, t + 0.05, len * 0.34),                           // 펜꽂이
+    at0(pp(box(0.18, 0.06, 0.2), 0x2f3237), 0.12, t + 0.03, len * 0.36),                                 // 전화
+  ];
+  if (monitor) p.push(
+    at0(pp(box(0.03, 0.32, 0.54), 0x15181c), 0.22, t + 0.36, len * 0.2),                                // 모니터(앉는 쪽을 본다)
+    at0(pp(box(0.06, 0.18, 0.05), 0x2a2e35), 0.26, t + 0.1, len * 0.2),
+    at0(pp(box(0.18, 0.012, 0.22), 0x2a2e35), 0.26, t + 0.006, len * 0.2),
+    at0(pp(box(0.14, 0.015, 0.42), 0x2a2e35), -0.08, t + 0.008, len * 0.12),                            // 키보드
+  );
+  return p;
+}
+/** 높은 등받이 가죽 의자(앉는 사람은 -x 를 본다) */
+function execChair(col: number): P.Part[] {
+  const hi = dark(col, 1.35);
+  const p: P.Part[] = [
+    at0(pp(rbox(0.54, 0.11, 0.54, 0.04), hi, col), 0, 0.5, 0),                                          // 방석
+    at0r(pp(rbox(0.13, 0.78, 0.52, 0.05), hi, col), 0.27, 0.98, 0, 0, 0, -0.12),                         // 등받이(머리받이까지)
+    at0(pp(cyl(0.03, 0.03, 0.36, 6), 0x2a2a2e), 0, 0.26, 0),
+  ];
+  for (const sz of [-1, 1]) {
+    p.push(at0(pp(rbox(0.42, 0.06, 0.08, 0.025), col), -0.02, 0.7, sz * 0.3));                          // 팔걸이
+    p.push(at0(pp(box(0.05, 0.16, 0.05), 0x2a2a2e), 0.02, 0.6, sz * 0.3));
+  }
+  for (let k = 0; k < 5; k++) {                                                                          // 다섯 갈래 받침
+    const a = (k / 5) * Math.PI * 2;
+    p.push(pk('props', paint(box(0.3, 0.035, 0.05), 0x2a2a2e), Math.cos(a) * 0.15, 0.06, Math.sin(a) * 0.15, -a));
+    p.push(at0(pp(cyl(0.025, 0.025, 0.04, 6), 0x15171a), Math.cos(a) * 0.29, 0.02, Math.sin(a) * 0.29));
+  }
+  return p;
+}
+/** 낮은 서랍장·크레덴자(앞 = -x, 길이 = z, 깊이 0.42) */
+function credenza(len: number, h: number, col: number, colD: number): P.Part[] {
+  const p: P.Part[] = [
+    at0(pp(rbox(0.44, 0.035, len + 0.02, 0.01), dark(col, 1.1)), 0, h - 0.017, 0),
+    at0(pp(rbox(0.42, h - 0.1, len, 0.01), col, colD), 0, (h - 0.1) / 2 + 0.065, 0),
+    at0(pp(box(0.4, 0.06, len - 0.04), colD), 0.01, 0.03, 0),
+  ];
+  const n = Math.max(2, Math.round(len / 0.45));
+  for (let k = 1; k < n; k++) p.push(at0(pp(box(0.01, h - 0.16, 0.008), colD), -0.211, h / 2 + 0.01, -len / 2 + (k * len) / n));   // 문짝 줄눈
+  for (let k = 0; k < n; k++) p.push(at0(pp(box(0.015, 0.1, 0.015), GOLD), -0.215, h * 0.62, -len / 2 + ((k + 0.5) * len) / n + (k % 2 ? -0.16 : 0.16) * (len / n / 0.45)));
+  return p;
+}
+/** 벽 액자(앞 = -x, 벽에 등). kind: 'motto' = 크림 바탕에 먹색 글씨 띠, 'photo' = 학교 전경 사진 색면 */
+function wallFrame(w: number, h: number, kind: 'motto' | 'photo' | 'cert'): P.Part[] {
+  const fr = kind === 'motto' ? 0x8a6a2a : kind === 'photo' ? 0x3a2a1e : GOLD;
+  const p: P.Part[] = [at0(pp(rbox(0.04, h, w, 0.008), dark(fr, 1.15), fr), 0, 0, 0)];
+  const iw = w - 0.12, ih = h - 0.12;
+  if (kind === 'motto') {
+    p.push(at0(pp(box(0.01, ih, iw), 0xeee4c8, 0xe2d6b6), -0.022, 0, 0));
+    // 큰 붓글씨 네 자 느낌: 자마다 가로·세로·삐침 획 몇 개(실제 글자가 아닌 먹색 획). 왼쪽 끝 작은 세로 줄 = 쓴 사람, 붉은 낙관
+    const n = 4, cw = (iw * 0.8) / n, ink = 0x231d19;
+    const stroke = (y: number, z: number, h: number, w: number, rx = 0) => p.push(pk('props', paint(box(0.006, h, w), ink), -0.028, y, z, 0, rx));
+    for (let k = 0; k < n; k++) {
+      const z = iw * 0.42 - (k + 0.5) * cw * 1.02, y = ih * 0.04;   // 오른쪽에서 왼쪽으로
+      stroke(y + 0.075, z, 0.024, cw * 0.72);
+      stroke(y - 0.005, z + (k % 2 ? -0.03 : 0.025), 0.2, 0.026);
+      if (k % 2 === 0) stroke(y - 0.085, z, 0.022, cw * 0.56);
+      else stroke(y + 0.01, z - 0.01, 0.022, cw * 0.5);
+      stroke(y - 0.05, z + 0.055, 0.13, 0.022, 0.65);
+      stroke(y - 0.05, z - 0.06, 0.12, 0.022, -0.6);
+      if (k % 3 === 1) stroke(y + 0.115, z + 0.02, 0.035, 0.03);
+    }
+    for (let j = 0; j < 5; j++) stroke(ih * 0.1 - j * 0.045, -iw * 0.44, 0.022, 0.022);
+    p.push(at0(pp(box(0.006, 0.045, 0.045), 0xb8322c), -0.028, -ih * 0.2, -iw * 0.44));                  // 낙관(붉은 네모)
+  } else if (kind === 'photo') {
+    p.push(at0(pp(box(0.01, ih * 0.55, iw), 0xa9c8e0, 0xd6e2ea), -0.022, ih * 0.225, 0));                 // 하늘
+    p.push(at0(pp(box(0.01, ih * 0.45, iw), 0x6f9a5a, 0x4e7a44), -0.022, -ih * 0.275, 0));                // 운동장·나무
+    p.push(at0(pp(box(0.012, ih * 0.34, iw * 0.62), 0xe2d8c6, 0xc8bca8), -0.026, -ih * 0.02, -iw * 0.06));   // 건물
+    for (const y of [-0.02, 0.06]) p.push(at0(pp(box(0.006, 0.018, iw * 0.56), 0x4a5868), -0.033, y * h, -iw * 0.06));   // 창 줄
+    p.push(at0(pp(box(0.012, ih * 0.5, iw * 0.12), 0xc9705a, 0xa85a48), -0.026, ih * 0.04, iw * 0.3));    // 벽돌 동
+  } else {
+    p.push(at0(pp(box(0.01, ih, iw), 0xf4efe2), -0.022, 0, 0));
+    for (let k = 0; k < 5; k++) p.push(at0(pp(box(0.006, 0.012, iw * (k ? 0.6 : 0.35)), 0x6a6258), -0.028, ih * (0.3 - k * 0.12), 0));
+    p.push(at0(pp(box(0.006, 0.05, 0.05), 0xb8322c), -0.028, -ih * 0.34, iw * 0.3));
+  }
+  return p;
+}
+/** 실내 깃대(받침·금색 장대·꼭지) + 늘어진 깃발. kind 'nation' = 흰 천에 붉고 푸른 자락, 'school' = 남색 천 + 금색 술. 깃발은 +z 쪽으로 늘어진다 */
+function flagStand(kind: 'nation' | 'school'): P.Part[] {
+  const H = 2.25;
+  const p: P.Part[] = [
+    at0(pp(cyl(0.17, 0.2, 0.06, 12), 0x2a2420), 0, 0.03, 0),
+    at0(pp(cyl(0.06, 0.09, 0.12, 10), GOLD, 0x8a6a2a), 0, 0.12, 0),
+    at0(pp(cyl(0.014, 0.014, H, 6), 0xb8923e), 0, H / 2, 0),
+    at0(pp(sphere(0.035, 8, 6), GOLD), 0, H + 0.02, 0),
+    at0(pp(cyl(0.0, 0.03, 0.12, 6), GOLD), 0, H + 0.1, 0),                                                // 창끝
+  ];
+  const top = H - 0.08, len = 1.05;
+  const body = kind === 'nation' ? 0xf2efe8 : 0x1f2e5a, shade = kind === 'nation' ? 0xd8d2c6 : 0x16214a;
+  // 주름 세 자락(조금씩 다른 각도·깊이): 위는 장대에 감기고 아래로 늘어진다
+  const folds: [number, number, number][] = [[0.07, 0.0, 0.08], [0.19, 0.035, -0.12], [0.3, -0.02, 0.1]];
+  folds.forEach(([z, x, ry], k) => p.push(at0r(pp(box(0.025, len - k * 0.06, 0.15), k === 1 ? shade : body, k === 1 ? dark(shade, 0.9) : shade), x, top - (len - k * 0.06) / 2, z, 0, ry, 0)));
+  if (kind === 'nation') {
+    p.push(at0r(pp(box(0.03, 0.18, 0.12), 0xc4302b), 0.014, top - 0.4, 0.19, 0, -0.12, 0));              // 붉은 자락(태극 윗반)
+    p.push(at0r(pp(box(0.03, 0.14, 0.12), 0x1f4e9a), 0.016, top - 0.56, 0.2, 0, -0.12, 0));              // 푸른 자락(아랫반)
+    p.push(at0(pp(box(0.03, 0.12, 0.03), 0x2a2420), -0.005, top - 0.3, 0.33));                           // 괘(검은 줄 조각)
+  } else {
+    folds.forEach(([z, x], k) => p.push(at0(pp(box(0.03, 0.06, 0.13), GOLD, 0x9a7a32), x, top - (len - k * 0.06) - 0.03, z)));   // 금색 술
+    p.push(at0(pp(box(0.03, 0.16, 0.1), 0xe8dcb8), 0.01, top - 0.38, 0.19));                             // 가운데 흰 휘장 색면
+  }
+  p.push(at0(pp(box(0.04, 0.05, 0.36), GOLD), 0, top + 0.01, 0.17));                                     // 깃 윗단 막대
+  return p;
+}
+/** 1인 소파(앞 = -x). 원점 = 좌석 가운데 바닥 */
+function armchair(col: number, cush: number, w = 0.86): P.Part[] {
+  const d = 0.8, back = 0.2, arm = 0.16, inner = w - 2 * arm;
+  return [
+    at0(pp(rbox(d, 0.26, w, 0.03), col, dark(col)), 0, 0.13, 0),
+    at0(pp(rbox(d - back - 0.02, 0.15, inner - 0.01, 0.05), cush), -back / 2 + 0.01, 0.335, 0),
+    at0(pp(rbox(back, 0.52, inner, 0.05), col, dark(col)), d / 2 - back / 2, 0.52, 0),
+    at0r(pp(rbox(0.12, 0.3, inner - 0.06, 0.05), cush), d / 2 - back - 0.05, 0.6, 0, 0, 0, -0.18),
+    ...[-1, 1].map((sz) => at0(pp(rbox(d, 0.34, arm, 0.05), col, dark(col)), 0, 0.43, sz * (w / 2 - arm / 2))),
+  ];
+}
+/** 낮은 탁자(길이 = z): 나무 틀 + 유리 상판 느낌 띠, 위에 찻잔 쟁반 */
+function lowTable(len: number, dep: number, col: number, colD: number, tea = true): P.Part[] {
+  const p: P.Part[] = [
+    at0(pp(rbox(dep, 0.05, len, 0.015), col, colD), 0, 0.4, 0),
+    at0(pp(rbox(dep - 0.12, 0.3, len - 0.14, 0.01), colD), 0, 0.2, 0),
+    at0(pp(box(dep - 0.1, 0.006, len - 0.1), 0x3c4a50), 0, 0.427, 0),                                    // 유리 아래 어두운 판(광택 대신)
+    pk('glass', box(dep - 0.04, 0.012, len - 0.04), 0, 0.436, 0),
+  ];
+  if (tea) {
+    p.push(at0(pp(rbox(0.3, 0.02, 0.42, 0.01), 0x5a3a24), 0, 0.452, -len * 0.18));
+    for (const [dx, dz] of [[-0.07, -0.1], [0.07, 0.08], [-0.06, 0.1]] as const) p.push(at0(pp(cyl(0.035, 0.03, 0.06, 8), 0xf2efe6), dx, 0.49, -len * 0.18 + dz));
+    p.push(at0(pp(rbox(0.12, 0.08, 0.22, 0.01), 0xeae6dc), 0.02, 0.48, len * 0.25));                    // 휴지 상자
+  }
+  return p;
+}
+/** 장식장(앞 = -x, 폭 = z): 아래 닫힌 문, 위 유리 칸 3단에 트로피·상패 */
+function trophyCabinet(w: number, col: number, colD: number, seed: number): P.Part[] {
+  const d = 0.45, H = 1.95;
+  const p: P.Part[] = [
+    at0(pp(rbox(d, H, 0.04, 0.008), col, colD), 0, H / 2, -w / 2 + 0.02),
+    at0(pp(rbox(d, H, 0.04, 0.008), col, colD), 0, H / 2, w / 2 - 0.02),
+    at0(pp(rbox(d + 0.02, 0.05, w + 0.02, 0.01), dark(col, 1.1)), 0, H - 0.025, 0),
+    at0(pp(rbox(d, 0.78, w - 0.06, 0.01), col, colD), 0, 0.39, 0),                                     // 아래 장
+    at0(pp(box(0.01, 0.66, 0.008), colD), -d / 2 - 0.002, 0.42, 0),
+    at0(pp(box(0.02, H - 0.84, w - 0.08), 0x3a2a20), d / 2 - 0.02, (H + 0.78) / 2, 0),                   // 뒤판(어둡게 → 금색이 돋보인다)
+  ];
+  for (const y of [0.78, 1.15, 1.52]) p.push(at0(pp(box(d - 0.04, 0.02, w - 0.08), dark(col, 1.15)), 0, y, 0));   // 선반
+  let s = seed;
+  const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (const y of [0.79, 1.16, 1.53]) {
+    const n = 3;
+    for (let k = 0; k < n; k++) {
+      const z = -w / 2 + 0.16 + (k * (w - 0.32)) / (n - 1) + (r() - 0.5) * 0.06;
+      const kind = r();
+      if (kind < 0.45) {                                                                                  // 트로피(금색 컵)
+        const hh = 0.16 + r() * 0.12;
+        p.push(at0(pp(box(0.08, 0.05, 0.08), 0x2a2420), 0, y + 0.035, z));
+        p.push(at0(pp(cyl(0.012, 0.012, hh * 0.45, 6), GOLD), 0, y + 0.06 + hh * 0.22, z));
+        p.push(at0(pp(cyl(0.06, 0.025, hh * 0.45, 10), 0xe0b850, GOLD), 0, y + 0.06 + hh * 0.66, z));
+      } else if (kind < 0.8) {                                                                            // 상패(세운 판)
+        p.push(at0r(pp(box(0.025, 0.22, 0.17), 0x4a2e1e), 0.05, y + 0.12, z, 0, 0, -0.18));
+        p.push(at0r(pp(box(0.006, 0.14, 0.12), GOLD), 0.034, y + 0.125, z, 0, 0, -0.18));
+      } else {                                                                                            // 기념 접시·액자
+        p.push(at0r(pp(cyl(0.09, 0.09, 0.015, 14), 0xe8e2d4), 0.08, y + 0.1, z, 0, 0, Math.PI / 2 - 0.2));
+      }
+    }
+  }
+  p.push(pk('glass', box(0.012, H - 0.86, w - 0.08), -d / 2 + 0.01, (H + 0.78) / 2 + 0.01, 0));             // 유리문
+  p.push(at0(pp(box(0.014, H - 0.86, 0.012), colD), -d / 2 + 0.005, (H + 0.78) / 2 + 0.01, 0));            // 유리문 가운데 틀
+  return p;
+}
+/** 책장(앞 = -x, 폭 = z): 5단, 책과 바인더 */
+function bookcase(w: number, h: number, col: number, colD: number, seed: number): P.Part[] {
+  const d = 0.36;
+  const p: P.Part[] = [
+    at0(pp(rbox(d, h, 0.03, 0.006), col, colD), 0, h / 2, -w / 2 + 0.015),
+    at0(pp(rbox(d, h, 0.03, 0.006), col, colD), 0, h / 2, w / 2 - 0.015),
+    at0(pp(box(0.02, h, w - 0.04), colD), d / 2 - 0.01, h / 2, 0),
+  ];
+  const shelves = 5;
+  let s = seed;
+  const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let k = 0; k <= shelves; k++) {
+    const y = 0.04 + (k * (h - 0.06)) / shelves;
+    p.push(at0(pp(box(d - 0.02, 0.025, w - 0.04), dark(col, 1.08)), 0, y, 0));
+    if (k === shelves) break;
+    const gap = (h - 0.06) / shelves;
+    let z = -w / 2 + 0.05;
+    while (z < w / 2 - 0.12) {
+      if (r() < 0.12) { z += 0.12; continue; }
+      const bw = 0.03 + r() * 0.05, bh = gap * (0.62 + r() * 0.28);
+      p.push(at0(pp(box(0.24, bh, bw), BOOKS[Math.floor(r() * BOOKS.length)]!), 0.02, y + 0.013 + bh / 2, z + bw / 2));
+      z += bw + 0.004;
+    }
+  }
+  return p;
+}
+/** 축하 난 화분: 흰 사기 화분 + 길게 휘는 잎 + 연노랑 꽃대 + 붉은 리본 */
+function orchid(): P.Part[] {
+  const p: P.Part[] = [
+    at0(pp(cyl(0.085, 0.065, 0.15, 12), 0xf0ece2, 0xd8d2c4), 0, 0.075, 0),
+    at0(pp(cyl(0.078, 0.078, 0.01, 12), 0x4a3a2a), 0, 0.145, 0),
+    at0(pp(box(0.006, 0.2, 0.04), 0xb8262c), -0.085, 0.06, 0),                                            // 리본 띠
+  ];
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + 0.3;
+    const len = 0.32 + (k % 3) * 0.07;
+    p.push(pk('props', paint(box(len, 0.008, 0.022), 0x3f6a32, 0x2c4e24).translate(len / 2, 0, 0), 0, 0.15, 0, a, 0, 0.75 - (k % 3) * 0.22));
+  }
+  for (const [a, hh] of [[0.6, 0.5], [2.6, 0.44]] as const) {
+    p.push(pk('props', paint(cyl(0.004, 0.004, hh, 4), 0x5a7a3a), Math.cos(a) * 0.04, 0.15 + hh / 2, Math.sin(a) * 0.04, 0, 0, 0.12));
+    for (let j = 0; j < 4; j++) p.push(at0(pp(sphere(0.022, 6, 4).scale(1, 0.6, 1), 0xf4ecc4), Math.cos(a) * (0.06 + j * 0.03), 0.15 + hh - j * 0.05, Math.sin(a) * (0.06 + j * 0.03)));
+  }
+  return p;
+}
+/** 큰 화분(고무나무 느낌): 짙은 도자 화분 + 줄기 + 잎 뭉치 */
+function bigPlant(seed: number): P.Part[] {
+  const p: P.Part[] = [
+    at0(pp(cyl(0.21, 0.17, 0.46, 12), 0x3a3430, 0x24201c), 0, 0.23, 0),
+    at0(pp(cyl(0.19, 0.19, 0.02, 12), 0x3a2a1e), 0, 0.45, 0),
+    at0(pp(cyl(0.025, 0.035, 0.9, 6), 0x5a4030), 0, 0.9, 0),
+  ];
+  let s = seed;
+  const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let k = 0; k < 7; k++) {
+    const a = r() * Math.PI * 2, rr = 0.1 + r() * 0.16, y = 1.0 + r() * 0.75;
+    p.push(at0(pp(sphere(0.17 + r() * 0.08, 8, 6).scale(1, 0.75, 1), 0x4f7f46, 0x2f5a30), Math.cos(a) * rr, y, Math.sin(a) * rr));
+  }
+  return p;
+}
+/** 회색 철제 서류 캐비닛(앞 = -x, 폭 = z): 위 유리 양문 + 아래 서랍 */
+function fileCabinet(w: number): P.Part[] {
+  const d = 0.45, H = 1.8;
+  const p: P.Part[] = [
+    at0(pp(rbox(d, H, w, 0.01), 0xa4aab0, 0x7c8288), 0, H / 2, 0),
+    at0(pp(box(0.01, 0.006, w - 0.04), 0x5c6268), -d / 2 - 0.002, 0.88, 0),
+    at0(pp(box(0.01, 0.8, 0.006), 0x5c6268), -d / 2 - 0.002, 1.32, 0),
+    at0(pp(box(0.012, 0.76, w - 0.1), 0x5a6a7a, 0x46525e), -d / 2 - 0.004, 1.32, 0),                   // 유리 너머 어두운 칸
+  ];
+  for (let k = 0; k < 7; k++) p.push(at0(pp(box(0.03, 0.3 + (k % 3) * 0.04, 0.07), BOOKS[(k * 3 + 1) % BOOKS.length]!, dark(BOOKS[(k * 3 + 1) % BOOKS.length]!)), -d / 2 + 0.06, 1.1 + 0.15, -w / 2 + 0.12 + k * ((w - 0.24) / 6)));   // 바인더 등
+  for (const y of [0.2, 0.46, 0.72]) {
+    p.push(at0(pp(box(0.008, 0.006, w - 0.06), 0x5c6268), -d / 2 - 0.002, y + 0.12, 0));
+    p.push(at0(pp(box(0.02, 0.025, 0.14), 0xc9ced4), -d / 2 - 0.01, y, 0));
+  }
+  for (const sz of [-1, 1]) p.push(at0(pp(box(0.02, 0.12, 0.015), 0xc9ced4), -d / 2 - 0.01, 1.3, sz * 0.04));
+  return p;
+}
+
+/** 교장실: 동쪽 벽 = 머리 벽(원목 책상·가죽 의자·크레덴자·교훈 액자·깃대 둘), 남쪽 창 아래 소파 세트(긴 소파 + 1인 소파 둘 + 낮은 탁자 + 러그),
+ *  서쪽 벽 장식장 둘·책장 하나·벽시계·학교 사진. 문 두 개(북쪽 벽 서·동 끝) 앞 1.5m 와 가운데 바닥은 비운다(추격 동선). */
+function buildPrincipal(rm: Rm): void {
+  const E = rm.x1, W = rm.x0, S = rm.z1, N = rm.z0;
+  // ---- 머리 벽(동쪽) ----
+  const dz = rm.cz + 0.45, dLen = 1.9, dDep = 0.95, dx = E - 1.55;
+  put(rm, execDesk(dLen, dDep, WAL, WAL_D), dx, dz);
+  put(rm, deskTopItems(dDep, dLen), dx, dz);
+  put(rm, execChair(0x2e1e16), E - 0.82, dz + 0.05, 0.06);
+  solid(rm, dx, dz, dDep, dLen, 0.8); blob(rm, dx, dz, 1.4, 2.3);
+  const cLen = 1.7;
+  put(rm, credenza(cLen, 0.74, WAL, WAL_D), E - 0.22, dz);
+  put(rm, orchid(), E - 0.24, dz + cLen / 2 - 0.25, 0, 0.74);
+  for (let k = 0; k < 4; k++) sq(rm, 0.22, 0.26 - k * 0.02, 0.05, E - 0.24, 0.74, dz - cLen / 2 + 0.2 + k * 0.055, [0x5a2a22, 0x1f2e5a, 0x6a4a2a, 0x2a3a2a][k]!);   // 크레덴자 위 두꺼운 책
+  solid(rm, E - 0.22, dz, 0.44, cLen, 0.74);
+  put(rm, wallFrame(1.5, 0.66, 'motto'), E - 0.02, dz, 0, 1.85);                                       // 교훈 액자(책상 뒤)
+  put(rm, wallFrame(0.62, 0.46, 'cert'), E - 0.02, N + 1.2, 0, 1.55);                                   // 임명장 액자(작게, 동쪽 문 쪽)
+  for (const [k, sz] of [['nation', -1], ['school', 1]] as const) {                                     // 책상 양옆 깃대(태극기 = 마주 본 사람 왼쪽 = 북쪽)
+    const fz = dz + sz * (dLen / 2 + 0.5);
+    put(rm, flagStand(k), E - 0.32, fz, sz > 0 ? 0 : Math.PI);
+    solid(rm, E - 0.32, fz, 0.36, 0.36, 2.0);
+  }
+  // ---- 소파 세트(남쪽 창 아래, 가운데에서 조금 서쪽) ----
+  const sx = rm.cx - 1.05, tz = S - 2.05;
+  const LEA = 0x4e2a20, LEA_C = 0x63382a;
+  sq(rm, 3.5, 0.012, 2.9, sx, 0, tz + 0.1, 0x8a6e52);                                                   // 러그 테두리
+  sq(rm, 3.3, 0.014, 2.7, sx, 0, tz + 0.1, 0xb8a888);                                                   // 러그
+  put(rm, sofa(2.1, LEA, LEA_C), sx, S - 0.45, face(0, -1));                                           // 긴 소파(창을 등지고 북쪽을 본다)
+  solid(rm, sx, S - 0.45, 2.1, 0.78, 0.85);
+  for (const s of [-1, 1]) {
+    const ax = sx + s * 1.42;
+    put(rm, armchair(LEA, LEA_C), ax, tz, face(-s, 0));
+    solid(rm, ax, tz, 0.8, 0.86, 0.85);
+  }
+  put(rm, lowTable(1.3, 0.66, WAL, WAL_D), sx, tz, Math.PI / 2);
+  solid(rm, sx, tz, 1.3, 0.66, 0.45);
+  blob(rm, sx, tz - 0.3, 3.6, 2.4);
+  put(rm, orchid(), sx + 0.42, tz + 0.05, 0, 0.44);                                                    // 탁자 위 작은 난
+  // ---- 서쪽 벽: 장식장 둘 · 책장 · 벽시계 · 학교 사진 ----
+  const cabW = 1.0, cab0 = S - 0.85;
+  for (let k = 0; k < 2; k++) put(rm, trophyCabinet(cabW, WAL, WAL_D, 7 + k * 13), W + 0.23, cab0 - k * (cabW + 0.02), Math.PI);
+  solid(rm, W + 0.23, cab0 - (cabW + 0.02) / 2, 0.46, 2 * cabW + 0.04, 1.95);
+  const bcz = cab0 - 2 * (cabW + 0.02) - 0.1;
+  put(rm, bookcase(0.9, 1.95, WAL, WAL_D, 31), W + 0.19, bcz - 0.45, Math.PI);
+  solid(rm, W + 0.19, bcz - 0.45, 0.38, 0.9, 1.95);
+  put(rm, P.clock(10, 10), W + 0.01, cab0 - (cabW + 0.02) / 2, 0, 2.3);
+  put(rm, wallFrame(1.0, 0.7, 'photo'), W + 0.02, N + 1.1, Math.PI, 1.55);                               // 학교 전경 사진(서쪽 벽 북쪽 끝)
+  // ---- 남동 구석 큰 화분 ----
+  put(rm, bigPlant(11), E - 0.4, S - 0.4);
+  solid(rm, E - 0.4, S - 0.4, 0.44, 0.44, 0.9);
+  lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
+}
+
+/** 교감실: 안쪽(남쪽 창 앞)에 교감 선생님 책상 하나(의자·모니터·명패·서류함), 그 앞 낮은 협탁 + 손님 의자 둘,
+ *  서쪽 벽 책장, 동쪽 벽 철제 서류 캐비닛 하나, 구석 화분. 가운데·문 앞은 비운다. */
+function buildVice(rm: Rm): void {
+  const E = rm.x1, W = rm.x0, S = rm.z1;
+  const deskX = rm.cx + 0.2, dLen = 1.6, dDep = 0.8, deskZ = S - 1.5;
+  const fN = face(0, -1);                                                                               // 북쪽(문)을 본다
+  put(rm, execDesk(dLen, dDep, OAK, OAK_D), deskX, deskZ, fN);
+  put(rm, deskTopItems(dDep, dLen), deskX, deskZ, fN);
+  for (let k = 0; k < 3; k++) sq(rm, 0.3, 0.07, 0.24, deskX - dLen / 2 + 0.22, 0.77 + k * 0.075, deskZ + 0.05, k === 1 ? 0x7a8a9a : 0x9aa4ae);   // 서류함(3단 트레이)
+  for (let k = 0; k < 3; k++) sq(rm, 0.26, 0.012, 0.2, deskX - dLen / 2 + 0.22, 0.79 + k * 0.075, deskZ + 0.05, 0xf1ede2);
+  put(rm, execChair(0x22262c), deskX - 0.05, S - 0.8, fN);
+  solid(rm, deskX, deskZ, dLen, dDep, 0.8); blob(rm, deskX, deskZ, 2.0, 1.2);
+  put(rm, credenza(1.4, 0.62, OAK, OAK_D), deskX, S - 0.22, fN);                                       // 창 아래 낮은 장(창을 가리지 않는다)
+  solid(rm, deskX, S - 0.22, 1.4, 0.44, 0.62);
+  put(rm, orchid(), deskX + 0.5, S - 0.24, 0, 0.62);
+  // 협탁 + 손님 의자 둘(마주 본다). 밝은 회갈색 러그가 밤에 의자 윤곽을 바닥에서 떼어 준다
+  const tz = deskZ - 1.75, FAB = 0x3e4a62, FAB_C = 0x52607a;
+  sq(rm, 2.7, 0.012, 1.8, deskX, 0, tz, 0x7a6a58);
+  sq(rm, 2.55, 0.014, 1.65, deskX, 0, tz, 0xa89c88);
+  put(rm, lowTable(0.62, 0.62, OAK, OAK_D, false), deskX, tz);
+  sq(rm, 0.22, 0.012, 0.3, deskX, 0.44, tz, 0xf1ede2);
+  rm.b.add('props', at(paint(cyl(0.035, 0.03, 0.07, 8), 0xf2efe6), deskX + 0.15, rm.base + 0.48, tz - 0.12));
+  solid(rm, deskX, tz, 0.62, 0.62, 0.45);
+  for (const s of [-1, 1]) {
+    const ax = deskX + s * 0.82;
+    put(rm, armchair(FAB, FAB_C, 0.72), ax, tz, face(-s, 0));
+    solid(rm, ax, tz, 0.8, 0.72, 0.8);
+  }
+  blob(rm, deskX, tz, 2.6, 1.2);
+  // 서쪽 벽 책장 둘, 동쪽 벽 철제 캐비닛 하나 + 벽시계, 남서 구석 화분
+  for (let k = 0; k < 2; k++) put(rm, bookcase(0.9, 1.95, OAK, OAK_D, 3 + k * 17), W + 0.19, rm.cz + 0.5 + (k - 0.5) * 0.92, Math.PI);
+  solid(rm, W + 0.19, rm.cz + 0.5, 0.38, 1.84, 1.95);
+  put(rm, fileCabinet(0.9), E - 0.23, rm.cz + 0.4);
+  solid(rm, E - 0.23, rm.cz + 0.4, 0.46, 0.9, 1.8);
+  put(rm, P.clock(10, 10), E - 0.01, rm.cz + 0.4, Math.PI, 2.25);
+  put(rm, wallFrame(0.62, 0.46, 'cert'), E - 0.02, rm.cz + 1.6, 0, 1.55);
+  put(rm, bigPlant(5), W + 0.4, S - 0.4);
+  solid(rm, W + 0.4, S - 0.4, 0.44, 0.44, 0.9);
+  lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
 }
 // ───────────── 중앙교무실 = 잡힌 학생 대기 방 (T3-5, P-24 ①) ─────────────
 // 건물에서 가장 밝고 따뜻한 방(ART_SIGNATURE 1절): 천장등이 늘 켜져 있고(officeGlow), 동쪽 끝 대기석(소파 3 + 보조 의자 2 = 8자리,
@@ -364,8 +725,11 @@ function buildMusic(rm: Rm): void {
   // 그랜드피아노(퍼즐 대상): 검은 몸통 + 열린 뚜껑 + 다리 3 + 건반 + 의자
   const px = rm.x0 + 3.4, pz = bz;
   blk(rm, 1.4, 0.2, 2.1, px, 0.72, pz, 0x15171a, 0x0a0b0d);
-  blk(rm, 0.02, 0.9, 1.9, px + 0.55, 1.05, pz, 0x15171a, undefined, 0.0);       // 세운 뚜껑
-  rm.b.add('props', at(paint(box(0.02, 0.9, 1.9), 0x15171a), px + 0.1, rm.base + 1.5, pz, 0, 0, -0.55));
+  // 열린 뚜껑: 오른쪽(+x) 긴 변 경첩에서 43도로 들려 올라가고 지지대가 몸통 위에서 받친다(T3-37: 허공에 뜨지 않게)
+  const lidA = 0.75, lidL = 1.4, hx = px + 0.7, hy = rm.base + 0.92;
+  rm.b.add('props', at(paint(box(lidL, 0.03, 1.9), 0x15171a), hx - (lidL / 2) * Math.cos(lidA), hy + (lidL / 2) * Math.sin(lidA) + 0.015, pz, 0, 0, -lidA));
+  rm.b.add('props', at(paint(box(0.03, 0.62, 0.03), 0x3a3f47), px - 0.05, hy + 0.31, pz));
+  rm.b.add('props', at(paint(box(0.05, 0.05, 1.9), 0x2a2d33), hx, hy + 0.02, pz));
   for (const [dx, dz] of [[-0.55, -0.9], [-0.55, 0.9], [0.5, 0]] as const) rm.b.add('props', at(paint(cyl(0.04, 0.03, 0.72, 6), 0x15171a), px + dx, rm.base + 0.36, pz + dz));
   sq(rm, 0.22, 0.03, 1.1, px - 0.8, 0.75, pz, 0xf4f1e8);
   for (let k = 0; k < 9; k++) sq(rm, 0.1, 0.03, 0.04, px - 0.84, 0.78, pz - 0.5 + k * 0.12, 0x15171a);
@@ -550,6 +914,19 @@ function buildStudy(rm: Rm): void {
   const A = rm.r.floor === '6F';
   const hallCeil = CEIL_CLASS;
   // 기둥 + 뒤에서 빛나는 아크릴 사인(붉은 세로 글씨)
+  // 출입문(SPACES study): 짙은 틀의 유리 양문 + 위에 초록 유도등. 문은 활짝 열려 방 안쪽 벽에 붙어 있다(T3-37)
+  const dr = rm.r.doors[0];
+  if (dr && Math.abs(dr.pos.x - rm.x1) < 0.05) {
+    const fx = rm.x1, dz = dr.pos.z, hw = 0.5, FR = 0x2a2e35;
+    for (const e of [-1, 1]) {
+      rm.b.add('props', at(paint(box(T + 0.1, DOOR_H, 0.07), FR), fx, rm.base + DOOR_H / 2, dz + e * hw));
+      rm.b.add('glass', at(box(0.5, DOOR_H - 0.2, 0.012), fx - 0.27, rm.base + DOOR_H / 2, dz + e * (hw + 0.1)));
+      rm.b.add('props', at(paint(box(0.5, 0.06, 0.04), FR), fx - 0.27, rm.base + DOOR_H - 0.03, dz + e * (hw + 0.1)));
+      rm.b.add('props', at(paint(box(0.5, 0.06, 0.04), FR), fx - 0.27, rm.base + 0.03, dz + e * (hw + 0.1)));
+    }
+    rm.b.add('props', at(paint(box(T + 0.1, 0.1, 2 * hw + 0.07), FR), fx, rm.base + DOOR_H + 0.05, dz));
+    P.place(rm.b, P.exitSign(1), fx + T / 2 + 0.05, rm.base + DOOR_H + 0.3, dz, 0);
+  }
   const cols = Math.max(2, Math.floor(rm.w / 6));
   for (let k = 0; k < cols; k++) {
     const x = rm.x0 + (rm.w * (k + 0.5)) / cols, z = rm.cz;
@@ -692,10 +1069,10 @@ function buildLounge(rm: Rm): void {
   lights(rm, Math.max(1, Math.floor(rm.w / 4)), 1, CEIL_CLASS, 1);
 }
 function buildStorage(rm: Rm): void {
-  const rows = Math.max(1, Math.floor((rm.d - 1.2) / 1.5));
+  const rows = Math.max(1, Math.floor((rm.d - 3.4) / 1.5) + 1);   // 문 앞 2m 는 비운다(T3-37: 선반 줄이 문을 막아 보였다)
   // 철제 선반(길이 방향 x) 줄 + 상자
   for (let r = 0; r < rows; r++) {
-    const z = rm.z0 + 1.0 + r * 1.5, len = rm.w - 1.6;   // 양끝 통로 0.8 m(T3-30: 0.6 m 라 반경 0.3 이 못 지나갔다)
+    const z = rm.sgn > 0 ? rm.z1 - 1.4 - r * 1.5 : rm.z0 + 1.4 + r * 1.5, len = rm.w - 1.6;   // 양끝 통로 0.8 m(T3-30: 0.6 m 라 반경 0.3 이 못 지나갔다)
     for (let t = 0; t < 4; t++) sq(rm, len, 0.03, 0.5, rm.cx, 0.2 + t * 0.5, z, 0x6b7078);
     for (const e of [-1, 1]) for (const f of [-0.24, 0.24]) sq(rm, 0.04, 2.0, 0.04, rm.cx + e * (len / 2), 0, z + f, 0x6b7078);
     let s = r * 13 + 5;

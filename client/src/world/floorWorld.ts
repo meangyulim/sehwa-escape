@@ -86,7 +86,8 @@ export class FloorWorld {
     const { art } = this;
     const chunks = this.build.ctx.chunks;
     const high = art.tier === 'high';
-    const R = high ? VIS.shellHigh : VIS.shellLow, RI = high ? VIS.innerHigh : VIS.innerLow;
+    // 안개가 멀리까지 가는 낮 프리셋에서는 껍데기 청크 컷 경계가 하늘색 사각형으로 보이므로 안개 끝에 가깝게 늘린다(T3-37)
+    const R = Math.max(high ? VIS.shellHigh : VIS.shellLow, art.rig.fog.far > 40 ? Math.min(72, art.rig.fog.far * 0.9) : 0), RI = high ? VIS.innerHigh : VIS.innerLow;
 
     // 카메라가 있는 청크(경계에서 1.5m 이상 벗어나야 바뀐다)
     let ci = this.curChunk;

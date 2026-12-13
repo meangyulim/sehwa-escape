@@ -276,6 +276,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       for (let i = 0; i < n; i++) {
         const w0 = r0 + i * (seg + 0.25), w1 = w0 + seg;
         if (seg <= 0.8) continue;
+        // 북쪽 별도 건물(급식실·강당) 발자국 앞은 창밖이 6m 앞 콘크리트 벽뿐 — 창·달빛 무늬 없이 막힌 벽으로 둔다(T3-37)
+        if (nb.mezz && w1 > nb.mezz.x0 - 0.4 && w0 < nb.mezz.x1 + 0.4) continue;
         const cx = (w0 + w1) / 2, ch = chunkAt(cx);
         ctx.addHole(-WORLD.CORRIDOR_HALF, w0, w1, NW.y0, NW.y1);
         P.place(ch.batch, slidingWindow(seg, NW.y1 - NW.y0, 0), cx, Y(NW.y0), -1.5);
@@ -366,10 +368,13 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2), w = r.rect.x1 - r.rect.x0;
     ch.batch.add('brick', at(box(w, FY + WIN_S[0] + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY + WIN_S[0] - 0.2) / 2, SOUTH_Z + (T + 0.1) / 2 + 0.02));
   }
-  for (const b of [...northRooms.map((r) => r.rect), ...floor.stairs]) {
+  const northBlocks = [...northRooms.map((r) => r.rect), ...floor.stairs];
+  for (const b of northBlocks) {
     const ch = chunkAt((b.x0 + b.x1) / 2);
     const H0 = -0.2, H1 = FY + 12, zN = b.z0 - T / 2 - 0.02, zS = -1.5 - T / 2;
-    for (const x of [b.x0 - T / 2 - 0.02, b.x1 + T / 2 + 0.02]) ch.batch.add('brick', at(box(0.03, H1 - H0, zS - zN), x, (H0 + H1) / 2, (zN + zS) / 2));
+    // 옆 칸이 바로 붙어 있으면 그쪽 벽돌 판은 이웃 방·계단실 안쪽에 얹히므로 만들지 않는다(T3-37)
+    const sides = [[b.x0 - T / 2 - 0.02, northBlocks.some((o) => o !== b && Math.abs(o.x1 - b.x0) < 0.05)], [b.x1 + T / 2 + 0.02, northBlocks.some((o) => o !== b && Math.abs(o.x0 - b.x1) < 0.05)]] as const;
+    for (const [x, shared] of sides) if (!shared) ch.batch.add('brick', at(box(0.03, H1 - H0, zS - zN), x, (H0 + H1) / 2, (zN + zS) / 2));
     const hole = ctx.holes.get(zKey(b.z0))?.find((h) => h.x0 >= b.x0 - EPS && h.x1 <= b.x1 + EPS);
     const fpm = nb.mezz;
     if (fpm && b.x0 < fpm.x1 && b.x1 > fpm.x0) continue;   // 북쪽이 별도 건물(반층 방)에 붙은 칸: 북면 벽돌은 그 건물 안쪽이 된다
