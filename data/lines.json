@@ -189,6 +189,8 @@
     "dismissal": "야자 하는 사람은 5층으로~",
     "demoStudent": "학생 {n}",
     "interact": "조사",
+    "doorPush": "문 앞에서 [문 열기]를 누르면 열려요",
+    "doorLocked": "잠겨 있어요",
     "run": "달리기",
     "crouch": "웅크리기",
     "stand": "일어서기",

@@ -64,6 +64,13 @@ export class TouchControls {
     this.bAct.textContent = label ?? this.lines.interact;
     this.bAct.classList.toggle('dim', label === null);
   }
+  /** 움직이려고 미는 세기(0..1) */
+  get pushMag(): number { return Math.min(1, Math.hypot(this.input.moveX, this.input.moveY)); }
+  /** 조사 버튼이 '문 열기' 글자로 잠깐 커졌다 돌아온다 */
+  pulseAct(label: string): void {
+    this.bAct.textContent = label; this.bAct.classList.remove('dim');
+    this.bAct.animate([{ transform:'scale(1)' }, { transform:'scale(1.3)' }, { transform:'scale(1)' }], { duration:700, iterations:2 });
+  }
   /** 매 프레임: 스태미나(0..1), 웅크림, 달리기 토글 상태 */
   sync(stamina: number, crouching: boolean, volume = 1): void {
     const effort = Math.max(0, 1 - stamina / .4);

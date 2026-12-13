@@ -108,6 +108,21 @@ export function createNight(c: NightCtx) {
     if (hintStep === 0) return hints[0] ?? '';
     return hintStep === 1 ? hints[1] ?? '' : '';
   }
+  // T3-48: pushing at a closed door for 0.4s+ -> pulse the act button + a short note (3 times a round)
+  let pushT = 0, pushNotes = 0, pushX = 0, pushZ = 0;
+  function doorPushStep(dt: number) {
+    const p = player.prompt, moved = Math.hypot(player.pos.x - pushX, player.pos.z - pushZ);
+    pushX = player.pos.x; pushZ = player.pos.z;
+    const isDoor = !!p && p.def.kind === 'door' && (p.key === 'door.open' || p.key === 'door.locked');
+    if (!isDoor || c.touch.pushMag < .3 || moved > .4 * dt * 2) { pushT = 0; return; }
+    pushT += dt;
+    if (pushT < .4) return;
+    pushT = -1.5;
+    if (p!.key === 'door.open') {
+      c.touch.pulseAct((ui.act as Record<string, string>)['door.open'] ?? '');
+      if (pushNotes < 3 && !noting) { pushNotes++; notify((ui as { doorPush: string }).doorPush, 1.2); }
+    } else if (!noting) notify((ui as { doorLocked: string }).doorLocked, 1);
+  }
   function hintsStep(dt: number) {
     nightT += dt;
     if (!hintFrom && nightT >= openedAt) hintFrom = { x: player.pos.x, z: player.pos.z, yaw: player.yaw };
@@ -340,7 +355,7 @@ export function createNight(c: NightCtx) {
     /** B0 reached (screen is black): enter the night at the server's spawn. */
     start(spawn: Spawn | null | undefined, late = false) {
       if (active) return;
-      active = true;
+      active = true; pushNotes = 0;
       c.root.classList.add('night');
       speech.textContent = '';
       c.art.setTimeOfDay('night', true);
@@ -380,6 +395,7 @@ export function createNight(c: NightCtx) {
       }
       player.update(dt);
       hintsStep(dt);
+      doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
         net.send({ t: 'pose', ...player.getPose() });
         lastSent = now;
