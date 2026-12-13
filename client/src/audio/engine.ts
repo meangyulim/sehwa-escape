@@ -148,6 +148,7 @@ class Engine {
 
   // ---------- files ----------
   has(name: SampleName): boolean { return this.buffers.has(name); }
+  buffer(name: SampleName): AudioBuffer | undefined { return this.buffers.get(name); }
   duration(name: SampleName): number { return this.buffers.get(name)?.duration ?? SAMPLES[name].sec; }
   /** fetch + decode (once). Never rejects: a missing file only stays silent. */
   fetch(name: SampleName): Promise<void> {
@@ -293,12 +294,22 @@ class Engine {
     }
     for (const key of [...this.running.keys()]) if (!this.wanted.has(key)) this.halt(key, .3);
   }
+  /** Seamless loop window. mp3 decoders prepend encoder delay, so the decoded buffer is longer than the manifest length (`sec`);
+   *  the extra samples sit at the FRONT, so loop from (duration - sec) to the end. Works the same on iOS (WebAudio loopStart/loopEnd). */
+  loopPoints(name: SampleName): { start: number; end: number } {
+    const buf = this.buffers.get(name), def = SAMPLES[name];
+    if (!buf) return { start: 0, end: 0 };
+    const pad = buf.duration - def.sec;
+    const start = pad > 0 && pad < .1 ? pad : 0;
+    return { start, end: buf.duration };
+  }
   private start(key: string, spec: LoopSpec) {
     const ctx = this.ctx!, def = SAMPLES[spec.name], buf = this.buffers.get(spec.name)!;
     const run: LoopRun = { spec, src: null, gain: null, timer: 0 };
     this.running.set(key, run);
     const begin = (offset: number, remaining: number) => {
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !spec.once && !!def.loop && !spec.length;
+      if (src.loop) { const lp = this.loopPoints(spec.name); src.loopStart = lp.start; src.loopEnd = lp.end; }
       const g = ctx.createGain(), peak = dbToGain(def.db) * (spec.level ?? 1), fade = spec.fade ?? 1.2, t = ctx.currentTime;
       g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(fade, remaining / 2));
       src.connect(g); g.connect(this.buses[def.bus]);

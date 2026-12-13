@@ -32,7 +32,33 @@ const section = (root: HTMLElement, title: string) => {
   return row;
 };
 
+/** Render a looping file through OfflineAudioContext for 2.5 loop lengths and measure the seam (first wrap) with and without the loop window.
+ *  jump = |sample step| at the seam; ref = largest step in the 50ms before it; silent = longest run of |x|<1e-4 around the seam (ms). */
+export async function seamReport(names: SampleName[] = SAMPLE_NAMES.filter(n => SAMPLES[n].loop)) {
+  const out: Record<string, unknown> = {};
+  for (const n of names) {
+    const buf = engine.buffer(n);
+    if (!buf) { out[n] = 'not loaded'; continue; }
+    const sr = buf.sampleRate, lp = engine.loopPoints(n);
+    const run = async (start: number, end: number) => {
+      const len = end - start, total = Math.ceil((lp.end + len * 1.5) * sr);
+      const oc = new OfflineAudioContext(1, total, sr), s = oc.createBufferSource();
+      s.buffer = buf; s.loop = true; s.loopStart = start; s.loopEnd = end; s.connect(oc.destination); s.start(0);
+      const d0 = (await oc.startRendering()).getChannelData(0), d = (i: number) => d0[i] ?? 0, seam = Math.round(end * sr), w = Math.round(.05 * sr);
+      let ref = 0, jump = Math.abs(d(seam) - d(seam - 1)), zero = 0, best = 0;
+      for (let i = seam - w; i < seam - 1; i++) ref = Math.max(ref, Math.abs(d(i + 1) - d(i)));
+      for (let i = seam - w; i < seam + w; i++) { if (Math.abs(d(i)) < 1e-4) { zero++; best = Math.max(best, zero); } else zero = 0; }
+      for (let i = seam - 3; i <= seam + 3; i++) jump = Math.max(jump, Math.abs(d(i + 1) - d(i)));
+      return { jump: +jump.toFixed(5), ref: +ref.toFixed(5), ratio: +(jump / Math.max(ref, 1e-6)).toFixed(2), silentMs: +(best / sr * 1000).toFixed(2) };
+    };
+    out[n] = { startMs: +(lp.start * 1000).toFixed(2), decodedSec: +buf.duration.toFixed(4), manifestSec: SAMPLES[n].sec,
+      whole: await run(0, buf.duration), windowed: await run(lp.start, lp.end) };
+  }
+  return out;
+}
+
 export function soundTest() {
+  (window as unknown as { __seam?: typeof seamReport }).__seam = seamReport;
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
   const root = document.createElement('main'); document.body.append(root);
   const title = document.createElement('h1'); title.textContent = 'sound test'; root.append(title);
