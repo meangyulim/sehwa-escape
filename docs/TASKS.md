@@ -176,10 +176,11 @@
   읽기: SPACES 교무부장님, STORY B1·B2, data/lines.json
   완료 기준: 캐릭터 모델+상태 아이콘, 구두 소리 거리 감쇠, 잡힘 컷(코코아) 후 재시작.
   결과(12/12, client-dev): client/src/chaser(view 모델+♪?! 아이콘·구두 걸음 소리, local = server stepChaser 20Hz 로컬 구동, overlay 자막·B1 가장자리 조임·B2 코코아 컷+다시 시작 버튼 52px)와 audio/gameAudio(WebAudio 합성 굽 소리, 제곱 감쇠 24m·먹먹함·좌우 패닝, 용량 0). ?mode=player 시험장에 art 연결(조명은 art.rig, ?chaser=0 으로 끔). lines.json ui.restart 추가. LocalObjects.changed()/setByChaser() 추가. Playwright 시험: 추격→잡힘→컷→재시작 동작, 콘솔 에러 0, typecheck·lint·test 57 통과. 주의: STYLE 6절 '머리 위 아이콘 금지'와 SPACES의 상태 아이콘 요구가 충돌 — 추격자에게만 작은 호박색 아이콘을 둠(art-director 확인 요청). 커밋 안 함.
-- [ ] **T1-5 1단계 점검 + 추격 시뮬레이션** · Codex Astra 6.3 (HANDOFF, 예비 qa-runner) → 문제는 integrator(opus) — T1-3 다음
+- [x] **T1-5 1단계 점검 + 추격 시뮬레이션** · Codex Astra 6.3 (HANDOFF, 예비 qa-runner) → 문제는 integrator(opus) — T1-3 다음
   AUTOPILOT 3절: `tools/sim-chase.ts` — 도망 봇 5명(시야에 들면 가장 가까운 문·코너로 달림, 숨기 지점 6m 안이면 숨음)과 추격자를 3층에서 5분씩 200판. 목표: 따돌림 성공률 40~60%, 봇 1명당 한 판 잡힘 1~3회, 추격자 끼임 0. 벗어나면 constants CHASER·PLAYER 조정 후 재실행(최대 5회, 조정은 integrator). 결과 표는 REVIEW_QUEUE에.
   완료 기준: Playwright로 60초 자동 이동 중 콘솔 에러 0, 평균 fps 기록. 태블릿 실기 테스트 체크리스트를 선생님께 전달.
   ⛳ 선생님 확인: "쫓기는 게 재미있는가? 따돌릴 수 있는가? 속도·시야 값 조정" → constants 수정 후 다음 단계. (AUTOPILOT: 멈추지 않고 sim-chase 지표로 대신, REVIEW_QUEUE에 남김. 단계 끝 planner 기획 검토 + Neon 화면 검수 1회.)
+  총괄 정리(12/14): sim-chase·sim-floors 지표로 대신(T1-5b·T3·T4 단계 끝 검토), 실기 체크리스트는 TEACHER_GUIDE 1절·REVIEW_QUEUE R-8·R-9로 넘김.
 
 - [x] **T1-5b 추격 균형 조정 (AUTOPILOT 3절, 최대 5회)** · integrator(opus)
   읽기: docs/HANDOFF.md H-5 결과, tools/out/sim-chase.json, shared/constants.ts CHASER·PLAYER, GDD 4·5절(★ 값은 조정 대상)
@@ -235,11 +236,12 @@
   추가(P-13): 사물 상태(obj)를 서버가 갖고 방 전체에 공유, noise 이벤트 중계, 엘리베이터 호출 층별 쿨다운.
   완료 기준: 방 생성/입장/조 선택/재접속(token) / 봇 30개(tools/bots.ts)가 접속해 10분간 pose 전송 시 틱 ≤5ms, 메모리 안정 / 한 탭에서 연 문이 다른 탭에도 열림.
   총괄 확인(12/12): typecheck·test 132 통과. 봇 30개 10분: 평균 틱 1.5ms, 구간 최대 2.8~3.9ms(초반 1회 7.8ms), 메모리 평탄. 교사 PIN은 환경변수만. 계약 2건(조 수·setTeam)은 T2-2n.
-- [ ] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + Codex Astra 6.3(ui/, 예비 client-dev)
+- [x] **T2-2 클라 네트워크·보간·로비 UI·교사 화면** · server-dev(net/) + Codex Astra 6.3(ui/, 예비 client-dev)
   읽기: CONTRACTS 1·3절, GDD 2·3·6-1절, STORY 4-1절, GDD 3-1절(낮 대기실 조 정하기, P-23)
   변경(P-14): 로비 UI는 '낮의 3층'으로 대체 — 낮 대기실에서 걷기·사물 연습(T1-2 결과, 추격만 끔), 교실 문 팻말 1조~6조, 그 교실 자리에 앉으면 클라가 `team` 전송, 교사 '시작' → 종례 종·대사 → 10초 타임랩스(T1-0j 전환 프리셋) → 암전 → B0. protocol phase 변화 없음(lobby = 낮).
   완료 기준: 탭 2개로 서로 보이고 부드럽게 움직임. 교사 화면에서 시작/일시정지/종료, 순위표.
   ui 부분 결과(12/12, Codex Astra H-9): 낮 대기실·교사 화면·전환 연출, 가짜 net으로 2탭 검증, 콘솔 에러 0, 캡처 tools/out/ui-stage2/.
+  총괄 정리(12/14): net은 T2-2n, ui는 H-9·T3-20/21·T3-16로 끝남. 2탭 이동·교사 시작/일시정지/종료는 E2E(play.mjs)가 배포마다 확인.
 - [x] **T2-2n 클라 net 계층 + 교사 화면 계약 3건** · server-dev(opus) — T2-1 다음
   읽기: CONTRACTS 1·3절, HANDOFF H-9 결과 줄, client/src/ui/fakeNet.ts(가짜 net이 기대하는 모양), shared/protocol.ts
   ① `client/src/net/index.ts`에 CONTRACTS 1절 `net`(connect·send·on·getInterpolated) 구현, 스냅샷 보간(100ms 지연), 재접속 token ② 계약 보강: 교사에게 학생 위치·추격자 상태 보내기(교사 평면도), 조 수 설정, 교사가 학생 조 옮기기 — protocol·CONTRACTS·계약 변경 기록 ③ ui/의 fakeNet 대신 실제 net으로 바꿔 끼우는 한 줄 연결(`?fake=1`이면 가짜 유지).
@@ -344,6 +346,7 @@
   할 일: Q-10에 추천 하나와 이유(수업 50분·30명·학교 와이파이·집 서버·공개 저장소 기준), 수업 당일 사고 대응 한 줄을 답으로 적는다. 돈·집 네트워크 공개는 선생님 결정이므로 '권고'로 쓰고 REVIEW_QUEUE R-5에 한 줄 덧붙인다. 코드·DEPLOY는 고치지 않는다.
   결과(12/13, planner = Fable 5.2): (가) 도메인 + Cloudflare 고정 터널 권고, (다)는 집 주소가 공개 저장소에 남아 권하지 않음. 차선 (나) + 수업 날 아침 재시작 금지 + 교실 노트북 서버 리허설. 당일 대응: 10분 전 휴대폰 데이터로 방 만들기, 끊기면 30초 뒤 노트북 서버로 새 방. 선생님 결정 대기(R-5). 4단계 안에 비상 절차 리허설(qa-runner).
 - [ ] **T3-15 설치 뒤 작은 고칠 것 (12/13 미니PC 설치에서 발견)** · client-dev(sonnet) + server-dev(opus)
+  총괄(12/14): ①은 이후 multi-check 전 항목 PASS(T3-27·T3-72)로 해소된 것으로 보임 — server-dev가 ②와 함께 Pages→터널 끝까지 한 번 더 확인.
   ① (client-dev) Pages → 터널 → 미니PC 끝까지 시험(`tools/multi-check.ts --base https://meangyulim.github.io/sehwa-escape/ --server wss://<터널>`) 15개 중 'edge squeeze was on while A was the target'만 FAIL — H-18(밤 UI) 뒤 쫓기는 학생 화면 가장자리 남색 조임이 꺼졌는지, 시험의 선택자가 낡았는지 확인해 고친다. 결과 `tools/out/pages-tunnel/`.
   ② (server-dev) `server/scripts/start-tunnel.ps1`: git commit이 실패하면(예: user.email 없음) 바뀐 config.json이 작업 트리에 남아, 다음 `-SetUrl`이 원격과 비교하지 않고 'remote already points at'으로 끝난다 → 원격(`origin/main`) 내용과 비교하고, 실패 때 파일을 되돌린다. 테스트용으로 띄운 start-tunnel.ps1이 뮤텍스를 쥐고 남지 않게(T2-5a 때 띄운 것이 남아 있었음).
 - [x] **T3-16 교사 화면 관전 (선생님 직접 요청 12/13)** · ① server-dev(opus) → ② Codex Astra H-20(ui/)
@@ -368,9 +371,10 @@
   완료 기준: P-번호 1개, GDD·STORY 고친 절 목록, 새 TASKS 항목, Q-11 체크.
   결과(12/13, planner = Fable 5.2): P-26 — 대기 화면(2D) 조 카드 3×2, 정원 그대로·교사 옮기기는 정원 무시, 낮 = 시작 때 20초 한 컷(그 조 5층 3-N반 자리, 칠판 주번·복선 대사 4줄), 조작 안내는 밤 첫 60초 ui.nightHints, 늦은 학생은 컷 없이 밤부터(lateJoin·5초 무적), 교사 관전 GDD 8절, 중앙교무실→교무실. GDD 2·3-1·3-2·4·4-2·5·6·6-1·7·8, STORY 1·3·4-1·5(A0), ART_SIGNATURE, SPACES, IDEAS 고침, lines.json 덧붙임.
   총괄 확인(12/13): lines.json에 H-20(관전)·T3-17(noClass)·P-26 키가 모두 남아 있음, 새 작업 T3-20·T3-21·H-23로 옮김.
-- [ ] **T3-19 손글씨 글꼴·입장 화면 그림 (선생님 직접 요청 12/13)** · Codex Astra H-21(글꼴) → H-22(그림)
+- [x] **T3-19 손글씨 글꼴·입장 화면 그림 (선생님 직접 요청 12/13)** · Codex Astra H-21(글꼴) → H-22(그림)
   선생님 승인: 나눔펜·개구 손글씨 글꼴 내려받기(총괄이 받아 둠 `C:\Users\LIM\sehwa-fonts\`, 저장소 밖), 둘을 비교 캡처한 뒤 하나로. 입장 화면에 그림(ASSETS.md 절차, 원래 T5-0의 타이틀 그림을 당겨 옴).
   결과 글꼴(12/13, Codex H-21 → 총괄 확인): 두 글꼴 부분 글꼴(나눔펜은 예약 이름 때문에 Sehwa Pen으로 이름 바꿈), 비교 캡처 tools/out/hand-fonts/, 기본값 개구(태블릿에서 더 읽힘) → 선생님 결정 보류(12/13, 더 고민 중), T3-25에서 두 글꼴 비교 캡처, 첫 로딩 +9.8KB. 입장 화면 그림은 H-22 대기.
+  총괄 정리(12/14): 입장 그림 = title.webp(H-22 완료, B7에도 재사용). 글꼴은 기본 개구 유지 — 선생님이 나눔펜(Sehwa Pen)으로 바꾸고 싶으면 한 줄 설정, 결정은 선생님 몫(아래 '선생님이 해 주실 일').
 - [x] **T3-20 시작 흐름 계약 + 서버** · server-dev(opus), T3-17 ①과 같은 묶음(hello가 겹침). 읽기: GDD 3-1·3-2절, CONTRACTS 3절 1번, shared/protocol.ts. 할 일: ① 대기 중에는 위치·snap을 주고받지 않는다(학생은 조 카드 선택 메시지만, 정원 검사·옮기기·교사 조 수 변경·교사 옮기기는 정원 무시) ② '시작' → 조 확정(미정 자동 배정)·좌석 배정(조 안 순번 → 그 조 5층 3-N반 좌석, 판마다 같음) → 낮 컷 구간 `INTRO_S` 20초(shared 상수) 뒤 밤 시계 0초. 시작 신호에 컷 시작 시각과 그 조의 사물함 clue 한 줄을 싣는다(T4-0 ②의 '로비에서 clue'를 이것으로 바꿈). 컷 구간에는 입력 무시·교무부장님 2층 교무실 정지·타이머 정지·일시정지 거부 ③ 컷 도중 입장 = 자동 배정 후 밤부터, 밤 중 첫 입장 = 인원 적은 조·시작 교실 문 앞·5초 무적 ④ 서버의 낮 순찰 교무부장님 제거. 완료 기준: 항목마다 테스트(자리·교무부장님 출발 자리가 판마다 같음 포함), typecheck·test·build·lint, CONTRACTS·계약 변경 기록. (P-26)
   결과(12/13, server-dev): phase `intro` + S `intro {ts, at, nightAt, clue}`(학생만 clue = variant.ts startClue, 퍼즐 '@start' 조별 변형) · 대기 중 pose·snap·overview·교무부장님 없음(C team 만, 정원만 검사) · admin `teams`·`mode`(대기 중) → S `setup` · setTeam 정원 무시 · 좌석 = 조 안 id 순 → 5층 3-N반 classroomSeats[k] 의자, yaw π · 컷 동안 입력 버림·교무부장님 교무실 정지·endsAt null·pause 거부 · 컷 도중 입장 = 그 판에 있는 조 중 최소 → 다음 좌석 + intro, 밤 중 첫 입장 = 앞문 밖 복도·5초 무적·welcome.late · 0명인 조는 그 판에 없는 조(자동 배정·separate 교무부장님 제외) · 낮 순찰 제거(greet 무시) · client net `serverTime()`·setup 반영. 서버 테스트 177 + net·protocol, typecheck·test 287·build·lint 통과. 남은 것: tools/bots.ts 등 qa 도구는 밤까지 20초 더 기다림(코드 변경 불필요해 보임, 미확인), data/puzzles.json `_note`의 '3층 2-N반 칠판' 문구는 낡음(content 구역).
   총괄 확인(12/13): 변경은 server·shared·net·CONTRACTS·TASKS뿐, typecheck 0·test 287·lint 통과. data/puzzles.json _note의 낮 대기실 문구는 총괄이 P-26에 맞게 고침. 도구(bots·multi-check·stage3-check·ui-capture)는 H-23에서.
@@ -752,9 +756,11 @@
   결과(12/14, qa-runner): 실서버 3탭 완료 기준 ①~⑥ 통과 — tools/after-escape-check.ts(8799, 1조·2조 실제 퍼즐로 탈출, 3조 대기). 위 한 줄과 ◀ ▶만, ▶로 2조 따라감, 2조가 나가면 n 2→1·교무부장님 복귀, 교사 종료 시 세 탭 함께 B6, 새로고침(별명 다시 입력)하면 B5 없이 따라가기 화면, 콘솔 오류 0.
 
 ## 5단계 — 마감
-- [ ] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
+- [x] **T5-0 이미지 에셋 생성** (docs/ASSETS.md 목록) · Codex Astra 6.3 — 4단계 T4-3 전에 title·cocoa·ending·note-paper 먼저
   총괄(12/14): title·cocoa·ending·note-paper·텍스처 5종 완료. 남은 목록 중 ui-icons.png·team-badges.png는 만들지 않음(SVG 아이콘·조 색 카드가 이미 있고, png는 공개 저장소 허용 목록 밖). posters-atlas.webp는 T5-2a에서 art-director가 필요 여부 결정 → 필요하면 HANDOFF H-번호로 Astra.
-- [ ] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · → T3-22(Codex H-24)로 당겨 옴, 5단계에는 다듬기만
+  총괄 정리(12/14): title·cocoa·ending·note-paper·텍스처 5종 완료, ui-icons·team-badges는 만들지 않음, posters-atlas는 T5-2a에서 '만들지 않음'(코드 포스터 유지).
+- [x] **T5-1 소리 전체**(발소리, 방송 차임, 배경음) · → T3-22(Codex H-24)로 당겨 옴, 5단계에는 다듬기만
+  총괄 정리(12/14): 소리 전체는 T3-22(Astra H-24)·T3-22b·T3-70에서, 5단계 다듬기는 T5-6(아침 컷 학교 소리)·T4-3(B5·B6 펜·귀뚜라미)로 끝. 소리 균형 실청취는 리허설(R-9).
 - [x] **T5-2a 전 층 아트 패스** · art-director(opus) — 읽기에 SPACES v0.2 study·av·cafeteria·hall 포함(P-8·P-9) — 퍼즐 무대 10곳을 기준 장면 수준으로 끌어올림, 방마다 이야기 소품, Antigravity 화면 검수 1회
   추가 목록(12/12): docs/reviews/2026-12-12-stage1.md '5단계 아트 패스(T5-2a)로' 7건(블라인드 그림자 모아레, 나무 패널 암부, 저품질 창빛·유도등 반사, 계단참 창, 화장실 칸 문 명도, 낮 블룸·반사, 교무부장님 라펠·앞머리 외곽선).
   추가(12/13): 잡힘 화면(코코아 머그·일어나기·구하기 버튼)을 T2-6 UI 규칙(STYLE 6절)에 맞추기. 잡힌 학생 화면에 일반 조작 버튼(달리기·조사)이 그대로 보임.
