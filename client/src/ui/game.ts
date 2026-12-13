@@ -176,7 +176,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   });
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
-    root, net, welcome, art, world, player, touch, remote, audio, hint, worldPrompt,
+    root, net, welcome, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
     hideStory: after => flow.hideStory(after), players: () => players, stateOf: id => states.get(id)!
   });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)

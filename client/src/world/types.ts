@@ -20,6 +20,10 @@ export interface World {
   readonly floorY: number;
   /** 층을 바꾼다. 처음 가는 층은 이때 만든다(느리다 — 로딩 중에 부를 것) */
   setFloor(id: FloorId): void;
+  /** 퍼즐 소품 앞 자리(T4-2-2). key = `퍼즐id|방id`, 단서 소품은 `…|clue`. 현재 층에 없으면 null(방 안 어디서나 열림으로 본다) */
+  puzzleSpot(key: string): { x: number; z: number; r: number } | null;
+  /** 교무실 달력에 동그라미를 그린다. 현재 층에 달력이 없으면 false(층이 만들어진 뒤 다시 부른다) */
+  setCalendar(days: readonly number[]): boolean;
   /** 매 프레임: 카메라 위치로 청크 가시성·달빛 그림자 범위·방 조명 프리셋·점광을 갱신하고 문 애니메이션을 진행 */
   update(dt: number, time: number, camera: THREE.Vector3): void;
   getInteractables(): Interactable[];

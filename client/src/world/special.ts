@@ -132,10 +132,29 @@ function buildOffice(rm: Rm): void {
   if (main) {
     // 열쇠함(퍼즐) · 큰 달력(단서) · 전기포트와 코코아 · 대기석 소파 3 + 담요
     P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
+  rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}`, { x: rm.x0 + 0.7, z: rm.cz - 1.5, r: 2.2 });
+  rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}|clue`, { x: rm.x0 + 0.7, z: rm.cz + 1.6, r: 2.2 });
     const cal = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({
       map: textTexture([{ text: '12월', x: 128, y: 44, size: 50, color: '#c4452f' }, ...[0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => ({ text: String(r * 7 + c + 1 > 31 ? '' : r * 7 + c + 1), x: 22 + c * 34, y: 100 + r * 44, size: 24, color: c === 0 ? '#c4452f' : '#2a2e35' })))], 256, 300, '#f4f0e4'), roughness: 0.9, color: 0xbab6aa,
     }));
     cal.position.set(rm.x0 + 0.03, rm.base + 1.6, rm.cz + 1.6); cal.rotation.y = Math.PI / 2;
+  {   // 잡힌 학생의 단서: 날짜에 빨간 동그라미(T4-2-2). 기본 그림은 복사해 두고 지울 때 되돌린다
+    const calTex = (cal.material as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+    const cv = calTex.image as HTMLCanvasElement, g = cv.getContext('2d')!;
+    const plain = g.getImageData(0, 0, cv.width, cv.height);
+    rm.ctx.calendar = {
+      set(days) {
+        g.putImageData(plain, 0, 0);
+        g.strokeStyle = '#c4452f'; g.lineWidth = 3.5;
+        for (const d of days) {
+          if (d < 1 || d > 31) continue;
+          const r = Math.floor((d - 1) / 7), c = (d - 1) % 7;
+          g.beginPath(); g.ellipse(22 + c * 34, 100 + r * 44, 17, 14, -0.15, 0, Math.PI * 2); g.stroke();
+        }
+        calTex.needsUpdate = true;
+      },
+    };
+  }
     rm.ch.innerGroup.add(cal);
     blk(rm, 0.6, 0.9, 1.4, rm.x1 - 0.5, 0, rm.cz - 1.5, 0xc9a27a, 0xa88255);           // 탕비 선반
     blk(rm, 0.2, 0.22, 0.2, rm.x1 - 0.5, 0.9, rm.cz - 1.9, 0xe8e6e0);                    // 전기포트
@@ -824,6 +843,7 @@ function buildLab(rm: Rm): void {
   blk(rm, 0.46, 0.05, 0.8, rm.x1 - 0.35, 1.1, rm.z1 - 0.8, 0x7fa4c8, undefined, 0, 'glass');
   // 종류별 소품
   if (id.includes('earth')) {
+    rm.ctx.puzzleSpots.set(`p-b1-earth|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });
     const g = sphere(0.3, 16, 12); rm.b.add('props', at(paint(g, 0x3a78a8, 0x2a5a80), rm.x0 + 1.4, rm.base + 1.5, rm.cz - 0.9));
     rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.4, 6), 0x6b7078), rm.x0 + 1.4, rm.base + 1.15, rm.cz - 0.9));   // 지구본 받침 기둥: 교사 실험대 윗면(0.95)에서 시작(T3-65)
     rm.b.add('props', at(paint(box(0.02, 0.9, 1.5), 0xc9c4b0), rm.x0 + 0.04, rm.base + 1.6, rm.z1 - 1.4));          // 세계지도
@@ -840,11 +860,13 @@ function buildLab(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.14, 6), 0x2a2e35), tx, rm.base + 1.02, tz - tip * 0.1, 0, -0.9 * tip, 0));                // 접안부
     solid(rm, tx, tz, 0.6, 0.6, 1.2);
   } else if (id.includes('chem')) {
+    rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { rm.b.add('glass', at(cyl(0.05, 0.06, 0.16, 8), cols[0]!, rm.base + 1.04, rows[0]! - 0.56 + k * 0.28)); rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 8), c), cols[0]!, rm.base + 0.99, rows[0]! - 0.56 + k * 0.28)); });   // 문에서 가장 가까운 앞 실험대(T3-46b)
     blk(rm, 0.45, 1.9, 1.3, rm.x1 - 0.3, 0, rm.cz - 1.6, 0xc9c4b8, 0xa9a496); solid(rm, rm.x1 - 0.3, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장
     blk(rm, 0.03, 1.6, 1.1, rm.x1 - 0.54, 0.2, rm.cz - 1.6, 0x9fb4d8, undefined, 0, 'glass');
   } else if (id.includes('physics')) {
+    rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[1]!, r: 2.6 });
     for (let k = 0; k < 4; k++) {
       sq(rm, 0.3, 0.02, 0.4, cols[0]!, 0.95, rows[k % 3]! - 0.6 + (k > 2 ? 0.8 : 0), 0x2a7a4a);                       // 회로판
       rm.b.add('metal', at(cyl(0.01, 0.01, 0.9, 5), rm.x0 + 0.5 + k * 0.0, rm.base + 0.45, rm.z1 - 0.5 - k * 0.18));
@@ -873,6 +895,7 @@ function buildMusic(rm: Rm): void {
   }
   // 그랜드피아노(퍼즐 대상): 검은 몸통 + 열린 뚜껑 + 다리 3 + 건반 + 의자
   const px = rm.x0 + 3.4, pz = bz;
+  rm.ctx.puzzleSpots.set(`p-4f-piano|${rm.r.id}`, { x: px, z: pz, r: 2.7 });
   blk(rm, 1.4, 0.2, 2.1, px, 0.72, pz, 0x15171a, 0x0a0b0d);
   // 열린 뚜껑: 오른쪽(+x) 긴 변 경첩에서 43도로 들려 올라가고 지지대가 몸통 위에서 받친다(T3-37: 허공에 뜨지 않게)
   const lidA = 0.75, lidL = 1.4, hx = px + 0.7, hy = rm.base + 0.92;
@@ -943,6 +966,7 @@ function buildLibrary(rm: Rm): void {
   for (let k = 1; k <= 3; k++) { const hx = rm.x0 + (rm.w * k) / 4; shelfAt(hx - 0.85, k * 11); shelfAt(hx + 0.85, k * 17 + 3); }
   // 대출대(서랍 = 퍼즐) — 문 가까운 서쪽
   const cz = rm.sgn > 0 ? rm.z0 + 1.4 : rm.z1 - 1.4;
+  rm.ctx.puzzleSpots.set(`p-1f-library|${rm.r.id}`, { x: rm.x0 + 2.0, z: cz, r: 2.4 });
   blk(rm, 0.8, 1.05, 2.2, rm.x0 + 1.1, 0, cz, 0xc9a27a, 0xa88255); solid(rm, rm.x0 + 1.1, cz, 0.8, 2.2, 1.05);
   for (let k = 0; k < 3; k++) sq(rm, 0.02, 0.18, 0.5, rm.x0 + 1.52, 0.3 + k * 0.25, cz - 0.6 + 0.0, 0x8a6a48);
   // 창가 바 테이블 + 빨간 의자 + 펜던트 조명(먼 벽)
@@ -978,6 +1002,7 @@ function buildComputer(rm: Rm): void {
       monitors.push({ x: x - 0.12, y: rm.base + 0.74, z });
       chairs.push({ x: x + 0.7, y: rm.base, z, ry: face(-1, 0) });
       if (idx === 17) {   // 한 대만 켜져 있다(퍼즐)
+        rm.ctx.puzzleSpots.set(`p-2f-pc|${rm.r.id}`, { x: x - 0.5, z, r: 2.2 });
         glowPlane(rm, 0.5, 0.28, new THREE.Vector3(x - 0.12 - 0.04, rm.base + 1.05, z), -Math.PI / 2, 0x9fd0ff, 0.85);
         glowSpot(rm, x - 0.5, 1.2, z);
       }
@@ -1808,6 +1833,7 @@ function buildCafe(rm: Rm): void {
   put(rm, coffeeMachine(), safeX - 0.62, cz, fS, 0.96);                                                  // 커피 머신: 금고 바로 옆
   put(rm, cupTower(), safeX - 1.3, cz, fS, 0.96);
   put(rm, mugTray(), rm.x1 - 1.6, cz, fS, 0.96);
+  rm.ctx.puzzleSpots.set(`p-6f-cafe|${rm.r.id}`, { x: safeX, z: N + 1.0, r: 2.2 });
   put(rm, safeBox(), safeX, N + 0.46, fS); solid(rm, safeX, N + 0.46, 0.66, 0.6, 0.8);                    // 작은 금고(퍼즐)
   put(rm, clueNote(0.3, 0.22), safeX + 0.02, N + 0.04, fS, 1.28);                                        // 금고 위 낙서(단서)
   rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(safeX, rm.base + 1.5, N + 0.85), always: true, warm: true, k: 0.55, range: 2.6 });

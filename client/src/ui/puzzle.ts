@@ -9,7 +9,7 @@ import notes from '../../../data/notes.json';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
 import { createPaperSheet, type PaperSheet } from './paperSheet';
-import type { Message, RoundNet } from './session';
+import { layout, type Message, type RoundNet } from './session';
 import './puzzle.css';
 
 const L = lines.ui.puzzle;
@@ -41,6 +41,9 @@ export interface PuzzleOpts {
   team: () => number;
   /** 지금 서 있는 방 id(world.roomAt) */
   roomId: () => string;
+  /** 내 위치 · 퍼즐 소품 앞 자리(world.puzzleSpot, T4-2-2): 자리가 등록된 소품은 그 앞(r m 안)에서만 열린다 */
+  pos: () => { x: number; z: number };
+  spot: (key: string) => { x: number; z: number; r: number } | null;
   /** server clock in ms */
   now: () => number;
   /** 종이를 폈다(조사 힌트 끝내기 등) */
@@ -55,7 +58,8 @@ export function createPuzzle(o: PuzzleOpts) {
   let teamNotes: string[] = [];
   const drafts = new Map<string, Draft>();
   const draft = (id: string): Draft => { let d = drafts.get(id); if (!d) { d = { code: '', seq: [], picks: [], page: 0 }; drafts.set(id, d); } return d; };
-  let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean } | null = null;
+  let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean } | null = null;
+  let openingAt = false;      // 마지막 조사를 퍼즐 소품 앞에서 눌렀는가(종이에 답 칸을 보일지)
   let view: 'puzzle' | 'reward' = 'puzzle';
   let reward: Message<'puzzleResult'>['reward'] | undefined;
   let feedback = '';
@@ -72,21 +76,33 @@ export function createPuzzle(o: PuzzleOpts) {
   });
 
   // ---------- 어디서 열 수 있나 ----------
-  function stepHere(): { step: MemoStep; atPuzzle: boolean } | null {
+  const near = (spot: { x: number; z: number; r: number } | null) => {
+    if (!spot) return true;           // 자리가 등록되지 않은 소품 = 방 안 어디서나
+    const p = o.pos();
+    return Math.hypot(p.x - spot.x, p.z - spot.z) <= spot.r;
+  };
+  /** 동시 스위치 = 그 방의 전등 스위치 앞 */
+  const switchSpot = (room: string) => {
+    const sw = layout.floors.flatMap(f => f.objects).find(x => x.kind === 'lightSwitch' && x.roomId === room);
+    return sw ? { x: sw.pos.x, z: sw.pos.z, r: 2.4 } : null;
+  };
+  function stepHere(): { step: MemoStep; atPuzzle: boolean; strong: boolean } | null {
     const t = o.team();
     if (!t) return null;
     const here = o.roomId();
-    let clue: MemoStep | null = null;
+    let clue: { step: MemoStep; strong: boolean } | null = null;
     for (const s of skel) {
       if (!s.kind || solved.has(s.id) || s.requires?.some(r => !solved.has(r))) continue;
       const r = stepRooms(s, t);
-      if (r.puzzle.includes(here)) return { step: s, atPuzzle: true };
-      if (!clue && r.clue === here) clue = s;
+      const ps = s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
+      if (r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: !!ps };
+      const cs = o.spot(`${s.id}|${here}|clue`);
+      if (!clue && r.clue === here && near(cs)) clue = { step: s, strong: !!cs };
     }
-    return clue ? { step: clue, atPuzzle: false } : null;
+    return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;
   }
-  /** 조사 버튼이 퍼즐을 가리키는가: 가리키는 사물이 없거나 의자일 때만 가져간다(문·스위치 같은 사물이 먼저) */
-  const claims = (p: Prompt | null, hidden: boolean) => !hidden && (!p || p.def.kind === 'chair');
+  /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처만 빼고 가져가고(전자칠판·스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없거나 의자일 때만 */
+  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || p.def.kind === 'chair' || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot'));
 
   // ---------- 종이 그리기 ----------
   function render() {
@@ -94,7 +110,7 @@ export function createPuzzle(o: PuzzleOpts) {
     const { step, msg } = cur;
     sheet.el.setAttribute('aria-label', step.title ?? '');
     const t = o.team(), rooms = stepRooms(step, t);
-    const atPuzzle = cur.force || rooms.puzzle.includes(o.roomId());
+    const atPuzzle = !!cur.force || (!!cur.atPuzzle && rooms.puzzle.includes(o.roomId()));
     const body = h('div', 'pz-body');
     sheet.el.replaceChildren(body);
     if (view === 'reward') return renderReward(body, step);
@@ -210,10 +226,10 @@ export function createPuzzle(o: PuzzleOpts) {
   }
 
   // ---------- 쪽지 뷰어 ----------
-  function showNote(pick?: string) {
-    const ids = teamNotes.filter(id => NOTES[id]);
+  function showNote(pick?: string, lost = false) {
+    const ids = lost ? ['lostbox'] : teamNotes.filter(id => NOTES[id]);
     const body = h('div', 'nt-body');
-    const all = Object.keys(NOTES).length;
+    const all = Object.keys(NOTES).filter(k => k !== 'lostbox').length;
     noteSheet.el.setAttribute('aria-label', fill(lines.ui.memo.notes, { n: ids.length, max: all }));
     noteSheet.el.replaceChildren(body);
     if (!ids.length) { body.append(h('p', 'nt-empty', L.notesEmpty)); body.classList.add('single'); noteSheet.open(); return; }
@@ -225,7 +241,8 @@ export function createPuzzle(o: PuzzleOpts) {
       const n = NOTES[ids[at]!]!;
       page.replaceChildren(h('h3', undefined, n.title), h('p', 'nt-text', n.text));
     };
-    body.append(list, page);
+    if (ids.length > 1) body.append(list); else body.classList.add('single');
+    body.append(page);
     paint();
     sheet.close();
     noteSheet.open();
@@ -235,7 +252,7 @@ export function createPuzzle(o: PuzzleOpts) {
   net.on('puzzle', m => {
     const step = skel.find(s => s.id === m.id);
     if (!step) return;
-    cur = { step, msg: m };
+    cur = { step, msg: m, atPuzzle: openingAt };
     view = 'puzzle'; feedback = '';
     noteSheet.close();
     render();
@@ -266,18 +283,22 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 내 조 상태(teamStatus·board) */
     setStatus(s: TeamStatus) { if (s.team !== o.team()) return; solved = new Set(s.solved); teamNotes = s.notes ?? []; },
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
-    label(p: Prompt | null, hidden: boolean): string | null { return claims(p, hidden) ? stepHere()?.step.title ?? null : null; },
+    label(p: Prompt | null, hidden: boolean): string | null { const s = stepHere(); return s && claims(p, hidden, s.strong) ? s.step.title ?? null : null; },
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
-      if (!claims(p, hidden)) return false;
       const s = stepHere();
-      if (!s) return false;
+      if (!s || !claims(p, hidden, s.strong)) return false;
+      openingAt = s.atPuzzle;
       net.send({ t: 'puzzleOpen', id: s.step.id });
       return true;
     },
     /** 쪽지 뷰어(할 일 메모의 '쪽지 n/7') */
     showNotes: () => showNote(),
     close() { sheet.close(); noteSheet.close(); },
+    /** 퍼즐 종이만 내린다(잡혔을 때: 분실물 상자 쪽지는 앉은 채 읽는다) */
+    closePuzzle() { sheet.close(); },
+    /** 분실물 상자(notes.lostbox, 대기석에서 '조사') */
+    showLostbox() { showNote('lostbox', true); },
     get open() { return sheet.isOpen || noteSheet.isOpen; },
     /** 시험용 가짜 신호(캡처·단위 시험): 퍼즐 방 안인 것처럼 종이를 편다 / 동시 스위치 기다림 신호를 받는다 */
     syncWait: onSync,

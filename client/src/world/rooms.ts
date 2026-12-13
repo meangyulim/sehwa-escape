@@ -98,6 +98,8 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   ctx.blobs.push({ x: x0 + 0.98, z: podZ, sx: 1.0, sz: 1.5 });
   // 뒷벽(동쪽): 사물함 2단×15칸, 게시판, 청소도구함(둘째 은신처)
   const lz = cz - 0.4;
+  ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.9, z: lz, r: 2.4 });          // 뒷벽 사물함 앞
+  ctx.puzzleSpots.set(`p-5f-locker|${r.id}|clue`, { x: x0 + 1.0, z: cz, r: 2.4 });     // 칠판 앞(칠판 구석 단서)
   P.place(b, P.classLockers(15, 0.43), x1, FY, lz, Math.PI);
   P.place(b, P.bulletin(5.2, 0.85, hashStr(r.id) % 7 + 1), x1, Y(1.72), lz, Math.PI);
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x1 - 0.47, FY, lz - 3.225), new THREE.Vector3(x1, Y(1.8), lz + 3.225)));

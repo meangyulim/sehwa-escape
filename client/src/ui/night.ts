@@ -25,6 +25,8 @@ import { clock as formatTime, duration, layout, ui, type Message, type RoundNet 
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
 import { createPuzzle } from './puzzle';
+import { edgeGlowOf, setEdgeGlow } from './paperSheet';
+import type { InputState } from '../player';
 import type { TouchControls } from './touchControls';
 import type { createWorldPrompt } from './worldPrompt';
 
@@ -35,6 +37,9 @@ export interface NightCtx {
   art: Art;
   world: World;
   player: PlayerController;
+  input: InputState;
+  /** server chaserHint: the chaser's real floor (T4-2-2 amber edge) */
+  chaserFloor(): FloorId | undefined;
   touch: TouchControls;
   remote: RemoteView;
   audio: GameAudio;
@@ -177,17 +182,39 @@ export function createNight(c: NightCtx) {
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
+    pos: () => player.pos, spot: key => world.puzzleSpot(key),
     onOpen: () => { if (hintStep < 2) hintStep = 2; },
   });
   puzzle.load(welcome.memo);
-  const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => { memo.setStatus(st); puzzle.setStatus(st); };
+  let hadFlash: boolean | null = null;
+  const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => {
+    memo.setStatus(st); puzzle.setStatus(st);
+    if (st.team !== team()) return;
+    // 손전등 = 조 공동 보상(TeamStatus.items). items 가 없으면 옛 서버라 그대로 켜 둔다
+    const on = st.items ? st.items.includes('flashlight') : true;
+    if (on !== hadFlash) { if (on && hadFlash === false) c.audio.sample('switch-on', undefined, { db: -4 }); hadFlash = on; c.art.setFlashlight(on); }
+  };
+  if (welcome.memo?.length) c.art.setFlashlight(false);     // 새 서버: 첫 퍼즐(사물함)을 풀어 손전등을 얻기 전까지 꺼져 있다
+  let calDays: number[] | null = null;
   net.on('teamStatus', ({ status: st }) => status(st));
   net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) status(t); });
   let ended = false, caughtAt = -9;
+  /** 종이를 편 동안 같은 층 9m 안 교무부장님 쪽 가장자리를 호박색으로(GDD 7절) */
+  function edgeStep() {
+    const ci = remote.chaserInfo;
+    let l = 0, r = 0;
+    if ((puzzle.open || memo.open) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+      const dx = ci.x - player.pos.x, dz = ci.z - player.pos.z, d = Math.hypot(dx, dz);
+      if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
+    }
+    setEdgeGlow(c.root, l, r);
+  }
   function memoStep() {
     const sitting = !!caught && cocoa.isShown;     // 잡힘 연출 중에는 숨기고, 대기석에 앉아 있는 동안은 보인다
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
-    if (caught || ended) puzzle.close();
+    if (caught) puzzle.closePuzzle();
+    if (ended) puzzle.close();
+    if (calDays && c.world.setCalendar(calDays)) calDays = null;
     if (clock - caughtAt < .5) return;
     caughtAt = clock;
     const names: string[] = [], snap = remote.snapshot;
@@ -246,15 +273,17 @@ export function createNight(c: NightCtx) {
       const fl = getFloor(layout, m.f), def = fl.objects.find(o => o.id === m.spot);
       if (def) {
         const hp = hideProfile(def, fl.rooms.find(r => r.id === def.roomId));
-        remote.openSpot(hp.x, hp.z, -Math.sin(hp.yaw), -Math.cos(hp.yaw), hp.kind === 'podium' || hp.kind === 'bench',
-          m.why === 'seen' ? Math.max(0, (m.doneAt - serverNow()) / 1000 - 0.25) : Infinity);
+        // 화장실 칸: 시선은 경첩 틈 쪽으로 비껴 있고 그 옆은 칸막이라, 서는 방향은 틈에서 문 가운데 쪽으로 조금(0.16rad) 돌린다
+        const fy = hp.kind === 'stall' ? hp.yaw - 0.16 : hp.yaw;
+        remote.openSpot(hp.x, hp.z, -Math.sin(fy), -Math.cos(fy), hp.kind === 'podium' || hp.kind === 'bench',
+          m.why === 'seen' ? Math.max(0, (m.doneAt - serverNow()) / 1000 - 0.25) : Infinity, hp.kind === 'stall' ? 1.85 : undefined);
       }
     } else {
       doors.end(m.spot, serverNow());
       remote.openEnd(m.found !== NO_TARGET);
     }
     if (caught || player.hiddenIn !== m.spot) return;
-    if (m.step === 'start') { hideFx.start(m.spot, m.why, m.doneAt, serverNow(), player.hideView.kind === 'cabinet'); return; }
+    if (m.step === 'start') { hideFx.start(m.spot, m.why, m.doneAt, serverNow(), player.hideView.kind === 'cabinet' || player.hideView.kind === 'stall'); return; }
     const mine = m.found === me;
     if (mine) { foundAt = clock; remote.holdScene(HOLD_FOUND_S); }
     hideFx.end(m.spot, mine);
@@ -268,6 +297,7 @@ export function createNight(c: NightCtx) {
       tension(false); tense = false; stepAt = null;
       caughtOffice();
       cocoa.setRelease(m.releaseAt);
+      if (m.clue) calDays = [...m.clue.matchAll(/(\d+)일/g)].map(x => Number(x[1]));     // 교무실 달력에 동그라미(대기석에서 읽힌다)
       return;
     }
     if (!active) return;
@@ -282,6 +312,7 @@ export function createNight(c: NightCtx) {
   net.on('rescued', m => {
     if (m.id === me) {
       caught = null; standPending = false;
+      puzzle.close();
       cocoa.hide();
       leaveOffice();
       c.audio.sample(m.by !== null ? 'key' : 'mug');     // freed by a teammate = key; stood up alone after the full wait = the empty mug
@@ -466,6 +497,8 @@ export function createNight(c: NightCtx) {
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         memoStep();
         c.touch.sync(1, false);
+        c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
+        if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         cocoa.update(serverNow());
         edge.set(false);
@@ -475,6 +508,7 @@ export function createNight(c: NightCtx) {
       player.update(dt);
       hintsStep(dt);
       memoStep();
+      edgeStep();
       doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
         net.send({ t: 'pose', ...player.getPose() });

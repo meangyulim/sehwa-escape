@@ -53,6 +53,8 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
       art.setAct(ACT[id]);
     },
     update(dt, time, camera) { current?.update(dt, time, camera); },
+    puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
+    setCalendar(days) { return current?.setCalendar(days) ?? false; },
     getInteractables(): Interactable[] { return current?.interactables() ?? []; },
     setObjectState(id, state) { for (const fw of floors.values()) fw.setObjectState(id, state); },
     walls(): Segment[] { return current?.walls ?? []; },

@@ -266,6 +266,7 @@
       "keyGot": "열쇠 조각 {k}",
       "noteGot": "쪽지를 주웠다",
       "readNote": "쪽지 읽기",
+      "lostbox": "분실물 상자",
       "notesEmpty": "아직 주운 쪽지가 없다.",
       "quizStep": "{i}/{n}",
       "item": { "flashlight": "손전등", "officePass": "출입증", "safeHint": "금고 힌트", "broadcastKey": "방송 열쇠" }

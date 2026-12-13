@@ -114,6 +114,8 @@ export class FloorWorld {
   get chunkCount(): number { return this.build.ctx.chunks.length; }
   interactables(): Interactable[] { return this.objects.list; }
   setObjectState(id: string, s: ObjState): void { this.objects.setState(id, s); }
+  puzzleSpot(key: string): { x: number; z: number; r: number } | undefined { return this.build.ctx.puzzleSpots.get(key); }
+  setCalendar(days: readonly number[]): boolean { const c = this.build.ctx.calendar; if (!c) return false; c.set(days); return true; }
 
   roomAt(x: number, z: number): RoomInfo {
     for (const s of this.floor.stairs) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return { id: 'stair', name: '계단', type: 'stair' };

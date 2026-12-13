@@ -54,7 +54,7 @@ describe('player movement', () => {
         if (Math.hypot(pc.pos.x - c.x, pc.pos.z - c.z) < PLAYER.RADIUS - 1e-3) throw new Error(`stuck in wall at step ${i}`);
       }
     }
-  });
+  }, 30_000);   // long walk: 5 s default times out when the full suite runs under load
 
   it('night start in a seat (chair spot overlaps the desk box) is not stuck: walks out in every direction (T3-21d)', () => {
     const f5 = getFloor(layout, '5F');

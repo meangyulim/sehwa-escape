@@ -24,6 +24,19 @@ const CSS = `
 .cv-btn{position:relative;min-width:160px;min-height:52px;padding:0 28px;border-radius:26px;border:2px solid rgba(255,244,224,.7);background:rgba(60,30,10,.4);color:#FFF4E0;
  font:700 19px Pretendard,system-ui,"Malgun Gothic",sans-serif;opacity:0;pointer-events:none;transition:opacity .4s;touch-action:manipulation}
 .cv-btn.on{opacity:1;pointer-events:auto}.cv-btn:active{transform:scale(.94);background:rgba(255,200,120,.5)}
+
+/* T4-2-2 (GDD 4절 '잡힌 60초가 단서가 된다'): 코코아 기다림은 화면을 덮지 않는다 — 대기석에 앉은 채 벽 달력을 읽고 분실물 상자를 조사해야 하므로
+   작은 따뜻한 쪽지(머그 + 남은 초 + 한 줄 + 일어나기)로 위쪽 가운데에 둔다. 세계와 조작은 그대로 보인다 */
+.cv-cut.cw{inset:auto;top:calc(max(16px,env(safe-area-inset-top)) + 52px);left:max(392px,calc(50% - 130px));width:250px;z-index:31;display:none;
+ grid-template-columns:44px 1fr;align-items:center;gap:0 10px;padding:8px 12px;border-radius:12px;background:none;pointer-events:none;transition:opacity .5s}
+.cv-cut.cw.show{display:grid}
+.cv-cut.cw .warm{inset:0;border-radius:12px;background:rgba(122,74,42,.62);transition:opacity .6s;box-shadow:0 6px 16px -6px rgba(4,8,18,.6)}
+.cv-cut.cw.in .warm{opacity:1}
+.cv-cut.cw svg{grid-row:1/3;width:44px}
+.cv-cut.cw .cw-secs{min-height:0;font-size:15px;text-align:left;padding:0}
+.cv-cut.cw .cv-line:not(.cw-secs){min-height:0;font-size:14px;text-align:left;padding:0;grid-column:2;line-height:1.25}
+.cv-cut.cw .cv-btn{display:none;grid-column:1/-1;min-width:0;min-height:44px;margin-top:6px;padding:0 16px;font-size:16px}
+.cv-cut.cw .cv-btn.on{display:block}
 `;
 
 function injectCss(): void {
@@ -134,7 +147,7 @@ export class CocoaWait {
   private lockUntil = 0;
   constructor(private readonly text: CocoaWaitText, private readonly onLeave: () => void, private readonly onChime: () => void = () => {}) {
     injectCss();
-    this.el.className = 'cv-cut';
+    this.el.className = 'cv-cut cw';
     this.el.innerHTML = `<div class="warm"></div>
 <svg viewBox="0 0 120 120" aria-hidden="true">
  <g fill="none" stroke="#FFF4E0" stroke-width="4" stroke-linecap="round">

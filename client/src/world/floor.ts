@@ -99,7 +99,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const ctx: FloorCtx = {
     art, M, floor, FY, Y: (h) => FY + h, chunks, chunkAt, group,
     extraWalls: [], boxes: [], blobs: [], setters: new Map<string, StateSetter>(),
-    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], warmSpill: null, signs: [],
+    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], puzzleSpots: new Map(), calendar: null, warmSpill: null, signs: [],
     stairGlow: [], faucetSpots: new Map(), doorLeaves: [], blindWins: new Map(), holes: new Map(),
     addHole(z, x0, x1, y0, y1) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1 }); this.holes.set(k, l); },
     stairs: [],

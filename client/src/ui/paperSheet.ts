@@ -54,3 +54,15 @@ export function createPaperSheet(root: HTMLElement, o: PaperSheetOpts): PaperShe
     dispose() { removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onKey, true); el.remove(); },
   };
 }
+
+/** 교무부장님이 가까우면 종이의 그쪽 가장자리가 호박색으로 물든다(GDD 7절): 9m 에서 0, 5m 에서 최대. 아이콘·글자·깜빡임 없음.
+ *  left/right 는 화면 기준 가까운 쪽(둘 다 0 이면 꺼짐). 값은 root 의 CSS 변수라 열려 있는 모든 종이가 같이 받는다 */
+export function setEdgeGlow(root: HTMLElement, left: number, right: number): void {
+  root.style.setProperty('--edge-l', left.toFixed(2));
+  root.style.setProperty('--edge-r', right.toFixed(2));
+}
+/** 교무부장님 위치 → 가장자리 세기. dist(m)·카메라 오른쪽 방향 성분(dx·rightx + dz·rightz) */
+export function edgeGlowOf(dist: number, side: number): { left: number; right: number } {
+  const k = Math.max(0, Math.min(1, (9 - dist) / 4));
+  return side < 0 ? { left: k, right: 0 } : { left: 0, right: k };
+}

@@ -80,8 +80,8 @@ export class RemoteView {
    *  low = 문 없는 낮은 곳(교탁·실험대 밑), offerIn = 이만큼(s) 뒤 손을 내민다(본 은신처 = 다 열리기 조금 전, 수색 = 모르니 Infinity).
    *  서는 자리는 그림으로 정한다(ART 3-5): 눈 자리에서 트인 쪽으로 OPEN_STAND — 안에서 보면 화면 가운데, 얼굴이 잘리지 않는 거리.
    *  서버 자리(은신처 점 + 0.5m)와 1m 안쪽 차이라 판정과 어긋나 보이지 않는다 */
-  openSpot(x: number, z: number, fx: number, fz: number, low: boolean, offerIn: number): void {
-    const d = low ? OPEN_STAND_LOW : OPEN_STAND;
+  openSpot(x: number, z: number, fx: number, fz: number, low: boolean, offerIn: number, stand?: number): void {
+    const d = stand ?? (low ? OPEN_STAND_LOW : OPEN_STAND);   // 화장실 칸은 시선(경첩 틈) 방향으로 문짝(0.7m)이 열리는 자리 밖 1.85m
     this.opening = { x, z, sx: x + fx * d, sz: z + fz * d, low, phase: 'open', toOffer: offerIn, left: Infinity };
   }
   /** 다 열렸다: 누군가 찾았으면 손을 내민 채 잠시, 비었으면 연기를 끝낸다 */

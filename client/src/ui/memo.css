@@ -71,5 +71,8 @@
 }
 /* 메모를 펴면 하단 안내 쪽지는 숨긴다(메모 아래 줄을 덮지 않게) */
 .lobby:has(.paper-sheet.open) .hud-lines .hint { visibility: hidden }
+/* 교무부장님이 가까우면 그쪽 가장자리만 호박색(--edge-l/r, paperSheet.setEdgeGlow). 글자·아이콘·깜빡임 없음 */
+.paper-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 170, 70, calc(var(--edge-l, 0) * .95)), rgba(255, 190, 100, calc(var(--edge-l, 0) * .35)) 18%, transparent 38%, transparent 62%, rgba(255, 190, 100, calc(var(--edge-r, 0) * .35)) 82%, rgba(255, 170, 70, calc(var(--edge-r, 0) * .95))) }
 @media (prefers-reduced-motion: reduce) { .memo-band, .paper-sheet { transition: none } .chk.draw path { animation-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .memo-band, .paper-sheet { display: none } }

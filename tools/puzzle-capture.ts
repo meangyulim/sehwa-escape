@@ -5,6 +5,11 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { buildLayout } from '../shared/layout';
+import type { BuildingDef } from '../shared/types';
+import building from '../data/building.json';
+const LAYOUT = buildLayout(building as unknown as BuildingDef);
+const switchOf = (room: string) => { for (const f of LAYOUT.floors) { const o = f.objects.find(x => x.kind === 'lightSwitch' && x.roomId === room); if (o) return { f: f.id, x: o.pos.x + o.dir.x * 0.7, z: o.pos.z + o.dir.z * 0.7 }; } throw new Error(room); };
 
 const root = resolve(import.meta.dirname, '..');
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : def; };
@@ -37,7 +42,27 @@ try {
     await sleep(3000);
     await shot('night');
     console.log(size, 'act button:', await text(page, '.tc-btn.act, .tc-act'));
-    // 1. 조사 → 종이
+    // 0. 소품 앞이 아니면 열리지 않는다: 시작 자리에서 조사 → (자리에 따라) 열리지 않거나 열림을 기록
+    const tp = (code: string) => page.evaluate(`(() => { var w = window.__sehwa.world, pl = window.__sehwa.player; var rid = w.roomAt(pl.pos.x, pl.pos.z).id; ${code}; })()`);
+    const goSpot = (suffix: string, dx: number) => tp(`var sp = w.puzzleSpot('p-5f-locker|' + rid + '${suffix}'); var room = window.__solo.room; var p = Array.from(room.players.values())[0]; room.place(p, { f: '5F', x: sp.x + (${dx}), z: sp.z, yaw: ${suffix ? 'Math.PI / 2' : '-Math.PI / 2'} }, 'spawn', Date.now())`);
+    await page.keyboard.press('KeyE');
+    await sleep(500);
+    console.log(size, 'open at the seat:', await page.locator('.puzzle-sheet.open').count());
+    await page.keyboard.press('Escape');
+    // 1a. 칠판 앞: 단서만(답 칸 없음)
+    await goSpot('|clue', 0.3);
+    await sleep(900);
+    console.log(size, 'at board:', await page.evaluate(`JSON.stringify({ p: window.__sehwa.player.pos, f: window.__sehwa.player.floorId, label: window.__sehwa.night.puzzle.label(null, false), room: window.__sehwa.world.roomAt(window.__sehwa.player.pos.x, window.__sehwa.player.pos.z).id, sp: window.__sehwa.world.puzzleSpot('p-5f-locker|3-1|clue') })`));
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.puzzle-sheet.open', { timeout: 5000 });
+    await sleep(400);
+    await shot('board-clue');
+    console.log(size, 'board: keypad keys =', await page.locator('.pz-pad .pz-key').count(), '| clue:', await text(page, '.pz-clue'));
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    // 1b. 사물함 앞: 답 칸
+    await goSpot('', -0.3);
+    await sleep(900);
     await page.keyboard.press('KeyE');
     await page.waitForSelector('.puzzle-sheet.open', { timeout: 5000 });
     await sleep(400);
@@ -92,6 +117,45 @@ try {
     await fake('quiz', { id: 'p-2f-pc', prompt: '화면: 보안 질문 3개에 답하면 번호판이 켜집니다.', quiz: [{ q: '지구에서 가장 가까운 별은?', choices: ['태양', '시리우스', '북극성', '알파 센타우리'] }, { q: '물의 끓는점(1기압)은?', choices: ['50도', '80도', '100도', '120도'] }, { q: '빛의 삼원색이 아닌 것은?', choices: ['빨강', '초록', '파랑', '노랑'] }] });
     await page.evaluate(`window.__sehwa.night.puzzle.syncWait({ puzzle: 'p-3f-switch', room: '2-3', until: Date.now() + 2500 })`);
     await fake('sync', { id: 'p-3f-switch', prompt: "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 방화문 잠금이 풀림'." });
+    // 6. 동시 스위치를 실제 서버 로직으로: 친구(같은 조)를 하나 더 만들어 다른 방 스위치를 누르게 한다
+    const a = switchOf('2-3'), b = switchOf('1-5');
+    const place = (who: 'me' | 'pal', at: { f: string; x: number; z: number }) => page.evaluate(`(() => { var room = window.__solo.room; var p = ${who === 'me' ? 'Array.from(room.players.values())[0]' : 'window.__pal.pal'}; room.place(p, { f: '${at.f}', x: ${at.x}, z: ${at.z}, yaw: 0 }, 'spawn', Date.now()); })()`);
+    await page.evaluate(`(() => { var hub = window.__solo.hub, room = window.__solo.room; var sess = hub.open({ send: function () {}, close: function () {} }, Date.now());
+      hub.message(sess, JSON.stringify({ t: 'hello', role: 'student', name: '친구' }), Date.now());
+      var me = Array.from(room.players.values())[0]; var pal = room.players.get(sess.pid); pal.team = me.team; window.__pal = { sess: sess, pal: pal }; })()`);
+    await place('pal', b);
+    await place('me', a);
+    await sleep(2500);
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.puzzle-sheet.open', { timeout: 8000 });
+    await sleep(300);
+    await shot('sync-open');
+    await page.locator('.pz-key.press').click();
+    await sleep(700);
+    await shot('sync-wait');
+    console.log(size, 'sync wait text:', await text(page, '.pz-wait'));
+    await page.evaluate(`(() => { var h = window.__solo.hub, w = window.__pal; h.message(w.sess, JSON.stringify({ t: 'syncPress', id: 'p-3f-switch', roomId: '1-5', down: true }), Date.now()); })()`);
+    await page.waitForSelector('.pz-solved', { timeout: 6000 });
+    await sleep(400);
+    await shot('sync-solved');
+    console.log(size, 'sync solved:', (await text(page, '.pz-reward')).replace(/\n/g, ' / '));
+    await page.keyboard.press('Escape');
+    // 7. 잡힘: 대기석에서 달력(동그라미)과 분실물 상자
+    await page.evaluate(`(() => { var room = window.__solo.room; var me = Array.from(room.players.values())[0]; room.catchPlayer(me, Date.now()); })()`);
+    await sleep(6000);
+    await shot('seat');
+    console.log(size, 'seat act label:', await text(page, '.tc-btn.act, .tc-act'));
+    await page.evaluate(`(() => { var pl = window.__sehwa.player; pl.yaw = Math.PI / 2; pl.pitch = 0; })()`);
+    await sleep(500);
+    await shot('calendar');
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.note-sheet.open', { timeout: 4000 });
+    await sleep(300);
+    await shot('lostbox');
+    console.log(size, 'lostbox:', (await text(page, '.nt-page h3')), '|', (await text(page, '.nt-text')).slice(0, 30));
+    await page.evaluate(`document.querySelector('.note-sheet').parentElement.style.setProperty('--edge-r', '0.9')`);
+    await sleep(200);
+    await shot('edge');
     await ctx.close();
     console.log(size, 'done');
   }

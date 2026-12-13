@@ -24,6 +24,8 @@ export interface Art {
   createCharacter(kind: CharKind, opts?: CharOpts): Character;
   /** 현재 층 바닥 높이 (재질의 접지 어둠 기준) */
   setFloorY(y: number): void;
+  /** 손전등을 켜고 끈다(T4-2-2, 조가 손전등 보상을 얻었는가). 기본 켜짐 — 게임 밤에서만 끈다 */
+  setFlashlight(on: boolean): void;
   setTier(t: Tier): void;
   resize(w: number, h: number): void;
   frame(dt: number, time: number): void;
@@ -86,6 +88,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       camera.aspect = w / h; camera.updateProjectionMatrix();
       post.setSize(w, h);
     },
+    setFlashlight(on) { rig.flashOn = on; },
     frame(dt, time) {
       rig.update(dt);
       // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘

@@ -100,6 +100,9 @@ export class LightRig {
   /** 해·달 방향광 하나 (이름은 밤 기준으로 남겨 둔다) */
   readonly moon: THREE.DirectionalLight;
   readonly flash: THREE.SpotLight;
+  /** 손전등을 가졌는가(T4-2-2). false 면 밤 프리셋의 손전등 세기가 0.4초쯤에 걸쳐 0 으로, true 면 되돌아온다. 기본 true */
+  flashOn = true;
+  private flashGain = 1;
   readonly fog: THREE.Fog;
   /** 밤 달빛 방향(고정, CPU로 투영한 바닥 데칼용). 시간대별 실제 방향은 lightDir */
   readonly moonDir = new THREE.Vector3(-0.36, -0.52, -0.78).normalize();
@@ -325,6 +328,7 @@ export class LightRig {
 
   update(dt: number): void {
     this.time += dt;
+    this.flashGain += ((this.flashOn ? 1 : 0) - this.flashGain) * (1 - Math.exp(-dt * 6));
     if (this.dusk) this.stepDusk(dt);
     else {
       const kn = 1 - Math.exp(-dt * 2.5), kc = 1 - Math.exp(-dt * 1.6);
@@ -368,7 +372,7 @@ export class LightRig {
     if (this.shadowBox && this.shadowDir.distanceToSquared(this.lightDir) > 1e-8) this.fitShadow();
     this.fog.color.copy(p.fogColor); this.fog.near = p.fogNear; this.fog.far = p.fogFar;
     (this.scene.background as THREE.Color).copy(p.fogColor);
-    this.flash.intensity = p.flashInt;
+    this.flash.intensity = p.flashInt * this.flashGain;
     SURFACE_UNIFORMS.uNightK.value = p.desatK;
     SURFACE_UNIFORMS.uDay.value = p.extDay;
     SURFACE_UNIFORMS.uLampK.value = p.lampK * 2.4;
