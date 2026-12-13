@@ -157,6 +157,7 @@ function buildHall(rm: Rm): void {
   sq(rm, rm.w, 0.04, 0.3, rm.cx, 1.1, rm.z0 + sd - 0.15, 0x15171a);
   solid(rm, rm.cx, sz, rm.w, sd, 1.1);
   for (const e of [-1, 1]) for (let k = 0; k < 4; k++) blk(rm, 1.0, 0.27 * (k + 1), 0.4, rm.cx + e * (rm.w / 2 - 1.2), 0, rm.z0 + sd + 0.2 + (3 - k) * 0.4, STAGE_D, STAGE);
+  for (const e of [-1, 1]) solid(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.z0 + sd + 0.2 + 0.6, 1.0, 1.6, 1.08);   // 무대 옆 계단(T3-30)
   // 붉은 커튼(뒤·양옆): 주름 = 폭이 다른 세로 판 교대
   const n = Math.floor(rm.w / 0.5);
   for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.42, H - 1.3, 0.16), k % 2 ? 0xa82a2a : 0x8a1f1f, 0x4a0f0f), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));

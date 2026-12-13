@@ -12,6 +12,7 @@ import buildingJson from '../../../data/building.json';
 import { createArt, quality } from '../art';
 import { WalkControls } from '../art/lookdev/controls';
 import { createHud } from '../art/lookdev/hud';
+import { Batch } from '../art/geo';
 import { createWorld } from './index';
 import { HOLD_ROOM_ID, holdCenter, holdSeatsIn, seatFacing } from './hold';
 
@@ -19,6 +20,19 @@ const params = new URLSearchParams(location.search);
 const view = Number(params.get('view') ?? 0);
 const shot = params.has('shot');
 const floorId = (params.get('floor') ?? '3F') as FloorId;
+
+
+// ?collide=1: 충돌 점검(tools/collide-check.ts)용. 월드를 만드는 동안 Batch 에 들어가는 지오메트리의 월드 상자를 기록한다.
+const geoLog: { k: string; b: number[] }[] = [];
+if (params.has('collide')) {
+  const orig = Batch.prototype.add;
+  Batch.prototype.add = function (key: string, g: THREE.BufferGeometry) {
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    geoLog.push({ k: key, b: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] });
+    return orig.call(this, key, g);
+  };
+}
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
@@ -128,6 +142,21 @@ const seated: ReturnType<typeof art.createCharacter>[] = [];
 (window as unknown as { __dbg: object }).__dbg = { scene, art, renderer, camera, world, controls, THREE };
 const clock = new THREE.Timer();
 clock.connect(document);
+function instLog(): { k: string; b: number[] }[] {
+  const out: { k: string; b: number[] }[] = [];
+  const m = new THREE.Matrix4(), bb = new THREE.Box3();
+  world.root.traverse((o) => {
+    const im = o as THREE.InstancedMesh;
+    if (!im.isInstancedMesh || !im.geometry) return;
+    im.geometry.computeBoundingBox();
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m);
+      bb.copy(im.geometry.boundingBox!).applyMatrix4(m);
+      out.push({ k: 'inst:' + im.parent?.parent?.name, b: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z] });
+    }
+  });
+  return out;
+}
 let elapsed = 0, frames = 0, fpsAcc = 0, fpsN = 0, fps = 0;
 renderer.setAnimationLoop(() => {
   clock.update();
@@ -156,6 +185,7 @@ renderer.setAnimationLoop(() => {
   const i = renderer.info, dbg = world.debug(), here = world.roomAt(controls.pos.x, controls.pos.z);
   if (showStats) hud.setStats(`${quality.tier}  ${fps.toFixed(0)} fps\ncalls ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k\nchunks ${dbg.visibleChunks}/${dbg.chunks}  build ${buildMs.toFixed(0)}ms\n${world.floorId} ${here.id} ${here.name}  x ${controls.pos.x.toFixed(1)} z ${controls.pos.z.toFixed(1)} y ${controls.pos.y.toFixed(2)}`);
   else hud.setStats(null);
+  if (frames === 90) (window as unknown as { __collide: unknown }).__collide = params.has('collide') ? { geos: geoLog, boxes: world.colliders().map((b) => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]), walls: world.walls(), floorY: world.floorY, inst: instLog(), hides: layout.floors.find((f) => f.id === floorId)!.hideSpots.map((h) => ({ id: h.id, x: h.pos.x, z: h.pos.z })), objs: layout.floors.find((f) => f.id === floorId)!.objects.map((o) => ({ id: o.id, kind: o.kind, x: o.pos.x, z: o.pos.z })), stairs: layout.floors.find((f) => f.id === floorId)!.stairs, rooms: layout.floors.find((f) => f.id === floorId)!.rooms.map((r) => ({ id: r.id, type: r.type, dy: r.dy ?? 0, rect: r.rect, doors: r.doors.map((q) => ({ pos: { x: q.pos.x, z: q.pos.z } })) })) } : null;
   if (frames === 90) (window as unknown as { __ready: boolean }).__ready = true;
   (window as unknown as { __stats: object }).__stats = { fps, calls: i.render.calls, tris: i.render.triangles, tier: quality.tier, buildMs, chunks: dbg };
 });

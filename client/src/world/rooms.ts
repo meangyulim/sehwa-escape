@@ -87,6 +87,8 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   // 앞벽(서쪽): 칠판·전자칠판·시계
   P.place(b, P.blackboard(), x0, FY, cz);
   P.place(b, P.smartTV(), x0, FY, cz + LAYOUT.SMARTBOARD_DZ);
+  // 전자칠판 받침 장(0.3×0.5, 높이 0.7) — T3-30
+  ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x0, FY, cz + LAYOUT.SMARTBOARD_DZ - 0.25), new THREE.Vector3(x0 + 0.34, Y(0.7), cz + LAYOUT.SMARTBOARD_DZ + 0.25)));
   P.place(b, P.clock(8 + Math.floor(rnd() * 5), Math.floor(rnd() * 60)), x0, Y(2.45), cz);
   // 교탁: 첫 은신처 '교탁 밑'(레이아웃 hideSpots[0]) 바로 앞, 은신처는 창가 쪽 교탁 뒤 구석
   const podZ = hs[0] ? hs[0].pos.z - 0.95 : cz;
@@ -259,6 +261,11 @@ export function buildWc(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   P.place(ch.inner, wc.parts, 0, FY, 0);
   for (const w of wc.walls) ctx.extraWalls.push(w);
   for (const bx of wc.boxes) ctx.boxes.push(new THREE.Box3(bx.min.clone().setY(FY), bx.max.clone().add(new THREE.Vector3(0, FY, 0))));
+  // 칸 앞 '청소 중' A자 표지(prefabs.wcRoom 의 ax·az 와 같은 식) — T3-30
+  {
+    const D = (r.rect.z1 - r.rect.z0) - T, ax = x1 - 1.55 - 0.75, az = z0 + T / 2 + D * 0.62;
+    ctx.boxes.push(new THREE.Box3(new THREE.Vector3(ax - 0.19, FY, az - 0.17), new THREE.Vector3(ax + 0.19, FY + 0.62, az + 0.17)));
+  }
   // 바닥·천장 판, 북쪽 벽 높은 가로 창
   const dz = -1.5 - z0;
   ch.batch.add('floorCorr', at(box(x1 - x0, 0.1, dz), (x0 + x1) / 2, FY - 0.06, (z0 - 1.5) / 2));

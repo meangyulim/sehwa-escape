@@ -56,6 +56,9 @@ function buildOffice(rm: Rm): void {
   if (!principal) {
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = cols > 1 ? rm.x0 + 1.4 + (i * (rm.w - 3.4)) / (cols - 1) : rm.cx - 0.4, z = rows > 1 ? rm.z0 + 1.1 + (j * (rm.d - 2.2)) / (rows - 1) : rm.cz;
+      // 문 앞 줄은 문 폭만큼 책상을 비운다(T3-30: 책상 상자가 문 바로 앞을 막아 방에 못 들어갔다)
+      const doorRow = rm.sgn > 0 ? j === 0 : j === rows - 1;
+      if (doorRow && rm.r.doors.some((dr) => x + 0.2 + 0.5 > dr.pos.x - 0.75 && x + 0.2 - 0.5 < dr.pos.x + 0.75)) continue;
       xfs.push({ x, y: rm.base, z });
       solid(rm, x + 0.2, z, 1.0, 1.4, 1.1); blob(rm, x + 0.3, z, 1.5, 1.6);
     }
@@ -63,8 +66,9 @@ function buildOffice(rm: Rm): void {
   }
   // 벽 캐비닛 줄(문 반대 벽 쪽)
   const wallZ = rm.sgn > 0 ? rm.z1 - 0.25 : rm.z0 + 0.25;
-  for (let k = 0; k < Math.floor(rm.w / 1.1) && k < 8; k++) blk(rm, 1.0, 1.8, 0.45, rm.x0 + 0.7 + k * 1.1, 0, wallZ, 0x9aa0a6, 0x7c8288);
-  solid(rm, rm.cx, wallZ, Math.min(rm.w, 9), 0.5, 1.8);
+  const nCab = Math.min(Math.floor(rm.w / 1.1), 8);
+  for (let k = 0; k < nCab; k++) blk(rm, 1.0, 1.8, 0.45, rm.x0 + 0.7 + k * 1.1, 0, wallZ, 0x9aa0a6, 0x7c8288);
+  if (nCab) solid(rm, rm.x0 + 0.7 + ((nCab - 1) * 1.1) / 2, wallZ, (nCab - 1) * 1.1 + 1.0, 0.5, 1.8);   // 캐비닛 줄 전체(T3-30: 방 폭과 어긋나 빠졌다)
   if (main) {
     // 열쇠함(퍼즐) · 큰 달력(단서) · 전기포트와 코코아 · 대기석 소파 3 + 담요
     P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
@@ -89,6 +93,7 @@ function buildOffice(rm: Rm): void {
     blk(rm, 0.9, 0.7, 2.0, rm.cx, 0.04, rm.cz, 0x7a5232);
     solid(rm, rm.cx, rm.cz, 1.0, 2.2, 0.8);
     for (let k = 0; k < 3; k++) blk(rm, 0.4, 2.0, 1.1, rm.x0 + 0.25 + 0, 0, rm.z0 + 1.0 + k * 1.15, 0x8a5e3a, 0x6a4628);   // 책장
+    solid(rm, rm.x0 + 0.25, rm.z0 + 1.0 + 1.15, 0.4, 3.4, 2.0);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.9 }));
     flag.position.set(rm.x1 - 0.05, rm.base + 1.7, rm.cz); flag.rotation.y = -Math.PI / 2; rm.ch.innerGroup.add(flag);
     sq(rm, 0.02, 0.2, 0.2, rm.x1 - 0.06, 1.6, rm.cz, 0xc4452f);
@@ -432,7 +437,7 @@ function buildLibrary(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.05, 0.22, 0.2, 10), 0xe8e4d8), x, rm.base + 1.95, wz));
   }
   // 신간 전시대
-  blk(rm, 0.5, 1.3, 1.2, rm.x0 + 2.8, 0, cz + rm.sgn * 2.2, 0xe4e0d6, 0xc8c2b4);
+  blk(rm, 0.5, 1.3, 1.2, rm.x0 + 2.8, 0, cz + rm.sgn * 2.2, 0xe4e0d6, 0xc8c2b4); solid(rm, rm.x0 + 2.8, cz + rm.sgn * 2.2, 0.5, 1.2, 1.3);
   for (let k = 0; k < 5; k++) rm.b.add('props', at(paint(box(0.02, 0.26, 0.2), BOOKS[k]!), rm.x0 + 2.6, rm.base + 1.0, cz + rm.sgn * 2.2 - 0.45 + k * 0.22, 0, 0, -0.25));
   lights(rm, Math.max(2, Math.floor(rm.w / 3.5)), 2, CEIL_CLASS, 2);
 }
@@ -667,7 +672,7 @@ function buildHealth(rm: Rm): void {
 }
 function buildLounge(rm: Rm): void {
   const north = rm.sgn < 0;
-  blk(rm, 0.6, 1.0, rm.w - 2, rm.cx, 0, north ? rm.z0 + 0.5 : rm.z1 - 0.5, 0xc9a27a, 0xa88255);   // 카페 카운터
+  blk(rm, rm.w - 2, 1.0, 0.6, rm.cx, 0, north ? rm.z0 + 0.5 : rm.z1 - 0.5, 0xc9a27a, 0xa88255);   // 카페 카운터
   solid(rm, rm.cx, north ? rm.z0 + 0.5 : rm.z1 - 0.5, rm.w - 2, 0.7, 1.0);
   rm.b.add('props', at(paint(box(0.5, 0.4, 0.5), 0x2a2e35), rm.x0 + 1.4, rm.base + 1.2, north ? rm.z0 + 0.5 : rm.z1 - 0.5));   // 에스프레소 머신
   for (let k = 0; k < Math.max(1, Math.floor(rm.w / 3)); k++) {
@@ -682,14 +687,14 @@ function buildStorage(rm: Rm): void {
   const rows = Math.max(1, Math.floor((rm.d - 1.2) / 1.5));
   // 철제 선반(길이 방향 x) 줄 + 상자
   for (let r = 0; r < rows; r++) {
-    const z = rm.z0 + 1.0 + r * 1.5, len = rm.w - 1.2;
+    const z = rm.z0 + 1.0 + r * 1.5, len = rm.w - 1.6;   // 양끝 통로 0.8 m(T3-30: 0.6 m 라 반경 0.3 이 못 지나갔다)
     for (let t = 0; t < 4; t++) sq(rm, len, 0.03, 0.5, rm.cx, 0.2 + t * 0.5, z, 0x6b7078);
     for (const e of [-1, 1]) for (const f of [-0.24, 0.24]) sq(rm, 0.04, 2.0, 0.04, rm.cx + e * (len / 2), 0, z + f, 0x6b7078);
     let s = r * 13 + 5;
-    for (let t = 0; t < 3; t++) for (let k = 0; k < Math.floor(len / 0.7); k++) {
+    for (let t = 0; t < 3; t++) for (let k = 0; k < Math.floor((len - 0.5) / 0.7); k++) {   // 상자가 선반 충돌 상자 밖으로 삐져나오지 않게 안쪽에서 시작(T3-30)
       s = (s * 9301 + 49297) % 233280;
       if (s % 4 === 0) continue;
-      sq(rm, 0.5, 0.3 + (s % 3) * 0.05, 0.4, rm.x0 + 0.6 + k * 0.7, 0.23 + t * 0.5, z, [0xb08a60, 0xc9a27a, 0x8a7a62][s % 3]!);
+      sq(rm, 0.5, 0.3 + (s % 3) * 0.05, 0.4, rm.x0 + 1.05 + k * 0.7, 0.23 + t * 0.5, z, [0xb08a60, 0xc9a27a, 0x8a7a62][s % 3]!);
     }
     solid(rm, rm.cx, z, len, 0.55, 1.9);
   }
