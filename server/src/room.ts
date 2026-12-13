@@ -12,7 +12,7 @@ import {
   type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type Phase, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamStatus, type WatchTarget,
 } from '@sehwa/shared/protocol';
 import type { FloorId, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
-import { canHide, chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
+import { chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, SPECIALS } from './data';
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
@@ -50,6 +50,7 @@ export interface Player {
   graceUntil: number;                                    // 풀려난 뒤 무적 끝 시각(RESCUE_GRACE_S)
   hideSpot: string | null;                               // 숨은 은신처 사물 id
   hideTravel: number;                                    // 숨은 뒤 움직인 거리 합(SRV.HIDE_TRAVEL)
+  hideAt: number;                                        // 지금 은신처에 들어간 서버 시각(ms) — 수색 열기의 '가장 늦게 들어온 학생'(T3-69)
   rescue: { target: number; since: number } | null;      // 구출 중(C rescue hold=true)
   items: Set<string>;                                    // 가진 아이템(퍼즐 보상, T4-1이 채운다). 방송실 열쇠 broadcastKey 등
   seat: number | null;                                   // 잡혀 앉은 대기석 번호(HOLD_SEATS index). 자리가 모자라면 null(holdSpot)
@@ -173,6 +174,7 @@ export class Room {
   private readonly broadcastAt = new Map<number, number>();
   private lures = new Map<number, FloorId>();
   private calls = new Map<number, PathPoint[]>();
+  private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
   /** 잡힘·풀려남 뒤의 roster·board 는 다음 틱들로 미뤄 한 틱에 방 전체 방송이 몰리지 않게 한다(틱 ≤5ms) */
   private rosterDue = false;
   private boardDue = false;
@@ -225,7 +227,7 @@ export class Room {
       move: freshMove(spot.f, spot.x, spot.z, now), correctedAt: -Infinity,
       chalk: null, lastLand: -Infinity, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
-      graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, rescue: null, items: new Set(), seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
+      graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, items: new Set(), seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
     };
     this.players.set(id, p);
     this.attach(p, sess, now, !lobby && !intro);
@@ -377,7 +379,7 @@ export class Room {
     this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'land', p.id);
   }
 
-  /** 숨기·나오기(CONTRACTS 3절 4). 밤에는 그 순간 교무부장님 눈에 보이면 무효 */
+  /** 숨기·나오기(CONTRACTS 3절 4). 보는 앞이어도 숨기는 된다 — 봤는지는 다음 틱 교무부장님 두뇌가 정한다(T3-69, GDD 4-3 ①) */
   private onHide(p: Player, spot: string | null, now: number): void {
     if (!p.sess) return;
     if (spot === null) {
@@ -394,9 +396,9 @@ export class Room {
     for (const q of this.players.values()) if (q !== p && q.state === 'hidden' && q.hideSpot === spot && this.worldKey(q) === wk) inside++;
     const fl = FLOORS.get(e.floor);
     if (!fl || inside >= hideCapacity(fl, spot)) return this.error(p.sess, 'notAllowed', HIDE_FULL);
-    const c = this.chasers.get(this.worldKey(p));
-    if (c && !canHide(LAYOUT, c, this.chaserPlayer(p, now), this.worldOf(p).states)) return this.error(p.sess, 'notAllowed', '교무부장님이 보고 있어요');
-    p.state = 'hidden'; p.hideSpot = spot; p.hideTravel = 0;
+    p.state = 'hidden'; p.hideSpot = spot; p.hideTravel = 0; p.hideAt = now;
+    const l = this.hides.get(wk) ?? [];
+    l.push(p.id); this.hides.set(wk, l);
     this.rosterDue = true;
   }
 
@@ -475,6 +477,7 @@ export class Room {
         if (this.phase !== 'paused') return bad();
         this.endsAt = now + this.remainMs;
         this.setPhase('playing');
+        this.resendOpens(now);
         return this.shiftTimers(now - this.pausedAt);
       case 'end': return this.phase === 'ended' ? bad() : this.end(now);
       case 'new': return bad();   // 새 판은 Hub 가 받는다(T3-17). 여기 오면 지금 수업이 아닌 방
@@ -634,7 +637,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.lures.clear(); this.calls.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.lures.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -755,8 +758,8 @@ export class Room {
   /** 세계마다 교무부장님 한 틱: 그 세계 플레이어·소리·사물 상태·방송·부름 → 사물 되돌림·잡힘·낮 대사 */
   private stepChasers(now: number, dt: number): void {
     const speedMul = 1 + DIFFICULTY[this.difficulty].SPEEDUP_MAX * this.elapsed(now);
-    const lures = this.lures, calls = this.calls;
-    this.lures = new Map(); this.calls = new Map();
+    const lures = this.lures, calls = this.calls, hides = this.hides;
+    this.lures = new Map(); this.calls = new Map(); this.hides = new Map();
     for (const [wk, c] of this.chasers) {
       const players: ChaserPlayer[] = [];
       for (const p of this.players.values()) if (this.worldKey(p) === wk) players.push(this.chaserPlayer(p, now));
@@ -764,7 +767,7 @@ export class Room {
       const r = stepChaser(c, {
         layout: LAYOUT, players, dt, speedMul, objs: w.states,
         noises: this.noises.filter((n) => n.world === wk),
-        broadcast: lures.get(wk), calls: calls.get(wk),
+        broadcast: lures.get(wk), calls: calls.get(wk), hid: hides.get(wk),
         avoid: this.elapsed(now) * RULES.GAME_MIN * 60 < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined,
       });
       this.chasers.set(wk, r.state);
@@ -774,7 +777,13 @@ export class Room {
           if (o && setState(w, o, e.state, now)) this.toWorld(wk, { t: 'obj', id: e.id, state: e.state });
         } else if (e.t === 'caught') {
           const p = this.players.get(e.id);
-          if (p && (p.state === 'free' || p.state === 'hidden')) this.catchPlayer(p, now);
+          if (p && (p.state === 'free' || p.state === 'hidden')) this.catchPlayer(p, now, e.line ?? 'caught');
+        } else if (e.t === 'hideOpen') {   // 은신처 열기(T3-69): 그 세계·층 플레이어 + 관전 교사. start 의 doneAt = 지금 + left
+          this.toWorldFloor(wk, r.state.floor, e.step === 'start'
+            ? { t: 'hideOpen', f: r.state.floor, spot: e.spot, why: e.why, step: 'start', doneAt: now + Math.round(e.left * 1000) }
+            : { t: 'hideOpen', f: r.state.floor, spot: e.spot, why: e.why, step: 'end', found: e.found });
+        } else if (e.t === 'chaserSay') {   // 은신처 대사 sawHide·checkHide·emptyHide
+          this.chaserSay(wk, r.state.floor, e.key, e.to);
         } else if (e.t === 'daySay') {   // DAY 모드 두뇌만 낸다 — T3-20부터 서버에 DAY 교무부장님이 없어 오지 않는다
           this.chaserSay(wk, r.state.floor, e.key, e.to);
         } else if (e.t === 'call') {   // 보조 순찰자(Q-9, 아직 방에 두지 않음) → 다음 틱 교무부장님에게
@@ -785,9 +794,9 @@ export class Room {
     }
   }
 
-  /** 잡힘(GDD 4절): 대기 방으로, 조 −50, 방 전체에 caught(코코아 releaseAt) */
-  private catchPlayer(p: Player, now: number): void {
-    const line = pickChaserLine(CHASER_LINES, 'caught', Math.random());
+  /** 잡힘(GDD 4절): 대기 방으로, 조 −50, 방 전체에 caught(코코아 releaseAt). 은신처에서 데려가면 대사는 foundHide(T3-69) */
+  private catchPlayer(p: Player, now: number, key: 'caught' | 'foundHide' = 'caught'): void {
+    const line = pickChaserLine(CHASER_LINES, key, Math.random());
     p.state = 'caught'; p.hideSpot = null; p.rescue = null; p.eatingUntil = 0;
     p.caught = { line, releaseAt: now + RULES.SELF_RELEASE_S * 1000 };
     this.addScore(p.team, SCORE.CAUGHT);
@@ -814,6 +823,22 @@ export class Room {
     for (const q of this.players.values()) if (q.rescue?.target === p.id) q.rescue = null;
     this.toAll({ t: 'rescued', id: p.id, by });
     this.rosterDue = true;
+  }
+
+  /** 그 세계·층 플레이어(숨은 사람 포함) + 그 세계·층을 관전 중인 교사에게 */
+  private toWorldFloor(wk: number, f: FloorId, msg: S2C): void {
+    const out: Session[] = [];
+    for (const p of this.players.values()) if (p.sess && p.f === f && this.worldKey(p) === wk) out.push(p.sess);
+    for (const [sess, w] of this.watches) if (w.wk === wk && w.f === f) out.push(sess);
+    if (out.length) this.sendRaw(out, JSON.stringify(msg));
+  }
+
+  /** 재개 때 여는 중이던 은신처는 늦춘 doneAt 으로 start 를 다시 보낸다(일시정지 동안 열기도 멈춘다, CONTRACTS 3절 4) */
+  private resendOpens(now: number): void {
+    for (const [wk, c] of this.chasers) {
+      const o = c.open;
+      if (o && o.left !== null) this.toWorldFloor(wk, c.floor, { t: 'hideOpen', f: c.floor, spot: o.spot, why: o.why, step: 'start', doneAt: now + Math.round(o.left * 1000) });
+    }
   }
 
   private chaserSay(wk: number, f: FloorId, key: ChaserSayKey, to: number): void {
@@ -915,7 +940,9 @@ export class Room {
   }
 
   chaserPlayer(p: Player, now: number): ChaserPlayer {
-    return { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
+    const c: ChaserPlayer = { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
+    if (p.state === 'hidden' && p.hideSpot) { c.hide = p.hideSpot; c.hideAt = p.hideAt; }
+    return c;
   }
 
   private addScore(team: number, v: number): void {

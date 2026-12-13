@@ -21,6 +21,8 @@ for (const r of rs) for (const [f, v] of Object.entries(r.floorTime)) floorTime[
 console.log(`난이도 ${difficulty} · 봇 ${bots}명 · ${minutes}분 · ${games}판 · 시드 ${seed} · ${((Date.now() - t0) / 1000).toFixed(1)}초`);
 console.table([
   { 지표: '1인당 잡힘', 측정값: cpb.toFixed(2), 목표: '1~3' },
+  { 지표: '그중 은신처에서(T3-69)', 측정값: (rs.reduce((s, r) => s + r.hideCatchesPerBot, 0) / rs.length).toFixed(2), 목표: '-' },
+  { 지표: '은신처 열기 본/수색(판 평균)', 측정값: `${(rs.reduce((s, r) => s + r.opens.seen, 0) / rs.length).toFixed(1)} / ${(rs.reduce((s, r) => s + r.opens.search, 0) / rs.length).toFixed(1)}`, 목표: '-' },
   { 지표: '긴장 공백 중앙값(초)', 측정값: med.toFixed(1), 목표: '≤ 240' },
   { 지표: '끼임 합계(초)', 측정값: stuck.toFixed(1), 목표: '0' },
 ]);

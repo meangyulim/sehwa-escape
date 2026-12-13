@@ -610,7 +610,7 @@ function roomCenterOf() { return { x: (HOLD.rect.x0 + HOLD.rect.x1) / 2, z: (HOL
 
 describe('hide (CONTRACTS 3절 4)', () => {
   const spot = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'hideSpot')!;
-  it('hide at a reachable spot; refused when far, when the chaser is watching; moving away unhides', () => {
+  it('hide at a reachable spot; refused when far; moving away unhides', () => {
     const { t, ss: [a] } = started(1);
     chaserAway(t.room);
     send(a!.s, { t: 'hide', spot: spot.def.id });
@@ -621,18 +621,60 @@ describe('hide (CONTRACTS 3절 4)', () => {
     expect(player(t.room, a!.id).state).toBe('hidden');
     send(a!.s, { t: 'hide', spot: null });
     expect(player(t.room, a!.id).state).toBe('free');
-    // 눈앞에서는 못 숨는다
-    const d = spot.def.dir;
-    t.room.chasers.set(0, createChaser(spot.floor, { x: p.x + d.x * 2, z: p.z + d.z * 2 }, 1, Math.atan2(-d.z, -d.x)));
-    send(a!.s, { t: 'hide', spot: spot.def.id });
-    expect(a!.c.last('error')?.code).toBe('notAllowed');
-    expect(player(t.room, a!.id).state).toBe('free');
     // 숨은 뒤 손 닿는 거리 밖으로 움직이면 나온 것
-    chaserAway(t.room);
+    const d = spot.def.dir;
     send(a!.s, { t: 'hide', spot: spot.def.id });
     expect(player(t.room, a!.id).state).toBe('hidden');
     walk(a!.s, t.room, a!.id, { x: p.x + d.x * 2.5, z: p.z + d.z * 2.5 });
     expect(player(t.room, a!.id).state).toBe('free');
+  });
+
+  /** 은신처 바로 앞의 학생 a 와, 2m 앞에서 그쪽을 보는 교무부장님 */
+  function inFront() {
+    const { t, ss: [a] } = started(1);
+    const p = player(t.room, a!.id), d = spot.def.dir;
+    t.room.place(p, { f: spot.floor, x: spot.def.pos.x + d.x * 0.5, z: spot.def.pos.z + d.z * 0.5, yaw: 0 }, 'spawn', now);
+    t.room.chasers.set(0, createChaser(spot.floor, { x: p.x + d.x * 2, z: p.z + d.z * 2 }, 1, Math.atan2(-d.z, -d.x)));
+    return { t, a: a! };
+  }
+
+  it('hiding in front of the chaser is allowed: sawHide, then it comes, opens HIDE_OPEN_S and takes that student (T3-69)', () => {
+    const { t, a } = inFront();
+    const errors = a.c.of('error').length;
+    send(a.s, { t: 'hide', spot: spot.def.id });
+    expect(a.c.of('error').length).toBe(errors);                          // 오류 글자 없음
+    expect(player(t.room, a.id).state).toBe('hidden');
+    ticks(1);
+    expect(a.c.last('chaserSay')).toMatchObject({ f: spot.floor, key: 'sawHide', to: a.id, line: chaserLines.sawHide![0] });
+    expect(t.room.chasers.get(0)).toMatchObject({ mode: 'CHASE', target: a.id });
+    for (let i = 0; i < 60 && player(t.room, a.id).state !== 'caught'; i++) ticks(1);
+    const [start, end] = a.c.of('hideOpen');
+    expect(start).toMatchObject({ f: spot.floor, spot: spot.def.id, why: 'seen', step: 'start' });
+    expect(end).toMatchObject({ f: spot.floor, spot: spot.def.id, why: 'seen', step: 'end', found: a.id });
+    expect(player(t.room, a.id).state).toBe('caught');
+    expect(a.c.last('caught')).toMatchObject({ id: a.id, line: chaserLines.foundHide![0] });
+    expect(start!.step === 'start' && start!.doneAt).toBeGreaterThan(now - 1000);
+  });
+
+  it('pause freezes the opening; resume resends start with the later doneAt, then end comes (T3-69)', () => {
+    const { t, a } = inFront();
+    send(a.s, { t: 'hide', spot: spot.def.id });
+    for (let i = 0; i < 40 && !a.c.of('hideOpen').length; i++) ticks(1);
+    const s0 = a.c.last('hideOpen');
+    expect(s0).toMatchObject({ step: 'start' });
+    ticks(5);                                                             // 0.5초 열림
+    send(t.s, { t: 'admin', cmd: 'pause' });
+    ticks(100);                                                           // 10초 멈춤
+    expect(player(t.room, a.id).state).toBe('hidden');
+    send(t.s, { t: 'admin', cmd: 'resume' });
+    const s1 = a.c.last('hideOpen');
+    expect(s1).toMatchObject({ step: 'start', spot: spot.def.id });
+    const left = s1!.step === 'start' ? s1!.doneAt - now : -1;
+    expect(left).toBeGreaterThan((CHASER.HIDE_OPEN_S - 0.7) * 1000);
+    expect(left).toBeLessThanOrEqual((CHASER.HIDE_OPEN_S - 0.4) * 1000);
+    ticks(15);
+    expect(a.c.last('hideOpen')).toMatchObject({ step: 'end', found: a.id });
+    expect(player(t.room, a.id).state).toBe('caught');
   });
 });
 

@@ -2,10 +2,12 @@
 // 목표: 학생 1인당 잡힘 1~3회, 긴장 공백(교무부장님이 내 층에 없는 연속 시간) 중앙값 ≤ 240초, 끼임 0.
 // 순수 함수 — 서버 방 루프 없이 두뇌(stepChaser)만 돌린다. 실행: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1
 // 봇 단순화: 문은 통과한다(교무부장님만 문을 연다), 퍼즐 대신 방에서 10~40초 머문다, 구출 없이 60초 뒤 스스로 일어난다.
+// 숨기(T3-69): 그 방의 은신처(정원 안)에만, 교무부장님 눈에 안 보일 때만 숨는다(은신처 앞으로 바로 옮김). 은신처가 없는 방에서는 숨지 않는다.
+//  쫓기다 따돌린 봇 절반(hideRoll)은 달아나는 길에 은신처 있는 방을 지나면 거기 숨는다 — 수색 중 열기(②)가 실제로 일어나게.
 import { CHASER, DIFFICULTY, NET, PLAYER, RULES, type Difficulty } from '@sehwa/shared/constants';
 import { FLOOR_INDEX, findPath, getRoom, roomCenter, type PathPoint } from '@sehwa/shared/layout';
 import type { FloorId, ObjState, Vec2 } from '@sehwa/shared/types';
-import { createChaser, stepChaser, type ChaserNoise, type ChaserPlayer, type ChaserState } from './chaser';
+import { chaserSees, createChaser, stepChaser, type ChaserNoise, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, LAYOUT } from './data';
 import { SRV } from './tuning';
 
@@ -19,6 +21,8 @@ export interface SimOptions { bots?: number; minutes?: number; difficulty?: Diff
 export interface SimResult {
   seed: number; bots: number; seconds: number;
   catchesPerBot: number;          // 학생 1인당 잡힘
+  hideCatchesPerBot: number;      // 그중 은신처에서 데려간 잡힘(T3-69)
+  opens: { seen: number; search: number };   // 은신처 열기 시작 횟수(본 은신처 ① / 수색 ②)
   gaps: number[];                 // 긴장 공백 구간(초) 전부
   gapMedian: number;
   stuckSeconds: number;           // 끼임 시간 합: 걷기 작업 중 STUCK_S 넘게 제자리(실패로 작업이 매 틱 버려져도) + 문 왕복(doorLoopSeconds)
@@ -27,7 +31,7 @@ export interface SimResult {
 }
 
 interface Bot extends ChaserPlayer {
-  route: PathPoint[]; wait: number; fleeing: boolean; stamina: number;
+  route: PathPoint[]; wait: number; fleeing: boolean; hideRoll: boolean; stamina: number;
   releaseAt: number; immuneUntil: number; catches: number; gapStart: number | null;
 }
 
@@ -44,6 +48,20 @@ function mulberry(seed: number) {
 const ROOMS = LAYOUT.floors.flatMap((f) => f.rooms.filter((r) => r.doors.length && r.type !== 'locked' && r.type !== 'elevator'));
 const FLOOR_IDS = LAYOUT.floors.map((f) => f.id).sort((a, b) => FLOOR_INDEX[a] - FLOOR_INDEX[b]);
 const HOLD_ROOM = getRoom(LAYOUT, BUILDING.holdRoomId)!;
+const SPOTS = LAYOUT.floors.flatMap((f) => f.hideSpots.map((h) => ({ ...h, floor: f.id, def: f.objects.find((o) => o.id === h.id)! })));
+
+/** 봇이 있는 방의 은신처 중 자리가 남은 가장 가까운 곳에 숨는다 — 교무부장님에게 보이는 중이면 숨지 않는다. 숨었으면 true */
+function tryHide(b: Bot, bots: readonly Bot[], c: ChaserState, objs: ReadonlyMap<string, ObjState>, t: number, hid: number[]): boolean {
+  const room = ROOMS.find((r) => r.floor === b.floor && b.pos.x > r.rect.x0 && b.pos.x < r.rect.x1 && b.pos.z > r.rect.z0 && b.pos.z < r.rect.z1);
+  if (!room) return false;
+  const spot = SPOTS.filter((h) => h.roomId === room.id && bots.filter((q) => q.state === 'hidden' && q.hide === h.id).length < h.capacity)
+    .sort((a, q) => dist(a.pos, b.pos) - dist(q.pos, b.pos))[0];
+  if (!spot || chaserSees(LAYOUT, c, { ...b, state: 'free' }, objs)) return false;
+  b.pos = { x: spot.pos.x + spot.def.dir.x * 0.5, z: spot.pos.z + spot.def.dir.z * 0.5 };
+  b.state = 'hidden'; b.hide = spot.id; b.hideAt = t; hid.push(b.id);
+  return true;
+}
+const unhide = (b: Bot) => { if (b.state === 'hidden') { b.state = 'free'; delete b.hide; } };
 
 function pickRoom(rnd: () => number, floor: FloorId): PathPoint {
   const i = FLOOR_IDS.indexOf(floor);
@@ -65,7 +83,7 @@ function flee(b: Bot, c: ChaserState, rnd: () => number): void {
     .filter((p) => p.floor !== c.floor || dist(p.pos, c.pos) > dist(b.pos, c.pos) + 8);
   if (!opts.length) return;
   route(b, opts[Math.floor(rnd() * opts.length)]!);
-  b.fleeing = true; b.wait = 0;
+  b.fleeing = true; b.wait = 0; b.hideRoll = rnd() < 0.5;
 }
 
 function move(b: Bot, speed: number): void {
@@ -84,20 +102,21 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const bots: Bot[] = Array.from({ length: n }, (_, i) => {
     const r = getRoom(LAYOUT, SRV.NIGHT_ROOMS[i % SRV.NIGHT_ROOMS.length]!)!;
     const c = roomCenter(r);
-    return { id: i + 1, floor: r.floor, pos: { x: c.x, z: c.z + (rnd() - 0.5) * 3 }, state: 'free', route: [], wait: rnd() * 20, fleeing: false,
+    return { id: i + 1, floor: r.floor, pos: { x: c.x, z: c.z + (rnd() - 0.5) * 3 }, state: 'free', route: [], wait: rnd() * 20, fleeing: false, hideRoll: false,
       stamina: tune.STAMINA_S, releaseAt: 0, immuneUntil: 0, catches: 0, gapStart: null };
   });
   let c = createChaser(HOLD_ROOM.floor, roomCenter(HOLD_ROOM), seed, 0, 'PATROL', 'main', tune);
   const objs = new Map<string, ObjState>();
   const gaps: number[] = [];
   const floorTime: Partial<Record<FloorId, number>> = {};
-  let stuck = 0, still = 0, loopS = 0;
+  let stuck = 0, still = 0, loopS = 0, hideCatches = 0, opensSeen = 0, opensSearch = 0;
   const opens = new Map<string, number[]>();   // 교무부장님이 연 문 → 연 시각들(LOOP_WINDOW_S 안)
   const ticks = Math.round(seconds / DT);
   for (let k = 0; k < ticks; k++) {
     const t = k * DT;
     // 봇
     const noises: ChaserNoise[] = [];
+    const hid: number[] = [];
     for (const b of bots) {
       if (b.state === 'caught') {
         if (t >= b.releaseAt) {
@@ -107,21 +126,23 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
         continue;
       }
       const chased = c.mode === 'CHASE' && c.target === b.id;
-      if (chased && !b.fleeing) { if (b.state === 'hidden') b.state = 'free'; flee(b, c, rnd); }
+      if (chased && !b.fleeing) { unhide(b); flee(b, c, rnd); }
+      if (b.fleeing && !chased && b.hideRoll && tryHide(b, bots, c, objs, t, hid)) { b.route = []; b.fleeing = false; b.run = false; b.wait = 8 + rnd() * 10; continue; }
       if (b.fleeing && !chased && c.mode !== 'SEARCH') b.fleeing = false;
       const running = b.fleeing && b.stamina > 0 && b.route.length > 0;
       b.stamina = running ? b.stamina - DT : Math.min(tune.STAMINA_S, b.stamina + (DT * tune.STAMINA_S) / tune.STAMINA_REGEN_S);
       b.run = running;
-      if (b.route.length) { if (b.state === 'hidden') b.state = 'free'; move(b, running ? PLAYER.RUN : PLAYER.WALK); continue; }
-      if (b.fleeing) { b.fleeing = false; if (rnd() < 0.5) b.state = 'hidden'; b.wait = 8 + rnd() * 10; continue; }
+      if (b.route.length) { unhide(b); move(b, running ? PLAYER.RUN : PLAYER.WALK); continue; }
+      if (b.fleeing) { b.fleeing = false; if (rnd() < 0.5) tryHide(b, bots, c, objs, t, hid); b.wait = 8 + rnd() * 10; continue; }
       b.wait -= DT;
-      if (b.wait <= 0) { route(b, pickRoom(rnd, b.floor)); b.wait = 10 + rnd() * 30; if (rnd() < 0.25 && !b.route.length) b.state = 'hidden'; }
+      if (b.wait <= 0) { route(b, pickRoom(rnd, b.floor)); b.wait = 10 + rnd() * 30; if (rnd() < 0.25 && !b.route.length) tryHide(b, bots, c, objs, t, hid); }
     }
     // 교무부장님
-    const players: ChaserPlayer[] = bots.map((b) => ({ id: b.id, floor: b.floor, pos: b.pos, state: b.state, run: b.run, immune: t < b.immuneUntil }));
+    const players: ChaserPlayer[] = bots.map((b) => ({ id: b.id, floor: b.floor, pos: b.pos, state: b.state, run: b.run, immune: t < b.immuneUntil,
+      ...(b.state === 'hidden' && b.hide ? { hide: b.hide, hideAt: b.hideAt } : {}) }));
     const elapsed = t / (RULES.GAME_MIN * 60);
     const prevPos = c.pos, prevTask = c.tasks[0]?.k, prevMode = c.mode;
-    const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, speedMul: 1 + tune.SPEEDUP_MAX * Math.min(1, elapsed),
+    const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, hid, speedMul: 1 + tune.SPEEDUP_MAX * Math.min(1, elapsed),
       avoid: t < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined });
     c = r.state;
     for (const e of r.events) {
@@ -133,9 +154,11 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
         }
         objs.set(e.id, e.state);
       }
+      else if (e.t === 'hideOpen' && e.step === 'start') { if (e.why === 'seen') opensSeen++; else opensSearch++; }
       else if (e.t === 'caught') {
         const b = bots.find((q) => q.id === e.id)!;
-        b.state = 'caught'; b.catches++; b.route = []; b.fleeing = false; b.releaseAt = t + RULES.SELF_RELEASE_S;
+        b.state = 'caught'; delete b.hide; b.catches++; b.route = []; b.fleeing = false; b.releaseAt = t + RULES.SELF_RELEASE_S;
+        if (e.line === 'foundHide') hideCatches++;
         b.floor = HOLD_ROOM.floor; b.pos = roomCenter(HOLD_ROOM);
       }
     }
@@ -156,5 +179,5 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   for (const b of bots) if (b.gapStart !== null) gaps.push(seconds - b.gapStart);
   const sorted = [...gaps].sort((a, b) => a - b);
   const gapMedian = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 0;
-  return { seed, bots: n, seconds, catchesPerBot: bots.reduce((s, b) => s + b.catches, 0) / n, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
+  return { seed, bots: n, seconds, catchesPerBot: bots.reduce((s, b) => s + b.catches, 0) / n, hideCatchesPerBot: hideCatches / n, opens: { seen: opensSeen, search: opensSearch }, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
 }
