@@ -39,3 +39,4 @@
 - 세션에서 이미지 생성 스킬의 내장 `image_gen`을 호출한다. 프롬프트에는 목록의 요지와 공통 스타일을 붙이고, 텍스처에는 '텍스처 공통' 문구를 쓴다. H-1의 `note-paper.webp`는 이 내장 도구로 생성했다.
 - `$CODEX_HOME/generated_images/`에 나온 PNG를 목록의 크기로 변환해 `client/public/img/`에 지정한 파일명으로 저장한다. 텍스처는 변환된 WebP를 2×2로 붙여 양쪽 반복 경계를 확인한다.
 - 결과(H-22, 12/13) 내장 `image_gen`으로 참고 사진 없이 밤 학교 그림을 생성해 `client/public/img/title.webp`(1920×1080, 246,054바이트)로 변환하고 교사·학생 입장 화면에 적용했다.
+- 파생(T3-25, 12/13 art-director): `client/public/apple-touch-icon.png`(180) · `icon-192.png` · `icon-512.png` = title.webp의 불 켜진 창 부분(250,380~950,1080)에 같은 그림의 달을 옮겨 붙여 256색으로 줄임(새로 생성하지 않음).

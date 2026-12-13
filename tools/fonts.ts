@@ -234,19 +234,16 @@ function uiText(): string {
 function chars(s: string): number[] { return [...new Set([...s].map(c => c.codePointAt(0)!))].filter(c => c > 0x1f).sort((a, b) => a - b); }
 
 const uiChars = chars(uiText());
-// Only titles use bold. The regular hand is for paper notes, board text and notifications.
-const { ui } = lines;
-const headings = textOf([ui.title, ui.section, ui.ranking, ui.moveTeam]);
-const handChars = chars(textOf([
-  ui, lines.teamCaught, lines.rescued, lines.fiveMin, lines.broadcast, lines.startBoard, lines.ending,
-  lines.lateJoin, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실',
-]));
+// The hand font (regular and bold) can be put on any UI heading or note, including text that lives in
+// .ts/.css template strings, so it gets every UI character plus the paper notes. A partial bold set made
+// headings mix two fonts inside one word (T3-25).
+const handChars = chars(textOf([lines, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실']) + uiText());
 const jobs = [
   { dir: WINFONTS, src: 'NotoSansKR-VF.ttf', out: 'sehwa-sans.woff2', characters: uiChars },
   { dir: WINFONTS, src: 'NotoSerifKR-VF.ttf', out: 'sehwa-serif.woff2', characters: uiChars },
   { dir: HAND_FONTS, src: 'NanumPenScript-Regular.ttf', out: 'sehwa-pen.woff2', characters: handChars, rename: renamePen },
   { dir: HAND_FONTS, src: 'Gaegu-Regular.ttf', out: 'gaegu-regular.woff2', characters: handChars },
-  { dir: HAND_FONTS, src: 'Gaegu-Bold.ttf', out: 'gaegu-bold.woff2', characters: chars(headings) },
+  { dir: HAND_FONTS, src: 'Gaegu-Bold.ttf', out: 'gaegu-bold.woff2', characters: handChars },
 ];
 if (!existsSync(OUT)) mkdirSync(OUT, { recursive: true });
 let total = 0;

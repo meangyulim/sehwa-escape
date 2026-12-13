@@ -1,0 +1,159 @@
+/* 입장 화면 (STYLE 6절 '입장 화면', T3-25). 저녁 학교 그림 title.webp + 손글씨 제목 + 테이프로 붙인 회신서 한 장.
+   이 화면에서 움직이는 따뜻한 빛은 하나뿐: 그림 속 불 켜진 창(교무실)이 천천히 숨 쉰다. 줄임 설정이면 멈춘다. */
+
+.entry { position:relative; height:100%; overflow:hidden auto; touch-action:pan-y }
+
+/* 그림: object-fit:cover 를 그릇 크기로 재현해 창 빛을 그림 좌표(%)에 붙인다. 1920x1080, 기준점 36% 60%. */
+.entry .scene {
+  --w:max(100vw,177.778dvh); --h:max(100dvh,56.25vw);
+  position:fixed; z-index:0; width:var(--w); height:var(--h); pointer-events:none;
+  left:calc((100vw - var(--w)) * .36); top:calc((100dvh - var(--h)) * .6);
+}
+/* 아주 넓은 화면(폰 가로)은 그림을 왼쪽에 두고 오른쪽은 밤하늘로 흐리게 (달·창이 회신서에 가리지 않게) */
+@media (min-aspect-ratio:2/1) {
+  .entry .scene { width:200dvh; height:112.5dvh; top:-7.5dvh; left:min(0px,calc(35vw - 101dvh)); mask-image:linear-gradient(to right,#000 65%,transparent) }
+}
+.entry .scene img { display:block; width:100%; height:100%; user-select:none; -webkit-user-drag:none }
+/* 불 켜진 창 하나(그림 479~624 x 896~989 px): 벽돌에 번지는 호박색 */
+.entry .lit {
+  position:absolute; left:28.7%; top:87.3%; width:24%; aspect-ratio:1.7; translate:-50% -50%; border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,200,120,.42),rgba(255,176,96,.16) 48%,transparent);
+  mix-blend-mode:screen; opacity:.6; animation:lamp 5.5s ease-in-out infinite alternate;
+}
+@keyframes lamp { to { opacity:1 } }
+/* 시선 정리: 네 귀퉁이를 눌러 달·창·회신서만 남긴다(기둥 1). 제목 뒤 하늘을 조금 더 깊게. */
+.entry::before {
+  content:''; position:fixed; inset:0; z-index:1; pointer-events:none;
+  background:
+    radial-gradient(ellipse 42% 46% at 14% 24%,rgba(8,12,26,.42),transparent 72%),
+    radial-gradient(ellipse 80% 78% at 50% 42%,transparent 58%,rgba(5,9,20,.5)),
+    linear-gradient(to bottom,transparent 72%,rgba(5,9,20,.3));
+}
+
+/* ---------- 제목: 손글씨 두 줄 + 호박색 붓 밑줄 ---------- */
+.entry .brand { position:absolute; z-index:2; left:max(6.5vw,env(safe-area-inset-left)); top:11vh; pointer-events:none }
+.entry .brand h1 {
+  display:grid; justify-items:start; margin:0; color:var(--paper);
+  font:var(--hand-bold) clamp(56px,7.6vw,118px)/1.02 var(--hand); letter-spacing:-.02em;
+  text-shadow:0 2px 0 rgba(14,22,38,.6),0 12px 36px rgba(6,10,22,.9);
+  transform:rotate(-2deg); transform-origin:0 100%; animation:title-in .7s cubic-bezier(.2,.8,.25,1) both;
+}
+.entry .brand h1 span { display:block; white-space:nowrap }
+.entry .brand h1 span+span { margin-left:.34em }
+.entry .swash { display:block; width:2.6em; height:.32em; margin:.06em 0 0 .42em; overflow:visible; filter:drop-shadow(0 0 10px rgba(255,200,120,.45)) }
+.entry .swash path { fill:none; stroke:var(--amber); stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:1; animation:swash .6s .45s cubic-bezier(.4,.1,.3,1) forwards }
+.entry .swash path+path { stroke-width:3; opacity:.7; animation-delay:.85s; animation-duration:.3s }
+@keyframes title-in { from { opacity:0; transform:translateY(10px) rotate(-2deg) } }
+@keyframes swash { to { stroke-dashoffset:0 } }
+
+/* ---------- 회신서 한 장 ---------- */
+.gate-wrap { position:relative; z-index:2; display:grid; min-height:100%; overflow:clip }
+.gate {
+  --pt:34px; --pr:34px; --pb:62px; --pl:62px;
+  position:relative; place-self:end; width:min(440px,40vw); margin:0 7vw -34px 0; padding:var(--pt) var(--pr) var(--pb) var(--pl);
+  transform:rotate(-1.4deg); transform-origin:50% 100%; animation:slip-in .45s cubic-bezier(.2,.8,.25,1) both;
+}
+@keyframes slip-in { from { transform:translateY(60px) rotate(1.5deg); opacity:0 } }
+.gate h2 { font:800 30px/1.2 var(--serif); letter-spacing:-.03em; margin-bottom:6px }
+.gate .stamp { position:absolute; top:26px; right:26px; font-size:18px; padding:6px 12px; opacity:0; transform:rotate(-12deg) scale(1.6); transition:opacity .12s,transform .18s cubic-bezier(.3,1.6,.5,1) }
+.gate:has(button:disabled) .stamp { opacity:.88; transform:rotate(-12deg) scale(1) }
+.gate>label,.gate legend { display:block; font:700 14px/1.3 var(--sans); color:var(--ink-soft) }
+.gate>label { margin-top:18px }
+
+/* 입력칸: 밑줄만. 포커스면 진한 밑줄 + 글자 아래 절반에 형광펜 */
+.gate input:not([type=radio]) {
+  display:block; width:100%; height:48px; margin-top:2px; padding:0 4px; border:0; border-radius:0; outline:0;
+  border-bottom:2px solid var(--ink-faint); background:transparent; color:var(--ink); font:600 22px/1 var(--sys);
+  user-select:text; touch-action:manipulation; transition:border-color .15s,background-size .2s;
+  background-image:linear-gradient(transparent 50%,var(--marker) 50% 80%,transparent 80%); background-repeat:no-repeat; background-size:0 100%;
+}
+.gate input:not([type=radio]):focus { border-bottom-color:var(--ink); background-size:100% 100% }
+.gate input::placeholder { color:rgba(30,42,68,.38); font:500 15px var(--sans) }
+
+/* 선택: 가정통신문 회신서. □ + 손으로 그은 ✓ + 고른 글자에만 형광펜(글자 상자에 붙여 어긋나지 않게) */
+.gate .options { margin-top:16px }
+.gate fieldset { border:0; padding:0; margin:12px 0 0; min-width:0; display:flex; gap:4px 16px; flex-wrap:wrap }
+.gate legend { margin-bottom:2px; width:100% }
+.gate fieldset input { position:absolute; opacity:0; pointer-events:none }
+.gate fieldset span { position:relative; display:flex; align-items:center; height:52px; padding:0 4px 0 34px; cursor:pointer; color:var(--ink); white-space:nowrap }
+.gate fieldset span::before { content:''; position:absolute; left:2px; top:50%; width:20px; height:20px; margin-top:-11px; border:2px solid var(--ink-soft); border-radius:3px; background:rgba(255,255,255,.35) }
+.gate fieldset span::after {
+  content:''; position:absolute; left:8px; top:50%; width:9px; height:21px; margin-top:-20px; border:solid var(--ink); border-width:0 3.5px 3.5px 0;
+  border-radius:0 0 2px 0; transform:rotate(38deg) scale(.4); opacity:0; transition:transform .14s cubic-bezier(.3,1.7,.5,1),opacity .1s;
+}
+.gate fieldset em {
+  display:inline-block; padding:0 .2em; margin:0 -.2em; font:600 17px/1.3 var(--sans); font-style:normal;
+  background:linear-gradient(transparent 40%,var(--marker) 40% 92%,transparent 92%) no-repeat 0 0 / 0 100%; transition:background-size .2s ease-out;
+}
+.gate :checked+span::after { opacity:1; transform:rotate(38deg) scale(1) }
+.gate :checked+span em { background-size:100% 100% }
+.gate fieldset input:focus-visible+span { outline:2px solid var(--ink); outline-offset:2px }
+
+.gate .key { width:100%; height:60px; margin-top:24px; font-size:19px }
+.gate .key span { color:var(--amber); font-size:22px; margin-left:4px; transition:transform .15s }
+@media (hover:hover) { .gate .key:hover:enabled span { transform:translateX(4px) } }
+.gate p:not(:empty) { margin-top:12px }
+.gate [role=status] { color:var(--ink); font:600 16px/1.5 var(--sans); word-break:keep-all }
+
+/* 수업 대기(noClass): 낸 회신서 = '확인' 도장 + 손글씨 메모 + 눌린 채 기다리는 버튼 */
+.gate.waiting [role=status] { font:400 22px/1.3 var(--hand) }
+:root[data-hand=pen] .gate.waiting [role=status] { font-size:25px; line-height:1.15 }
+.gate.waiting [role=status]::before {
+  content:''; display:inline-block; width:.8em; height:.8em; margin-right:.3em; vertical-align:-.06em; background:var(--amber-deep);
+  -webkit-mask:var(--i-clock) center/contain no-repeat; mask:var(--i-clock) center/contain no-repeat;
+}
+.gate.waiting .key:disabled { opacity:1; --face:var(--paper-2); --edge:#c9bea6; --text:var(--ink-soft); font-size:17px }
+.gate.waiting .key::after { content:''; width:26px; height:6px; background:radial-gradient(circle,currentColor 2.2px,transparent 2.8px) 0 50%/9px 6px repeat-x; animation:dots 1.6s steps(4,jump-none) infinite }
+@keyframes dots { from { width:0 } to { width:27px } }
+
+/* 비상 주소: 회신서 아래 절취선 밑에 접어 둔다 */
+.gate details { position:relative; margin:22px calc(-1 * var(--pr)) 0 calc(-1 * var(--pl)); padding:0 var(--pr) 0 var(--pl); border-top:1.5px dashed var(--ink-faint); color:var(--ink-soft); font:600 13px/1.4 var(--sans) }
+.gate details::before {
+  content:''; position:absolute; left:12px; top:-10px; width:18px; height:18px; background:var(--ink-soft); opacity:.75;
+  -webkit-mask:var(--i-cut) center/contain no-repeat; mask:var(--i-cut) center/contain no-repeat;
+}
+.gate summary { display:flex; align-items:center; gap:10px; min-height:48px; cursor:pointer; list-style:none; white-space:nowrap }
+.gate summary::-webkit-details-marker { display:none }
+.gate summary::before { content:''; flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg); transition:transform .15s }
+.gate details[open] summary::before { transform:rotate(45deg) }
+.gate summary:focus-visible { outline:3px solid var(--amber) }
+.gate summary small { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--ink); background:var(--marker); padding:0 .3em; line-height:1.5 }
+.gate details[open] small { display:none }
+.gate details div { display:flex; align-items:center; gap:12px }
+.gate details input[name=serverUrl] { min-width:0; font-size:16px }
+.gate details .key { flex:none; width:auto; height:48px; margin:0 0 6px; padding:0 12px; font-size:14px }
+.gate details [role=alert]:not(:empty) { display:block; margin-top:8px; scroll-margin-bottom:10px }
+
+.gate { --i-cut:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='5.5' cy='6.5' r='3'/%3E%3Ccircle cx='5.5' cy='17.5' r='3'/%3E%3Cpath d='M8 8.2L21 17M8 15.8L21 7'/%3E%3C/svg%3E") }
+
+/* 폰 가로: 입력칸·선택이 한 화면에 */
+@media (max-height:620px) {
+  .entry .brand { left:max(5vw,env(safe-area-inset-left)); top:9vh }
+  .entry .brand h1 { font-size:clamp(40px,7.2vw,68px) }
+  .gate { --pt:16px; --pr:22px; --pb:36px; --pl:52px; width:min(480px,58vw); margin:0 3vw -26px 0 }
+  .gate h2 { font-size:21px; margin-bottom:0 }
+  .gate .stamp { top:12px; right:18px; font-size:15px }
+  .gate>label { margin-top:6px; font-size:12px }
+  .gate input:not([type=radio]) { height:38px; font-size:18px }
+  .gate .options { display:flex; justify-content:space-between; gap:16px; margin-top:4px }
+  .gate fieldset { margin-top:2px; gap:0 12px; flex:none; flex-wrap:nowrap }
+  .gate legend { font-size:12px }
+  .gate fieldset span { height:48px; padding:0 2px 0 29px }
+  .gate fieldset span::before { width:17px; height:17px; margin-top:-9px }
+  .gate fieldset span::after { left:6px; width:8px; height:18px; margin-top:-17px }
+  .gate fieldset em { font-size:14px }
+  .gate .key { height:52px; margin-top:8px; font-size:17px }
+  .gate.waiting [role=status] { font-size:19px }
+  .gate details { margin-top:12px }
+  .gate summary { min-height:44px }
+}
+/* 큰 PC 화면: 회신서도 그만큼 크게 */
+@media (min-width:1500px) and (min-height:900px) { .gate { zoom:1.2 } }
+
+@media (prefers-reduced-motion:reduce) {
+  .entry .lit { animation:none; opacity:.8 }
+  .entry .brand h1,.gate { animation:none }
+  .entry .swash path { animation:none; stroke-dashoffset:0 }
+  .gate.waiting .key::after { animation:none; width:27px }
+  .gate fieldset em,.gate fieldset span::after,.gate .stamp { transition:none }
+}

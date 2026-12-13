@@ -32,13 +32,26 @@ const ICON_OFF = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" st
 
 const css = `
 .fs-btn { position:fixed; z-index:60; top:max(8px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
-  width:44px; height:44px; padding:0; display:grid; place-items:center; border:1px solid rgba(243,238,226,.28); border-radius:12px;
-  color:#f3eee2; background:rgba(14,22,38,.55); opacity:.7; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
-.fs-btn:active { opacity:1 }
-.fs-btn:focus-visible { outline:3px solid #ffc878 }
-.fs-note { position:fixed; z-index:61; top:calc(max(8px,env(safe-area-inset-top)) + 52px); left:50%; transform:translateX(-50%) rotate(-1deg);
-  max-width:min(420px,80vw); padding:12px 16px; border-radius:6px; color:#1e2a44; background:#f3eee2; box-shadow:0 8px 20px rgba(4,8,18,.5);
-  font:700 15px/1.45 'Sehwa Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif; touch-action:manipulation }
+  height:44px; min-width:44px; padding:0 11px; display:flex; align-items:center; justify-content:center; gap:7px;
+  border:2px solid rgba(243,238,226,.78); border-radius:22px; color:#f3eee2; background:rgba(14,22,38,.74);
+  box-shadow:0 3px 10px rgba(4,8,18,.35); opacity:.62; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+  font:700 14px/1 'Sehwa Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif; letter-spacing:-.01em;
+  transition:opacity .15s,transform .08s }
+.fs-btn svg { width:20px; height:20px; flex:none }
+.fs-btn span { display:none }
+@media (hover:hover) { .fs-btn:hover { opacity:.95 } }
+.fs-btn:active { opacity:1; transform:translateX(-50%) translateY(2px) }
+.fs-btn:focus-visible { outline:3px solid #ffc878; outline-offset:2px; opacity:1 }
+/* Entry screen: the same control, labelled, so first-time players find it. */
+:root:has(.entry) .fs-btn { padding:0 16px 0 12px; opacity:.86 }
+:root:has(.entry) .fs-btn span { display:inline }
+.fs-note { position:fixed; z-index:61; top:calc(max(8px,env(safe-area-inset-top)) + 56px); left:50%; transform:translateX(-50%) rotate(-1deg);
+  max-width:min(420px,80vw); padding:14px 18px; border-radius:3px; color:#1e2a44; background:#f3eee2;
+  box-shadow:inset 0 0 0 1px rgba(150,130,90,.18),0 2px 0 rgba(10,16,30,.25),0 14px 28px -8px rgba(4,8,18,.6);
+  font:700 15px/1.45 'Sehwa Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif; word-break:keep-all; touch-action:manipulation }
+.fs-note::before { content:''; position:absolute; top:-11px; left:50%; width:70px; height:22px; margin-left:-35px; transform:rotate(-3deg);
+  background:rgba(232,216,172,.86); box-shadow:0 1px 2px rgba(60,40,10,.18) }
+@media (prefers-reduced-motion:reduce) { .fs-btn { transition:none } }
 `;
 
 let mounted = false;
@@ -57,8 +70,8 @@ export function mountFullscreenButton() {
   let timer = 0;
   function sync() {
     const on = active();
-    button.innerHTML = on ? ICON_OFF : ICON_ON;
     const text = on ? ui.exitFullscreen : ui.fullscreen;
+    button.innerHTML = `${on ? ICON_OFF : ICON_ON}<span>${text}</span>`;
     button.setAttribute('aria-label', text);
     button.title = text;
   }
