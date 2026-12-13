@@ -2,7 +2,7 @@
 //  style = PlayerInfo.style: STYLE_BIT(틴트 1·후드 2·귀걸이 4) + STYLE_GYM(8, 후드 압수) + STYLE_WIPED(16, 지운 적 있음).
 //  멋 개수(시야·점수·별)는 늘 style & STYLE_MASK 로 센다.
 import { SCORE, STYLE } from '@sehwa/shared/constants';
-import { STYLE_BIT, STYLE_GYM, STYLE_MASK, STYLE_WIPED } from '@sehwa/shared/protocol';
+import { STYLE_BIT, STYLE_GYM, STYLE_MASK, STYLE_WIPED, wipeCode } from '@sehwa/shared/protocol';
 
 /** 켠 멋 항목 수(0~3) */
 export function styleCount(style: number): number {
@@ -41,6 +41,12 @@ export function wipeHeld(acc: number, since: number | null, now: number): number
 /** 물티슈 판정: 누적이 STYLE.WIPE_S 를 채웠는가 */
 export function wipeDone(acc: number, since: number | null, now: number): boolean {
   return wipeHeld(acc, since, now) >= STYLE.WIPE_S * 1000;
+}
+
+/** 잡힌 학생의 snap 자세 칸(T5-5a, WIPE_CODE): 지울 멋이 있고 문질렀거나 누르는 중이면 물티슈 코드, 아니면 null(평소 자세) */
+export function wipePosture(style: number, acc: number, since: number | null, now: number): number | null {
+  if (styleCount(style) === 0 || (acc <= 0 && since === null)) return null;
+  return wipeCode(wipeHeld(acc, since, now) / (STYLE.WIPE_S * 1000), since !== null);
 }
 
 /** 멋을 유지한 채 탈출한 학생 한 명의 조 점수 */

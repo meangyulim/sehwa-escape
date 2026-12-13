@@ -4,7 +4,7 @@ import building from '../data/building.json';
 import { CHASER, DIFFICULTIES, DIFFICULTY, DIFFICULTY_DEFAULT, PLAYER, RULES } from './constants';
 import { buildLayout } from './layout';
 import {
-  CHASER_STATE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID, type C2S, type ChaserTuple, type PoseTuple, type S2C,
+  CHASER_STATE, NO_TARGET, POSTURE_CODE, STATE_CODE, TEACHER_ID, WIPE_CODE, readWipe, wipeCode, type C2S, type ChaserTuple, type PoseTuple, type S2C,
 } from './protocol';
 import type { BuildingDef } from './types';
 
@@ -144,5 +144,16 @@ describe('hide-open contract (T3-68, GDD 4-3)', () => {
     expect(CHASER.HIDE_OPEN_S).toBe(CHASER.DOOR_OPEN_S);
     expect([DIFFICULTY.easy.HIDE_SEEN_S, DIFFICULTY.normal.HIDE_SEEN_S, DIFFICULTY.hard.HIDE_SEEN_S]).toEqual([0.5, 1.0, 1.0]);
     expect([DIFFICULTY.easy.SEARCH_OPEN_R, DIFFICULTY.normal.SEARCH_OPEN_R, DIFFICULTY.hard.SEARCH_OPEN_R]).toEqual([3, 4, 6]);
+  });
+});
+
+describe('wipe in the snap posture slot (T5-5a)', () => {
+  it('round-trips amount (STEPS) and hold, never collides with POSTURE_CODE', () => {
+    expect(WIPE_CODE.BASE).toBeGreaterThan(Math.max(...Object.values(POSTURE_CODE)));
+    for (const v of Object.values(POSTURE_CODE)) expect(readWipe(v)).toBeNull();
+    expect(readWipe(wipeCode(0, true))).toEqual({ k: 0, hold: true });
+    expect(readWipe(wipeCode(0.34, false))).toEqual({ k: 0.3, hold: false });
+    expect(readWipe(wipeCode(1.7, true))).toEqual({ k: 1, hold: true });
+    expect(wipeCode(-1, false)).toBe(WIPE_CODE.BASE);
   });
 });

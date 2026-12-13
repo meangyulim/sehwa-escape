@@ -8,7 +8,7 @@ export type { Difficulty } from './constants';
 
 export type Role = 'student' | 'teacher';
 export type PState = 'free' | 'hidden' | 'caught' | 'escaped' | 'asleep';
-// 스냅샷의 한 사람: [id, x, z, yaw, state코드(STATE_CODE), 자세코드(POSTURE_CODE)]  (층은 snap.f 로 공통)
+// 스냅샷의 한 사람: [id, x, z, yaw, state코드(STATE_CODE), 자세코드(POSTURE_CODE, 잡힌 학생은 물티슈 WIPE_CODE)]  (층은 snap.f 로 공통)
 export type PoseTuple = [number, number, number, number, number, number];
 /** 스냅샷의 추격자: [x, z, yaw, 상태코드(CHASER_STATE), 추격 대상 플레이어 id(CHASE 아닐 때 NO_TARGET)]. 교무부장님의 층은 snap.cf */
 export type ChaserTuple = [number, number, number, number, number];
@@ -146,6 +146,20 @@ export type S2C =
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 /** PoseTuple 6번째 값. 서버가 그 사람의 최근 pose 의 run/crouch 로 정한다(crouch 가 run 보다 우선). 걷기·멈춤은 클라가 보간 속도로 구분 */
 export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
+/** 잡힌(caught) 학생의 PoseTuple 6번째 값(T5-5a): 물티슈. 앉아 있어 자세가 뜻이 없으니 같은 칸에 싣는다(대역폭 그대로).
+ *  지울 멋이 있고 문지른 적이 있거나 누르는 중이면 BASE + 2 × 단계 + (누르는 중 ? 1 : 0), 단계 = round(누적 / STYLE.WIPE_S × STEPS) 0~STEPS.
+ *  아니면 그냥 POSTURE_CODE.STAND. 읽기는 readWipe — BASE 미만이면 null(물티슈 아님) */
+export const WIPE_CODE = { BASE: 8, STEPS: 10 } as const;
+/** k = 닦은 정도 0~1(누적 / WIPE_S), hold = 지금 누르는 중 */
+export function wipeCode(k: number, hold: boolean): number {
+  const step = Math.round(Math.max(0, Math.min(1, k)) * WIPE_CODE.STEPS);
+  return WIPE_CODE.BASE + 2 * step + (hold ? 1 : 0);
+}
+export function readWipe(code: number): { k: number; hold: boolean } | null {
+  if (code < WIPE_CODE.BASE) return null;
+  const v = code - WIPE_CODE.BASE;
+  return { k: Math.min(1, (v >> 1) / WIPE_CODE.STEPS), hold: (v & 1) === 1 };
+}
 /** 서버가 일부러 끊을 때의 WebSocket close 코드. 클라 net 은 4000 이상이면 다시 접속하지 않는다(그 밖의 끊김은 token 으로 재접속).
  *  TIMEOUT = hello 없음, 또는 끝난 방 정리(판이 끝나고 서버 SRV.ENDED_KEEP_MS 뒤, T2-5a). 하트비트·버퍼 초과로 끊을 때는 코드 없이 끊는다(재접속) */
 export const CLOSE = { KICKED: 4001, REPLACED: 4002, BAD_PIN: 4003, TIMEOUT: 4004, ABUSE: 4005 } as const;

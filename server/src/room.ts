@@ -19,7 +19,7 @@ import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg,
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
-import { lobbyStyle, mirrorStyle, spotLineIndex, styleCount, styleScore, wipeDone, wipedStyle } from './style';
+import { lobbyStyle, mirrorStyle, spotLineIndex, styleCount, styleScore, wipeDone, wipedStyle, wipePosture } from './style';
 import { createWorld, diffs, interact, resetWorld, setState, stepWorld, type ObjWorld } from './world';
 
 export type { Phase };
@@ -1167,7 +1167,8 @@ export class Room {
       const key = `${this.worldKey(p)}|${p.f}`;
       let g = groups.get(key);
       if (!g) { g = { f: p.f, p: [], to: [], who: [], watch: [] }; groups.set(key, g); }
-      const posture = p.crouch ? POSTURE_CODE.CROUCH : p.run ? POSTURE_CODE.RUN : POSTURE_CODE.STAND;
+      const posture = (p.state === 'caught' ? wipePosture(p.style, p.wipeAcc, p.wipeSince, now) : null)   // 잡힌 학생은 물티슈(T5-5a)
+        ?? (p.crouch ? POSTURE_CODE.CROUCH : p.run ? POSTURE_CODE.RUN : POSTURE_CODE.STAND);
       g.p.push([p.id, r2(p.x), r2(p.z), r2(p.yaw), STATE_CODE[p.state], posture]);
       if (p.sess && !(this.watches.size && this.watches.has(p.sess))) { g.to.push(p.sess); g.who.push(p); }   // 관전 중인 탈출한 학생은 아래(따라가는 층)
     }

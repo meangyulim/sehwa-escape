@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { looksOf } from './remote';
+import { STYLE } from '@sehwa/shared/constants';
+import { POSTURE_CODE, wipeCode } from '@sehwa/shared/protocol';
+import { looksOf, wipeView } from './remote';
 
 describe('remote student looks (T3-58)', () => {
   it('is stable per id and in range', () => {
@@ -16,5 +18,23 @@ describe('remote student looks (T3-58)', () => {
       for (let id = 1 + t; id <= 30; id += teams) styles.add(looksOf(id).hair);
       expect(styles.size, `teams=${teams} team=${t + 1}`).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('remote wipe view (T5-5a)', () => {
+  it('no code, not caught or nothing to wipe → plain look', () => {
+    expect(wipeView(null, POSTURE_CODE.STAND, true, true, 0.1)).toBeNull();
+    expect(wipeView(null, wipeCode(0.5, true), false, true, 0.1)).toBeNull();
+    expect(wipeView(null, wipeCode(0.5, true), true, false, 0.1)).toBeNull();
+  });
+  it('held: hand up, fills smoothly between server steps; let go: hand down, amount kept', () => {
+    let v = wipeView(null, wipeCode(0, true), true, true, 0.1);
+    expect(v).toMatchObject({ hold: true });
+    expect(v!.k).toBeCloseTo(Math.max(0.05, 0.1 / STYLE.WIPE_S));
+    for (let i = 0; i < 20; i++) v = wipeView(v, wipeCode(0, true), true, true, 0.1);
+    expect(v!.k).toBeCloseTo(0.1);                  // 서버가 단계를 안 올리면 한 단계 위에서 기다린다
+    v = wipeView(v, wipeCode(0.3, false), true, true, 0.1);
+    expect(v).toEqual({ k: 0.3, hold: false });
+    expect(wipeView(v, wipeCode(1, true), true, true, 0.1)!.k).toBe(0.95);
   });
 });

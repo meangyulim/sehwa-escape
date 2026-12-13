@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHASER, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
 import { getRoom, roomCenter } from '@sehwa/shared/layout';
-import { STYLE_BIT, STYLE_GYM, STYLE_MASK, STYLE_WIPED, type S2C } from '@sehwa/shared/protocol';
+import { STYLE_BIT, STYLE_GYM, STYLE_MASK, STYLE_WIPED, readWipe, type S2C } from '@sehwa/shared/protocol';
 import { chaserSees, createChaser } from './chaser';
 import { LAYOUT, LINES, OBJECTS, SPECIALS } from './data';
 import { Hub } from './hub';
@@ -164,6 +164,24 @@ describe('style in the room (T4-7)', () => {
     send(b!.s, { t: 'rescue', target: a!.id, hold: true });
     ticks(RULES.RESCUE_HOLD_S * 10 + 1);
     expect(pl(t.room, a!.id).state).toBe('free');
+  });
+
+  it('others see the rub in snap (T5-5a): WIPE_CODE posture = held + amount; let go → hand down, amount kept; wiped → plain posture', () => {
+    const { t, ss: [a, b] } = night([TINT, 0]);
+    chaserAt(t.room, a!.id); ticks(1);
+    chaserAway(t.room);
+    const c0 = roomCenter(HOLD);
+    t.room.place(pl(t.room, b!.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
+    const seen = () => readWipe(b!.c.last('snap')!.p.find((q) => q[0] === a!.id)![5]);
+    ticks(2);
+    expect(seen()).toBeNull();                       // 잡혔지만 아직 안 문지름 = 평소 자세
+    send(a!.s, { t: 'wipe', hold: true }); ticks(10);
+    expect(seen()).toEqual({ k: 0.3, hold: true });  // 1초 / WIPE_S 3초 ≈ 0.33 → 단계 3
+    send(a!.s, { t: 'wipe', hold: false }); ticks(5);
+    expect(seen()).toEqual({ k: 0.3, hold: false }); // 뗐다: 손은 내리고 닦은 만큼은 남는다
+    send(a!.s, { t: 'wipe', hold: true }); ticks(25);
+    expect(pl(t.room, a!.id).style).toBe(STYLE_WIPED);
+    expect(seen()).toBeNull();                       // 다 지움 = 지울 멋 없음
   });
 
   it('caught with no style: normal caught line, rescue at once, wipe ignored', () => {

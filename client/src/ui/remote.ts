@@ -2,7 +2,7 @@
 // Day and night share this. Everything shown comes from the server; nothing here decides a position or a state.
 import type * as THREE from 'three';
 import { CHASER, STYLE } from '@sehwa/shared/constants';
-import { CHASER_STATE, STATE_CODE, STYLE_GYM, STYLE_MASK, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
+import { CHASER_STATE, STATE_CODE, STYLE_GYM, STYLE_MASK, WIPE_CODE, readWipe, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
@@ -18,7 +18,7 @@ export interface Viewer { floor: FloorId; x: number; z: number; self: number; fl
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipeT: number }
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
@@ -38,6 +38,18 @@ export function looksOf(id: number): { hair: 0 | 1 | 2; hoodie: number } {
   let x = Math.imul(id ^ 2950, 0x9e3779b1);
   x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; x >>>= 0;
   return { hair: (x % 3) as 0 | 1 | 2, hoodie: (x >>> 8) % 3 };
+}
+
+/** 남이 보는 물티슈(T5-5a): k = 그릴 닦은 정도, hold = 손이 입가에 있음 */
+export interface WipeView { k: number; hold: boolean }
+/** snap 의 물티슈 코드(WIPE_CODE)로 그릴 모습을 정한다. 지울 멋이 없거나 코드가 없으면 null(평소 모습).
+ *  누르는 중: 서버 단계(1/STEPS) 사이를 dt/WIPE_S 씩 채우되 서버 값 ~ 한 단계 위·0.95 안(지우는 건 서버 roster). 뗐으면 서버 값 그대로 멈춤 */
+export function wipeView(prev: WipeView | null, posture: number, caught: boolean, styled: boolean, dt: number): WipeView | null {
+  const w = caught && styled ? readWipe(posture) : null;
+  if (!w) return null;
+  if (!w.hold) return { k: w.k, hold: false };
+  const k = Math.min(Math.max((prev?.k ?? 0) + dt / STYLE.WIPE_S, w.k), w.k + 1 / WIPE_CODE.STEPS, 0.95);
+  return { k: Math.max(0.05, k), hold: true };
 }
 
 export class RemoteView {
@@ -133,7 +145,7 @@ export class RemoteView {
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
           if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipeT: 0 };
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipe: null };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
@@ -173,12 +185,14 @@ export class RemoteView {
           r.acc += step;
           if (r.acc >= RUN_STRIDE) { r.acc -= RUN_STRIDE; this.audio.play('step', { x, z }, { surface: surfaceAt(v.floor, x, z), self: false }); }
         } else r.acc = 0;
-        // 물티슈(T5-5): 서버는 누르는 중인지 싣지 않는다. 잡힌 학생에게 지울 멋이 남아 있는 동안은 닦고 있다고 보고,
-        // 잡힌 뒤 지난 시간으로 닦은 정도를 추정한다(WIPE_S 가 차도 서버가 지우기 전엔 0.95에서 멈춤). 멋이 지워지면(roster) 0.
-        if (state === STATE_CODE.caught && (info.style & STYLE_MASK) !== 0 && ch.root.visible) {
-          r.wipeT += dt;
-          ch.setWipe(Math.max(0.05, Math.min(0.95, r.wipeT / STYLE.WIPE_S)));
-        } else if (r.wipeT > 0) { r.wipeT = 0; ch.setWipe(0); }
+        // 물티슈(T5-5a): 서버가 snap 자세 칸에 싣는 누르는 중·닦은 정도(WIPE_CODE). 누르면 손이 입가에서 닦고 틴트가 옅어지고,
+        // 떼면 손을 내리고 틴트는 닦은 만큼에서 멈춘다. 멋이 지워지면(roster) 평소 모습
+        const wv = wipeView(r.wipe, posture, state === STATE_CODE.caught, (info.style & STYLE_MASK) !== 0, dt);
+        const pw = r.wipe;
+        if (wv?.hold) ch.setWipe(wv.k);
+        else if (wv && (!pw || pw.hold || pw.k !== wv.k)) { ch.setWipe(0); ch.setTintAmount(1 - wv.k); }
+        else if (!wv && pw) ch.setWipe(0);
+        r.wipe = wv;
         ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
         ch.update(dt, seat ? 0 : speed);
       }
