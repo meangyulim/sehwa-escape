@@ -265,39 +265,12 @@ function mergeQuads(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
-// ───────────── 파란 돌출 팻말(2층) ─────────────
+// ───────────── 파란 돌출 팻말(T5-17 2층 → T5-20 모든 층) ─────────────
 /** 2층 팻말 글자: 'N학년부 교무실' → 'N학년부실'(2층에서 '교무실' 글자는 교무실 하나만, Q-19 ②). 데이터 이름·id 는 그대로 */
 export function signText2F(name: string): string {
   const m = /^(\d)학년부 교무실$/.exec(name);
   return m ? `${m[1]}학년부실` : name;
 }
-const ENG: Record<string, string> = {
-  교무실: "Teachers' Office", 교감실: 'Vice Principal', 교장실: 'Principal', 이사장실: 'Chairman', '휴게실(남)': 'Staff Lounge (M)', '휴게실(여)': 'Staff Lounge (W)',
-  '1학년부실': '1st Grade Office', '2학년부실': '2nd Grade Office', 종합강의실1: 'Lecture Room 1', 종합강의실2: 'Lecture Room 2', 컴퓨터실습실: 'Computer Lab',
-  교육정보실: 'IT Office', 회의실: 'Meeting Room', 평가관리실: 'Exam Office', 교무자료실: 'Records Room',
-};
-/** 파란 팻말 글자 아틀라스(짙은 파랑 바탕 · 흰 글씨 · 아래 작은 영문 · 아래 귀퉁이 연두·남색 곡선 띠) */
-export function blueSignTexture(labels: string[]): THREE.CanvasTexture {
-  const rows = labels.length, cv = document.createElement('canvas'); cv.width = 256; cv.height = 64 * rows;
-  const g = cv.getContext('2d') as CanvasRenderingContext2D;
-  const F = "'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
-  labels.forEach((l, i) => {
-    const y = 64 * i;
-    g.fillStyle = '#1d3b86'; g.fillRect(0, y, 256, 64);
-    // 아래 귀퉁이 곡선 띠
-    g.save(); g.beginPath(); g.rect(0, y, 256, 64); g.clip();
-    g.fillStyle = '#9ccc4a'; g.beginPath(); g.ellipse(250, y + 74, 120, 22, -0.12, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#16275a'; g.beginPath(); g.ellipse(262, y + 80, 110, 20, -0.12, 0, Math.PI * 2); g.fill();
-    g.restore();
-    g.fillStyle = '#f4f6fa'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `700 ${l.length > 5 ? 24 : l.length > 3 ? 30 : 34}px ${F}`; g.fillText(l, 128, y + 26);
-    const e = ENG[l];
-    if (e) { g.font = `500 11px ${F}`; g.fillStyle = 'rgba(230,236,248,0.85)'; g.fillText(e, 118, y + 50); }
-  });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-
 // ───────────── 복도 살림(2층) ─────────────
 export interface Corr2FInfo { southRooms: RoomLayout[]; northRooms: RoomLayout[]; ext: number; entryX: number | null; holdRect: { x0: number; x1: number } | null }
 

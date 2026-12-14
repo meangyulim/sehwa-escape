@@ -9,7 +9,7 @@ import type { Art } from '../art';
 import { PAL } from '../art/palette';
 import { Batch, holedWall, rbox, box, paint, at, textTexture } from '../art/geo';
 import * as P from '../art/props';
-import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN } from '../art/prefabs';
+import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN, blueSignTexture } from '../art/prefabs';
 import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
 import { buildClassroom, buildGenericRoom, buildWc } from './rooms';
@@ -19,7 +19,7 @@ import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './m
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
 import { buildPartition } from './partition';
-import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, buildEntrance, dressCorridor2F, signText2F, blueSignTexture } from './floor2f';
+import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -531,48 +531,24 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   return { ctx, group, walls: [...floor.walls, ...ctx.extraWalls], boxes: ctx.boxes, mezz };
 }
 
-/** 반 팻말·화장실 팻말: 문 위에서 복도로 직각으로 튀어나온 양면 판(prefabs.protrudingSign). 글자는 한 장의 아틀라스, 층 전체를 한 메시로 */
+/** 반 팻말·화장실 팻말: 문 위에서 복도로 직각으로 튀어나온 양면 판(prefabs.protrudingSign).
+ *  모든 층·모든 방 같은 파란 팻말(T5-17 → T5-20, SPACES 복도 절): 짙은 파랑 바탕 + 흰 글씨 + 작은 영문. 판 몸은 청크 묶음에 합치고,
+ *  글자는 층 하나에 아틀라스 한 장·메시 하나. 2층만 'N학년부 교무실' → 'N학년부실'(Q-19 ②, signText2F) */
 function buildSigns(ctx: FloorCtx): void {
-  if (ctx.floor.id === '2F') { buildSigns2F(ctx); return; }
-  const labels = [...new Set(ctx.signs.map((s) => s.label).filter(Boolean))];
+  const f2 = ctx.floor.id === '2F';
+  const signs = ctx.signs.filter((s) => s.label).map((s) => ({ ...s, label: f2 ? signText2F(s.label) : s.label }));
+  const labels = [...new Set(signs.map((s) => s.label))];
   if (!labels.length) return;
   const rows = labels.length;
-  const lines = labels.map((l, i) => ({ text: l, x: 128, y: 64 * i + 32, size: l.length > 4 ? 26 : l.length > 3 ? 36 : 42, color: '#1a1c20' }));
-  const tex = textTexture(lines, 256, 64 * rows, '#f4f2ee');
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: 0xbdb9b0 });
+  const mat = new THREE.MeshStandardMaterial({ map: blueSignTexture(labels), roughness: 0.9, color: 0xc8ccd6 });
   const geos: THREE.BufferGeometry[] = [];
-  for (const s of ctx.signs) {
-    const i = labels.indexOf(s.label);
-    if (i < 0) continue;
-    const ch = ctx.chunkAt(s.x);
-    P.place(ch.batch, protrudingSign(), s.x, s.y, s.z, s.ry);
+  for (const s of signs) {
+    P.place(ctx.chunkAt(s.x).batch, protrudingSign(), s.x, s.y, s.z, s.ry);
     const m = new THREE.Matrix4().makeRotationY(s.ry).setPosition(s.x, s.y, s.z);
-    for (const side of [1, -1] as const) geos.push(signFace(i, rows, side).applyMatrix4(m));
+    for (const side of [1, -1] as const) geos.push(signFace(labels.indexOf(s.label), rows, side).applyMatrix4(m));
   }
   const g = mergeAll(geos);
-  if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; ctx.group.add(mesh); }
-}
-
-/** 2층 팻말(T5-17, SPACES '방 문과 팻말'): 교무 구역 방은 짙은 파랑 바탕 + 흰 글씨 + 작은 영문, 화장실은 흰 판 그대로.
- *  글자는 '교무실'이 교무실 하나뿐이게(학년부 교무실 → 'N학년부실', Q-19 ②). 판 색별 아틀라스 하나씩 */
-function buildSigns2F(ctx: FloorCtx): void {
-  const signs = ctx.signs.filter((s) => s.label).map((s) => ({ ...s, label: signText2F(s.label), blue: s.label !== '화장실' }));
-  for (const blue of [true, false]) {
-    const list = signs.filter((s) => s.blue === blue);
-    const labels = [...new Set(list.map((s) => s.label))];
-    if (!labels.length) continue;
-    const rows = labels.length;
-    const tex = blue ? blueSignTexture(labels) : textTexture(labels.map((l, i) => ({ text: l, x: 128, y: 64 * i + 32, size: l.length > 4 ? 26 : l.length > 3 ? 36 : 42, color: '#1a1c20' })), 256, 64 * rows, '#f4f2ee');
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: blue ? 0xc8ccd6 : 0xbdb9b0 });
-    const geos: THREE.BufferGeometry[] = [];
-    for (const s of list) {
-      P.place(ctx.chunkAt(s.x).batch, protrudingSign(blue ? [0x1d3b86, 0x172f6c] : undefined), s.x, s.y, s.z, s.ry);
-      const m = new THREE.Matrix4().makeRotationY(s.ry).setPosition(s.x, s.y, s.z);
-      for (const side of [1, -1] as const) geos.push(signFace(labels.indexOf(s.label), rows, side).applyMatrix4(m));
-    }
-    const g = mergeAll(geos);
-    if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.name = blue ? 'signs-blue' : 'signs'; ctx.group.add(mesh); }
-  }
+  if (g) { const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.name = 'signs-blue'; ctx.group.add(mesh); }
 }
 
 /** 잡지 전시 선반 (벽 부착, 표지가 보이게 비스듬히). 표지는 바랜 단색 */

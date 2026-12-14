@@ -8,7 +8,7 @@ import type { Art } from '../index';
 import { PAL } from '../palette';
 import { Batch, holedWall, rbox, box, paint, at, textTexture } from '../geo';
 import * as P from '../props';
-import { slidingWindow, protrudingSign, signFace, elevatorFront, wcRoom, SIGN } from '../prefabs';
+import { slidingWindow, protrudingSign, signFace, elevatorFront, wcRoom, SIGN, blueSignTexture } from '../prefabs';
 import { contactShadowMaterial, lightPatchMaterial, shaftMaterial } from '../materials';
 import { exterior } from './exterior';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -449,11 +449,8 @@ export function buildLookdev(art: Art, scene: THREE.Scene): Lookdev {
   function plates(): void {
     const labels = classes.map((c) => c.name);
     const rows = labels.length + 1;
-    const lines = labels.map((l, i) => ({ text: l, x: 128, y: 64 * i + 32, size: 42, color: '#1a1c20' }));
-    lines.push({ text: '화장실', x: 128, y: 64 * labels.length + 32, size: 36, color: '#1a1c20' });
-    const tex = textTexture(lines, 256, 64 * rows, '#f4f2ee');
-    // 손전등에 하얗게 떠 보이지 않게: 알베도를 낮추고 무광
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, color: 0xbdb9b0 });
+    // T5-20: 게임과 같은 파란 팻말(art/prefabs.blueSignTexture)
+    const mat = new THREE.MeshStandardMaterial({ map: blueSignTexture([...labels, '화장실']), roughness: 0.9, color: 0xc8ccd6 });
     const geos: THREE.BufferGeometry[] = [];
     const sign = (i: number, x: number, y: number, z: number, ry: number) => {
       P.place(fur, protrudingSign(), x, y, z, ry);

@@ -74,9 +74,7 @@ function deskUnit(chair = true, v = 0): P.Part[] {
     at0(pp(box(0.006, 0.2, 0.15), 0xf1ede2), -0.318, 1.02, -0.05),
     at0(pp(box(0.006, 0.07, 0.07), 0xf2d86a), -0.317, 0.9, -0.22),
     at0(pp(box(0.006, 0.07, 0.07), 0xf0b8c8), -0.317, 1.05, -0.31),
-    // 모니터 받침·키보드·마우스
-    at0(pp(box(0.18, 0.012, 0.22), 0x22252a), -0.19, top + 0.006, 0.05),
-    at0(pp(box(0.04, 0.2, 0.05), 0x22252a), -0.22, top + 0.1, 0.05),
+    // 키보드(모니터 받침은 모니터마다 아래 mon 에서)
     at0(pp(box(0.14, 0.014, 0.42), 0x2a2e35), 0.08, top + 0.007, 0.0),
     // 유선 전화 · 서류 꽂이(바인더 셋) · 탁상 달력
     at0(pp(box(0.18, 0.06, 0.2), 0xe1e2e2, 0x9aa0a6), -0.08, top + 0.03, -0.5),
@@ -86,8 +84,13 @@ function deskUnit(chair = true, v = 0): P.Part[] {
     at0(pp(box(0.2, 0.23, 0.035), 0xc9b07a), -0.2, top + 0.14, 0.61),
     at0r(pp(box(0.07, 0.1, 0.15), 0xf6f3ea), 0.06, top + 0.05, 0.6, 0, 0, 0.35),
   ];
-  // 모니터(검은 판): v 0 = 가로 둘, v 1 = 가로 하나 + 세로 하나
-  const mon = (w: number, h: number, z: number) => p.push(at0(pp(box(0.025, h, w), 0x15181c), -0.22, top + 0.13 + h / 2, z));
+  // 모니터(검은 판, 앞 = +x 앉는 쪽): v 0 = 가로 둘, v 1 = 가로 하나 + 세로 하나.
+  // T5-20: 모니터마다 제 목·받침 위에 선다(전에는 받침 하나를 둘이 나눠 써서 세로 모니터가 13cm 떠 있었다)
+  const mon = (w: number, h: number, z: number) => p.push(
+    at0(pp(box(0.025, h, w), 0x15181c), -0.22, top + 0.13 + h / 2, z),
+    at0(pp(box(0.03, 0.16, 0.05), 0x22252a), -0.247, top + 0.09, z),
+    at0(pp(box(0.14, 0.012, 0.18), 0x22252a), -0.24, top + 0.006, z),
+  );
   if (v === 1) { mon(0.54, 0.32, -0.12); mon(0.3, 0.52, 0.32); } else { mon(0.48, 0.3, -0.22); mon(0.48, 0.3, 0.28); }
   if (chair) for (const q of officeChair()) p.push({ key: q.key, g: q.g.clone().translate(0.72, 0, 0.15) });
   return p;
@@ -248,11 +251,13 @@ function deskTopItems(dep: number, len: number, monitor = true): P.Part[] {
     at0(pp(cyl(0.035, 0.035, 0.1, 8), 0x2a2a2e), -0.05, t + 0.05, len * 0.34),                           // 펜꽂이
     at0(pp(box(0.18, 0.06, 0.2), 0x2f3237), 0.12, t + 0.03, len * 0.36),                                 // 전화
   ];
+  // T5-20: 앉는 사람은 +x. 모니터는 책상 안쪽(-x)에서 +x 를 보고, 목은 그 뒤(-x), 키보드는 앉는 쪽 앞(+x).
+  // 전에는 모니터가 앉는 쪽 끝에, 키보드가 그 너머에 있었고 몸체가 목 위 1cm 떠 있었다
   if (monitor) p.push(
-    at0(pp(box(0.03, 0.32, 0.54), 0x15181c), 0.22, t + 0.36, len * 0.2),                                // 모니터(앉는 쪽을 본다)
-    at0(pp(box(0.06, 0.18, 0.05), 0x2a2e35), 0.26, t + 0.1, len * 0.2),
-    at0(pp(box(0.18, 0.012, 0.22), 0x2a2e35), 0.26, t + 0.006, len * 0.2),
-    at0(pp(box(0.14, 0.015, 0.42), 0x2a2e35), -0.08, t + 0.008, len * 0.12),                            // 키보드
+    at0(pp(box(0.03, 0.32, 0.54), 0x15181c), -0.1, t + 0.36, len * 0.2),                                // 모니터(앉는 쪽을 본다)
+    at0(pp(box(0.04, 0.22, 0.06), 0x2a2e35), -0.135, t + 0.11, len * 0.2),                             // 목(몸체 뒤, 몸체 아래로 2cm 물림)
+    at0(pp(box(0.18, 0.012, 0.22), 0x2a2e35), -0.13, t + 0.006, len * 0.2),
+    at0(pp(box(0.14, 0.015, 0.42), 0x2a2e35), 0.22, t + 0.008, len * 0.18),                             // 키보드
   );
   return p;
 }
@@ -1064,6 +1069,8 @@ function buildLibrary(rm: Rm): void {
 }
 
 // ───────────── 컴퓨터실 ─────────────
+/** 컴퓨터실 모니터 몸체 가운데 높이(책상 윗면 0.76 기준 위치 y = base + 0.74 에서) */
+const MON_Y = 0.27;
 function buildComputer(rm: Rm): void {
   const rowsX = 5, per = 6, pitch = Math.min(2.0, (rm.w - 3.4) / (rowsX - 1));
   const monitors: { x: number; y: number; z: number; ry?: number }[] = [], chairs: { x: number; y: number; z: number; ry?: number }[] = [];
@@ -1079,12 +1086,19 @@ function buildComputer(rm: Rm): void {
       chairs.push({ x: x + 0.7, y: rm.base, z, ry: face(-1, 0) });
       if (idx === 17) {   // 한 대만 켜져 있다(퍼즐)
         rm.ctx.puzzleSpots.set(`p-2f-pc|${rm.r.id}`, { x: x - 0.5, z, r: 2.2 });
-        glowPlane(rm, 0.5, 0.28, new THREE.Vector3(x - 0.12 - 0.04, rm.base + 1.05, z), -Math.PI / 2, 0x9fd0ff, 0.85);
+        // T5-20: 화면 판은 몸체 앞면(앉는 쪽 +x)에 붙는다 — 테두리 안쪽, 앞면보다 1.5mm 앞(전에는 몸체 위·뒤에 떠서 뒤쪽을 봤다)
+        glowPlane(rm, 0.46, 0.26, new THREE.Vector3(x - 0.12 + 0.015 + 0.0015, rm.base + 0.74 + MON_Y, z), Math.PI / 2, 0x9fd0ff, 0.85);
         glowSpot(rm, x - 0.5, 1.2, z);
       }
     }
   }
-  inst(rm, [at0(pp(box(0.03, 0.3, 0.5), 0x15181c), 0, 0.17, 0), at0(pp(box(0.12, 0.02, 0.2), 0x2a2e35), 0, 0.01, 0), at0(pp(box(0.16, 0.012, 0.42), 0xe8e6e0), 0.28, 0.006, 0)], monitors);
+  // 모니터(앞 = +x 앉는 쪽): 몸체 0.03×0.3×0.5(가운데 높이 MON_Y) + 뒤쪽 목 + 받침 + 흰 키보드. 몸체가 책상에 그대로 얹혀 있지 않고 목 위에 선다(T5-20)
+  inst(rm, [
+    at0(pp(box(0.03, 0.3, 0.5), 0x15181c), 0, MON_Y, 0),
+    at0(pp(box(0.03, MON_Y - 0.15 + 0.03, 0.06), 0x2a2e35), -0.03, 0.02 + (MON_Y - 0.15 + 0.01) / 2, 0),
+    at0(pp(box(0.16, 0.014, 0.2), 0x2a2e35), -0.03, 0.027, 0),
+    at0(pp(box(0.16, 0.012, 0.42), 0xe8e6e0), 0.28, 0.026, 0),
+  ], monitors);
   inst(rm, meshChair(0x3a3f47), chairs);
   P.place(rm.b, P.blackboard(), rm.x0, rm.base, rm.cz);
   lights(rm, Math.max(2, Math.floor(rm.w / 3)), 3, CEIL_CLASS, 2);
@@ -1101,13 +1115,17 @@ function buildBroadcast(rm: Rm): void {
   for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) rm.b.add('props', at(paint(cyl(0.012, 0.012, 0.03, 6), (r + c) % 3 ? 0xc9ced4 : 0xf2c94c), cx + 0.06 - r * 0.1, rm.base + 0.88 + r * 0.02, rm.cz - 0.6 + c * 0.17));
   rm.b.add('metal', at(cyl(0.012, 0.012, 0.5, 5), cx - 0.1, rm.base + 1.0, rm.cz - 1.2, 0, 0, 0.0));
   rm.b.add('props', at(paint(sphere(0.045, 8, 6), 0x15171a), cx - 0.1, rm.base + 1.28, rm.cz - 1.2));
-  for (let k = 0; k < 3; k++) sq(rm, 0.03, 0.3, 0.42, cx - 0.4, 0.98, rm.cz - 0.8 + k * 0.8, 0x15171a);
+  for (let k = 0; k < 3; k++) {
+    sq(rm, 0.03, 0.3, 0.42, cx - 0.4, 0.98, rm.cz - 0.8 + k * 0.8, 0x15171a);
+    sq(rm, 0.03, 0.21, 0.05, cx - 0.43, 0.79, rm.cz - 0.8 + k * 0.8, 0x22262c);   // T5-20: 목(전에는 화면이 콘솔 위 19cm 떠 있었다)
+    sq(rm, 0.14, 0.012, 0.18, cx - 0.44, 0.79, rm.cz - 0.8 + k * 0.8, 0x22262c);
+  }
   // T5-2a r3 빛 한 점: 믹서 뒷단 레벨 미터 8채널(초록 3·호박 1·빨강 1, 채널마다 켜진 높이가 다르다 = 누가 방금까지 틀어 둔 음악) + 가운데 모니터 대기 화면(옅은 남색)
   for (let c = 0; c < 8; c++) {
     const lv = [3, 2, 4, 1, 3, 5, 2, 3][c]!;
     for (let u = 0; u < lv; u++) rm.b.add(u < 3 ? 'exitGlow' : u < 4 ? 'warmGlow' : 'ledRed', at(box(0.012, 0.014, 0.05), cx + 0.36, rm.base + 0.9 + u * 0.022, rm.cz - 0.6 + c * 0.17));
   }
-  rm.b.add('lidSheen', at(box(0.004, 0.24, 0.38), cx - 0.384, rm.base + 1.13, rm.cz));
+  rm.b.add('lidSheen', at(box(0.004, 0.24, 0.38), cx - 0.3855, rm.base + 1.13, rm.cz));   // 앞면(cx - 0.385)에서 1.5mm 앞(T5-20)
   // 방음 스펀지 결: 패널마다 가로 홈 3줄(평면 판으로 보이지 않게)
   for (let k = 0; k < Math.floor(rm.d / 0.6); k++) for (let j = 0; j < 3; j++) for (let g = 0; g < 3; g++) sq(rm, 0.012, 0.025, 0.5, rm.x0 + 0.066, 0.62 + j * 0.6 + g * 0.15, rm.z0 + 0.4 + k * 0.6, 0x1c2128);
   inst(rm, meshChair(0x2f343c), [{ x: cx + 1.0, y: rm.base, z: rm.cz - 0.4, ry: face(-1, 0) }, { x: cx + 1.0, y: rm.base, z: rm.cz + 0.7, ry: face(-1, 0) }]);
@@ -1584,7 +1602,7 @@ function buildAdmin(rm: Rm): void {
   const kk = [0.88, 1.1, 0.95, 1.14, 0.86, 1.03];
   let n = 0;
   for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++, n++) {
-    glowPlane(rm, CW, CH, new THREE.Vector3(rm.x0 + 0.045, rm.base + 2.09 - CH / 2 - r * (CH + FR), cz0 + (c - 1) * (CW + FR)), ry, 0x7f93a8, 0.9 * kk[n]!);
+    glowPlane(rm, CW, CH, new THREE.Vector3(rm.x0 + 0.0415, rm.base + 2.09 - CH / 2 - r * (CH + FR), cz0 + (c - 1) * (CW + FR)), ry, 0x7f93a8, 0.9 * kk[n]!);
   }
   lights(rm, 2, 3, CEIL_CLASS, 1);
 }
@@ -1682,8 +1700,9 @@ function buildData(rm: Rm): void {
 function extraOffice1F(rm: Rm): void {
   put(rm, waterPurifier(), rm.x1 - 0.25, rm.cz, 0); solid(rm, rm.x1 - 0.25, rm.cz, 0.4, 0.36, 1.0);
   sq(rm, 0.9, 0.5, 0.04, rm.cx, 2.0, rm.z0 + 0.03, 0x15171a);
-  glowPlane(rm, 0.8, 0.42, new THREE.Vector3(rm.cx, rm.base + 2.25, rm.z0 + 0.065), 0, 0x2a4a80, 0.75);
-  glowPlane(rm, 0.3, 0.04, new THREE.Vector3(rm.cx - 0.2, rm.base + 2.33, rm.z0 + 0.068), 0, 0x6a8ac8, 0.7);
+  // T5-20: 화면은 몸체 앞면(z0 + 0.05)에서 1.5mm 앞, 글자 띠는 그 위 1mm(전에는 1.5cm 떠 있었다)
+  glowPlane(rm, 0.8, 0.42, new THREE.Vector3(rm.cx, rm.base + 2.25, rm.z0 + 0.0515), 0, 0x2a4a80, 0.75);
+  glowPlane(rm, 0.3, 0.04, new THREE.Vector3(rm.cx - 0.2, rm.base + 2.33, rm.z0 + 0.0525), 0, 0x6a8ac8, 0.7);
 }
 /** 도서관: 서가 북쪽(문 쪽) 끝마다 색 띠 분류 안내판 */
 function extraLibrary(rm: Rm): void {

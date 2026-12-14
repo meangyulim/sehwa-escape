@@ -126,7 +126,7 @@ function buildCafeteria(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.32, 0.32, H, 14), 0xf1efe8), x, rm.base + H / 2, z));
     rm.b.add('props', at(paint(cyl(0.34, 0.34, 1.2, 14), LIME, LIME_D), x, rm.base + 0.6, z));
     rm.b.add('props', at(paint(rbox(0.08, 0.5, 0.9, 0.02), 0x15171a), x, rm.base + 2.3, z - 0.32, Math.PI / 2));
-    rm.b.add('screen', at(box(0.03, 0.44, 0.8), x, rm.base + 2.3, z - 0.37, Math.PI / 2));
+    rm.b.add('screen', at(box(0.006, 0.44, 0.8), x, rm.base + 2.3, z - 0.3585, Math.PI / 2));   // 몸체 앞면(z - 0.36)에서 1.5mm 앞(T5-20)
     solid(rm, x, z, 0.7, 0.7, H);
   }
   // 배식대(북쪽 벽): 스테인리스 카운터 + 아크릴 가드 + 식판 쌓기

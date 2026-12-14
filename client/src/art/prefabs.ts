@@ -61,14 +61,52 @@ export function slidingWindow(w: number, h: number, frost = 0, deco = 0, seed = 
  * 글자 면은 놓는 쪽이 같은 아틀라스로 양면(±x)에 붙인다(signFace). 판 중심 = (0, 0, SIGN_OUT).
  */
 export const SIGN = { w: 0.36, h: 0.16, t: 0.03, out: 0.26 } as const;
-/** plate = 판 색(기본 흰 판, 2층 교무 구역은 짙은 파랑 T5-17) */
-export function protrudingSign(plate: [number, number] = [0xf4f2ee, 0xe2dfd8]): Part[] {
+/** 파란 팻말 판 색(바탕·아래) — 모든 층·모든 방 같은 디자인(T5-17 2층 → T5-20 전 층, SPACES 복도 절) */
+export const BLUE_SIGN: [number, number] = [0x1d3b86, 0x172f6c];
+/** plate = 판 색(기본 파란 판) */
+export function protrudingSign(plate: [number, number] = BLUE_SIGN): Part[] {
   return [
     P('props', at(paint(rbox(0.03, 0.2, 0.1, 0.006), 0xd8dade), 0, 0, 0.015)),                                 // 벽 받침
     P('props', at(paint(box(0.02, 0.02, SIGN.out - SIGN.w / 2 + 0.02), 0xb8bcc2), 0, SIGN.h / 2 - 0.02, (SIGN.out - SIGN.w / 2) / 2 + 0.01)),   // 팔
     P('props', at(paint(rbox(SIGN.t, SIGN.h + 0.02, SIGN.w + 0.02, 0.008), plate[0], plate[1]), 0, 0, SIGN.out)),
   ];
 }
+const ENG: Record<string, string> = {
+  교무실: "Teachers' Office", 교감실: 'Vice Principal', 교장실: 'Principal', 이사장실: 'Chairman', '휴게실(남)': 'Staff Lounge (M)', '휴게실(여)': 'Staff Lounge (W)',
+  '1학년부실': '1st Grade Office', '2학년부실': '2nd Grade Office', 종합강의실1: 'Lecture Room 1', 종합강의실2: 'Lecture Room 2', 컴퓨터실습실: 'Computer Lab',
+  교육정보실: 'IT Office', 회의실: 'Meeting Room', 평가관리실: 'Exam Office', 교무자료실: 'Records Room',
+  // T5-20: 모든 층이 같은 파란 팻말 — 다른 층 방의 작은 영문
+  화장실: 'Restroom', 도서관: 'Library', 상담실: 'Counseling', 보건실: 'Health Room', 방송실: 'Broadcasting', 미술실: 'Art Room', 음악실: 'Music Room',
+  생물실험실: 'Biology Lab', 화학실험실: 'Chemistry Lab', 물리실험실: 'Physics Lab', 지구과학실험실: 'Earth Science Lab', 과학준비실: 'Science Prep',
+  인쇄실: 'Print Room', '1층 교무실': "Teachers' Office", 자료실: 'Archive', 행정실: 'Admin Office', 시청각실: 'AV Room', 에듀테크실: 'EduTech Room',
+  예능실: 'Arts Room', 체육교과실: 'P.E. Office', 운동부실: 'Athletics', 체육기재실: 'P.E. Storage', '재활용품 보관실': 'Recycling', 변전실: 'Electrical',
+  자료보관실: 'Storage', 교구보관실: 'Supplies', 현관: 'Entrance', '현관(서)': 'West Entrance', '현관(동)': 'East Entrance', 중앙현관: 'Main Entrance',
+  '3학년부 교무실': '3rd Grade Office', 종합강의실3: 'Lecture Room 3', 학생회실: 'Student Council', 진학상담실: 'Career Counseling',
+  '교권보호 상담실': 'Counseling', '6층 수업나눔카페': 'Class Cafe', 소나무각: 'Sonamu Hall', 얼티룸: 'Ulti Room',
+};
+const engOf = (l: string): string | undefined => ENG[l] ?? (/^\d-\d+$/.test(l) ? `Class ${l}` : undefined);
+/** 파란 팻말 글자 아틀라스(짙은 파랑 바탕 · 흰 글씨 · 아래 작은 영문 · 아래 귀퉁이 연두·남색 곡선 띠). 모든 층 같은 디자인(T5-20) */
+export function blueSignTexture(labels: string[]): THREE.CanvasTexture {
+  const rows = labels.length, cv = document.createElement('canvas'); cv.width = 256; cv.height = 64 * rows;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  const F = "'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+  labels.forEach((l, i) => {
+    const y = 64 * i;
+    g.fillStyle = '#1d3b86'; g.fillRect(0, y, 256, 64);
+    // 아래 귀퉁이 곡선 띠
+    g.save(); g.beginPath(); g.rect(0, y, 256, 64); g.clip();
+    g.fillStyle = '#9ccc4a'; g.beginPath(); g.ellipse(250, y + 74, 120, 22, -0.12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#16275a'; g.beginPath(); g.ellipse(262, y + 80, 110, 20, -0.12, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.fillStyle = '#f4f6fa'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 ${l.length > 5 ? 24 : l.length > 3 ? 30 : 34}px ${F}`; g.fillText(l, 128, y + 26);
+    const e = engOf(l);
+    if (e) { g.font = `500 11px ${F}`; g.fillStyle = 'rgba(230,236,248,0.85)'; g.fillText(e, 118, y + 50); }
+  });
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 /** 팻말 글자 면 한 장(아틀라스 rows 줄 중 i번째). side = +1(+x 면) / -1(-x 면). 위치는 팻말 중심 기준 */
 export function signFace(i: number, rows: number, side: 1 | -1): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(SIGN.w - 0.03, SIGN.h - 0.02);
