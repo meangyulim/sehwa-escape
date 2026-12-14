@@ -6,6 +6,7 @@ import type { FloorId, Layout, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { worldExterior } from './exteriorWorld';
 import { FloorWorld, LAMP } from './floorWorld';
+import { elevatorLedCall, elevatorLedUpdate } from './elevatorLed';
 import { groundHoles } from './floor';
 import { buildMezzShell, mezzFootprint } from './mezz';
 import type { Interactable, RoomInfo, World } from './types';
@@ -54,7 +55,8 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
       art.setFloorY(fw.floorY);
       art.setAct(ACT[id]);
     },
-    update(dt, time, camera) { current?.update(dt, time, camera); },
+    update(dt, time, camera) { elevatorLedUpdate(dt); current?.update(dt, time, camera); },
+    elevatorCalled(floorId) { elevatorLedCall(floorId); },
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
     setCalendar(days) { return current?.setCalendar(days) ?? false; },
     setLockerSolved(roomId, solved) { if (solved) solvedRooms.add(roomId); else solvedRooms.delete(roomId); for (const fw of floors.values()) fw.setLockerSolved(roomId, solved); },

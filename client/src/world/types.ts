@@ -46,6 +46,8 @@ export interface World {
   roomWindows(roomId: string): { x0: number; x1: number; y0: number; y1: number; z: number }[];
   /** 밤 달빛 방향으로 미리 투영해 둔 창틀 바닥 빛·빛줄기를 켜고 끈다(아침 컷은 해 방향 판을 따로 깐다). 기본 켜짐 */
   setMoonPatches(on: boolean): void;
+  /** T5-22: 엘리베이터 호출 버튼이 눌렸다 — 문 위 LED 가 1 → floorId 층까지 한 층에 0.8초씩 바뀌고 2초 깜빡인 뒤 그대로(문은 열리지 않는다) */
+  elevatorCalled(floorId: string): void;
   /** 화면 통계(디버그): 지금 보이는 청크 수 */
   debug(): { visibleChunks: number; chunks: number };
 }

@@ -9,6 +9,7 @@ import type { Art } from '../art';
 import { PAL } from '../art/palette';
 import { Batch, holedWall, rbox, box, paint, at, textTexture } from '../art/geo';
 import * as P from '../art/props';
+import { elevatorLedMaterial } from './elevatorLed';
 import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN, blueSignTexture } from '../art/prefabs';
 import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
@@ -19,7 +20,7 @@ import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './m
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
 import { buildPartition } from './partition';
-import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
+import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, entryLeaves, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -102,7 +103,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     extraWalls: [], boxes: [], blobs: [], setters: new Map<string, StateSetter>(),
     moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], puzzleSpots: new Map(), padlocks: new Map(), calendar: null, warmSpill: null, signs: [],
     stairGlow: [], faucetSpots: new Map(), doorLeaves: [], blindWins: new Map(), holes: new Map(),
-    addHole(z, x0, x1, y0, y1) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1 }); this.holes.set(k, l); },
+    addHole(z, x0, x1, y0, y1, bleed) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1, ...(bleed ? { bleed } : {}) }); this.holes.set(k, l); },
     stairs: [],
     mezzRooms: floor.rooms.filter((r) => r.dy !== undefined),
     baseY(roomId) { return FY + (floor.rooms.find((r) => r.id === roomId)?.dy ?? 0); },
@@ -262,14 +263,16 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const office2F = is2F(ctx) && r.type !== 'classroom' && r.type !== 'computer';
     // 문짝(미닫이): 첫 문은 +x, 둘째 문은 -x 쪽으로 밀린다
     doors.forEach((d, idx) => {
-      const di = r.doors.indexOf(d), id = `${r.id}-door${di + 1}`;
-      const style = entry && entry.idx === di ? 'entry' as const : office2F ? 'office' as const : undefined;
-      ctx.doorLeaves.push({ id, x: d.pos.x, z: wallZ + side * (T / 2 + 0.03), slide: (idx % 2 === 0 ? 1 : -1) * 0.92, ...(style ? { style } : {}) });
+      const di = r.doors.indexOf(d), id = `${r.id}-door${di + 1}`, z = wallZ + side * (T / 2 + 0.03);
+      // T5-21: 중앙교무실 입구 = 가운데 두 칸이 좌우로 갈라지는 자동 미닫이(두 짝이 한 문 사물). 문 구멍·충돌·상태는 그대로
+      if (entry && entry.idx === di) { for (const l of entryLeaves(d.pos.x)) ctx.doorLeaves.push({ id, z, style: 'entry', ...l }); return; }
+      const style = office2F ? 'office' as const : undefined;
+      ctx.doorLeaves.push({ id, x: d.pos.x, z, slide: (idx % 2 === 0 ? 1 : -1) * 0.92, ...(style ? { style } : {}) });
     });
     if (entry) {
       const ep = entryPanes(entry.x);
-      ctx.addHole(wallZ, ep.x0, entry.x - 0.5, 0, DOOR_H);
-      ctx.addHole(wallZ, entry.x + 0.5, ep.x1, 0, DOOR_H);
+      ctx.addHole(wallZ, ep.x0, entry.x - 0.5, 0, DOOR_H, true);
+      ctx.addHole(wallZ, entry.x + 0.5, ep.x1, 0, DOOR_H, true);
       buildEntrance(ctx, ch, entry.x);
     }
     if (hold) ctx.warmSpill = { wins: [], doors: doors.map((d) => d.pos.x), wallZ, side };
@@ -396,6 +399,11 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     note.position.set(door.pos.x + (south ? 1 : -1) * 0.29, Y(1.45), zz);
     note.rotation.y = south ? Math.PI : 0;
     ch.group.add(note);
+    // T5-22: 문 위 빨간 LED 층 표시(prefab의 검은 창 앞면 위). 재질은 모든 층 공유 — elevatorLed.ts
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.09), elevatorLedMaterial());
+    led.position.set(door.pos.x, Y(2.4), door.pos.z + (south ? -T / 2 : T / 2) + (south ? -1 : 1) * 0.0465);
+    led.rotation.y = south ? Math.PI : 0;
+    ch.group.add(led);
   }
 
   // ---- 벽 ----
@@ -407,7 +415,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     const out: [number, number, number, number][] = [];
     for (const h of ctx.holes.get(zKey(z)) ?? []) {
       const o = [Math.max(a, h.x0), Math.min(bnd, h.x1)] as const;
-      if (o[1] - o[0] > EPS) out.push([o[0] - a, o[1] - a, h.y0, h.y1]);
+      if (o[1] - o[0] > EPS) out.push([o[0] - a - (h.bleed && o[0] - a < EPS ? 0.03 : 0), o[1] - a + (h.bleed && bnd - o[1] < EPS ? 0.03 : 0), h.y0, h.y1]);
     }
     return out;
   };

@@ -10,7 +10,7 @@ import type { FloorCtx } from './ctx';
 import { T } from './dims';
 import type { Interactable } from './types';
 import { glassDoorParts } from './partition';
-import { entryAtlasMaterial, entryDoorParts, officeDoorParts } from './floor2f';
+import { entryAtlasMaterial, entryDoorParts, entryLeafPaperMaterial, officeDoorParts } from './floor2f';
 import { mergeAll } from './util';
 
 class Obj implements Interactable {
@@ -29,6 +29,7 @@ export interface Objects {
 }
 
 const SLIDE_SPEED = 2.6;   // m/s: 미닫이문이 밀리는 속도(약 0.35초)
+const ENTRY_SPEED = 2.0;   // m/s: 중앙교무실 자동문 두 짝(0.8m 씩, 0.4초 — 손으로 미는 문보다 조금 느긋하게)
 
 export function buildObjects(ctx: FloorCtx): Objects {
   const { FY, Y, M } = ctx;
@@ -44,7 +45,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
   const leaves = ctx.doorLeaves.filter((l) => byId.has(l.id));
   const cur = leaves.map(() => 0), tgt = leaves.map(() => 0);
   // 모양: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts), 2 = 화장실 문(불투명, T3-49), 3 = 2층 교무 구역 흰 문(좁은 세로 유리),
-  // 4 = 중앙교무실 유리문(밤색 틀 + 젖빛 시트 + '통' 종이, T5-17). 모양마다 재질 키별 인스턴스 메시(문짝 수만큼)
+  // 4 = 중앙교무실 자동문 짝(밤색 틀 + 젖빛 시트 + '통'/'입' 종이, T5-17·T5-21 — 한 문에 두 짝). 모양마다 재질 키별 인스턴스 메시(문짝 수만큼)
   const STYLES = ['wood', 'glass', 'wc', 'office', 'entry'] as const;
   const styleOf = leaves.map((l) => Math.max(0, STYLES.indexOf((l.style ?? 'wood') as typeof STYLES[number])));
   interface LeafMesh { body: THREE.InstancedMesh; extra: THREE.InstancedMesh[] }
@@ -59,7 +60,10 @@ export function buildObjects(ctx: FloorCtx): Objects {
     for (const key of [...new Set(parts.map((p) => p.key))].filter((q) => q !== 'props')) {
       const gp = parts.filter((p) => p.key === key);
       const geo = key === 'entryPaper' ? gp[0]!.g : P.mergeColored(gp);
-      const mt = key === 'entryPaper' ? entryAtlasMaterial() : (M as unknown as Record<string, THREE.Material>)[key]!;
+      // 문짝 종이에 aVar(짝마다 다른 종이)가 있으면 인스턴스마다 iVar 를 주고, 맞는 정점만 그리는 재질을 쓴다(T5-21 자동문 두 짝)
+      const varied = !!geo.getAttribute('aVar');
+      if (varied) geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
+      const mt = key === 'entryPaper' ? (varied ? entryLeafPaperMaterial() : entryAtlasMaterial()) : (M as unknown as Record<string, THREE.Material>)[key]!;
       const im = new THREE.InstancedMesh(geo, mt, n);
       im.castShadow = false; im.renderOrder = key === 'entryPaper' ? 3 : 2;
       extra.push(im);
@@ -67,6 +71,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
     return { body, extra };
   });
   const mat = new THREE.Matrix4();
+  const speedOf = (i: number) => styleOf[i] === 4 ? ENTRY_SPEED : SLIDE_SPEED;
   // 보이는 범위의 문짝만 앞 칸으로 모아 그린다(slotOf[i] = 그 모양 메시의 인스턴스 칸, -1 = 안 그림)
   const slotOf = leaves.map((_, k) => k);
   const writeLeaf = (i: number) => {
@@ -75,7 +80,12 @@ export function buildObjects(ctx: FloorCtx): Objects {
     const l = leaves[i]!, m = meshes[styleOf[i]!]!, ry = l.ry ?? 0;
     mat.makeRotationY(ry);
     mat.setPosition(l.x + cur[i]! * Math.cos(ry), l.y ?? FY, l.z - cur[i]! * Math.sin(ry));
-    m.body.setMatrixAt(slot, mat); for (const e of m.extra) e.setMatrixAt(slot, mat);
+    m.body.setMatrixAt(slot, mat);
+    for (const e of m.extra) {
+      e.setMatrixAt(slot, mat);
+      const iv = e.geometry.getAttribute('iVar') as THREE.InstancedBufferAttribute | undefined;
+      if (iv && iv.getX(slot) !== (l.variant ?? 0)) { iv.setX(slot, l.variant ?? 0); iv.needsUpdate = true; }
+    }
   };
   const pack = (camX: number, R: number): void => {
     const n = STYLES.map(() => 0);
@@ -88,11 +98,17 @@ export function buildObjects(ctx: FloorCtx): Objects {
   };
   // 처음 칸 배정: 모양별로 차례대로
   { const n = STYLES.map(() => 0); leaves.forEach((_, i) => { slotOf[i] = n[styleOf[i]!]!++; }); }
+  // 같은 id 의 문짝(자동문 두 짝)은 한 setter 로 함께 움직인다
+  const leavesOf = new Map<string, number[]>();
   leaves.forEach((l, i) => {
     const st = byId.get(l.id)!.state;
     tgt[i] = st === 'open' ? l.slide : 0; cur[i] = tgt[i]!;
     writeLeaf(i);
-    ctx.setters.set(l.id, (s) => { tgt[i] = s === 'open' ? l.slide : 0; });
+    const ids = leavesOf.get(l.id);
+    if (ids) { ids.push(i); return; }
+    const own = [i];
+    leavesOf.set(l.id, own);
+    ctx.setters.set(l.id, (s) => { for (const k of own) tgt[k] = s === 'open' ? leaves[k]!.slide : 0; });
   });
   for (const m of meshes) {
     if (!m) continue;
@@ -178,7 +194,7 @@ export function buildObjects(ctx: FloorCtx): Objects {
       for (let i = 0; i < leaves.length; i++) {
         const d = tgt[i]! - cur[i]!;
         if (Math.abs(d) < 1e-4) continue;
-        cur[i] = cur[i]! + Math.sign(d) * Math.min(Math.abs(d), SLIDE_SPEED * dt);
+        cur[i] = cur[i]! + Math.sign(d) * Math.min(Math.abs(d), speedOf(i) * dt);
         writeLeaf(i); dirty[styleOf[i]!] = true;
       }
       meshes.forEach((m, k) => { if (m && dirty[k]) for (const im of [m.body, ...m.extra]) im.instanceMatrix.needsUpdate = true; });

@@ -10,7 +10,7 @@ import * as P from '../art/props';
 import { CEIL_CLASS } from './dims';
 import { sq, solid, blob, type Rm } from './furn';
 import { copier } from './kit';
-import { entryDoor, entryPanes } from './floor2f';
+import { entryDoor, entryPanes, ENTRY_OPEN } from './floor2f';
 
 const WALNUT = 0x4a3426, WALNUT_D = 0x33241a, BAFFLE = 0x3f4a44;
 
@@ -37,7 +37,9 @@ export function officeInterior2F(rm: Rm, o: { isl: number[]; zs: number[]; loung
   const slats = (x0: number, x1: number, z: number, h: number, y0 = 0) => {
     for (let x = x0 + 0.03; x < x1 - 0.02; x += 0.1) add(at(box(0.06, h, 0.06), x, rm.base + y0 + h / 2, z), WALNUT, WALNUT_D);
   };
-  const pW: [number, number] = [dx - 1.75, dx - 0.55], pE: [number, number] = [dx + 0.55, dx + 1.75];
+  // 살 기둥은 자동문 열린 폭(ENTRY_OPEN 1.6m)의 양옆 — 열린 문 너머로 문틀처럼 보인다(T5-21)
+  const hw = ENTRY_OPEN / 2 + 0.06;
+  const pW: [number, number] = [dx - hw - 1.15, dx - hw], pE: [number, number] = [dx + hw, dx + hw + 1.15];
   for (const [a, c] of [pW, pE]) {
     slats(a, c, zIn + 0.1, CEIL_CLASS - 0.25);
     add(at(box(c - a, 0.05, 0.14), (a + c) / 2, CY - 0.27, zIn + 0.1), WALNUT_D);

@@ -33,11 +33,18 @@ export const C2 = {
 const FACE_S = 1.5 - T / 2;     // 남쪽 줄(방) 벽의 복도 쪽 면
 const FACE_N = -1.5 + T / 2;    // 북쪽 벽의 복도 쪽 면
 
-/** 교무실 입구(유리벽) 치수: 문(지금 문 구멍 1.0m) 서쪽에 유리 한 칸, 동쪽에 두 칸 — 네 칸(Q-19). dx = 문 가운데 x.
- *  복도에서 남쪽(+z)을 보면 동쪽이 왼쪽이라, 왼쪽부터 '출 입 통 제' = 동쪽 끝 칸·동쪽 둘째 칸·문짝·서쪽 칸 */
+/** 교무실 입구(유리벽) 치수: 문 가운데(dx)를 중심으로 같은 폭 네 칸(Q-19), 가운데 두 칸 = 좌우로 갈라지는 자동 미닫이 두 짝(T5-21).
+ *  복도에서 남쪽(+z)을 보면 동쪽이 왼쪽이라, 왼쪽부터 '출 입 통 제' = 동쪽 고정 칸·동쪽 문짝·서쪽 문짝·서쪽 고정 칸 */
+const PANE = 0.97;
 export function entryPanes(dx: number): { panes: [number, number][]; x0: number; x1: number } {
-  const panes: [number, number][] = [[dx - 1.45, dx - 0.5], [dx - 0.5, dx + 0.5], [dx + 0.5, dx + 1.47], [dx + 1.47, dx + 2.42]];
-  return { panes, x0: dx - 1.45, x1: dx + 2.42 };
+  const panes: [number, number][] = [[dx - 2 * PANE, dx - PANE], [dx - PANE, dx], [dx, dx + PANE], [dx + PANE, dx + 2 * PANE]];
+  return { panes, x0: dx - 2 * PANE, x1: dx + 2 * PANE };
+}
+/** 자동문 두 짝(문짝 원점 = 짝 가운데). 다 열리면 각 짝이 ENTRY_OPEN/2 씩 바깥 고정 칸 뒤로 겹쳐 들어가 가운데 약 1.6m 가 빈다.
+ *  variant 0 = 서쪽 짝('통'), 1 = 동쪽 짝('입' + 위 작은 종이) */
+export const ENTRY_LEAF_W = PANE + 0.02, ENTRY_OPEN = 1.6;
+export function entryLeaves(dx: number): { x: number; slide: number; variant: number }[] {
+  return [{ x: dx - ENTRY_LEAF_W / 2, slide: -ENTRY_OPEN / 2, variant: 0 }, { x: dx + ENTRY_LEAF_W / 2, slide: ENTRY_OPEN / 2, variant: 1 }];
 }
 /** 칸(서→동 순서)마다 붙는 큰 종이(아틀라스 0 출 1 입 2 통 3 제) */
 const PANE_SHEET = [3, 2, 1, 0] as const;
@@ -109,17 +116,18 @@ export function officeDoorParts(): P.Part[] {
   ];
 }
 
-/** 중앙교무실 자동 미닫이 유리문 한 짝(지금 문 구멍 1.0m 에 맞춘 0.98m): 밤색 틀 + 아래 2/3 젖빛 시트(warmFrost) + 위 투명 + '통' 종이(앞 = 복도 −z, 뒤 = 흰 뒷면) */
+/** 중앙교무실 자동 미닫이 유리문 한 짝(T5-21, 좌우 두 짝이 같은 모양): 가는 밤색 틀(자동문이라 손잡이 없음) + 아래 2/3 젖빛 시트(warmFrost) + 위 투명.
+ *  만나는 쪽 틀에 검은 고무 띠. 종이는 두 짝 것을 한 형상에 넣고 aVar(0 = 서쪽 '통', 1 = 동쪽 '입' + 작은 종이)로 나눈다 — 문짝 인스턴스의 variant 와 같은 것만 그려져
+ *  그리기 횟수가 한 짝 문과 같다. 앞 = 복도 −z, 뒤 = 흰 뒷면 */
 export function entryDoorParts(): P.Part[] {
-  const w = 0.98, h = 2.05, t = 0.035, f = 0.05, W = C2.walnut, fh = 1.38;
+  const w = ENTRY_LEAF_W, h = 2.05, t = 0.035, f = 0.045, W = C2.walnut, fh = 1.38;
   return [
-    bx(w, 0.1, t, W, 0, 0.05, 0), bx(w, 0.06, t, W, 0, h - 0.03, 0),
+    bx(w, 0.09, t, W, 0, 0.045, 0), bx(w, 0.055, t, W, 0, h - 0.0275, 0),
     bx(f, h, t, W, -w / 2 + f / 2, h / 2, 0), bx(f, h, t, W, w / 2 - f / 2, h / 2, 0),
-    bx(0.02, 0.5, 0.05, 0xb8bcc2, -w / 2 + 0.11, 1.05, 0),                                   // 손잡이 막대
-    pp('warmFrost', at(box(w - 2 * f, fh - 0.1, 0.008), 0, 0.1 + (fh - 0.1) / 2, 0)),
-    pp('glass', at(box(w - 2 * f, h - 0.06 - fh, 0.008), 0, fh + (h - 0.06 - fh) / 2, 0)),
-    pp('entryPaper', sheetFront(2, 0, 1.45, -0.012)),
-    pp('props', paint(sheetBack(0.3, 0.42, 0, 1.45, -0.0105), 0xf1efe9)),
+    bx(0.012, h - 0.02, t + 0.006, 0x16171a, -w / 2 + 0.004, h / 2, 0), bx(0.012, h - 0.02, t + 0.006, 0x16171a, w / 2 - 0.004, h / 2, 0),   // 고무 띠(양쪽: 두 짝 공용 모양)
+    pp('warmFrost', at(box(w - 2 * f, fh - 0.09, 0.008), 0, 0.09 + (fh - 0.09) / 2, 0)),
+    pp('glass', at(box(w - 2 * f, h - 0.055 - fh, 0.008), 0, fh + (h - 0.055 - fh) / 2, 0)),
+    pp('entryPaper', leafPapers()),
   ];
 }
 
@@ -203,42 +211,77 @@ function letterFront(x: number, y: number, z: number): THREE.BufferGeometry {
 function sheetBack(w: number, h: number, x: number, y: number, z: number): THREE.BufferGeometry {
   return new THREE.PlaneGeometry(w, h).translate(x, y, z);
 }
+/** 아틀라스의 흰 종이 바탕 한 점(첫 큰 종이 왼쪽 위 모서리 안)만 쓰는 뒷면: 문짝 종이 형상 안에서 쓰는 흰 뒷면 */
+function atlasBack(w: number, h: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const g = sheetBack(w, h, x, y, z), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 12 / ATL.w, 1 - 12 / ATL.h);
+  return g;
+}
+
+/** 자동문 두 짝의 종이(문짝 원점 기준). aVar 0 = 서쪽 짝 '통', 1 = 동쪽 짝 '입' + 그 위 작은 종이. 앞 z −0.012(복도 쪽), 뒤 −0.0105 */
+function leafPapers(): THREE.BufferGeometry {
+  const zf = -0.012, zb = -0.0105;
+  const parts: [THREE.BufferGeometry, number][] = [
+    [sheetFront(2, 0, 1.45, zf), 0], [atlasBack(SHEET.w, SHEET.h, 0, 1.45, zb), 0],
+    [sheetFront(1, 0, 1.45, zf), 1], [atlasBack(SHEET.w, SHEET.h, 0, 1.45, zb), 1],
+    [noteFront(0, 1.85, zf), 1], [atlasBack(NOTE.w, NOTE.h, 0, 1.85, zb), 1],
+  ];
+  for (const [g, v] of parts) g.setAttribute('aVar', new THREE.Float32BufferAttribute(new Array<number>(g.getAttribute('position').count).fill(v), 1));
+  return mergeQuads(parts.map((p) => p[0]), true);
+}
+let leafPaperMat: THREE.MeshStandardMaterial | null = null;
+/** 문짝 종이 재질: 입구 아틀라스 재질과 같은 그림, 인스턴스 iVar 와 정점 aVar 가 다르면 그 정점을 접어 안 그린다 */
+export function entryLeafPaperMaterial(): THREE.MeshStandardMaterial {
+  if (leafPaperMat) return leafPaperMat;
+  const m = entryAtlasMaterial().clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aVar;\nattribute float iVar;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (abs(aVar - iVar) > 0.5) transformed = vec3(0.0);');
+  };
+  m.customProgramCacheKey = () => 'entryLeafPaper';
+  leafPaperMat = m;
+  return m;
+}
 
 /** 중앙교무실 유리벽 입구(복도 남쪽 벽, 문 = dx). 벽 구멍은 floor.ts 가 entryPanes 로 뚫는다. 유리문 짝은 objects.ts(style 'entry') */
 export function buildEntrance(ctx: FloorCtx, ch: Chunk, dx: number): void {
   const { FY } = ctx;
   const b = ch.batch, W = C2.walnut, zc = 1.5;
   const { panes, x0, x1 } = entryPanes(dx);
-  const H = DOOR_H, fd = T + 0.02;
-  // 세로 틀(칸 경계) · 바닥 레일 · 위 가로 틀(문 위까지 한 줄) · 틀 위 짙은 밤색 띠(글자 바탕)
-  const posts = [x0, ...panes.map((p) => p[1])];
-  for (const x of posts) b.add('props', paint(at(box(0.07, H, fd), x, FY + H / 2, zc), W));
-  for (const [a, c] of panes) if (Math.abs((a + c) / 2 - dx) > 0.3) b.add('props', paint(at(box(c - a, 0.08, fd), (a + c) / 2, FY + 0.04, zc), W));
-  b.add('props', paint(at(box(x1 - x0 + 0.07, 0.1, fd), (x0 + x1) / 2, FY + H + 0.05, zc), W));
+  const H = DOOR_H, fd = T + 0.035, zfr = zc - 0.0125;   // 틀은 복도 쪽 벽 면(잎 무늬 벽지 1cm 포함)보다 3cm 앞으로, 방 쪽은 5mm(문짝이 지나는 자리)
+  // 세로 틀(고정 칸 양끝 — 두 짝이 만나는 가운데엔 틀 없음) · 고정 칸 바닥 레일 · 위 가로 틀(한 줄) · 틀 위 짙은 밤색 띠(글자 바탕 = 자동문 기계 상자)
+  const isLeafPane = (a: number, c: number) => Math.abs((a + c) / 2 - dx) < PANE * 0.75;
+  for (const x of [x0, dx - PANE, dx + PANE, x1]) b.add('props', paint(at(box(0.07, H, fd), x, FY + H / 2, zfr), W));
+  for (const [a, c] of panes) if (!isLeafPane(a, c)) b.add('props', paint(at(box(c - a, 0.08, fd), (a + c) / 2, FY + 0.04, zfr), W));
+  b.add('props', paint(at(box(x1 - x0 + 0.07, 0.1, fd), (x0 + x1) / 2, FY + H + 0.05, zfr), W));
   b.add('props', paint(at(box(x1 - x0 + 0.07, 0.26, 0.02), (x0 + x1) / 2, FY + H + 0.23, zc - T / 2 - 0.012), W, 0x2e2119));
-  // 고정 유리 칸(문 짝 칸 제외): 아래 2/3 젖빛 시트(교무실 호박빛) + 위 투명
+  // 자동문 바닥: 두 짝 아래 스테인리스 문턱 띠(문 구멍 폭 전체, 바닥에 묻힘) + 위 가로 틀 아래 가운데 작은 감지기(검은 상자, 불빛 없음)
+  b.add('props', paint(at(box(2 * PANE + 0.06, 0.009, T + 0.06), dx, FY + 0.0045, zc + 0.02), 0x9ea3aa));
+  b.add('props', paint(at(box(0.22, 0.05, 0.07), dx, FY + H - 0.025, zc - T / 2 - 0.035), 0x1c1e22));
+  b.add('props', paint(at(box(0.12, 0.012, 0.004), dx, FY + H - 0.032, zc - T / 2 - 0.071), 0x3a3e46));
+  // 방 쪽 문짝 레일 상자(두 짝이 매달려 미끄러지는 기계 덮개): 두 짝이 다 열린 자리까지 덮는다. 문짝 위(2.06m~), 벽 면에서 6.5cm(안쪽 살 기둥 앞까지)
+  const railL = 2 * ENTRY_LEAF_W + ENTRY_OPEN + 0.06;
+  b.add('props', paint(at(box(railL, 0.26, 0.065), dx, FY + 2.06 + 0.13, zc + T / 2 + 0.0325), W, 0x2e2119));
+  b.add('props', paint(at(box(railL, 0.012, 0.067), dx, FY + 2.066, zc + T / 2 + 0.0335), 0x8e939a));   // 아래 알루미늄 레일 띠
+  // 고정 유리 칸(바깥 두 칸): 아래 2/3 젖빛 시트(교무실 호박빛) + 위 투명. 열린 짝은 이 칸 뒤(방 쪽)로 겹쳐 들어간다
   const fh = 1.38;
   for (const [a, c] of panes) {
-    if (Math.abs((a + c) / 2 - dx) < 0.3) continue;
+    if (isLeafPane(a, c)) continue;
     const w = c - a - 0.07, m = (a + c) / 2;
     b.add('warmFrost', at(box(w, fh - 0.08, 0.01), m, FY + 0.08 + (fh - 0.08) / 2, zc));
     b.add('glass', at(box(w, H - fh, 0.01), m, FY + fh + (H - fh) / 2, zc));
   }
-  // 종이(Q-19): 칸마다 왼쪽부터 출·입·(문짝 = 통, entryDoorParts)·제. 유리 안쪽 면에 붙어 앞이 복도로, 안에서는 흰 뒷면
+  // 종이(Q-19): 왼쪽부터 출(동쪽 고정 칸)·입(동쪽 짝)·통(서쪽 짝)·제(서쪽 고정 칸). 짝 종이·작은 종이는 문짝과 같이 움직인다(entryDoorParts)
   const paper: THREE.BufferGeometry[] = [];
   const zf = zc - 0.012, zb = zc - 0.0105;
-  [0, 2, 3].forEach((pi) => {
-    const k = PANE_SHEET[pi as 0 | 2 | 3], [a, c] = panes[pi]!, m = (a + c) / 2 + (pi === 0 ? 0.02 : pi === 3 ? -0.02 : 0);
+  [0, 3].forEach((pi) => {
+    const k = PANE_SHEET[pi as 0 | 3], [a, c] = panes[pi]!, m = (a + c) / 2 + (pi === 0 ? 0.02 : -0.02);
     paper.push(sheetFront(k, m, FY + 1.45, zf));
     b.add('props', paint(sheetBack(SHEET.w, SHEET.h, m, FY + 1.45, zb), 0xf1efe9));
   });
-  {   // 작은 종이: '입' 바로 위, 같은 칸 안(가운데 1.85m)
-    const [a, c] = panes[2]!, m = (a + c) / 2;
-    paper.push(noteFront(m, FY + 1.85, zf));
-    b.add('props', paint(sheetBack(NOTE.w, NOTE.h, m, FY + 1.85, zb), 0xf1efe9));
-  }
-  // 문 위 작은 입체 글자 '중앙교무실'(무광, 발광 없음) — 밤색 띠 위, 문 가운데
-  paper.push(letterFront(dx + 0.45, FY + H + 0.23, zc - T / 2 - 0.024));
+  // 문 위 작은 입체 글자 '중앙교무실'(무광, 발광 없음) — 밤색 띠 위, 두 짝 가운데
+  paper.push(letterFront(dx, FY + H + 0.23, zc - T / 2 - 0.024));
   const mesh = new THREE.Mesh(mergeQuads(paper), entryAtlasMaterial());
   mesh.name = '2f-entry-papers'; mesh.renderOrder = 3;
   ch.group.add(mesh);
@@ -247,19 +290,21 @@ export function buildEntrance(ctx: FloorCtx, ch: Chunk, dx: number): void {
   b.add('props', paint(at(box(0.06, 0.06, 0.006), x0 - 0.16, FY + 1.32, zc - T / 2 - 0.026), 0x4a4e56));
 }
 
-function mergeQuads(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+function mergeQuads(gs: THREE.BufferGeometry[], withVar = false): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], vr: number[] = [], idx: number[] = [];
   for (const g of gs) {
     const base = pos.length / 3, gi = g.index!;
     pos.push(...(g.getAttribute('position').array as Float32Array));
     uv.push(...(g.getAttribute('uv').array as Float32Array));
     nor.push(...(g.getAttribute('normal').array as Float32Array));
+    if (withVar) vr.push(...(g.getAttribute('aVar').array as Float32Array));
     for (let i = 0; i < gi.count; i++) idx.push(base + gi.getX(i));
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (withVar) out.setAttribute('aVar', new THREE.Float32BufferAttribute(vr, 1));
   out.setIndex(idx);
   out.computeBoundingSphere();
   return out;
