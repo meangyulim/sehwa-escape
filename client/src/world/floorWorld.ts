@@ -5,7 +5,7 @@ import type { FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { buildDecals } from './decals';
 import { CEIL_CORR, VIS } from './dims';
-import { buildFloor, type FloorNeighbors } from './floor';
+import { buildFloor, type FloorBuild, type FloorNeighbors } from './floor';
 import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
 import type { Interactable, RoomInfo } from './types';
@@ -32,7 +32,7 @@ export class FloorWorld {
   readonly group: THREE.Group;
   readonly walls: Segment[];
   readonly boxes: THREE.Box3[];
-  private readonly build: ReturnType<typeof buildFloor>;
+  private readonly build: FloorBuild;
   private readonly objects: ReturnType<typeof buildObjects>;
   private readonly decals: ReturnType<typeof buildDecals>;
   private curChunk = -1;
@@ -54,9 +54,11 @@ export class FloorWorld {
   private readonly caps: THREE.Mesh[];
   private readonly capMat = new THREE.MeshBasicMaterial({ color: 0x1a1b3a, fog: false, side: THREE.DoubleSide });
 
-  constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight, nb: FloorNeighbors = { up: null, down: null }) {
-    this.build = buildFloor(art, floor, nb);
-    this.objects = buildObjects(this.build.ctx);
+  /** opts.build = 미리 나눠 지은 결과(buildFloorSteps, T5-33). 없으면 여기서 한 번에 짓는다(느림). opts.stateOf = 사물의 지금 상태 */
+  constructor(private readonly art: Art, readonly floor: FloorLayout, private readonly lamp: THREE.PointLight, nb: FloorNeighbors = { up: null, down: null },
+    opts: { build?: FloorBuild; stateOf?: (id: string) => ObjState | undefined } = {}) {
+    this.build = opts.build ?? buildFloor(art, floor, nb);
+    this.objects = buildObjects(this.build.ctx, opts.stateOf);
     this.decals = buildDecals(this.build.ctx);
     this.group = this.build.group;
     this.group.add(this.decals.group);
@@ -151,6 +153,23 @@ export class FloorWorld {
       return stairLinkRel(s, x, z, y - this.floor.y);
     }
     return null;
+  }
+
+  /** 층을 버린다(T5-33, 최대 3층만 남긴다): 이 층만 쓰는 형상·재질·텍스처의 GPU 메모리를 푼다. keep = 장면의 다른 곳이 쓰는 것(건드리지 않음) */
+  dispose(keep: Set<object>): void {
+    this.group.removeFromParent();
+    const done = new Set<object>();
+    const free = (r: { dispose(): void }) => { if (keep.has(r) || done.has(r)) return; done.add(r); r.dispose(); };
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      if (m.geometry) free(m.geometry);
+      if (!m.material) return;
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        for (const t of textures(mat)) free(t);
+        free(mat);
+      }
+    });
   }
 
   /** 층이 보일 때/숨길 때 */
@@ -291,6 +310,15 @@ export class FloorWorld {
     this.objects.update(dt);
     this.decals.update(time, high);
   }
+}
+
+/** 재질이 쓰는 텍스처(map 등 속성 + ShaderMaterial uniforms) */
+export function textures(mat: THREE.Material): THREE.Texture[] {
+  const out: THREE.Texture[] = [];
+  for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) out.push(v as THREE.Texture);
+  const u = (mat as THREE.ShaderMaterial).uniforms;
+  if (u) for (const k in u) { const v = u[k]?.value as THREE.Texture | undefined; if (v?.isTexture) out.push(v); }
+  return out;
 }
 
 export { LAMP };

@@ -31,12 +31,13 @@ export interface Objects {
 const SLIDE_SPEED = 2.6;   // m/s: 미닫이문이 밀리는 속도(약 0.35초)
 const ENTRY_SPEED = 2.0;   // m/s: 중앙교무실 자동문 두 짝(0.8m 씩, 0.4초 — 손으로 미는 문보다 조금 느긋하게)
 
-export function buildObjects(ctx: FloorCtx): Objects {
+/** stateOf: 층을 (다시) 지을 때 지금 상태를 바로 쓴다(T5-33 — 미리 지은 층·버렸다 다시 지은 층의 문이 열리는 동작 없이 그 상태로) */
+export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState | undefined): Objects {
   const { FY, Y, M } = ctx;
   const byId = new Map<string, Obj>();
   const list: Obj[] = [];
   for (const def of ctx.floor.objects) {
-    const o = new Obj(def, new THREE.Vector3(def.pos.x, ctx.baseY(def.roomId) + 0.9, def.pos.z), def.state);
+    const o = new Obj(def, new THREE.Vector3(def.pos.x, ctx.baseY(def.roomId) + 0.9, def.pos.z), stateOf?.(def.id) ?? def.state);
     byId.set(def.id, o); list.push(o);
   }
   const lit = new Set<string>();

@@ -3,18 +3,32 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+/** 같은 치수 상자는 한 번만 만들고 복사해 준다(T5-33 층 짓기 시간의 절반이 RoundedBoxGeometry 생성이었다).
+ *  돌려주는 것은 평범한 BufferGeometry: three 의 clone() 은 new this.constructor() 로 기본 상자를 한 번 더 만들기 때문이다 */
+const shapeCache = new Map<string, THREE.BufferGeometry>();
+function cachedShape(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = shapeCache.get(key);
+  if (!g) {
+    if (shapeCache.size > 4000) shapeCache.clear();
+    const src = make();
+    g = new THREE.BufferGeometry().copy(src);
+    src.dispose();
+    shapeCache.set(key, g);
+  }
+  return new THREE.BufferGeometry().copy(g);
+}
 /** 모서리를 깎은 상자. r=베벨 반경(m). 아주 작은 상자는 r을 자동으로 줄인다. */
 export function rbox(w: number, h: number, d: number, r = 0.015, seg = 1): THREE.BufferGeometry {
   // 얇은 판(25mm 미만)은 베벨이 안 보이므로 일반 상자로 (삼각형 절약)
-  if (Math.min(w, h, d) < 0.025) return new THREE.BoxGeometry(w, h, d);
+  if (Math.min(w, h, d) < 0.025) return box(w, h, d);
   const rr = Math.min(r, w * 0.45, h * 0.45, d * 0.45);
-  if (rr < 0.002) return new THREE.BoxGeometry(w, h, d);
-  return new RoundedBoxGeometry(w, h, d, seg, rr);
+  if (rr < 0.002) return box(w, h, d);
+  return cachedShape(`r${w},${h},${d},${seg},${rr}`, () => new RoundedBoxGeometry(w, h, d, seg, rr));
 }
-export function box(w: number, h: number, d: number): THREE.BufferGeometry { return new THREE.BoxGeometry(w, h, d); }
-export function cyl(rt: number, rb: number, h: number, seg = 10): THREE.BufferGeometry { return new THREE.CylinderGeometry(rt, rb, h, seg); }
-export function sphere(r: number, ws = 14, hs = 10): THREE.BufferGeometry { return new THREE.SphereGeometry(r, ws, hs); }
-export function capsule(r: number, len: number, cs = 4, rs = 10): THREE.BufferGeometry { return new THREE.CapsuleGeometry(r, len, cs, rs); }
+export function box(w: number, h: number, d: number): THREE.BufferGeometry { return cachedShape(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)); }
+export function cyl(rt: number, rb: number, h: number, seg = 10): THREE.BufferGeometry { return cachedShape(`c${rt},${rb},${h},${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)); }
+export function sphere(r: number, ws = 14, hs = 10): THREE.BufferGeometry { return cachedShape(`s${r},${ws},${hs}`, () => new THREE.SphereGeometry(r, ws, hs)); }
+export function capsule(r: number, len: number, cs = 4, rs = 10): THREE.BufferGeometry { return cachedShape(`p${r},${len},${cs},${rs}`, () => new THREE.CapsuleGeometry(r, len, cs, rs)); }
 
 /** 버텍스 컬러 칠하기(위→아래 그라디언트 가능: top 색에서 bottom 색으로). */
 export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation, bottom?: THREE.ColorRepresentation): THREE.BufferGeometry {

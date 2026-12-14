@@ -696,6 +696,8 @@ function buildHoldOffice(room: Rm): void {
   }
   // 서쪽 벽: 열쇠함(퍼즐). 큰 달력(단서)은 대기석 쪽 벽(SPACES office: '달력은 대기석 쪽 벽, 지금 게시판 자리')으로 — 아래 탕비 선반 위
   P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
+  rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}`, { x: rm.x0 + 0.7, z: rm.cz - 1.5, r: 2.2 });            // T5-35: 교무실(대기석 방)에도 열쇠함 손 버튼 자리
+  rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}|clue`, { x: rm.x1 - 0.8, z: rm.cz - 0.5, r: 2.2 });      // 달력(동쪽 벽) 앞
 
   // ---- 동쪽: 대기석(소파 3 + 보조 의자 2) · 낮은 탁자 · 러그 · 스탠드 · 탕비 선반 ----
   const SOFA_C = 0x7a4636, CUSH = 0x95604a;            // 짙은 밤색 가죽: 호박빛 아래 가장 아늑하게 읽힌다
@@ -924,11 +926,10 @@ function buildLab(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.02, 0.02, 0.14, 6), 0x2a2e35), tx, rm.base + 1.02, tz - tip * 0.1, 0, -0.9 * tip, 0));                // 접안부
     solid(rm, tx, tz, 0.6, 0.6, 1.2);
   } else if (id.includes('chem')) {
-    rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });
+    rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}`, { x: rm.x1 - 0.9, z: rm.cz - 1.6, r: 1.8 });   // T5-35: 시약장 앞(비커는 실험대 단서로 그대로)
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
-    blk(rm, 0.45, 1.9, 1.3, rm.x1 - 0.3, 0, rm.cz - 1.6, 0xc9c4b8, 0xa9a496); solid(rm, rm.x1 - 0.3, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장
-    blk(rm, 0.03, 1.6, 1.1, rm.x1 - 0.54, 0.2, rm.cz - 1.6, 0x9fb4d8, undefined, 0, 'glass');
+    put(rm, reagentCabinet(1.3), rm.x1 - 0.2, rm.cz - 1.6); solid(rm, rm.x1 - 0.25, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장(T5-35: 지시약 퍼즐 자리 = 이 장, 앞 = -x)
   } else if (id.includes('physics')) {
     rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[1]!, r: 2.6 });
     for (let k = 0; k < 4; k++) {

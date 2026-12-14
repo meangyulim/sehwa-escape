@@ -34,6 +34,8 @@ export interface Art {
   /** 장면의 모든 셰이더를 병렬로 미리 컴파일한다(T3-21d). 준비 전 그리면 메인 스레드가 수 초 멈추므로 첫 화면 전에 기다린다.
    *  끝나면 화면에 안 보이게 한 번 그려 후처리·그림자 셰이더도 만든다(이것은 짧게 멈춘다: 검은 화면 동안 부를 것) */
   compile(): Promise<void>;
+  /** 물체 하나(미리 지은 층 등, 숨겨져 있어도 됨)의 셰이더만 장면 조명 기준으로 병렬 컴파일한다(T5-33). 화면은 그리지 않는다 */
+  compileObject(obj: THREE.Object3D): Promise<void>;
 }
 
 /** 품질별 캐릭터 조정. 랜턴 점광은 위험 신호라 저품질에서도 켠다. 림은 얼굴만 또렷하게(몸은 약하게), 저품질은 조금 키운다 */
@@ -99,6 +101,13 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       // 꺼진 TV·모니터 화면(T5-2a r3): 낮·아침에는 방 빛이 비쳐 회남색, 밤에는 거의 검정(저품질 아침에 구멍처럼 보였다)
       materials.screen.emissive.copy(SCREEN_NIGHT).lerp(SCREEN_DAY, SURFACE_UNIFORMS.uDay.value);
       post.render(rig.effective, time);
+    },
+    async compileObject(obj) {
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(post.sceneTarget);   // 프로그램 키는 지금 대상에서 정해진다(compile 과 같은 이유)
+      const ready = renderer.compileAsync(obj, camera, scene);
+      renderer.setRenderTarget(prev);
+      await ready;
     },
     async compile() {
       // 타일 텍스처가 늦게 오면 그때 셰이더가 다시 만들어진다(컷 도중 멈춤) → 받을 때까지(최대 5초) 기다린다

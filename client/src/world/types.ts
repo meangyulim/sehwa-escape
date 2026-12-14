@@ -18,7 +18,8 @@ export interface World {
   readonly floorId: FloorId;
   /** 현재 층 바닥 높이 */
   readonly floorY: number;
-  /** 층을 바꾼다. 처음 가는 층은 이때 만든다(느리다 — 로딩 중에 부를 것) */
+  /** 층을 바꾼다. 지금 층 ±1 은 update 가 프레임마다 조금씩 미리 지어 두므로 즉시 바뀐다(T5-33). 그 밖의 층(잡혀서 옮겨질 때 등)은
+   *  이때 한 번에 짓는다(느리다 — 검은 화면·컷 중에 부를 것). 지금 층 ±1 밖의 층은 버린다(최대 3층) */
   setFloor(id: FloorId): void;
   /** 퍼즐 소품 앞 자리(T4-2-2). key = `퍼즐id|방id`, 단서 소품은 `…|clue`. 현재 층에 없으면 null(방 안 어디서나 열림으로 본다) */
   puzzleSpot(key: string): { x: number; z: number; r: number } | null;

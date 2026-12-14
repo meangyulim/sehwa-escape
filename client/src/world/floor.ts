@@ -56,7 +56,6 @@ export interface FloorBuild {
 /** 바로 위·아래 층(계단이 이어지는지·반층 방이 층참을 갖는지 알기 위해) */
 export interface FloorNeighbors { up: FloorLayout | null; down: FloorLayout | null; /** 본관 북쪽 별도 건물(급식실·강당)의 발자국 — 모든 층 창밖에 보이는 큰 벽 */ mezz?: ReturnType<typeof mezzFootprint> }
 
-/** 층 하나를 조립한다(느림: 모든 청크를 한 번에 만든다). 갱신·가시성은 FloorWorld(floorWorld.ts)가 맡는다 */
 /** 창밖 풍경 땅판(y −0.02)에서 뺄 곳(T3-41): 1F·B1 계단 구덩이와 B1 띠창 채광정. 땅판이 1F 바닥 높이를 지나므로
  *  1F에서 B1로 내려가는 계단을 덮어 '평평한 어두운 바닥'으로 보이게 했고, B1 띠창 위를 막아 하늘·달을 가렸다 */
 export function groundHoles(floors: FloorLayout[]): { x0: number; x1: number; z0: number; z1: number }[] {
@@ -70,7 +69,15 @@ export function groundHoles(floors: FloorLayout[]): { x0: number; x1: number; z0
   return out;
 }
 
+/** 층 하나를 한 번에 조립한다(느림: 한 층 약 1초). 게임 중에는 buildFloorSteps 를 프레임마다 조금씩 돌린다(T5-33) */
 export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { up: null, down: null }): FloorBuild {
+  const it = buildFloorSteps(art, floor, nb);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+
+/** 층 조립을 잘게 나눈 것(T5-33): 방 하나·벽 한 토막·청크 병합 하나마다 yield 한다. 갱신·가시성은 FloorWorld(floorWorld.ts)가 맡는다.
+ *  yield 사이에 다른 층·게임이 돌아도 된다(이 층의 그룹은 끝날 때까지 장면에 붙지 않는다) */
+export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbors = { up: null, down: null }): Generator<void, FloorBuild, void> {
   const FY = floor.y;
   const M = art.materials as unknown as FloorCtx['M'];
   const group = new THREE.Group(); group.name = `floor-${floor.id}`;
@@ -137,6 +144,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const label = floor.id;
   const fi = FLOOR_ORDER.indexOf(floor.id);
   for (const r of floor.rooms) {
+    yield;
     const { x0, x1, z0, z1 } = r.rect;
     const ch = chunkAt((x0 + x1) / 2);
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -157,10 +165,12 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
     else buildSpecialRoom(ctx, ch, r);
   }
-  const mezz: MezzBuild[] = ctx.mezzRooms.map((r) => buildMezzRoom(ctx, r));
+  const mezz: MezzBuild[] = [];
+  for (const r of ctx.mezzRooms) { yield; mezz.push(buildMezzRoom(ctx, r)); }
   const hasStairAt = (f: FloorLayout | null, x: number): boolean => !!f && f.stairs.some((q) => Math.abs((q.x0 + q.x1) / 2 - x) < 0.01);
   const mezzAt = (f: FloorLayout | null, x: number): boolean => !!f && f.rooms.some((q) => q.dy !== undefined && q.doors.some((d) => d.pos.x > x - 1.5 && d.pos.x < x + 1.5));
   for (const s of floor.stairs) {
+    yield;
     const ch = chunkAt((s.x0 + s.x1) / 2), cxs = (s.x0 + s.x1) / 2;
     const info = makeStairInfo(s, hasStairAt(nb.up, cxs), hasStairAt(nb.down, cxs), mezzAt(floor, cxs), !mezzAt(nb.down, cxs));
     buildShaft(ctx, ch, info, label, FLOOR_ORDER[fi + 1] ?? '옥상', FLOOR_ORDER[fi - 1] ?? '', mezzAt(floor, cxs));
@@ -205,8 +215,10 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     for (const o of floor.objects) if (o.kind === 'door' && o.id.endsWith('-westlink')) vDoor(o.id, o.pos.x, o.pos.z, o.dir.x > 0 ? 1 : -1, false);
   }
 
+  yield;
   // ---- 복도 바닥·천장·형광등·유도등 ----
   for (const c of chunks) {
+    yield;
     const w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2;
     c.batch.add(is2F(ctx) ? 'floorCorr2' : 'floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));   // 2층: 회갈색 윤 타일(T5-17)
     c.batch.add('ceiling', at(box(w, 0.12, 3), cx, Y(CEIL_CORR) + 0.06, 0));
@@ -235,6 +247,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   // (1) 교실 쪽 복도 미닫이 창(문과 문 사이, 시트지 2/3) + 문 위 보 + 반 팻말
   const blindRig = ctx.blindWins;
   for (const r of floor.rooms) {
+    yield;
     const onSouth = Math.abs(r.rect.z0 - 1.5) < EPS, onNorth = Math.abs(r.rect.z1 + 1.5) < EPS;
     if (!onSouth && !onNorth) continue;
     const wallZ = onSouth ? 1.5 : -1.5, side: 1 | -1 = onSouth ? 1 : -1;
@@ -294,12 +307,14 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   }
   for (const s of floor.stairs) ctx.spill.push([(s.x0 + s.x1) / 2 - 1.1, (s.x0 + s.x1) / 2 + 1.1, -1.45, 0.3]);
   // 팻말 한 장짜리 글자 아틀라스
+  yield;
   buildSigns(ctx);
 
   // (2) 교실 바깥(남쪽) 창: 교실은 3개, 작은 방은 폭에 맞게. 창밖은 운동장
   const SOUTH_Z = WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH;
   const basement = floor.id === 'B1';   // B1: 창 없음. 예외 = 지구과학실험실 남벽 높은 띠창 하나(Q-7)
   for (const r of southRooms) {
+    yield;
     if (basement && r.id !== B1_STRIP_ROOM) continue;
     const w = r.rect.x1 - r.rect.x0;
     const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2);
@@ -355,6 +370,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   const exteriorN = subtractIv(northLine, northBacked);
   let boardNo = 0;
   for (const [a, bnd] of exteriorN) {
+    yield;
     if (bnd - a < 1.4 || floor.id === 'B1') continue;
     const runs: Iv[] = [];
     if (bnd - a >= 14) {
@@ -432,6 +448,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
       // 방·계단 경계에서 쪼갠다(높이가 달라지는 곳)
       const cuts = [a, ...breakList.filter((x) => x > a + EPS && x < bnd - EPS), bnd];
       for (let i = 0; i + 1 < cuts.length; i++) {
+        yield;
         const s0 = cuts[i]!, s1 = cuts[i + 1]!, mid = (s0 + s1) / 2;
         const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
         const ch = chunkAt(mid);
@@ -464,6 +481,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     }
   }
   for (const w of vSegs) {
+    yield;
     const z0 = Math.min(w.a.z, w.b.z), z1 = Math.max(w.a.z, w.b.z), x = w.a.x, mz = (z0 + z1) / 2;
     const H = hOf(ceilAt(x - 0.4, mz), ceilAt(x + 0.4, mz));
     const ch = chunkAt(x);
@@ -471,7 +489,8 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, wsSides([-1, 1], (sd) => [x + sd * 0.4, mz]), [], FY);
   }
   // 유리 칸막이(T3-42): 사무실 사이 벽
-  for (const r of floor.rooms) if (r.partition) buildPartition(ctx, chunkAt(r.partition.x + 0.1), r);
+  for (const r of floor.rooms) if (r.partition) { yield; buildPartition(ctx, chunkAt(r.partition.x + 0.1), r); }
+  yield;
 
   // ---- 건물 바깥면: 바닥 아래·창 아래 벽돌(창으로 내려다볼 때 보이는 외벽) + 돌출부 ----
   for (const [a, bnd] of exteriorN) {
@@ -509,6 +528,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
     if (!has) chunkAt(x).batch.add('wall', at(box(T, CEIL_CORR, 3.2), x, Y(CEIL_CORR / 2), 0));
   }
 
+  yield;
   // ---- 2층 복도 살림(T5-17) ----
   if (is2F(ctx)) {
     const hold = floor.rooms.find((r) => isHoldRoom(r.id));
@@ -519,6 +539,7 @@ export function buildFloor(art: Art, floor: FloorLayout, nb: FloorNeighbors = { 
   // ---- 병합: 청크 묶음 ----
   const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal', 'stall', 'lacquer'];
   for (const c of chunks) {
+    yield;
     const mats = Object.assign(Object.create(M) as Record<string, THREE.Material>, { propsNS: M.props });   // propsNS = 그림자 없는 소품(블라인드 살). 펼치기 대신 프로토타입: 재질 묶음이 Proxy여도(tools/footprints) 키를 잃지 않게
     const g = c.batch.build(mats, { cast });
     c.innerGroup.add(c.inner.build(mats, { cast }), c.hi, c.lo);
