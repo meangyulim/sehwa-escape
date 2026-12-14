@@ -11,7 +11,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 
 /** partition (T3-42): 남쪽 줄에서 바로 동쪽 이웃 `to` 와의 사이 벽을 사무실 유리 칸막이로 하고, 그 벽에 방-방 문 하나를
  *  복도 쪽 벽에서 방 깊이의 v 비율(0..1) 자리에 낸다. 문은 양쪽 방이 같이 쓴다(별동 방-방 문과 같은 방식). */
-export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end'; partition?: { to: string; v: number } }
+export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end'; partition?: { to: string; v: number }; /** T5-21b: 복도 쪽 문 door(1부터, 문 id `<방>-door<N>`)만 폭 widthM 으로 넓힌다 */ wideDoor?: { door: number; widthM: number } }
 /** 반층 방(P-10, T3-0). 그 층(아래층)과 바로 위층 사이 계단참(아래층 + LAYOUT.MEZZ_DY)에서 북쪽으로 들어가는 별도 건물 안의 방.
  *  stairIndex = stairs.xRatio 의 index(그 계단이 아래층·위층 모두에 있어야 한다). 방은 계단 중심 x + dxM 을 중심으로
  *  폭 widthM(동서)·깊이 depthM(남북), 남벽 = 계단실 뒷벽 줄. 문 doors 개(기본 2)는 남벽의 계단참 구간에 고르게. */
@@ -27,7 +27,7 @@ export interface BuildingDef {
   };
   annex?: { widthM: number };                                       // 서쪽 별동(회색 건물, 1층만 복도 없음) 폭. zone='annex' 방이 서쪽부터 이 폭을 채운다
   /** 엘리베이터(Q-2, T3-0, T3-35): 북쪽 줄, xRatio 의 nextToStair 번째 계단 바로 서쪽에 붙는 폭 widthM 칸. 부분 층이 아닌 모든 층의 같은 x 에 type 'elevator' 방(id `<층 소문자>-elev`)으로 놓는다 */
-  elevator?: { nextToStair: number; widthM: number };
+  elevator?: { nextToStair: number; widthM: number; /** T5-22: 계단 서쪽 벽에서 더 서쪽으로 띄우는 거리(m). 없으면 0 */ gapM?: number };
   /** 서쪽 끝 잠긴 연결문(세하고 쪽, T3-0). 그 층 서쪽 벽(x=0)에 'locked' 문 사물(id `<층 소문자>-westlink`)만 둔다. 지나갈 수 없다 */
   westLink?: { floors: FloorId[] };
   holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 3단계부터 2f-main-office(P-24)
@@ -38,7 +38,8 @@ export interface BuildingDef {
   hideCapacity?: Partial<Record<RoomType, number>>;
 }
 
-export interface Door { roomId: string; pos: Vec2; isExit: boolean }
+/** width: 이 문만 다른 폭(m, T5-21b). 없으면 WORLD.DOOR_W */
+export interface Door { roomId: string; pos: Vec2; isExit: boolean; width?: number }
 /** capacity = 이 은신처에 같이 숨을 수 있는 인원(BuildingDef.hideCapacity, 기본 1). 조가 달라도 같이 숨는다 */
 export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number }
 
@@ -51,7 +52,7 @@ export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'lower' | 'raise' | 'p
 /** 배치된 사물 하나. id 는 건물 전체에서 유일. roomId 는 방 id, 복도에 붙은 사물(서쪽 연결문)은 'corridor'. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
  *  dir: 사물이 보는 방향의 단위 벡터 — 벽 사물(문·스위치·블라인드·전자칠판·분필)은 벽에서 방 안쪽,
  *  엘리베이터 호출 버튼은 벽에서 복도 쪽, 의자는 앉은 학생이 보는 쪽(칠판). 문의 문짝은 dir 에 수직, 폭 WORLD.DOOR_W. */
-export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState }
+export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState; /** 문짝 폭(m). 없으면 OBJ[kind].span */ span?: number }
 /** 교실 한 좌석. row 0 = 칠판 쪽 첫 행, col 0 = z 가 작은 쪽(북쪽; 남쪽 줄 교실이면 복도 쪽) 첫 열. */
 export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 /** dy: 그 층 바닥에서 잰 높이(T3-10). 계단참 ±LAYOUT.MEZZ_DY(아래층 소속 층참 +, 위층 소속 −), 계단 U +MEZZ_DY/2·D −MEZZ_DY/2,

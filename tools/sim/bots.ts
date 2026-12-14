@@ -124,7 +124,7 @@ function escapeRoute(b: Bot, threat: Vec2, random: () => number, chase: number) 
     const toNear = route(p, near);   // around furniture (T3-52)
     const length = pathLength(p, toNear) + distance(near, d.pos);
     if (!arrivesFirst(b, threat, d.pos, length, chase)) continue;
-    const dx = WORLD.DOOR_W / 2 + PLAYER.RADIUS;
+    const dx = (d.span ?? WORLD.DOOR_W) / 2 + PLAYER.RADIUS;
     const turn = { x: far.x + (far.x < threat.x ? -dx : dx), z: far.z };
     const path = [...toNear, far];
     if (!segmentsBlock(floor.walls, far, turn)) path.push(turn);

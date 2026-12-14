@@ -350,14 +350,23 @@ describe('elevator (Q-2, T3-0)', () => {
       xs.push((r.rect.x0 + r.rect.x1) / 2);
       const d = r.doors[0]!;
       expect(d.pos.z).toBeCloseTo(-WORLD.CORRIDOR_HALF);
-      const st = f.stairs.find((q) => q.z1 < 0 && Math.abs(q.x0 - r.rect.x1) < 1e-6);
-      expect(st, `${f.id} central stair touches the elevator`).toBeTruthy();
+      const gap = (building as { elevator: { gapM?: number } }).elevator.gapM ?? 0;   // T5-22: 계단에서 방 두 칸(gapM) 서쪽
+      const st = f.stairs.find((q) => q.z1 < 0 && Math.abs(q.x0 - gap - r.rect.x1) < 1e-6);
+      expect(st, `${f.id} central stair is gapM east of the elevator`).toBeTruthy();
       expect(segmentsBlock(f.walls, { x: d.pos.x, z: 0 }, roomCenter(r))).toBe(true);
       expect(layout.nav.some((n) => n.floor === f.id && n.pos.x > r.rect.x0 && n.pos.x < r.rect.x1 && n.pos.z < -WORLD.CORRIDOR_HALF)).toBe(false);
     }
     for (const x of xs) expect(x).toBeCloseTo(xs[0]!);
+    // T5-22: 2층 북쪽 줄 서→동 = 엘리베이터 | 평가관리실 | 교무자료실 | 중앙계단 | 남교사 화장실
+    const f2 = layout.floors.find((f) => f.id === '2F')!;
+    const row = ['2f-elev', '2f-exam', '2f-teach-data', '2f-wc-m'].map((id) => getRoom(layout, id)!.rect);
+    for (let i = 0; i + 1 < row.length; i++) expect(row[i]!.x1, `2F north order ${i}`).toBeLessThanOrEqual(row[i + 1]!.x0 + 1e-6);
+    const st2 = f2.stairs.find((q) => q.z1 < 0 && q.x0 > row[2]!.x1 - 1e-6 && q.x0 < row[3]!.x0 + 1e-6)!;
+    expect(st2).toBeTruthy();
+    expect(row[2]!.x1).toBeCloseTo(st2.x0);
+    expect(row[3]!.x0).toBeCloseTo(st2.x1);
     const e4 = getRoom(layout, '4f-elev')!;   // T3-67: 중앙계단이 3학년부 교무실 정면으로 옮겨져 엘리베이터는 3학년부 서쪽 이웃 2-7 맞은편(복도 건너), 2-7 중심에서 6m 안
-    expect(Math.abs((e4.rect.x0 + e4.rect.x1) / 2 - (getRoom(layout, '2-7')!.rect.x0 + getRoom(layout, '2-7')!.rect.x1) / 2)).toBeLessThan(6);
+    expect(Math.abs((e4.rect.x0 + e4.rect.x1) / 2 - (getRoom(layout, '2-7')!.rect.x0 + getRoom(layout, '2-7')!.rect.x1) / 2)).toBeLessThan(9);   // T5-22: 엘리베이터가 방 두 칸 서쪽으로 옮겨 6m→9m
   });
 });
 
@@ -430,5 +439,22 @@ describe('T3-10 계단·반층', () => {
     expect(p[1]!.dy).toBeCloseTo(DY);   // 3층 소속 위 층참(3~4층)
     const q = findPath(layout, { floor: '3F', pos: { x: g.cx, z: g.zLandNode }, dy: -DY }, { floor: '2F', pos: { x: 40, z: 0 } })!;
     expect(q.every((pt) => pt.floor !== '4F')).toBe(true);
+  });
+});
+
+describe('T5-21b wide office entrance', () => {
+  it('2f-main-office-door2 is 1.6m: open 0.2m from each edge, closed 1.0m beyond the centre-line gap; other doors stay 1.0m', () => {
+    const f = layout.floors.find((q) => q.id === '2F')!;
+    const room = getRoom(layout, '2f-main-office')!;
+    const d = room.doors[1]!, d1 = room.doors[0]!;
+    expect(d.width).toBe(1.6);
+    expect(d1.width).toBeUndefined();
+    const z0 = d.pos.z - 0.5, z1 = d.pos.z + 0.5;   // 복도 쪽 / 방 안쪽
+    for (const dx of [-0.6, 0.6, -0.8 + 0.2, 0.8 - 0.2]) expect(segmentsBlock(f.walls, { x: d.pos.x + dx, z: -0.5 + (d.pos.z > 0 ? 0 : 0) + 0 }, { x: d.pos.x + dx, z: d.pos.z + 0.5 }), `edge ${dx}`).toBe(false);
+    for (const dx of [-0.85, 0.85]) expect(segmentsBlock(f.walls, { x: d.pos.x + dx, z: d.pos.z - 0.5 }, { x: d.pos.x + dx, z: d.pos.z + 0.5 }), `outside ${dx}`).toBe(true);
+    expect(z1 - z0).toBeCloseTo(1);
+    const obj = f.objects.find((o) => o.id === '2f-main-office-door2')!;
+    expect(obj.span).toBe(1.6);
+    expect(f.objects.find((o) => o.id === '2f-main-office-door1')!.span).toBeUndefined();
   });
 });

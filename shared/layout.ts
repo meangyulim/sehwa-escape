@@ -214,13 +214,13 @@ function annexWidth(def: BuildingDef, fd: FloorDef): number {
   return sw * (fd.partial ? LAYOUT.ROOM_UNIT_W : WORLD.L / all);
 }
 
-/** 엘리베이터 칸(T3-35): 북쪽 줄, 중앙계단(stairIndex)의 바로 서쪽에 붙는다. 그 계단이 이어진 부분 층이 아닌 층에만 있다. 모든 층 같은 x */
+/** 엘리베이터 칸(T3-35·T5-22): 북쪽 줄, 중앙계단(stairIndex)의 서쪽 gapM(없으면 0 = 바로 옆) 떨어진 곳. 그 계단이 이어진 부분 층이 아닌 층에만 있다. 모든 층 같은 x */
 function elevatorRect(def: BuildingDef, fd: FloorDef, plans: StairPlan[]): Rect | null {
   const e = def.elevator;
   if (!e || fd.partial) return null;
   const p = plans.find((q) => q.idx === e.nextToStair);
   if (!p || p.south) return null;
-  const x1 = p.x - LAYOUT.STAIR_W / 2;
+  const x1 = p.x - LAYOUT.STAIR_W / 2 - (e.gapM ?? 0);
   return { x0: x1 - e.widthM, x1, z0: Z_NORTH_BACK, z1: Z_NORTH_WALL };
 }
 
@@ -309,6 +309,8 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     const w = r.rect.x1 - r.rect.x0;
     const fracs = w < LAYOUT.SMALL_ROOM_W ? [0.5] : LAYOUT.DOOR_FRAC;
     for (const f of fracs) r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w * f, z: Z_SOUTH_WALL }, isExit: false });
+    const wd = fd.south.find((q) => q.id === r.id)?.wideDoor;   // T5-21b
+    if (wd) { const d = r.doors[wd.door - 1]; if (d) d.width = wd.widthM; }
     if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w / 2, z: Z_SOUTH_BACK }, isExit: true });
     if (insideHalls.has(r.id)) r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z: SIDE_DOOR_Z }, isExit: false });   // 홀 → 계단
   }
@@ -338,7 +340,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   // 본관 복도 남·북 벽 (문·계단 개구부 제외)
   walls.push(...hLineWithGaps(Z_SOUTH_WALL, A, ext,
     [...mainRooms.filter((r) => r.type !== 'elevator')   // 엘리베이터 문은 늘 닫혀 있다(Q-2): 벽을 막아 둔다
-      .flatMap((r) => r.doors.filter((d) => d.pos.z === Z_SOUTH_WALL).map((d) => ({ c: d.pos.x, w: dw }))),
+      .flatMap((r) => r.doors.filter((d) => d.pos.z === Z_SOUTH_WALL).map((d) => ({ c: d.pos.x, w: d.width ?? dw }))),
       ...southStairs.map((s) => openGap((s.x0 + s.x1) / 2))]));
   walls.push(...hLineWithGaps(Z_NORTH_WALL, A, ext, [
     ...northRooms.map((r) => ({ c: r.doors[0]!.pos.x, w: dw })),
@@ -490,6 +492,7 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
       if (seenDoor.has(key)) return;
       seenDoor.add(key);
       put(`${r.id}-door${i + 1}`, 'door', r.id, d.pos, inwardOf(r, d.pos), r.type === 'locked' ? 'locked' : undefined);
+      if (d.width) out[out.length - 1]!.span = d.width;
     });
     // 전등 스위치: 첫 문 옆 벽, 방 가운데 쪽으로 SWITCH_OFF
     const d0 = doors[0];

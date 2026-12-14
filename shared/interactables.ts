@@ -106,8 +106,8 @@ export function isTrace(def: InteractableDef, state: ObjState): boolean {
 
 /** 시야를 막는 판(문짝): pos 중심, dir 에 수직, 폭 span */
 export function panelSegment(def: InteractableDef): Segment | null {
-  const span = OBJ[def.kind].span;
-  if (!span) return null;
+  const span = def.span ?? OBJ[def.kind].span;
+  if (!span || !OBJ[def.kind].span) return null;
   const h = span / 2, tx = -def.dir.z, tz = def.dir.x;
   return { a: { x: def.pos.x - tx * h, z: def.pos.z - tz * h }, b: { x: def.pos.x + tx * h, z: def.pos.z + tz * h } };
 }

@@ -142,7 +142,7 @@ describe('sight through furniture (T3-52 ②: low furniture is see-through, hidi
 // T3-10 ⑤: 서버 틱이 길찾기로 튀지 않게 — 못 가는 칸 쌍은 연결 덩어리로 바로 거르고, 층 격자는 시작 때 미리 만든다
 describe('furniture path cost guards (T3-10 ⑤)', () => {
   const hub = hubOf(LAYOUT, '3F');
-  const elev = { x: 75.7, z: -6 };   // 3층 엘리베이터 칸 안(사방이 벽 — 교무부장님은 들어가지 않는다)
+  const elev = { x: 61.7, z: -6 };   // 3층 엘리베이터 칸 안(사방이 벽 — 교무부장님은 들어가지 않는다)
   it('reachability: corridor ↔ classroom yes, corridor ↔ walled elevator car no', () => {
     const room = LAYOUT.floors.find((f) => f.id === '3F')!.rooms.find((r) => r.type === 'classroom')!;
     expect(furnitureReachable(LAYOUT, '3F', hub.pos, { x: (room.rect.x0 + room.rect.x1) / 2, z: room.rect.z1 - 0.6 })).toBe(true);
