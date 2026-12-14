@@ -19,6 +19,7 @@ import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg,
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
+import { trackLevel } from './stairs';
 import { lobbyStyle, mirrorStyle, spotLineIndex, styleCount, styleScore, wipeDone, wipedStyle, wipePosture } from './style';
 import { createWorld, diffs, interact, resetWorld, setState, stepWorld, type ObjWorld } from './world';
 
@@ -41,6 +42,7 @@ export interface Player {
   id: number; name: string; team: number; state: PState; style: number; token: string;
   sess: Session | null;
   f: FloorId; x: number; z: number; yaw: number; run: boolean; crouch: boolean;
+  lvl: number;                                           // 그 층 바닥에서 잰 발 높이(계단실 위·아래 층참을 가른다, T5-31). pose 마다 trackLevel
   move: MoveState; correctedAt: number;
   chalk: string | null;                                  // 들고 있는 분필 사물 id(재접속 때 loot 로 다시 알린다)
   lastLand: number;
@@ -256,7 +258,7 @@ export class Room {
     const spot = lobby ? this.spawnSpot(SRV.LOBBY_FLOOR, id) : this.restSpot(team, desk, id);
     const p: Player = {
       id, name, team, state: 'free', style: 0, token, sess: null,
-      f: spot.f, x: spot.x, z: spot.z, yaw: spot.yaw, run: false, crouch: false,
+      f: spot.f, x: spot.x, z: spot.z, yaw: spot.yaw, run: false, crouch: false, lvl: 0,
       move: freshMove(spot.f, spot.x, spot.z, now), correctedAt: -Infinity,
       chalk: null, lastLand: -Infinity, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
@@ -369,6 +371,7 @@ export class Room {
     const stuck = now < p.eatingUntil && (m.f !== e.f || Math.hypot(m.x - e.x, m.z - e.z) > SRV.EAT_DRIFT);   // 간식 먹는 동안은 제자리
     if (v.ok && !stuck) {
       const moved = Math.hypot(m.x - p.x, m.z - p.z);
+      p.lvl = trackLevel(LAYOUT, p.f, p.lvl, m.f, { x: m.x, z: m.z });
       p.move = v.next; p.f = m.f; p.x = m.x; p.z = m.z; p.yaw = m.yaw;
       p.run = v.posture === 'run'; p.crouch = v.posture === 'crouch';   // 조용한 자세라면서 빠르면 서버는 달리기로 본다
       if (p.state === 'hidden') {   // 은신처에서 손 닿는 거리 밖·벽 너머로 나가거나 많이 움직이면 나온 것으로 본다
@@ -1241,7 +1244,7 @@ export class Room {
   }
 
   chaserPlayer(p: Player, now: number): ChaserPlayer {
-    const c: ChaserPlayer = { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
+    const c: ChaserPlayer = { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, lvl: p.lvl, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
     if (p.state === 'hidden' && p.hideSpot) { c.hide = p.hideSpot; c.hideAt = p.hideAt; }
     if (p.style & STYLE_MASK) c.style = p.style & STYLE_MASK;   // 멋 부린 학생은 더 멀리서 보인다(T4-7)
     return c;
@@ -1262,6 +1265,7 @@ export class Room {
 
   /** 서버가 위치를 정한다(시작 좌석·졸음 이동·T2-3 잡힘/풀려남). 연결돼 있으면 correct 를 보낸다. */
   place(p: Player, s: Spot, why: 'spawn' | 'caught' | 'release', now: number): void {
+    p.lvl = trackLevel(LAYOUT, s.f, 0, s.f, { x: s.x, z: s.z });
     p.f = s.f; p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.run = false; p.crouch = false;
     p.move = freshMove(s.f, s.x, s.z, now); p.correctedAt = now; p.anchor = { ...s };
     this.send(p.sess, { t: 'correct', f: s.f, x: s.x, z: s.z, yaw: s.yaw, why });

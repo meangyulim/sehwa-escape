@@ -36,6 +36,7 @@ import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, pointLevel, ro
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, InteractableDef, Layout, NavNode, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { detour, furnitureBlocksSight } from './furniture';
+import { CATCH_DY, SEE_DY, inStairs, sameSpace, stairRelabel, type Body } from './stairs';
 import { styleSight } from './style';
 
 export type ChaserMode = keyof typeof CHASER_STATE;
@@ -54,6 +55,7 @@ export interface ChaserPlayer {
   hide?: string;             // 숨은 은신처 id(state hidden 일 때, T3-69)
   hideAt?: number;           // 그 은신처에 들어간 시각(아무 시계, 클수록 늦게 들어옴) — 수색 열기에서 '가장 늦게 들어온 학생'
   style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋 항목 하나당 이 학생에 대한 시야 거리 +STYLE.SIGHT_PER_ITEM
+  lvl?: number;              // 그 층 바닥에서 잰 발 높이(서버 Room 이 따라감, T5-31). 계단실 위·아래 층참을 가른다. 없으면 자리로 짐작
 }
 export interface ChaserNoise { floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }   // by = 소리 낸 플레이어 id(사물·엘리베이터 등은 생략)
 export interface ChaserInput {
@@ -276,9 +278,16 @@ function inFov(s: ChaserState, p: Vec2): boolean {
   return Math.abs(wrap(Math.atan2(dz, dx) - s.yaw)) <= (s.tune.FOV_DEG * Math.PI) / 360;
 }
 
+/** 시야·잡기용 교무부장님 몸(층·자리·발 높이 힌트) */
+const me = (s: ChaserState): Body => ({ floor: s.floor, pos: s.pos, lvl: s.lvl });
+/** 본 학생 자리를 길 목표로. 계단실 안이면 발 높이(dy)를 실어 위·아래 층참을 가른다(T5-31) */
+function seenPoint(layout: Layout, p: ChaserPlayer): PathPoint {
+  return p.lvl !== undefined && inStairs(layout, p.floor, p.pos) ? { floor: p.floor, pos: { ...p.pos }, dy: p.lvl } : { floor: p.floor, pos: { ...p.pos } };
+}
+
 /** 원뿔 시야(FOV_DEG, SIGHT + 멋 보정) + 벽·닫힌 문 가림 + 창 엿보기. 숨은 사람은 보이지 않는다 — 숨는 걸 봤으면 와서 열고(T3-69 ①), 수색 중 한 곳을 연다(②) */
 function sees(s: ChaserState, p: ChaserPlayer, v: View): boolean {
-  if (p.floor !== s.floor || p.state !== 'free') return false;
+  if (p.state !== 'free' || !sameSpace(v.layout, me(s), p, SEE_DY)) return false;   // 계단실은 층 라벨 경계 양쪽·발 높이로(T5-31)
   if (dist(s.pos, p.pos) > styleSight(s.tune.SIGHT, p.style ?? 0) || !inFov(s, p.pos)) return false;   // 멋 부린 학생은 더 멀리서 보인다(T4-7)
   if (furnitureBlocksSight(v.layout, v.fl.id, s.pos, p.pos)) return false;   // 키 큰 가구(T3-52) — 창 엿보기로도 못 본다
   if (!segmentsBlock(v.walls, s.pos, p.pos)) return true;
@@ -347,7 +356,7 @@ function enterPatrol(s: ChaserState): void {
 }
 
 const faceTo = (s: ChaserState, p: ChaserPlayer): void => {
-  if (p.floor === s.floor && dist(s.pos, p.pos) > EPS) s.yaw = Math.atan2(p.pos.z - s.pos.z, p.pos.x - s.pos.x);
+  if (Math.abs(FLOOR_INDEX[p.floor] - FLOOR_INDEX[s.floor]) <= 1 && dist(s.pos, p.pos) > EPS) s.yaw = Math.atan2(p.pos.z - s.pos.z, p.pos.x - s.pos.x);
 };
 
 const go = (to: PathPoint, fast: boolean, ifIn?: string): Extract<ChaserTask, { k: 'go' }> =>
@@ -710,6 +719,15 @@ function doGo(s: ChaserState, task: Extract<ChaserTask, { k: 'go' }>, layout: La
     }
     if (step > EPS) s.yaw = Math.atan2(nxt.z - s.pos.z, nxt.x - s.pos.x);
     s.pos = nxt; budget -= step;
+    if (step < d - EPS) {
+      // 계단 구역 경계를 넘었다 → 클라와 같은 자리에서 층 라벨을 바꾸고(높이는 새 층 기준으로), 계단실 안 발 높이를 따라간다(T5-31)
+      if (wp.floor !== s.floor && stairRelabel(layout, s.floor, s.pos, wp)) {
+        s.lvl += getFloor(layout, s.floor).y - getFloor(layout, wp.floor).y;
+        s.floor = wp.floor;
+      }
+      const l = pointLevel(layout, s.floor, s.pos, s.lvl);
+      if (!Number.isNaN(l)) s.lvl = l;
+    }
     if (step >= d - EPS) {
       s.pos = { ...wp.pos }; s.floor = wp.floor; task.path.shift();
       const l = wp.dy ?? pointLevel(layout, wp.floor, wp.pos, s.lvl);   // 높이를 모르는 점(겹친 층참)은 직전 높이를 그대로
@@ -853,7 +871,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const hid = new Set(inp.hid ?? []);
   const vis: ChaserPlayer[] = [];
   for (const p of inp.players) {
-    if (p.floor !== s.floor || !targetable(s, p)) continue;
+    if (!targetable(s, p)) continue;
     const justHid = p.state === 'hidden' && hid.has(p.id);
     if (!sees(s, justHid ? { ...p, state: 'free' } : p, v)) continue;
     s.seenAt[p.id] = s.t;
@@ -867,7 +885,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   //      끝나면 그 학생을 쫓는 CHASE 로 넘겨 아래 1)이 판정한다 — 그새 사라졌으면 마지막 본 곳으로 수색(lost)
   if (s.spot) {
     const p = inp.players.find((q) => q.id === s.spot!.id);
-    if (p && vis.includes(p)) { s.lastSeen = { floor: p.floor, pos: { ...p.pos } }; faceTo(s, p); }
+    if (p && vis.includes(p)) { s.lastSeen = seenPoint(inp.layout, p); faceTo(s, p); }
     s.spot.left -= dt;
     if (s.spot.left > EPS) { s.stuckS = 0; return { state: s, events: ev }; }
     s.mode = 'CHASE'; s.target = s.spot.id; s.spot = null; s.lure = null; s.searchLeft = null; s.suspectAt = null;
@@ -880,9 +898,10 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   // 1) 시야: 쫓던 대상이 보이면 계속, 아니면 보이는 가장 가까운 대상
   let seen: ChaserPlayer | null = null;
   if (!opening && s.mode === 'CHASE' && s.target !== null) seen = vis.find((p) => p.id === s.target) ?? null;
-  if (!opening && !seen && s.leaving !== s.floor) {
+  if (!opening && !seen) {
     let bestD = Infinity;
     for (const p of vis) {
+      if (s.leaving === s.floor && p.floor === s.floor) continue;   // 떠나는 층 학생은 두고 간다. 계단실에서 가는 층 쪽(층 라벨이 다른) 학생은 본다(T5-31)
       const d = dist(s.pos, p.pos);
       if (d < bestD) { seen = p; bestD = d; }
     }
@@ -897,13 +916,13 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
     // 모퉁이에서 시야가 끊겼다 이어질 때마다 멈추면 들락날락으로 끝없이 묶어 둘 수 있다
     if (s.mode !== 'CHASE' && s.tune.SPOT_PAUSE_S > EPS && !(s.mode === 'SEARCH' && s.target === seen.id)) {
       s.mode = 'SUSPECT'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null; s.lure = null; s.tasks = [];
-      s.lastSeen = { floor: seen.floor, pos: { ...seen.pos } };
+      s.lastSeen = seenPoint(inp.layout, seen);
       s.spot = { id: seen.id, left: s.tune.SPOT_PAUSE_S };
       faceTo(s, seen); s.stuckS = 0;
       return { state: s, events: ev };
     }
     s.mode = 'CHASE'; s.target = seen.id; s.searchLeft = null; s.suspectAt = null; s.lure = null;
-    s.lastSeen = { floor: seen.floor, pos: { ...seen.pos } };
+    s.lastSeen = seenPoint(inp.layout, seen);
     s.chaseS += dt;
     if (s.chaseS >= s.tune.MAX_CHASE_SAME_S - EPS) {            // 공정성: 같은 대상 20초 → 포기
       s.ignore[seen.id] = s.t + CHASER.GIVE_UP_IGNORE_S;
@@ -945,7 +964,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   // 4) 잡기: 1.2m 안 + 벽·창·닫힌 문·키 큰 가구에 가리지 않음(이번 틱 이동·문 열기 반영, 창 엿보기 없음)
   if (s.mode === 'CHASE' && s.target !== null) {
     const p = inp.players.find((q) => q.id === s.target);
-    if (p && p.floor === s.floor && p.state === 'free' && targetable(s, p) && dist(s.pos, p.pos) <= s.tune.CATCH_DIST
+    if (p && p.state === 'free' && targetable(s, p) && dist(s.pos, p.pos) <= s.tune.CATCH_DIST && sameSpace(inp.layout, me(s), p, CATCH_DY)
       && !segmentsBlock(makeView(inp.layout, s.floor, withEvents(objs, ev)).walls, s.pos, p.pos)
       && !furnitureBlocksSight(inp.layout, s.floor, s.pos, p.pos)) {
       ev.push({ t: 'caught', id: p.id }, { t: 'say', key: 'caught' });
