@@ -72,7 +72,7 @@
   - **12/13 선생님 결정(고정): Astra는 소재 만들기만** — 이미지 생성, 무료 소리 찾기·듣고 고르기·청취 검수. 그것을 게임에 넣고 꾸미고 짜는 일은 Claude가 한다(ui = client-dev, tools = qa-runner, 화면이 바뀌는 일은 art-director가 주도하거나 캡처로 승인). Gemini는 검수(Neon: 캡처·한국어, Carbon: 독립 코드 리뷰). 12/14 선생님: 글 고치기(data/ 문구 받아 적기·쓰기)도 Neon. 아래 구역표의 ui·tools 1순위는 이 결정으로 Claude가 된다.
   - 네트워크가 필요하면 `-c sandbox_workspace_write.network_access=true`. 긴 작업 모드(Persistent)는 쓰지 않는다(P-20). 예비 기획자로 쓸 때도 같은 명령(추론 high).
   - 확인: `codex.cmd debug models` 1순위 `gpt-6.3-astra`, `exec -m gpt-6.3-astra` 응답 정상(12/12).
-- **Antigravity Neon** (agy 1.5.27): `agy -p "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해." --model gemini-4-neon-high --mode auto` — 한국어 콘텐츠 작성·화면/문장 검수. agy는 `%LOCALAPPDATA%\Microsoft\WinGet\Links`를 PATH에 더해 부른다.
+- **Antigravity Neon** (agy 1.5.30, 12/14 확인: 글 읽기·쓰기·이미지 읽기 정상): `agy -p "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해." --model gemini-4-neon-high --mode auto` — 한국어 콘텐츠 작성·화면/문장 검수. agy는 `%LOCALAPPDATA%\Microsoft\WinGet\Links`를 PATH에 더해 부른다. 첫 호출에서 `NOT_FOUND (code 404)`로 바로 끝나면 서버 쪽 일시 오류(12/14 한 번, 같은 명령이 40분 뒤 정상) — 1분 뒤 한 번만 다시 부르고, 또 나면 `agy models`로 모델 이름을 확인한다. 저장소 밖 폴더의 파일(예: 사진)은 `--add-dir <폴더>`로 읽게 한다.
 - **Antigravity Carbon**: 같은 명령에 `--model gemini-4-carbon-high`(Carbon은 high가 최상위) — 서버·계약 코드 독립 리뷰, 두 번 실패한 버그 진단. 단계당 1회. 응답 확인(12/12).
   - agy 비대화형은 명령 실행 권한이 없다 → 파일 읽기·쓰기만으로 끝나는 일만. Hydrogen·Orchestrator 금지. `--dangerously-skip-permissions` 금지.
 
