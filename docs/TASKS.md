@@ -872,7 +872,7 @@
   T5-21로 교무실 입구(2f-main-office-door2)가 보이기에는 1.6m 열리는데 layout의 문 폭은 1.0m라 양옆 0.3m가 보이지 않는 벽. 이 문만 1.6m로(layout·충돌·문 열림 판정·교무부장님 길·시야·잡힌 학생 이동). 다른 문은 그대로. 완료 = 열린 문 양 끝 0.2m 지점을 걸어서 통과하는 확인, collide·hide·walkthrough·typecheck·vitest·lint, footprints 다시.
   결과(12/14): 이 문만 1.6m — building.json 교무실 `wideDoor:{door:2,widthM:1.6}` → layout Door.width·문 사물 span(벽 구멍·충돌·시야 판·교무부장님 문 판정·봇 회피 폭이 같은 값을 씀), 다른 문 1.0m 그대로. 테스트: 문 중심 ±0.6·±0.6(양 끝 0.2m 안) 통과, ±0.85 막힘. footprints 변화 없음, collide·hide·walkthrough·typecheck·vitest 452·lint 통과. 눈 확인 캡처는 미촬영.
 
-### 선생님 실기 제보 3차 묶음 (12/14 밤) — **승인 대기** (선생님: 사진을 먼저 보내고 그 뒤 계획 확정·승인. 12/14 밤 총괄이 승인으로 잘못 읽고 시작했다가 바로 멈춤, 변경 없음). 기획 판단 원문 = PLANNING_INBOX P-29
+### 선생님 실기 제보 3차 묶음 (12/14 밤) — **승인됨** (12/14 밤 선생님 '오케이' — 사진을 다 받은 뒤 정리한 계획. 물결 1 진행 중). 기획 판단 원문 = PLANNING_INBOX P-29
 **선생님 답 (12/14 밤, 승인은 아님)**: 리허설 = 물결 1이 끝나는 대로 · 학생 기기에 아이폰·아이패드 섞임 → T5-29는 물결 1, WebKit 시험 브라우저(약 70MB) 내려받기 승인 · 실기 때 틴트를 켰는데 닦는 동작이 안 보임 = 고장 → T5-28 중 '지금 규칙의 닦기가 보이게'(①)만 물결 1로 당김, 귀걸이 빼기·새 규칙(②)은 물결 2 · 글 고치기 = Gemini Neon(HANDOFF H-39) · 분실물 상자 = 추천안(유지, 버튼 "분실물 상자 열어 보기") · 필요한 사진은 선생님이 찍어 오심(REVIEW_QUEUE R-13, 오면 SPACES에 글로만).
 - **물결 1안 (리허설 전, 사진 받은 뒤 승인되면)**: (A) server-dev T5-31 ∥ (B) Neon H-39 = T5-26·T5-27·T5-32 글자 ∥ (C) world-builder T5-35(점검은 표 한 장) → (D) client-dev T5-32 + T5-29 + T5-28① → (E) integrator T5-33(리허설 기준 멈춤 0.3초 이하, 미리 짓기 + 직전 층 남기기 먼저) → 검증 한 번(typecheck·vitest·fullrun·sim 쉬움) → push·Pages·집 서버·아티팩트 → 선생님 실기 → 리허설(R-9 숫자 셋).
 - **물결 2 (리허설 뒤, 계획 다시 보여 드리고 승인)**: T5-24(world-builder + client-dev chalk.ts) → T5-25(client-dev, 비행은 본인 화면만·서버 신호 없음) → T5-34 + T5-28②(server-dev → client-dev → sim, 지표 P-29 ③).
