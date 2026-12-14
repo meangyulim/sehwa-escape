@@ -261,7 +261,7 @@ export function createNight(c: NightCtx) {
   let pendingPlace: Spawn | null = null;     // the move to the office waits until the found-beat has read
   let foundAt = -99;     // clock time the hide spot finished opening on me: the caught cut waits a beat so the line and the light read
   const cocoa = new CocoaWait(
-    { lines: lines.caughtSelf, ready: ui.selfRelease[0] ?? '', leave: ui.cocoaLeave },
+    { lines: lines.caughtSelf, ready: ui.cocoaReady, leave: ui.cocoaLeave, wait: ui.cocoaWait },
     () => { standPending = true; net.send({ t: 'standUp' }); },
     () => c.audio.play('cocoaChime'),
   );
@@ -545,6 +545,7 @@ export function createNight(c: NightCtx) {
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
+        cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
         rescue.classList.remove('on');

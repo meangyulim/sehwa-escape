@@ -10,12 +10,14 @@ const standalone = () =>
   matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const isIPhone = () => /iPhone|iPod/.test(navigator.userAgent);
+/** iPhone, iPad (iPadOS reports itself as a Mac with touch). Safari there cannot hold fullscreen, so the game runs with the toolbars visible (T5-29). */
+export const isIOS = () => isIPhone() || /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const supported = () => !!(root.requestFullscreen || root.webkitRequestFullscreen);
 const active = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement);
 
 /** Must be called from a user gesture. Failure or lack of support is silent. */
 export async function tryFullscreen() {
-  if (active() || standalone() || !supported()) return;
+  if (isIOS() || active() || standalone() || !supported()) return;
   try {
     await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen!());
     await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
@@ -68,6 +70,7 @@ let mounted = false;
 /** A single toggle button for every screen. Hidden when already running as a home-screen app. */
 export function mountFullscreenButton() {
   guardGestures();
+  if (isIOS()) { document.documentElement.classList.add('ios'); return; }
   if (mounted || standalone()) return;
   mounted = true;
   const style = document.createElement('style');

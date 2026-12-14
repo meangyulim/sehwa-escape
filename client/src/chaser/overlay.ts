@@ -40,7 +40,8 @@ const CSS = `
 .cv-cut.cw.tape::before{left:50%;margin-left:-36px;width:72px;transform:rotate(2deg)}
 .cv-cut.cw svg{grid-row:1/3;width:44px}
 .cv-cut.cw svg g{stroke:rgba(30,42,68,.5)}
-.cv-cut.cw .cw-secs{display:none}
+.cv-cut.cw .cw-secs{min-height:0;grid-column:2;margin-top:4px;padding:0;font:800 14px/1.3 var(--sans);color:var(--ink);text-align:left;text-shadow:none;word-break:keep-all}
+.cv-cut.cw .cw-secs[hidden]{display:none}
 .cv-cut.cw .cv-line:not(.cw-secs){min-height:0;font:600 15px/1.3 var(--sans);color:var(--ink);text-align:left;padding:0;grid-column:2;text-shadow:none;word-break:keep-all}
 .cv-cut.cw .cv-btn{display:none;grid-column:1/-1;min-width:0;min-height:44px;margin-top:8px;padding:0 16px;border:0;border-radius:6px;color:var(--ink);
  background:var(--grain),var(--amber);box-shadow:0 4px 0 var(--amber-deep);font:800 16px var(--sans);pointer-events:auto}
@@ -147,7 +148,8 @@ export class CaughtCut {
   }
 }
 
-export interface CocoaWaitText { lines: string[]; ready: string; leave: string }
+/** wait = "{s}초 뒤 ..." (ui.cocoaWait), ready = ui.cocoaReady */
+export interface CocoaWaitText { lines: string[]; ready: string; leave: string; wait: string }
 
 /**
  * Night net mode caught screen (GDD 4, P-23): the same warm room as CaughtCut, but the mug empties until `releaseAt`
@@ -168,6 +170,8 @@ export class CocoaWait {
   private shown = false;
   private ready = false;
   private lockUntil = 0;
+  private wiping = false;
+  private secsShown = '';
   constructor(private readonly text: CocoaWaitText, private readonly onLeave: () => void, private readonly onChime: () => void = () => {}) {
     injectCss();
     this.el.className = 'cv-cut cw paper tape';
@@ -210,6 +214,8 @@ export class CocoaWait {
   }
   /** The server moved releaseAt (pause) */
   setRelease(releaseAt: number): void { this.releaseAt = releaseAt; }
+  /** While the player rubs off the style the countdown line is hidden (T5-32) */
+  setWiping(on: boolean): void { this.wiping = on; }
   /** Server said 'too early': keep the button off for a moment */
   retry(ms = 800): void { this.lockUntil = performance.now() + ms; this.ready = false; this.btn.classList.remove('on'); }
 
@@ -222,6 +228,8 @@ export class CocoaWait {
     this.liquid.setAttribute('y', String(y));
     this.surface.setAttribute('cy', String(y));
     this.steam.forEach(e => e.setAttribute('opacity', String(frac > 0.12 ? Math.min(1, frac * 1.4) : 0)));     // no numbers (ART_SIGNATURE 5): the cocoa sinks and the steam thins
+    const secs = left > 0 && !this.wiping ? this.text.wait.replace('{s}', String(Math.ceil(left / 1000))) : '';
+    if (secs !== this.secsShown) { this.secsShown = secs; this.secs.textContent = secs; this.secs.hidden = secs === ''; }
     const ok = left <= 0 && performance.now() >= this.lockUntil;
     if (ok && !this.ready) {
       this.ready = true;
@@ -239,7 +247,7 @@ export class CocoaWait {
 
   hide(): void {
     if (!this.shown) return;
-    this.shown = false; this.ready = false;
+    this.shown = false; this.ready = false; this.wiping = false; this.secsShown = ''; this.secs.hidden = true;
     this.timers.forEach(clearTimeout); this.timers = [];
     this.el.classList.remove('in'); this.btn.classList.remove('on');
     this.timers.push(window.setTimeout(() => this.el.classList.remove('show'), 500));

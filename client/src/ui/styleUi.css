@@ -49,11 +49,19 @@
 .sty-wipe span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; height: 80px; border-radius: 50%; background: var(--grain), var(--paper); filter: brightness(.9); font: 800 15px/1.1 var(--sans) }
 .sty-wipe span small { font: 600 11px/1.1 var(--sans); opacity: .8; word-break: keep-all }
 .sty-wipe:active span { transform: translateY(3px) }
-.sty-wipe.on { display: flex }
-/* 문지르는 동안 화면을 가로지르는 연한 닦임 */
-.sty-wipe-fx { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .25s;
-  background: radial-gradient(42% 30% at 50% 104%, rgba(243, 238, 226, .2), rgba(243, 238, 226, 0) 72%), radial-gradient(120% 90% at 50% 50%, transparent 62%, rgba(243, 238, 226, .07)) }
-.sty-wipe-fx.on { opacity: 1; animation: sty-rub .42s ease-in-out infinite alternate }
-@keyframes sty-rub { from { transform: translateX(-2.2%) } to { transform: translateX(2.2%) } }
-@media (prefers-reduced-motion: reduce) { .sty-wipe-fx.on { animation: none } .sty-mirror.busy .sty-bar { animation-duration: .01s } }
+.sty-wipe.on { display: flex; width: 104px; height: 104px }
+.sty-wipe.on span { width: 90px; height: 90px; font-size: 17px }
+.sty-wipe.on span small { font-size: 13px }
+/* 누르기 전에는 숨 쉬듯 한 번씩 커져서 '여기를 눌러라'가 보이게(T5-28①) */
+.sty-wipe.on:not(.rub) { animation: sty-nudge 1.5s ease-in-out infinite }
+@keyframes sty-nudge { 50% { transform: scale(1.1) } }
+/* 문지르는 동안: 아래쪽에서 물티슈 한 장이 좌우로 크게 오가며 문지르고, 가장자리가 밝아진다 */
+.sty-wipe-fx { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: radial-gradient(120% 90% at 50% 50%, transparent 52%, rgba(243, 238, 226, .16)) }
+.sty-wipe-fx::before { content: ''; position: absolute; left: 50%; bottom: 14%; width: min(46vw, 360px); height: min(22vh, 150px); margin-left: calc(min(46vw, 360px) / -2); border-radius: 46% 54% 50% 50% / 60% 60% 40% 40%;
+  background: var(--grain), linear-gradient(170deg, #fbf8f0, #e6dfcd); box-shadow: 0 10px 22px -8px rgba(4, 8, 18, .55), inset 0 0 0 2px rgba(150, 130, 90, .25) }
+.sty-wipe-fx.on { opacity: 1 }
+.sty-wipe-fx.on::before { animation: sty-rub .36s ease-in-out infinite alternate }
+@keyframes sty-rub { from { transform: translateX(-16vw) rotate(-7deg) } to { transform: translateX(16vw) rotate(5deg) } }
+@media (prefers-reduced-motion: reduce) { .sty-wipe-fx.on::before { animation: none } .sty-wipe.on:not(.rub) { animation: none } .sty-mirror.busy .sty-bar { animation-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .sty-mirror { display: none !important } }

@@ -116,6 +116,7 @@ export function createNightStyle(o: NightStyleOpts) {
     const now = performance.now();
     if (on) since = now; else acc += now - since;
     fx.classList.toggle('on', on);
+    wipe.classList.toggle('rub', on);
     o.net.send({ t: 'wipe', hold: on });
     if (on) o.audio.sample('fabric', undefined, { db: -6 });
   };
@@ -164,6 +165,8 @@ export function createNightStyle(o: NightStyleOpts) {
         wipe.style.setProperty('--p', String(Math.min(1, held / (STYLE.WIPE_S * 1000))));
       } else if (holding) setHold(false);
     },
+    /** 물티슈를 누르고 있는 중 */
+    get wiping() { return holding; },
     /** 잡힘 연출·종료 때 눌림 풀기 */
     release() { setHold(false); },
     dispose() { mirror.remove(); wipe.remove(); fx.remove(); },
