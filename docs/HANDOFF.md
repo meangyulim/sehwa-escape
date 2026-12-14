@@ -351,3 +351,14 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 결과 파일 `docs/reviews/2026-12-14-t53a-korean.md` 하나: (가) 직접 고친 것 표(파일·키·전→후·이유) (나) 대사 제안 표 (다) 문제 없음 개수. JSON이 깨지지 않게 쉼표·따옴표 주의.
 결과(12/14, Neon): 명령 실행 없이 4개 대상 총 301항목을 검수해 `data/lines.json` `ui`(7건)·`data/notes.json` `n5`(1건)·`docs/TEACHER_GUIDE.md`(6건)를 직접 수정하고 `docs/reviews/2026-12-14-t53a-korean.md`에 (가)~(다) 표를 작성함(`ending` 전원 및 총 284항목 문제 없음, `chaser`·`style`은 미수정 제안 3줄).
 `ui.style.mirror`(`다시 바르기` → `다시 꾸미기`) 수정으로 새 한글 글자 `꾸`가 추가되어 총괄에서 `npx tsx tools/fonts.ts` 재실행 필요.
+
+## H-39 [Antigravity Neon] 3차 묶음 글 받아 적기 (T5-26·T5-27·T5-32, PLANNING_INBOX P-29 ③) — 상태: 대기
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `docs/PLANNING_INBOX.md` P-29의 ③(글자가 그대로 적혀 있다), `docs/COLLAB.md` 4-2절.
+고칠 것(글자는 P-29 그대로 — 내용은 바꾸지 않고 맞춤법만 본다):
+① `data/puzzles.json` p-5f-locker의 `lead` → "손전등이다. 이제 나가자 — 칠판의 화살표 순서대로."
+② `data/notes.json` n1의 `text` → P-29 ③ T5-26 줄의 네 줄(줄바꿈은 `\n`).
+③ `data/lines.json` `ui.puzzle.lostbox` → "분실물 상자 열어 보기"
+④ `data/lines.json` `ui`에 새 키 둘(`cocoaLeave` 옆): `cocoaWait` = "{s}초 뒤 일어날 수 있어요. 친구가 데리러 오면 바로!", `cocoaReady` = "이제 일어날 수 있어요." (`{s}` 자리 표시 그대로)
+다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
+결과: 이 항목 아래 한 줄.
