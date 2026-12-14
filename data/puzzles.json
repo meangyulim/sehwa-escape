@@ -12,7 +12,7 @@
         { "answer": "2514", "clue": "칠판 구석: '오늘 주번 25번, 14번' (두 자리씩)" },
         { "answer": "1902", "clue": "칠판 구석: '오늘 주번 19번, 2번' (두 자리씩)" }
       ],
-      "lead": "손전등이다. 칠판 아랫줄을 다시 보자.",
+      "lead": "손전등이다. 이제 나가자 — 칠판의 화살표 순서대로.",
       "reward": { "item": "flashlight", "noteId": "n1", "score": 50 } },
 
     { "id": "p-4f-piano", "kind": "sequence", "roomId": "4f-music", "clueRoomId": "4f-council", "title": "종소리 건반", "goal": "4층 음악실 피아노", "memoLine": "A",

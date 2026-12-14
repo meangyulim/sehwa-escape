@@ -270,7 +270,7 @@
       "keyGot": "열쇠 조각 {k}",
       "noteGot": "쪽지를 주웠다",
       "readNote": "쪽지 읽기",
-      "lostbox": "분실물 상자",
+      "lostbox": "분실물 상자 열어 보기",
       "notesEmpty": "아직 주운 쪽지가 없다.",
       "quizStep": "{i}/{n}",
       "item": { "flashlight": "손전등", "officePass": "출입증", "safeHint": "열쇠함 전원", "broadcastKey": "방송실 열쇠" },
@@ -300,6 +300,8 @@
     },
     "teamUnset": "조 미정 {n}명",
     "cocoaLeave": "일어나기",
+    "cocoaWait": "{s}초 뒤 일어날 수 있어요. 친구가 데리러 오면 바로!",
+    "cocoaReady": "이제 일어날 수 있어요.",
     "selfRelease": [
       "코코아를 다 마셨다. …이제 가야지."
     ],
