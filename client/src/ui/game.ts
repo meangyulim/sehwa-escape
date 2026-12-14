@@ -84,6 +84,19 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   roster();
   net.on('roster', m => { players = m.players; roster(); });
 
+  // T5-23: one-line caption (3s) on every elevator call press, including during the cooldown.
+  let elevatorTimer = 0;
+  function elevatorNotice(id: string) {
+    const cap = root.querySelector<HTMLElement>('.caption');
+    if (cap) {
+      cap.textContent = ui.elevatorCall;
+      clearTimeout(elevatorTimer);
+      elevatorTimer = window.setTimeout(() => { if (cap.textContent === ui.elevatorCall) cap.textContent = ''; }, 3000);
+    }
+    const f = layout.floors.find(fl => fl.objects.some(o => o.id === id));
+    if (f) (world as { elevatorCalled?: (f: FloorId) => void }).elevatorCalled?.(f.id);
+  }
+
   const states = new Map<string,ObjState>();
   for (const f of layout.floors) for (const o of f.objects) states.set(o.id,o.state);
   const sync: ObjectSync & { version: number } = {
@@ -91,6 +104,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     request(def,action) {
       net.send({ t:'interact', id:def.id, action });
       night.noteInteract();
+      if (def.kind === 'elevatorCall') elevatorNotice(def.id);
       return 'ok';
     }
   };

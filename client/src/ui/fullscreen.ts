@@ -58,12 +58,16 @@ const css = `
 .fs-close { display:block; margin:6px 0 0 auto; min-width:44px; height:44px; padding:0 18px; border:2px solid #1e2a44; border-radius:22px;
   background:transparent; color:#1e2a44; font:inherit; cursor:pointer; touch-action:manipulation }
 @media (max-height:480px) { .fs-card { top:calc(max(8px,env(safe-area-inset-top)) + 52px); font-size:13px; width:min(420px,60vw) } }
+/* Fullscreen was dropped by the browser (edge swipe etc.): the way back stays visible and labelled. */
+.fs-btn.fs-back { opacity:1; padding:0 16px 0 12px; border-color:#ffc878; background:rgba(30,42,68,.92) }
+.fs-btn.fs-back span { display:inline }
 @media (prefers-reduced-motion:reduce) { .fs-btn { transition:none } }
 `;
 
 let mounted = false;
 /** A single toggle button for every screen. Hidden when already running as a home-screen app. */
 export function mountFullscreenButton() {
+  guardGestures();
   if (mounted || standalone()) return;
   mounted = true;
   const style = document.createElement('style');
@@ -75,8 +79,13 @@ export function mountFullscreenButton() {
   document.body.append(button);
   let note: HTMLElement | undefined;
   let timer = 0;
+  let wasOn = false;
+  let userExit = false;
   function sync() {
     const on = active();
+    if (wasOn && !on && !userExit) button.classList.add('fs-back');
+    if (on) button.classList.remove('fs-back');
+    wasOn = on; userExit = false;
     const text = on ? ui.exitFullscreen : ui.fullscreen;
     button.innerHTML = `${on ? ICON_OFF : ICON_ON}<span>${text}</span>`;
     button.setAttribute('aria-label', text);
@@ -86,7 +95,7 @@ export function mountFullscreenButton() {
   document.addEventListener('fullscreenchange', sync);
   document.addEventListener('webkitfullscreenchange', sync);
   button.onclick = () => {
-    if (active()) return void exitFullscreen();
+    if (active()) { userExit = true; return void exitFullscreen(); }
     if (supported()) return void tryFullscreen();
     if (note?.isConnected) return void closeNote();
     const hide = ui.iosHide;
@@ -122,3 +131,23 @@ export function mountFullscreenButton() {
   }
 }
 
+
+function scrollableAbove(el: EventTarget | null): boolean {
+  for (let n = el as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1) continue;
+    const o = getComputedStyle(n);
+    if (/(auto|scroll)/.test(o.overflowY + o.overflowX)) return true;
+  }
+  return false;
+}
+
+let guarded = false;
+/** Keep drags from leaking to the browser (iOS Safari leaves fullscreen on a downward swipe): cancel touchmove unless a panel scrolls. */
+function guardGestures() {
+  if (guarded) return;
+  guarded = true;
+  document.addEventListener('touchmove', e => {
+    if (e.cancelable && !scrollableAbove(e.target)) e.preventDefault();
+  }, { passive: false });
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault());
+}
