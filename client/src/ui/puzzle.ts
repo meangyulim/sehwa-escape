@@ -106,6 +106,7 @@ export function createPuzzle(o: PuzzleOpts) {
       const ps = s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
       if (r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: !!ps };
       const cs = o.spot(`${s.id}|${here}|clue`);
+      if (!cs && r.puzzle.includes(here)) continue;   // T5-19: clue and puzzle in one room with no clue prop (the board shows it itself) = no hand button away from the puzzle spot
       if (!clue && r.clue === here && near(cs)) clue = { step: s, strong: !!cs };
     }
     return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;

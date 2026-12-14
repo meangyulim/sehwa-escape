@@ -106,7 +106,6 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   // 뒷벽(동쪽): 사물함 2단×15칸, 게시판, 청소도구함(둘째 은신처)
   const lz = cz - 0.4;
   ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.9, z: lz, r: 2.4 });          // 뒷벽 사물함 앞
-  ctx.puzzleSpots.set(`p-5f-locker|${r.id}|clue`, { x: x0 + 1.0, z: bz, r: 2.4 });     // 칠판 앞(칠판 구석 단서)
   P.place(b, P.classLockers(15, 0.43), x1, FY, lz, Math.PI);
   // 시작 교실(3-1~3-6반): 첫 퍼즐 '사물함 자물쇠'의 칸에 번호 자물쇠 + 단서 빛(T5-12). 윗단, 가운데 다섯 칸 중 하나(방마다 다르게)
   if (START_ROOMS.has(r.id)) {

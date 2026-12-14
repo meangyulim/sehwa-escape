@@ -75,17 +75,18 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
       return;
     }
     if (mode === 'day') {
-      write(lines.board.dayHead, W / 2, 112, 112);
+      write(lines.board.dayHead, W / 2, 104, 112);
     } else {
       const route = lines.startBoard.routes[(Math.max(1, team()) - 1) % lines.startBoard.routes.length] ?? '';
-      const two = routeBreak(lines.startBoard.routes[(Math.max(1, team()) - 1) % lines.startBoard.routes.length] ?? '');
-      write(lines.startBoard.head, W / 2, two ? 36 : 62, two ? 56 : 64);
-      // Q-18 ①: a route that does not fit goes on two lines, broken before the last arrow (the letters keep their size)
-      if (two) { write(two[0], W / 2, 90, 54); write(two[1], W / 2, 138, 54); } else write(route, W / 2, 138, 58);
-      write(lines.startBoard.spare, W / 2, two ? 192 : 202, two ? 44 : 46);
+      const two = routeBreak(route);
+      // T5-19 ②: everything stays inside the safe area (about y 20..256 of 288) so the corner line never meets the chalk tray
+      write(lines.startBoard.head, W / 2, two ? 36 : 50, two ? 48 : 58);
+      // Q-18 ①: a route that does not fit goes on two lines, broken before the last arrow
+      if (two) { write(two[0], W / 2, 88, 50); write(two[1], W / 2, 134, 50); } else write(route, W / 2, 116, 56);
+      write(lines.startBoard.spare, W / 2, two ? 182 : 170, 38);
     }
     // Bottom left corner as the students see it (looking west, texture right = -z = the viewer's right).
-    if (corner) write(corner, 40, H - 36, 62, 'left');
+    if (corner) write(corner, 40, 232, 50, 'left');
     map.needsUpdate = true;
   }
   draw();
