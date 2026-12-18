@@ -66,7 +66,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     else {
       const start = phase !== 'playing' && phase !== 'paused' && m.phase === 'playing';
       phase = m.phase; endsAt = m.endsAt; emit(m);
-      if (start) emit({ t:'announce', kind:'story', text:lines.prologue[0]! });
+      if (start) emit({ t:'announce', kind:'story', text:lines.prologue.join('\n') });
       if (phase === 'ended') finish();
     }
   };

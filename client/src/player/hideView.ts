@@ -137,6 +137,13 @@ export class HideView {
     if (this.hidden && this.profile?.spot) { this.door = 'out'; this.hold = HIDE.STALL_EXIT_HOLD; setStallDoor(this.profile.spot, 'wide'); }
     this.hidden = false;
   }
+  /** T5-41: 서버가 은신 중인 나를 옮길 때(잡힘) 연출을 한 번에 푼다. 잡힌 동안은 step(dt>0)이 안 돌아 w 가 1 에 머물렀다 */
+  reset(): void {
+    const sp = this.profile?.spot;
+    if (sp && (this.hidden || this.w > 0 || this.door)) setStallDoor(sp, 'ajar');
+    this.hidden = false; this.w = 0; this.hold = 0; this.door = null;
+    this.paint();
+  }
   get kind(): HideKind | null { return this.hidden || this.w > 0 ? this.profile?.kind ?? null : null; }
   get base(): number { return this.profile?.yaw ?? 0; }
 

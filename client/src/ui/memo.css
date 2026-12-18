@@ -9,7 +9,7 @@
 .paper.memo-band {
   position: absolute; z-index: 30; pointer-events: none; display: none; align-items: center; gap: 9px; box-sizing: border-box;
   top: calc(max(16px, env(safe-area-inset-top)) + 52px); left: max(16px, env(safe-area-inset-left));
-  max-width: 400px; min-height: 44px; height: 44px; padding: 4px 12px 6px 10px; border: 0; border-radius: 2px; color: var(--ink); text-align: left;
+  max-width: 430px; min-height: 44px; height: 44px; padding: 4px 12px 6px 10px; border: 0; border-radius: 2px; color: var(--ink); text-align: left;
   font: 400 22px/1.1 var(--hand); transform: rotate(-.6deg); filter: brightness(.8); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   opacity: 0; translate: 0 -6px; transition: opacity .45s ease-out, translate .45s ease-out;
 }
@@ -94,3 +94,6 @@ body.caught.seated .tc-act { width: auto; min-width: 112px; height: 56px; paddin
 body.caught.seated .tc-act::before { width: 24px; height: 24px }
 body.caught.seated .tc-act:active { transform: translateY(4px); box-shadow: 0 1px 0 #b9ad94, 0 3px 6px -2px rgba(4, 8, 18, .5) }
 body.caught.seated .tc-act.dim { opacity: .5 }
+
+.mb-tail { margin-left: 2px; font: 400 .78em/1 var(--hand); color: var(--ink-soft) }
+.memo-band.note-new .mb-text { font-weight: 700 }

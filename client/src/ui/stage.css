@@ -153,7 +153,7 @@
   filter:brightness(.9); white-space:normal; word-break:keep-all; overflow-wrap:anywhere;
   max-width:100%; text-align:center;
 }
-.lobby .caption { bottom:19%; left:0; padding:0 10vw }
+.lobby .caption { bottom:19%; left:0; padding:0 10vw; white-space:pre-line }  /* T5-43: 프롤로그 4줄은 줄바꿈으로 */
 .lobby :is(.caption,.speech) {
   width:100%; text-align:center; color:var(--paper); word-break:keep-all;
   font:700 clamp(20px,2.4vw,32px)/1.5 var(--serif); letter-spacing:-.01em;

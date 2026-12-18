@@ -15,6 +15,7 @@ import type { GameAudio } from '../audio/gameAudio';
 import { CocoaWait, EdgeSqueeze, FloorDip } from '../chaser/overlay';
 import { Heart, heartMode } from '../chaser/heart';
 import { HideOpenFx, SpotDoors } from '../chaser/hideOpen';
+import { chaseStartDue } from './chaseLine';
 import { hideProfile } from '../player/hideView';
 import { surfaceAt } from '../audio/surface';
 import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
@@ -72,7 +73,7 @@ const CHALK_HINT_S = 4;
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
-const HINT_WINDOW_S = 60, HINT_RUN_S = 6, LATE_BLACK_MS = 700;
+const HINT_WINDOW_S = 60, HINT_RUN_S = 6, HINT_HIDE_S = 15, LATE_BLACK_MS = 700;
 /** After the spot is opened on me, the light and the '찾았다~' line hold this long before the caught cut. */
 const HOLD_FOUND_S = 1.6;   // T3-71: 다 열린 뒤 교무부장님이 빈손을 내미는 한 박자(ART 3-5)가 읽히게
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
@@ -88,10 +89,12 @@ export function createNight(c: NightCtx) {
   let lastSent = 0;
   let clock = 0;
   const sayAt: Record<string, number> = {};
-  let humAt = 8, seenOnce = false, prevMode = -1;
+  let humAt = 8, seenOnce = false, prevMode = -1, prevTarget = 0;
   let rescueTarget = 0, holding = 0, holdSince = 0;
   // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
   let lockerDone = false, hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
+  // T5-44: 사물함을 푼 뒤 종이를 내리면 '숨어 보세요' 한 줄(hints[3-1]) — 처음 숨거나, 복도로 나서거나, 15초 뒤 사라진다. 권유지 관문이 아니다
+  let hideHintAt = -1, everHid = false;
   let hintFrom: { x: number; z: number; yaw: number } | null = null;
   // 손에 든 것(GDD 4-1): 분필 하나. 서버의 loot 가 정하고(재접속 때도 다시 온다), 던지면 비운다. 처음 주웠을 때만 한 줄
   let held = false, throwSentAt = 0, lastInteractAt = -99;
@@ -126,8 +129,10 @@ export function createNight(c: NightCtx) {
   const hints = (ui as { nightHints: string[] }).nightHints;
   /** The one hint line that should be on screen right now ('' = none). Each goes away when its action is done. */
   function hintWanted() {
-    if (caught || nightT < openedAt || nightT > HINT_WINDOW_S + openedAt) return '';
-    if (corridorAt >= 0 && !player.hiddenIn && nightT - corridorAt < HINT_RUN_S) return hints[2] ?? '';
+    if (caught || nightT < openedAt) return '';
+    if (corridorAt >= 0 && !player.hiddenIn && nightT - corridorAt < HINT_RUN_S) return hints[3] ?? '';
+    if (hideHintAt >= 0 && !everHid && !corridorDone && nightT - hideHintAt < HINT_HIDE_S) return hints[2] ?? '';
+    if (nightT > HINT_WINDOW_S + openedAt) return '';
     if (hintStep === 0) return hints[0] ?? '';
     return hintStep === 1 && !lockerDone ? hints[1] ?? '' : '';     // ② 는 사물함 종이가 열리거나, 조원이 먼저 풀거나, 복도로 나서면 사라진다(시간으로는 안 사라짐). 이미 풀렸으면 건너뜀
   }
@@ -153,6 +158,8 @@ export function createNight(c: NightCtx) {
       || Math.abs(Math.atan2(Math.sin(player.yaw - hintFrom.yaw), Math.cos(player.yaw - hintFrom.yaw))) > .5)) hintStep = 1;
     if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; if (hintStep < 2) hintStep = 2; }
     if (corridorAt >= 0 && player.hiddenIn) corridorAt = -1;
+    if (player.hiddenIn) everHid = true;
+    if (hideHintAt < 0 && lockerDone && !puzzle.open) hideHintAt = nightT;
     if (noting) return;
     let want = hintWanted();
     if (chalkHint === 'pending' && want === '') { chalkHint = 'shown'; chalkHintEnd = nightT + CHALK_HINT_S; }
@@ -211,6 +218,7 @@ export function createNight(c: NightCtx) {
     if (st.team !== team()) return;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
     lockerDone = st.solved.includes('p-5f-locker');
+    c.world.setPuzzlesSolved(st.solved);        // T5-46: 푼 퍼즐의 단서 빛을 끈다(재접속도 teamStatus 가 다시 와서 같다)
     if (team()) c.world.setLockerSolved(startRoomOf(team()), st.solved.includes('p-5f-locker'));
     // 손전등 = 조 공동 보상(TeamStatus.items). items 가 없으면 옛 서버라 그대로 켜 둔다
     const on = st.items ? st.items.includes('flashlight') : true;
@@ -469,9 +477,10 @@ export function createNight(c: NightCtx) {
     if (!ci || ci.mode === CHASER_STATE.DAY) { prevMode = ci?.mode ?? -1; return; }
     const d = Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z);
     const near = d <= CHASER.SIGHT;
+    if (chaseStartDue(prevMode, ci.mode, prevTarget, ci.target)) say('chaseStart', near);
+    prevTarget = ci.target;
     if (ci.mode !== prevMode) {
       if (ci.mode === CHASER_STATE.SUSPECT) say('suspect', near);
-      else if (ci.mode === CHASER_STATE.CHASE) say('chaseStart', near);
       else if (ci.mode === CHASER_STATE.SEARCH && prevMode === CHASER_STATE.CHASE) say('lost', near);
       prevMode = ci.mode;
     }

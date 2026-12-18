@@ -93,3 +93,10 @@ button.team-tag:focus-visible { outline:3px solid var(--amber); outline-offset:3
 .lobbyboard .tt-names { overflow:visible }
 
 .desk [hidden] { display:none !important }
+
+/* T5-47: 교사 화면 대기 단계 학생 입장 QR (교실 TV·프로젝터에서 멀리서도 찍히게 크게) */
+.lobbyboard .join-qr { float:right; display:flex; flex-direction:column; align-items:center; gap:6px; margin:0 0 12px 20px; padding:10px 12px; background:rgba(255,255,255,.55); border:1px solid var(--ink-faint); border-radius:8px }
+.lobbyboard .join-qr strong { font:700 18px var(--sans); color:var(--ink) }
+.lobbyboard .join-qr small { font:500 14px var(--sans); color:var(--ink-soft) }
+.lobbyboard .join-qr .qr-art { width:clamp(180px,32vh,340px); aspect-ratio:1 }
+.lobbyboard .join-qr .qr-art svg { display:block; width:100%; height:100% }

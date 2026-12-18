@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { STYLE } from '@sehwa/shared/constants';
 import { POSTURE_CODE, wipeCode } from '@sehwa/shared/protocol';
-import { looksOf, wipeView } from './remote';
+import { bodyYaw, looksOf, wipeView } from './remote';
 
 describe('remote student looks (T3-58)', () => {
   it('is stable per id and in range', () => {
@@ -36,5 +37,16 @@ describe('remote wipe view (T5-5a)', () => {
     v = wipeView(v, wipeCode(0.3, false), true, true, 0.1);
     expect(v).toEqual({ k: 0.3, hold: false });
     expect(wipeView(v, wipeCode(1, true), true, true, 0.1)!.k).toBe(0.95);
+  });
+});
+
+describe('remote student facing (T5-49)', () => {
+  it('the model (+Z front) faces the pose yaw forward (-sin, -cos), not backwards', () => {
+    const o = new THREE.Object3D(), d = new THREE.Vector3();
+    for (const yaw of [0, 0.7, Math.PI / 2, Math.PI, -2.1]) {
+      o.rotation.y = bodyYaw(yaw); o.updateMatrixWorld();
+      o.getWorldDirection(d);
+      expect(d.x).toBeCloseTo(-Math.sin(yaw)); expect(d.z).toBeCloseTo(-Math.cos(yaw));
+    }
   });
 });

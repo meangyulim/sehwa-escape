@@ -4,6 +4,7 @@ import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
 import { broadcastChime, dayCut, nightOpen, pauseSound, results, stopAllScenes, waitMusic } from '../audio/scenes';
+import { qrSvg } from './qr';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
 import { teacherWatch } from './teacherWatch';
@@ -11,6 +12,13 @@ import { teacherWatch } from './teacherWatch';
 const badge = (n: number) => `<span class="chip" style="--color:${colors[n]}">${teamName(n)}</span>`;
 const keyIcons = (n: number) => Array.from({ length: RULES.KEYS_TO_WIN }, (_, i) =>
   `<i class="ico${i < n ? ' got' : ''}" style="--i:var(--i-key)"></i>`).join('');
+
+/** 학생 입장 주소: 지금 열린 주소에서 교사 표시만 빼고 로비로(서버 지정 등 다른 값은 그대로). 코드에 박지 않는다 */
+function joinUrl(): string {
+  const q = new URLSearchParams(location.search);
+  q.delete('teacher'); q.delete('pin'); q.set('mode', 'lobby');
+  return `${location.origin}${location.pathname}?${q}`;
+}
 
 export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
   let players = welcome.players;
@@ -25,6 +33,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     <div class="desk-sheets">
     <section class="paper tape two lobbyboard" hidden>
       <h2><span class="attendance"></span><span class="unassigned"></span><span role="alert"></span></h2>
+      <aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div><small>${ui.joinQr.hint}</small></aside>
       <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend>${[4,5,6].map(n => `<button type="button" class="key" data-teams="${n}">${label(ui.teamName,n)}</button>`).join('')}</fieldset>
       <fieldset class="mode"><legend>${ui.mode}</legend>${(['shared','separate'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset>
       <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}</fieldset></div>

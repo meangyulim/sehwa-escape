@@ -123,6 +123,7 @@ export class PlayerController {
   /** 서버가 위치를 옮길 때(잡힘 등). 은신·웅크림 해제 */
   teleport(floor: FloorId, pos: Vec2): void {
     if (this.hiddenIn) this.leaveHide(false);
+    this.hideView.reset();
     this.crouching = false; this.y = 0; this.vy = 0;
     this.setFloor(floor, pos);
     this.footY = this.terrain ? this.terrain.groundAt(pos.x, pos.z, this.floor.y) : this.floor.y;

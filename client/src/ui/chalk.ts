@@ -14,6 +14,7 @@ const W = 1024, H = 288;                 // texture size for a 3.9m x 1.1m face
 const BOARD_W = 3.9, BOARD_H = 1.1, BOARD_Y = 1.5;
 const BACK_DX = 0.09 + 0.032, TEXT_DX = BACK_DX + 0.004;   // wall half thickness + board plate, in front of the doodle plane
 const CHALK = '#f4f1e6';
+const MARGIN_X = 72;                     // inner margin for left-aligned lines (centered lines keep 48 px each side via W - 96)
 
 /** '칠판 구석: '오늘 주번 12번, 15번'' -> '오늘 주번 12번, 15번' (the part the board shows). */
 export function cornerText(clue: string | undefined): string {
@@ -46,7 +47,7 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
   // Chalk is a little uneven: each line is drawn twice, a faint wide stroke and a crisp one.
   function write(text: string, x: number, y: number, size: number, align: CanvasTextAlign = 'center') {
     g.font = `700 ${size}px ${fontStack()}`;
-    const room = W - 96, w = g.measureText(text).width;       // long route lines shrink to fit the board
+    const room = align === 'left' ? W - MARGIN_X - 48 : W - 96, w = g.measureText(text).width;       // long route lines shrink to fit the board
     if (w > room) g.font = `700 ${Math.floor(size * room / w)}px ${fontStack()}`;
     g.textAlign = align; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(244,241,230,.28)'; g.fillText(text, x + 1.5, y + 1.5);
@@ -54,7 +55,7 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
   }
   /** [first line, second line] when the route is wider than the board at full size, else null */
   function routeBreak(route: string): [string, string] | null {
-    g.font = `700 58px ${fontStack()}`;
+    g.font = `700 68px ${fontStack()}`;
     if (g.measureText(route).width <= W - 96) return null;
     const at = route.lastIndexOf(' → ');
     return at < 0 ? null : [route.slice(0, at), route.slice(at + 1)];
@@ -79,14 +80,14 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
     } else {
       const route = lines.startBoard.routes[(Math.max(1, team()) - 1) % lines.startBoard.routes.length] ?? '';
       const two = routeBreak(route);
-      // T5-19 ②: everything stays inside the safe area (about y 20..256 of 288) so the corner line never meets the chalk tray
-      write(lines.startBoard.head, W / 2, two ? 36 : 50, two ? 48 : 58);
+      // T5-24: the chalk tray now hangs below the whole board (world/props.ts blackboard), so the safe area is the full plate (about y 14..274 of 288) and the writing is larger again
+      write(lines.startBoard.head, W / 2, two ? 32 : 46, two ? 54 : 64);
       // Q-18 ①: a route that does not fit goes on two lines, broken before the last arrow
-      if (two) { write(two[0], W / 2, 88, 50); write(two[1], W / 2, 134, 50); } else write(route, W / 2, 116, 56);
-      write(lines.startBoard.spare, W / 2, two ? 182 : 170, 38);
+      if (two) { write(two[0], W / 2, 90, 58); write(two[1], W / 2, 142, 58); } else write(route, W / 2, 124, 68);
+      write(lines.startBoard.spare, W / 2, two ? 196 : 190, two ? 40 : 44);
     }
     // Bottom left corner as the students see it (looking west, texture right = -z = the viewer's right).
-    if (corner) write(corner, 40, 232, 50, 'left');
+    if (corner) write(corner, MARGIN_X, 250, 54, 'left');
     map.needsUpdate = true;
   }
   draw();

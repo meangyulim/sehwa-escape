@@ -12,6 +12,8 @@ import './memo.css';
 const L = lines.ui.memo;
 /** 지금 할 일이 바뀌기 전 ✓ 를 보여 주는 시간(GDD 8절 1.2초★) */
 export const MEMO_CHECK_MS = 1200;
+/** 새 쪽지 띠가 머무는 시간(GDD 8절 3초★) */
+const NOTE_NEW_MS = 3000;
 /** 띠가 들어오는 시간 */
 const ENTER_MS = 450;
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
@@ -21,6 +23,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 };
+/** goal = '앞부분 — 꼬리'(T5-46): 앞부분이 메모 낱말, 꼬리는 단서 자리라 작게 덧붙인다 */
+const GOAL_SEP = ' \u2014 ';
+function goalParts(goal: string): [string, string] { const i = goal.indexOf(GOAL_SEP); return i < 0 ? [goal, ''] : [goal.slice(0, i), goal.slice(i)]; }
 const nowKey = (n: MemoNow) => (n === null ? '' : n.kind === 'exit' ? 'exit' : n.row.id);
 
 export interface MemoOpts {
@@ -40,6 +45,7 @@ export function createMemo(o: MemoOpts) {
   let prevDone = new Map<string, boolean>();
   let shown = false, everShown = false;
   let shownKey: string | null = null, checking: number | null = null;
+  let holdBand = false, holdTimer = 0, prevNotes = -1;
   let caughtNames: string[] = [], caughtRoom = '', caughtFloor = '', styleBits = 0;
 
   // ---------- 띠 ----------
@@ -59,18 +65,25 @@ export function createMemo(o: MemoOpts) {
     onChange: open => { band.setAttribute('aria-expanded', String(open)); if (open) audio.sample('paper', undefined, { db: -8 }); },
   });
   band.setAttribute('aria-expanded', 'false');
-  const toggle = () => { if (shown && view) sheet.toggle(); };
+  const endHold = () => { clearTimeout(holdTimer); holdBand = false; band.classList.remove('note-new'); if (view) setBand(view); };
+  const toggle = () => {
+    if (holdBand) { endHold(); (o.onNotes ?? (() => root.dispatchEvent(new CustomEvent('memo:notes'))))(); return; }   // 새 쪽지 띠 = 눌러서 읽기
+    if (shown && view) sheet.toggle();
+  };
   band.addEventListener('click', toggle);
   const team = root.querySelector<HTMLElement>('.team');
   team?.addEventListener('click', toggle);
   addEventListener('keydown', e => { if (e.code === 'Tab' && !e.repeat && shown) { e.preventDefault(); toggle(); } }, { signal: o.signal });
 
   function setBand(v: MemoView) {
+    if (holdBand) return;
     const n = v.now;
     box.replaceChildren();
     text.replaceChildren();
     if (n?.kind === 'row') {
-      text.append(n.row.goal);
+      const [front, tail] = goalParts(n.row.goal);
+      text.append(front);
+      if (tail) text.append(el('small', 'mb-tail', tail));
       if (n.row.total > 1) text.append(el('small', 'mb-step', `${n.row.step}/${n.row.total}`));
     } else text.textContent = n?.kind === 'exit' ? L.exitNow : L.head;
     shownKey = nowKey(n);
@@ -88,7 +101,10 @@ export function createMemo(o: MemoOpts) {
     if (r.hint) { li.classList.add('hint'); li.append(el('span', 'mr-box'), el('span', 'mr-text', lines.startBoard.spare)); return li; }
     const b = el('span', 'mr-box');
     if (r.done) b.append(checkMark(fresh));
-    li.append(b, el('span', 'mr-text', r.goal));
+    const [front, tail] = goalParts(r.goal);
+    const gt = el('span', 'mr-text', front);
+    if (tail) gt.append(el('small', 'mb-tail', tail));
+    li.append(b, gt);
     if (r.total > 1 && !r.done) li.append(el('small', 'mr-step', `${r.step}/${r.total}`));
     if (r.key) { const k = el('i', 'ico mr-key'); k.classList.toggle('got', r.keyGot); li.append(k); }
     return li;
@@ -139,9 +155,17 @@ export function createMemo(o: MemoOpts) {
     if (!first) for (const r of v.rows) if (r.done && prevDone.get(r.line) !== true) fresh.add(r.line);
     if (!first && v.head.escaped && !view!.head.escaped) fresh.add('head');
     prevDone = new Map(v.rows.map(r => [r.line, r.done]));
+    const gotNote = !first && prevNotes >= 0 && v.notes.n > prevNotes;
+    prevNotes = v.notes.n;
     view = v;
     renderSheet(v, fresh);
-    if (first || shownKey === null || !shown) { clearTimeout(checking ?? 0); checking = null; setBand(v); }
+    if (gotNote && shown) {
+      clearTimeout(checking ?? 0); checking = null; band.classList.remove('checking');
+      holdBand = false; setBand(v);        // 지금 할 일 글자는 먼저 갱신해 두고, 3초 동안 새 쪽지 알림으로 덮는다
+      holdBand = true; band.classList.add('note-new');
+      box.replaceChildren(); text.replaceChildren(fill(L.noteNew, v.notes));
+      clearTimeout(holdTimer); holdTimer = window.setTimeout(endHold, NOTE_NEW_MS);
+    } else if (first || shownKey === null || !shown) { clearTimeout(checking ?? 0); checking = null; setBand(v); }
     else if (nowKey(v.now) !== shownKey && checking === null) {
       // 조원 누가 풀든: □ 에 ✓ 가 그어지고(펜 소리) 1.2초 뒤 다음 할 일로
       band.classList.add('checking');
@@ -150,7 +174,7 @@ export function createMemo(o: MemoOpts) {
       checking = window.setTimeout(() => { checking = null; if (view) setBand(view); }, MEMO_CHECK_MS);
     }
   }
-  o.signal.addEventListener('abort', () => { clearTimeout(checking ?? 0); band.remove(); sheet.dispose(); }, { once: true });
+  o.signal.addEventListener('abort', () => { clearTimeout(checking ?? 0); clearTimeout(holdTimer); band.remove(); sheet.dispose(); }, { once: true });
 
   return {
     /** welcome.memo (학생 welcome 에 늘 실림). 비어 있으면 띠를 그리지 않는다(✓가 안 그어지는 목록은 고장으로 읽힌다) */

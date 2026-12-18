@@ -40,6 +40,10 @@ export function looksOf(id: number): { hair: 0 | 1 | 2; hoodie: number } {
   return { hair: (x % 3) as 0 | 1 | 2, hoodie: (x >>> 8) % 3 };
 }
 
+/** PoseTuple yaw (forward = (-sin yaw, -cos yaw), camera convention) → model rotation.y. The model faces +Z, so turn it half a
+ *  circle. T5-49: this used to be applied only in the spectator view, so in play every other student walked backwards (moonwalk). */
+export const bodyYaw = (yaw: number): number => yaw + Math.PI;
+
 /** 남이 보는 물티슈(T5-5a): k = 그릴 닦은 정도, hold = 손이 입가에 있음 */
 export interface WipeView { k: number; hold: boolean }
 /** snap 의 물티슈 코드(WIPE_CODE)로 그릴 모습을 정한다. 지울 멋이 없거나 코드가 없으면 null(평소 모습).
@@ -160,8 +164,7 @@ export class RemoteView {
         const { ch } = r;
         const nearY = step < JUMP_M && Math.abs(ch.root.position.y-v.floorY) <= 2 ? ch.root.position.y : v.floorY;
         ch.root.position.set(x, v.spectator?.groundAt(x,z,nearY) ?? v.floorY, z);
-        // Student poses use camera forward (-Z), while the model faces +Z.
-        ch.root.rotation.y = v.spectator ? yaw + Math.PI : yaw;
+        ch.root.rotation.y = bodyYaw(yaw);
         let seat: typeof seats[number] | undefined;
         if (state === STATE_CODE.caught && holdRoom && v.floor === holdRoom.floor) {
           // Adjacent seats can both be inside the snap radius.

@@ -64,7 +64,7 @@ export function createPuzzle(o: PuzzleOpts) {
   let teamNotes: string[] = [];
   const drafts = new Map<string, Draft>();
   const draft = (id: string): Draft => { let d = drafts.get(id); if (!d) { d = { code: '', seq: [], picks: [], page: 0 }; drafts.set(id, d); } return d; };
-  let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean } | null = null;
+  let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean; locked?: boolean } | null = null;
   let openingAt = false;      // 마지막 조사를 퍼즐 소품 앞에서 눌렀는가(종이에 답 칸을 보일지)
   let view: 'puzzle' | 'reward' = 'puzzle';
   let reward: Message<'puzzleResult'>['reward'] | undefined;
@@ -95,15 +95,20 @@ export function createPuzzle(o: PuzzleOpts) {
     const sw = layout.floors.flatMap(f => f.objects).find(x => x.kind === 'lightSwitch' && x.roomId === room);
     return sw ? { x: sw.pos.x, z: sw.pos.z, r: 2.4 } : null;
   };
-  function stepHere(): { step: MemoStep; atPuzzle: boolean; strong: boolean } | null {
+  function stepHere(): { step: MemoStep; atPuzzle: boolean; strong: boolean; locked?: boolean } | null {
     const t = o.team();
     if (!t) return null;
     const here = o.roomId();
     let clue: { step: MemoStep; strong: boolean } | null = null;
     for (const s of skel) {
-      if (!s.kind || solved.has(s.id) || s.requires?.some(r => !solved.has(r))) continue;
+      if (!s.kind || solved.has(s.id)) continue;
       const r = stepRooms(s, t);
       const ps = s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
+      // T5-46 ④: 앞 단계가 안 끝난 물건은 소품 앞에서만 '아직 안 열린다. 먼저: …' 종이를 보여 준다(자리가 없는 방 안 어디서나형은 그대로 숨김)
+      if (s.requires?.some(q => !solved.has(q))) {
+        if (ps && r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: true, locked: true };
+        continue;
+      }
       if (r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: !!ps };
       const cs = o.spot(`${s.id}|${here}|clue`);
       if (!cs && r.puzzle.includes(here)) continue;   // T5-19: clue and puzzle in one room with no clue prop (the board shows it itself) = no hand button away from the puzzle spot
@@ -120,7 +125,7 @@ export function createPuzzle(o: PuzzleOpts) {
     const { step, msg } = cur;
     sheet.el.setAttribute('aria-label', step.title ?? '');
     const t = o.team(), rooms = stepRooms(step, t);
-    const atPuzzle = !!cur.force || (!!cur.atPuzzle && rooms.puzzle.includes(o.roomId()));
+    const atPuzzle = !cur.locked && (!!cur.force || (!!cur.atPuzzle && rooms.puzzle.includes(o.roomId())));
     const body = h('div', 'pz-body');
     sheet.el.replaceChildren(body);
     if (view === 'reward') return renderReward(body, step);
@@ -313,6 +318,12 @@ export function createPuzzle(o: PuzzleOpts) {
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();
       if (!s || !claims(p, hidden, s.strong)) return false;
+      if (s.locked) {
+        const first = skel.find(q => s.step.requires?.includes(q.id) && !solved.has(q.id));
+        cur = { step: s.step, msg: { t: 'puzzle', id: s.step.id, prompt: fill(L.needFirst, { goal: first?.goal ?? '' }) }, locked: true };
+        view = 'puzzle'; feedback = ''; noteSheet.close(); render(); sheet.open();
+        return true;
+      }
       openingAt = s.atPuzzle;
       net.send({ t: 'puzzleOpen', id: s.step.id });
       return true;
