@@ -370,3 +370,11 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
 결과: 명령 실행 없이 `data/lines.json`(`prologue` 4줄, `ui.nightHints` 4줄 및 `_note`, 새 키 `ui.memo.noteNew`·`ui.puzzle.needFirst`)과 `data/puzzles.json`(`_note` 및 표의 8개 퍼즐 `title`·`goal`·`prompt`)을 P-30 원문대로 반영하고 맞춤법·JSON 문법을 확인함(타 키·순서 및 `startBoard.routes` 미변경).
 새 한글 글자: `키`, `뭔`(전체 글꼴 신규), `봐`(`notes.json`에만 있어 산스·세리프 UI 글꼴 신규) — 총괄에서 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts` 실행 필요.
+
+## H-41 [Antigravity Neon] 5→6층 계단 응원 문구 다시 쓰기 (T5-38, PLANNING_INBOX P-30) — 상태: 완료
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `data/lines.json`의 `stairCheer_note`·`stairCheer`, `docs/STORY.md` 1절(말투), `docs/COLLAB.md` 4-2절.
+고칠 것: `data/lines.json` `stairCheer` 6줄을 학생회가 3학년 선배에게 계단 앞판에 써 붙인 응원 말투로 다시 쓴다. 한 줄 14자 이내, 6줄. 교무부장님·코코아·걱정·실명·실제 학교 이름은 넣지 않는다. `stairCheer_note`는 그대로.
+다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`).
+결과: 명령 실행 없이 `data/lines.json`의 `stairCheer` 6줄만 학생회가 3학년 선배에게 쓴 응원 말투(공백·부호 포함 각 11~14자, 금지어·실명·학교명 없음, `stairCheer_note` 및 타 키·순서 미변경)로 교체하고 JSON 문법을 확인함.
+새 한글 글자: `될`, `셨`, `충` — 총괄에서 `npx tsx tools/fonts.ts` 실행 필요.
