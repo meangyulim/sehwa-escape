@@ -10,7 +10,9 @@ const PUZZLES = (puzzlesJson as unknown as { puzzles: PuzzleDef[] }).puzzles;
 const BOARD = (linesJson as unknown as { startBoard: { routes: string[]; spare: string } }).startBoard;
 const SKEL = memoSkeleton(PUZZLES);
 const team = (n: number, solved: string[] = [], keys: string[] = [], extra: Partial<MemoTeam> = {}): MemoTeam => ({ team: n, solved, keys, ...extra });
-const nowGoal = (t: MemoTeam) => { const v = memoView(t, SKEL).now; return v?.kind === 'row' ? v.row.goal : v?.kind ?? null; };
+/** goal = '메모 낱말 — 단서 자리'(T5-46): 칠판 경로 낱말과 비교하는 것은 앞부분 */
+const head = (g: string) => g.split(' — ')[0]!;
+const nowGoal = (t: MemoTeam) => { const v = memoView(t, SKEL).now; return v?.kind === 'row' ? head(v.row.goal) : v?.kind ?? null; };
 
 describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
   it('every puzzle has goal and memoLine, so the skeleton covers them all', () => {
@@ -27,7 +29,7 @@ describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
     for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'room', 'clueRoom', 'syncRooms', 'requires']).toContain(k);
   });
   it('A·B·C first-step goals are the route words of the start board, word for word', () => {
-    const first = (l: string) => SKEL.find((s) => s.line === l)!.goal;
+    const first = (l: string) => head(SKEL.find((s) => s.line === l)!.goal);
     expect(BOARD.routes[0]!.split(' → ')).toEqual([first('A'), first('B'), first('C')]);
   });
 });
@@ -46,7 +48,7 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
   it('teams 1·2·3 (and 4·5·6) list key lines in the order of startBoard.routes', () => {
     for (let n = 1; n <= 6; n++) {
       const rows = memoView(team(n), SKEL).rows.filter((r) => r.line === 'A' || r.line === 'B' || r.line === 'C');
-      expect(rows.map((r) => r.goal), `team ${n}`).toEqual(BOARD.routes[(n - 1) % 3]!.split(' → '));
+      expect(rows.map((r) => head(r.goal)), `team ${n}`).toEqual(BOARD.routes[(n - 1) % 3]!.split(' → '));
       expect(rows.map((r) => r.line)).toEqual(keyLineOrder(n));
     }
     expect(keyLineOrder(0)).toEqual(['C', 'A', 'B']);   // 조 미정도 터지지 않음
@@ -63,7 +65,7 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
       .toEqual(['p-1f-library', 'p-6f-cafe']);   // 파일 순서
   });
   it('now: first line until the locker is solved, then the first key line of that team', () => {
-    expect(nowGoal(team(1))).toBe(SKEL.find((s) => s.line === 'first')!.goal);
+    expect(nowGoal(team(1))).toBe(head(SKEL.find((s) => s.line === 'first')!.goal));
     expect(nowGoal(team(1, ['p-5f-locker']))).toBe('4층 음악실 피아노');
     expect(nowGoal(team(2, ['p-5f-locker']))).toBe('3층 2-3반 스위치');
     expect(nowGoal(team(6, ['p-5f-locker']))).toBe('1층 화학실 시약장');
@@ -72,8 +74,8 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
   });
   it('line B goes 1/3 → 2/3 → 3/3 → ✓ and fills its key', () => {
     const b = (solved: string[], keys: string[] = []) => memoView(team(2, solved, keys), SKEL).rows.find((r) => r.line === 'B')!;
-    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '3층 2-3반 스위치', key: 'B', keyGot: false });
-    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 컴퓨터실습실' });
+    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '3층 2-3반 스위치 — 1-5반과 동시에', key: 'B', keyGot: false });
+    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 컴퓨터실습실 — 세 문제 풀기' });
     expect(b(['p-3f-switch', 'p-2f-pc'])).toMatchObject({ step: 3, total: 3, done: false, id: 'p-2f-keybox' });
     expect(b(['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 3, total: 3, done: true, keyGot: true });
   });

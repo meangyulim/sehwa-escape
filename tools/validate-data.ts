@@ -198,7 +198,7 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
       return typeof n === 'string' ? n : undefined;
     };
     const exactLen = (path: string, n: number): void => { const a = arrOf(path); if (a && a.length !== n) err(F, path, `${n}줄 고정인데 ${a.length}줄`); };
-    exactLen('chaser.dayHum', 3); exactLen('chaser.dayRun', 3); exactLen('ui.nightHints', 3); exactLen('lateJoin', 1); exactLen('startBoard.routes', 3);
+    exactLen('chaser.dayHum', 3); exactLen('chaser.dayRun', 3); exactLen('ui.nightHints', 4); exactLen('lateJoin', 1); exactLen('startBoard.routes', 3);
     const bc = arrOf('broadcast');
     if (bc) { if (bc.length > 3) err(F, 'broadcast', `3줄까지만인데 ${bc.length}줄`); bc.forEach((s, i) => { if (!s.includes('{floor}')) err(F, `broadcast[${i}]`, '{floor} 가 없다'); }); }
     const tc = arrOf('teamCaught');
@@ -252,9 +252,9 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
       if (typeof p.memoLine === 'string' && !memoLines.includes(p.memoLine)) err(P, `${id}.memoLine`, `first·A·B·C·spare·extra 중 하나여야 한다 ('${p.memoLine}')`);
       if (typeof p.roomId === 'string' && !roomOk(p.roomId)) err(P, `${id}.roomId`, `building.json 에 없는 방 '${p.roomId}'`);
       if (p.clueRoomId !== undefined && (typeof p.clueRoomId !== 'string' || !roomOk(p.clueRoomId))) err(P, `${id}.clueRoomId`, `building.json 에 없는 방 '${String(p.clueRoomId)}'`);
-      if (typeof p.goal === 'string' && p.goal.replace(/\s/g, '').length > 16) err(P, `${id}.goal`, `띄어쓰기 빼고 16자 이하여야 한다 (${p.goal.replace(/\s/g, '').length}자)`);
+      if (typeof p.goal === 'string') { const head = p.goal.split(' — ')[0]!; if (head.replace(/\s/g, '').length > 16) err(P, `${id}.goal`, `' — ' 앞부분은 띄어쓰기 빼고 16자 이하여야 한다 (${head.replace(/\s/g, '').length}자)`); }
       if (p.lead !== undefined && !nonEmptyStr(p.lead)) err(P, `${id}.lead`, '있으면 비어 있으면 안 된다');
-      if (typeof p.memoLine === 'string' && typeof p.goal === 'string' && !(p.memoLine in firstGoal)) firstGoal[p.memoLine] = p.goal;
+      if (typeof p.memoLine === 'string' && typeof p.goal === 'string' && !(p.memoLine in firstGoal)) firstGoal[p.memoLine] = p.goal.split(' — ')[0]!;
       if (Array.isArray(p.requires)) p.requires.forEach((r, i) => { if (typeof r !== 'string' || !ids.has(r)) err(P, `${id}.requires[${i}]`, `없는 퍼즐 id '${String(r)}'`); else if (r === id) err(P, `${id}.requires[${i}]`, '자기 자신을 요구'); });
       else if (p.requires !== undefined) err(P, `${id}.requires`, '배열이 아니다');
       const rw = p.reward;
