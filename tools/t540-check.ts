@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- QA script pokes the in-tab solo server and debug globals */
 // T5-40 wave-1 screen check (QA only, touches no game code). Needs the shared dev server on 5173 (never started/stopped here).
 //   npx tsx tools/t540-check.ts [--out tools/out/t540] [--parts 1,2,3,4]
-// 1 = ten puzzle props (hand button + sheet opens), 2 = tint caught -> wipe visible, 3 = iPad/iPhone-size layout (Chromium emulation, NOT WebKit),
+// 1 = ten puzzle props (hand button + sheet opens), 2 = tint caught -> server wipes by itself (no button), 3 = iPad/iPhone-size layout (Chromium emulation, NOT WebKit),
 // 4 = seat wait-time sentence counts down and 'stand up' at 0.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -92,31 +92,19 @@ if (parts.includes('1')) {
   await ctx.close();
 }
 
-// ---------- 2. tint + caught -> wipe visible ----------
+// ---------- 2. tint + caught -> server wipes by itself (T5-34: no wipe button, no wipeAcc). Caught via the office path (room.catchPlayer); the in-place spare is tools/t551-check.ts part s ----------
 if (parts.includes('2')) {
   const { ctx, page } = await open(1280, 800);
   await page.evaluate(`(() => { var room = window.__solo.room; var me = Array.from(room.players.values())[0]; me.style = 1; room.catchPlayer(me, Date.now()); })()`);
   await sleep(6000);
   const info: any = {};
   info.styleAfterCatch = await page.evaluate(`Array.from(window.__solo.room.players.values())[0].style`);
-  const w = page.locator('.sty-wipe');
-  info.wipeButton = { count: await w.count(), visible: await w.isVisible().catch(() => false), onClass: await w.evaluate((e) => e.className).catch(() => null), box: await w.boundingBox().catch(() => null) };
+  info.wipeButtonCount = await page.locator('.sty-wipe').count();   // must be 0 now
   await page.screenshot({ path: join(out, 'p2-seat-before.png') });
-  if (info.wipeButton.visible) {
-    const b = info.wipeButton.box;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await sleep(1200);
-    info.fxDuring = await page.evaluate(() => { const f = document.querySelector('.sty-wipe-fx') as HTMLElement | null; if (!f) return null; const r = f.getBoundingClientRect(); return { cls: f.className, w: Math.round(r.width), h: Math.round(r.height), opacity: getComputedStyle(f).opacity, display: getComputedStyle(f).display }; });
-    info.wipeClassDuring = await w.evaluate((e) => e.className);
-    await page.screenshot({ path: join(out, 'p2-wiping.png') });
-    await sleep(2600);
-    await page.mouse.up();
-    await sleep(800);
-    info.styleAfterWipe = await page.evaluate(`Array.from(window.__solo.room.players.values())[0].style`);
-    info.releasedStanding = await page.evaluate(`!document.body.classList.contains('seated')`);
-    await page.screenshot({ path: join(out, 'p2-after.png') });
-  }
+  info.fxDuring = await page.evaluate(() => { const f = document.querySelector('.sty-wipe-fx') as HTMLElement | null; return f ? { cls: f.className, opacity: getComputedStyle(f).opacity } : null; });
+  await sleep(3500);
+  info.styleAfterAuto = await page.evaluate(`Array.from(window.__solo.room.players.values())[0].style`);
+  await page.screenshot({ path: join(out, 'p2-after.png') });
   report.wipe = info;
   console.log('wipe', JSON.stringify(info));
   await ctx.close();

@@ -68,24 +68,21 @@ try {
   const bx = pa.x + (c.x - pa.x) / d * 1.3, bz = pa.z + (c.z - pa.z) / d * 1.3;
   const yaw = Math.atan2(-(pa.x - bx), -(pa.z - bz));
   room.place(pb, { f: HOLD.floor, x: bx, z: bz, yaw }, 'spawn', Date.now());
-  await sleep(5000);   // caught cut on A, B settles; the cocoa sheet stays on A only
+  await sleep(600);    // T5-34: the server wipes by itself from the catch (tint 3 s -> earring 1 s), so B has to look right away
   await B.evaluate(() => { const d = (window as any).__sehwa; d.player.pitch = -0.35; });
   const seen = () => B.evaluate((id) => { const t = (window as any).__sehwa.remote.snapshot?.p.find((q: number[]) => q[0] === id); return t ? t[5] : null; }, pa.id);
-  const log = async (tag: string) => console.log(tag, JSON.stringify({ code: await seen(), wipe: readWipe((await seen()) ?? 0), acc: pa.wipeAcc, since: pa.wipeSince !== null, style: pa.style }));
-  await sleep(800);
+  const log = async (tag: string) => console.log(tag, JSON.stringify({ code: await seen(), wipe: readWipe((await seen()) ?? 0), since: pa.wipeSince !== null, style: pa.style }));
   await log('before');
   await B.screenshot({ path: join(out, 'b-before.png') });
 
-  const box = (await A.locator('.sty-wipe').boundingBox())!;
-  await A.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await A.mouse.down();
-  await sleep(1300);
-  await log('holding');
+  // T5-34: no wipe button. The server wipes on its own from the moment of the catch (tint 3 s -> earring 1 s); B only watches.
+  console.log('wipe button count on A (must be 0)', await A.locator('.sty-wipe').count());
+  await sleep(700);
+  await log('auto-1.3s');
   await B.screenshot({ path: join(out, 'b-holding.png') });
   await A.screenshot({ path: join(out, 'a-holding.png') });
-  await A.mouse.up();
-  await sleep(900);
-  await log('released');
+  await sleep(3500);
+  await log('after-auto');
   await B.screenshot({ path: join(out, 'b-released.png') });
   console.log('errors', JSON.stringify(errors));
 } finally {

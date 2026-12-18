@@ -37,7 +37,7 @@ try {
   console.log('lobby style', await page.evaluate(solo('return p.style')));
   await page.close();
 
-  // 2) night: restroom mirror, then caught + wipe
+  // 2) night: restroom mirror, then caught + auto wipe (T5-34)
   page = await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -56,19 +56,13 @@ try {
   console.log('after mirror style', await page.evaluate(solo('return p.style')));
   await page.evaluate(solo(`room.catchPlayer(p, Date.now());`));
   await sleep(4500);
-  console.log('caught, wipe button', await page.locator('.sty-wipe.on').count());
+  console.log('caught, wipe button (must be 0, T5-34)', await page.locator('.sty-wipe').count());
   await page.screenshot({ path: join(out, 'wipe.png') });
-  console.log('cocoa sheet text', JSON.stringify(await page.locator('.cv-cut.cw').innerText()));
-  const box = (await page.locator('.sty-wipe').boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
+  console.log('cocoa sheet text', JSON.stringify(await page.locator('.cv-cut.cw').innerText().catch(() => '')));
   await sleep(1500);
   await page.screenshot({ path: join(out, 'wipe-hold.png') });
-  await sleep(2200);
-  console.log('during hold', await page.evaluate(solo('return JSON.stringify({ st: p.state, acc: p.wipeAcc, since: p.wipeSince, style: p.style })')));
-  await page.mouse.up();
-  await sleep(600);
-  console.log('after wipe style', await page.evaluate(solo('return p.style')), 'button', await page.locator('.sty-wipe.on').count());
+  await sleep(3000);
+  console.log('after auto wipe', await page.evaluate(solo('return JSON.stringify({ st: p.state, style: p.style, since: p.wipeSince })')));
   await page.screenshot({ path: join(out, 'wiped.png') });
   console.log('errors', JSON.stringify(errors));
 } finally { await browser.close(); stopDev(); }
