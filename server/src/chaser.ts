@@ -17,6 +17,8 @@
 // 은신처 열기(T3-69, GDD 4-3): ① 숨는 순간 또는 직전 tune.HIDE_SEEN_S 안에 본 학생 → 그 학생을 쫓는 CHASE 그대로 은신처 앞(STAND_OFF)까지
 //  추격 속도로 와서 HIDE_OPEN_S 열고 데려간다(다른 학생을 쫓는 중이면 들키지 않음). ② 수색을 시작할 때 놓친 지점에서 tune.SEARCH_OPEN_R 안,
 //  벽·닫힌 문 너머가 아닌 가장 가까운 은신처 한 곳을 수색 걸음으로 가서 연다. 숨은 학생은 눈으로는 보이지 않는다(이 두 길로만 찾는다).
+// 표적 바꾸기(T5-42, GDD 5절): 추격 중 다른 학생이 시야 안·tune.SWITCH_R 안·지금 표적 거리의 SWITCH_RATIO 배 이하로 SWITCH_HOLD_S 이어지면
+//  그 학생을 새로 들킨 것처럼 쫓는다(본 은신처로 가던 중이면 그 은신처는 잊음, 여는 중에는 안 바꿈). 바꾼 뒤 SWITCH_GAP_S·한 추격에 SWITCH_MAX 번까지.
 // 상태: PATROL(순찰·흔적 조사) → SUSPECT(소리 확인) → CHASE(시야 내 추격) → SEARCH(놓친 지점 수색) → PATROL.
 // DAY(낮 대기실, P-14): 그 층만 순찰. 보지도 쫓지도 잡지도 않는다. 가까이서 달리는 학생에게 dayRun, greet 한 학생에게 합장 인사(dayBow).
 // 층 고르기(밤, GDD 5절 P-24): 한 층에 FLOOR_STAY_S(추격·수색 중이면 끝날 때까지 최대 +EXTRA) 머문 뒤 학생이 있는 다른 층 중
@@ -117,6 +119,9 @@ export interface ChaserState {
   seenAt: Record<number, number>;                        // 학생 id → 마지막으로 보인 시각(t, T3-69). SEEN_KEEP_S 지나면 지운다
   open: ChaserOpen | null;                               // 은신처 열기(T3-69): seen 은 CHASE·target = id 동안, search 는 SEARCH 동안만 유지
   dingStay: boolean;                                     // 이번 방문에 엘리베이터 '딩'으로 머무는 시간을 이미 새로 셌다(Q-9: 방문당 한 번). 층을 옮기면 false
+  sw: { id: number; held: number } | null;               // 표적 바꾸기(T5-42) 후보: 학생 id 가 조건을 held 초 이어 왔다
+  swAt: number;                                          // 마지막으로 표적을 바꾼 시각(t). SWITCH_GAP_S 동안 다시 바꾸지 않는다
+  swN: number;                                           // 이번 추격에 바꾼 횟수(SWITCH_MAX 까지). CHASE·멈칫이 끝나면(수색·순찰·확인) 0
 }
 export interface ChaserStep { state: ChaserState; events: ChaserEvent[] }
 
@@ -131,6 +136,7 @@ export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode:
     t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
     target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
     sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
+    sw: null, swAt: -1e9, swN: 0,
   };
 }
 
@@ -321,6 +327,35 @@ export function searchSpot(layout: Layout, floor: FloorId, from: Vec2, r: number
 
 const targetable = (s: ChaserState, p: ChaserPlayer) =>
   (p.state === 'free' || p.state === 'hidden') && !p.immune && s.ignore[p.id] === undefined;
+
+// ───────────── 표적 바꾸기 (T5-42, GDD 5절) ─────────────
+
+/**
+ * 추격 중 코앞을 가로막은 학생: 보이고(vis = 숨지 않음·무적 아님·포기 대상 아님) tune.SWITCH_R 안이며 교무부장님까지 거리가
+ * 지금 표적의 SWITCH_RATIO 배 이하인 상태가 SWITCH_HOLD_S 이어지면 그 학생(s.sw·swN·swAt 를 고친다). 아니면 null.
+ * 지금 표적이 보이거나 본 은신처로 걸어가는 중(①)일 때만 본다 — 표적을 놓쳤으면 아래 1)이 보이는 학생을 새로 쫓는다(지금 규칙).
+ * 여는 중·바꾼 뒤 SWITCH_GAP_S 안·이번 추격에 SWITCH_MAX 번 바꾼 뒤에는 보지 않는다. 이어지던 후보가 아직 맞으면 그 학생을 먼저.
+ */
+function switchPick(s: ChaserState, inp: ChaserInput, vis: readonly ChaserPlayer[], dt: number): ChaserPlayer | null {
+  const o = s.open;
+  const going = o?.why === 'seen' && o.left === null;
+  const cur = s.mode !== 'CHASE' || s.target === null || (o && !going) ? undefined
+    : going ? inp.players.find((p) => p.id === s.target) : vis.find((p) => p.id === s.target);
+  if (!cur || s.swN >= CHASER.SWITCH_MAX || s.t - s.swAt < CHASER.SWITCH_GAP_S - EPS) { s.sw = null; return null; }
+  const lim = Math.min(s.tune.SWITCH_R, CHASER.SWITCH_RATIO * dist(s.pos, cur.pos)) + EPS;
+  const ok = (p: ChaserPlayer) => p.id !== cur.id && !(s.leaving === s.floor && p.floor === s.floor) && dist(s.pos, p.pos) <= lim;
+  const prev = s.sw;
+  let b = prev ? vis.find((p) => p.id === prev.id && ok(p)) : undefined;
+  if (b && prev) prev.held += dt;
+  else {
+    let bd = Infinity;
+    for (const p of vis) { const d = dist(s.pos, p.pos); if (d < bd && ok(p)) { b = p; bd = d; } }
+    s.sw = b ? { id: b.id, held: 0 } : null;
+  }
+  if (!b || !s.sw || s.sw.held < CHASER.SWITCH_HOLD_S - EPS) return null;
+  s.sw = null; s.swN += 1; s.swAt = s.t;
+  return b;
+}
 
 // ───────────── 흔적 ─────────────
 
@@ -815,6 +850,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
     if (prev.leaving === prev.floor || s.t - prev.floorSince >= VISIT_S - EPS) s.lastOn[prev.floor] = s.t;
     s.floorSince = s.t; s.leaving = null; s.dingStay = false;
   }
+  if (s.mode !== 'CHASE' && !s.spot) { s.swN = 0; s.sw = null; }   // 추격이 끝났다(수색·순찰·확인) → 표적 바꾸기 횟수를 새로(T5-42). 들킨 순간 멈칫 중은 같은 추격
   return r;
 }
 
@@ -828,7 +864,7 @@ function cloneState(p: ChaserState): ChaserState {
     tasks: p.tasks.map((t): ChaserTask => (t.k === 'go' ? { ...t, to: pp(t.to), path: t.path ? t.path.map(pp) : null } : { ...t })),
     door: p.door ? { ...p.door } : null, lastSeen: p.lastSeen ? pp(p.lastSeen) : null, lure: p.lure ? { ...p.lure } : null,
     lastOn: { ...p.lastOn }, suspectAt: p.suspectAt ? pp(p.suspectAt) : null, traces, ignore: { ...p.ignore }, own: [...p.own], ownStuck: [...p.ownStuck],
-    spot: p.spot ? { ...p.spot } : null, seenAt: { ...p.seenAt }, open: p.open ? { ...p.open } : null,
+    spot: p.spot ? { ...p.spot } : null, seenAt: { ...p.seenAt }, open: p.open ? { ...p.open } : null, sw: p.sw ? { ...p.sw } : null,
   };
 }
 
@@ -892,8 +928,22 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   }
 
   // 0.6) 은신처 열기 진행(T3-69). 본 은신처(①)로 가거나 여는 동안은 그 학생만 본다
-  const opening = stepOpen(s, inp, idx, dt, ev);
+  let opening = stepOpen(s, inp, idx, dt, ev);
   if (s.pauseS > EPS) { s.stuckS = 0; return { state: s, events: ev }; }   // 은신처에서 데려갔다 → 평소 잡힘처럼 이번 틱은 그대로 선다
+
+  // 0.7) 표적 바꾸기(T5-42, GDD 5절): 코앞을 가로막은 학생을 '새로 들킨 것'처럼 쫓는다 — chaseStart, 연속 추격 한도 새로, 쉬움 멈칫.
+  //      본 은신처로 가던 중이면 그 은신처는 잊는다(방송과 같다)
+  const sw = switchPick(s, inp, vis, dt);
+  if (sw) {
+    dropOpen(s, ev); opening = false;
+    ev.push({ t: 'say', key: 'chaseStart' });
+    s.target = sw.id; s.chaseS = 0; s.lastSeen = seenPoint(inp.layout, sw);
+    if (s.tune.SPOT_PAUSE_S > EPS) {
+      s.mode = 'SUSPECT'; s.tasks = []; s.spot = { id: sw.id, left: s.tune.SPOT_PAUSE_S };
+      faceTo(s, sw); s.stuckS = 0;
+      return { state: s, events: ev };
+    }
+  }
 
   // 1) 시야: 쫓던 대상이 보이면 계속, 아니면 보이는 가장 가까운 대상
   let seen: ChaserPlayer | null = null;

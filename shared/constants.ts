@@ -84,6 +84,12 @@ export const CHASER = {
   HIDE_SEEN_S: 1.0,                    // ★ 숨는 순간 또는 직전 이 시간 안에 시야에 있었으면 '봤다' → 그 은신처로 와서 연다(①). 쉬움은 DIFFICULTY.easy
   HIDE_OPEN_S: 1.5,                    // ★ 은신처를 여는 시간(문 여는 DOOR_OPEN_S 와 같은 값). 본 은신처(①)·수색 중 한 곳(②) 공통
   SEARCH_OPEN_R: 4,                    // ★ 수색에 들어갈 때 놓친 지점에서 이 거리 안(벽·닫힌 문 너머 제외) 가장 가까운 은신처 한 곳을 연다(②). 0 = 안 엶. 난이도별 DIFFICULTY
+  // T5-42 표적 바꾸기(GDD 5절, P-30): 추격 중 다른 학생이 시야 안 + SWITCH_R 안 + 거리 ≤ 지금 표적 × SWITCH_RATIO, 이 상태 SWITCH_HOLD_S → 그 학생을 쫓는다
+  SWITCH_R: 4,                         // ★ 난이도별 DIFFICULTY(쉬움 3·어려움 5). 시뮬 쉬움 1인당 잡힘이 2.0을 넘으면 쉬움만 2로
+  SWITCH_RATIO: 0.7,                   // ★ 새 학생이 지금 표적보다 이 배율 이하로 가까울 때만(뭉쳐 달아나는 학생 사이에서 오락가락하지 않게)
+  SWITCH_HOLD_S: 0.4,                  // ★ 위 조건이 이만큼 이어져야 바꾼다
+  SWITCH_GAP_S: 3,                     // ★ 바꾼 뒤 이 시간 동안은 다시 바꾸지 않는다
+  SWITCH_MAX: 2,                       // ★ 한 추격(CHASE 에 들어와 수색·순찰로 나갈 때까지)에 바꾸는 횟수 상한
 } as const;
 // 난이도(T3-28, 선생님 결정 12/13): 대기 중 교사 화면에서 고른다(admin difficulty). 교무부장님 두뇌(ChaserState.tune)와 학생 체력이 이 줄을 읽는다.
 //  normal = 위 CHASER·PLAYER 값 그대로. 여기 없는 값은 모든 난이도에서 CHASER·PLAYER 값. 연출용 거리(대사 들리는 범위·chaserHint near)는 CHASER.SIGHT 그대로.
@@ -91,20 +97,21 @@ export interface DifficultyTune {
   CHASE: number; SIGHT: number; FOV_DEG: number; HEAR_RUN: number; MAX_CHASE_SAME_S: number; SPEEDUP_MAX: number; CATCH_DIST: number;
   STAMINA_S: number; STAMINA_REGEN_S: number; SPOT_PAUSE_S: number;
   HIDE_SEEN_S: number; SEARCH_OPEN_R: number;   // T3-68 은신처 열기(GDD 4-3)
+  SWITCH_R: number;                             // T5-42 표적 바꾸기(GDD 5절)
 }
 const NORMAL_TUNE: DifficultyTune = {
   CHASE: CHASER.CHASE, SIGHT: CHASER.SIGHT, FOV_DEG: CHASER.FOV_DEG, HEAR_RUN: CHASER.HEAR_RUN, MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S,
   SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S,
-  SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S, HIDE_SEEN_S: CHASER.HIDE_SEEN_S, SEARCH_OPEN_R: CHASER.SEARCH_OPEN_R,
+  SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S, HIDE_SEEN_S: CHASER.HIDE_SEEN_S, SEARCH_OPEN_R: CHASER.SEARCH_OPEN_R, SWITCH_R: CHASER.SWITCH_R,
 };
 export const DIFFICULTY = {
   // ★ 쉬움: 추격 3.9 = 학생 달리기 4.2의 0.93배(들켜도 달아날 수 있게), 시야·청각 좁게, 같은 대상 12초면 포기, 체력 9초·7초에 다 참, 들킨 순간 1초 멈칫(T3-29),
   //   숨는 걸 '봤다' 0.5초·수색 중 여는 은신처 3m 안(T3-68 — 시뮬 1인당 잡힘이 2.0을 넘으면 SEARCH_OPEN_R 만 0으로)
   easy: { CHASE: 3.9, SIGHT: 10, FOV_DEG: 60, HEAR_RUN: 9, MAX_CHASE_SAME_S: 12, SPEEDUP_MAX: 0.15, CATCH_DIST: 1.0, STAMINA_S: 9, STAMINA_REGEN_S: 7, SPOT_PAUSE_S: 1.0,
-    HIDE_SEEN_S: 0.5, SEARCH_OPEN_R: 3 },
+    HIDE_SEEN_S: 0.5, SEARCH_OPEN_R: 3, SWITCH_R: 3 },
   normal: NORMAL_TUNE,
-  // ★ 어려움: 추격 4.6·시야 16·시야각 80·체력 5초·수색 중 여는 은신처 6m 안, 나머지 보통
-  hard: { ...NORMAL_TUNE, CHASE: 4.6, SIGHT: 16, FOV_DEG: 80, STAMINA_S: 5, SEARCH_OPEN_R: 6 },
+  // ★ 어려움: 추격 4.6·시야 16·시야각 80·체력 5초·수색 중 여는 은신처 6m 안·표적 바꾸기 5m 안, 나머지 보통
+  hard: { ...NORMAL_TUNE, CHASE: 4.6, SIGHT: 16, FOV_DEG: 80, STAMINA_S: 5, SEARCH_OPEN_R: 6, SWITCH_R: 5 },
 } as const satisfies Record<string, DifficultyTune>;
 export type Difficulty = keyof typeof DIFFICULTY;
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];

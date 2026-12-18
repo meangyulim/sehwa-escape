@@ -1005,3 +1005,122 @@ describe('chaser — 3단계 리뷰(T3-10)', () => {
     expect(s.floor).toBe('2F');
   });
 });
+
+// ───────────── T5-42 표적 바꾸기 (GDD 5절) ─────────────
+describe('chaser — 표적 바꾸기(T5-42, GDD 5절)', () => {
+  const HOME = { x: 40, z: 0 };
+  /** 복도 (40,0)에서 동쪽을 보며 학생 1을 쫓기 시작한 교무부장님 */
+  const chasing = (tune: ChaserState['tune'] = DIFFICULTY.normal, at = 50): ChaserState =>
+    step1(createChaser(F, HOME, 1, 0, 'PATROL', 'main', tune), { players: [P(1, at, 0)] }).state;
+  /** 매 틱 교무부장님을 HOME 에 붙들어 두고(복도 끝에 닿지 않게) layout(s) 자리의 학생들로 돌린다. 표적이 바뀐 시각을 모은다 */
+  function hold(s0: ChaserState, seconds: number, layoutOf: (s: ChaserState) => ChaserPlayer[]) {
+    let s = s0;
+    const switches: { t: number; to: number | null }[] = [];
+    const says: number[] = [];
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      const pin: ChaserState = { ...s, pos: { ...HOME }, yaw: 0, tasks: [] };
+      const r = stepChaser(pin, { layout, players: layoutOf(pin), dt: DT });
+      if (r.state.target !== s.target && r.state.target !== null) switches.push({ t: r.state.t, to: r.state.target });
+      if (r.events.some((e) => e.t === 'say' && e.key === 'chaseStart')) says.push(r.state.t);
+      s = r.state;
+    }
+    return { s, switches, says };
+  }
+  /** 지금 표적은 10m 앞, 다른 학생은 2m 앞을 가로지른다 */
+  const cross = (s: ChaserState) => { const t = s.target ?? 1, o = t === 1 ? 2 : 1; return [P(t, 50, 0), P(o, 42, 0.3)]; };
+
+  it('A를 쫓는 중 B가 2m 앞을 가로지르면 0.4초 뒤 B로 — chaseStart, 연속 추격 한도 새로', () => {
+    const s1 = chasing();
+    expect(s1).toMatchObject({ mode: 'CHASE', target: 1 });
+    const t0 = s1.t;
+    const { s, switches, says } = hold(s1, 1, cross);
+    expect(switches).toHaveLength(1);
+    expect(switches[0]!.to).toBe(2);
+    expect(switches[0]!.t - (t0 + DT)).toBeCloseTo(CHASER.SWITCH_HOLD_S, 5);   // 처음 본 틱에서 0.4초 뒤
+    expect(says).toEqual([switches[0]!.t]);
+    expect(s).toMatchObject({ mode: 'CHASE', target: 2, swN: 1 });
+    expect(s.chaseS).toBeLessThan(1);
+  });
+
+  it('B가 0.4초 안에 벗어나면 그대로', () => {
+    let n = 0;
+    const { switches } = hold(chasing(), 1, (s) => (n++ < 3 ? cross(s) : [P(1, 50, 0)]));
+    expect(switches).toHaveLength(0);
+  });
+
+  it('B가 6m(SWITCH_R 밖)이면 그대로 — 어려움(5m)에서도', () => {
+    const far = (s: ChaserState) => [P(s.target ?? 1, 50, 0), P(2, 46, 0.3)];
+    expect(hold(chasing(), 2, far).switches).toHaveLength(0);
+    expect(hold(chasing(DIFFICULTY.hard), 2, far).switches).toHaveLength(0);
+  });
+
+  it('표적이 이미 가까우면(0.7배 넘음) 바꾸지 않는다 — 뭉쳐 달아나는 학생 사이에서 오락가락하지 않게', () => {
+    const pack = (s: ChaserState) => { const t = s.target ?? 1; return [P(t, 43, 0), P(t === 1 ? 2 : 1, 42.5, 0.3)]; };
+    expect(hold(chasing(DIFFICULTY.normal, 43), 2, pack).switches).toHaveLength(0);
+  });
+
+  it('바꾼 뒤 3초는 다시 안 바꾸고, 한 추격의 세 번째 가로막기는 무시', () => {
+    const { switches } = hold(chasing(), 12, cross);
+    expect(switches.map((x) => x.to)).toEqual([2, 1]);
+    expect(switches[1]!.t - switches[0]!.t).toBeGreaterThanOrEqual(CHASER.SWITCH_GAP_S - 1e-6);
+  });
+
+  it('추격이 끝나면(수색·순찰) 횟수를 새로 센다', () => {
+    const { s } = hold(chasing(), 6, cross);
+    expect(s.swN).toBe(CHASER.SWITCH_MAX);
+    const lost = step1(s, { players: [] }).state;                     // 다 사라짐 → 수색
+    expect(lost.mode).toBe('SEARCH');
+    expect(lost.swN).toBe(0);
+  });
+
+  it('후보가 아닌 학생: 무적·숨은 학생·잡힌 학생은 코앞에 있어도 바꾸지 않는다', () => {
+    for (const extra of [{ immune: true }, { state: 'hidden', hide: '2-4-h1' }, { state: 'caught' }] as Partial<ChaserPlayer>[]) {
+      const { switches } = hold(chasing(), 1.5, (s) => [P(s.target ?? 1, 50, 0), P(2, 42, 0.3, extra)]);
+      expect(switches).toHaveLength(0);
+    }
+  });
+
+  it('쉬움: 바꾸면 들킨 순간 1초 멈칫(SUSPECT) 뒤 새 표적을 쫓는다, SWITCH_R 3m', () => {
+    const crossE = (s: ChaserState) => { const t = s.target ?? 1, o = t === 1 ? 2 : 1; return [P(t, 48, 0), P(o, 42.5, 0.3)]; };
+    const easyChase = () => hold(chasing(DIFFICULTY.easy, 48), DIFFICULTY.easy.SPOT_PAUSE_S + 0.1, () => [P(1, 48, 0)]).s;   // 처음 들킨 멈칫을 지나
+    const s1 = easyChase();
+    expect(s1).toMatchObject({ mode: 'CHASE', target: 1 });
+    const r = hold(s1, 0.6, crossE);
+    expect(r.switches.map((x) => x.to)).toEqual([2]);
+    expect(r.s).toMatchObject({ mode: 'SUSPECT', target: 2, spot: { id: 2 } });
+    const r2 = hold(r.s, DIFFICULTY.easy.SPOT_PAUSE_S + 0.2, crossE);
+    expect(r2.s).toMatchObject({ mode: 'CHASE', target: 2, swN: 1 });
+    // 3.5m 는 쉬움 SWITCH_R(3m) 밖
+    expect(hold(easyChase(), 1.5, (s) => [P(s.target ?? 1, 48, 0), P(2, 43.5, 0.3)]).switches).toHaveLength(0);
+  });
+
+  it('보는 앞에서 숨은 학생의 은신처로 가는 길에 다른 학생이 코앞을 막으면 그 학생을 쫓고 은신처는 잊는다', () => {
+    const r = step1(seenHide(), { players: [hiddenP(1, '2-4-h1')], hid: [1] });
+    expect(r.state.open).toMatchObject({ spot: '2-4-h1', why: 'seen', left: null });
+    let s = r.state, events: ChaserEvent[] = [];
+    for (let i = 0; i < 6; i++) {                                       // 교무부장님 바로 앞(이동 방향), 은신처까지 거리의 0.6배에 학생 2
+      expect(s.open).toMatchObject({ why: 'seen', left: null });       // 아직 은신처로 걸어가는 중
+      const k = 0.6 * Math.hypot(near1.x - s.pos.x, near1.z - s.pos.z);
+      const fwd = { x: s.pos.x + Math.cos(s.yaw) * k, z: s.pos.z + Math.sin(s.yaw) * k };
+      const st = stepChaser(s, { layout, players: [hiddenP(1, '2-4-h1'), P(2, fwd.x, fwd.z)], dt: DT });
+      s = st.state; events = events.concat(st.events);
+      if (s.target !== 1) break;
+    }
+    // 바꾼 틱에 바로 잡았을 수도 있다(코앞이라) — 어느 쪽이든 은신처는 잊었고 열지 않았다
+    expect(events).toContainEqual({ t: 'say', key: 'chaseStart' });
+    expect(s.open).toBeNull();
+    expect(s.target === 2 || events.some((e) => e.t === 'caught' && e.id === 2)).toBe(true);
+    expect(events.some((e) => e.t === 'hideOpen')).toBe(false);
+  });
+
+  it('은신처를 여는 1.5초 동안에는 바꾸지 않는다', () => {
+    const pl = [hiddenP(1, '2-4-h1')];
+    const r = step1(seenHide(), { players: pl, hid: [1] });
+    const { s: opening } = run(r.state, 60, { players: pl, onTick: (_s, ev) => ev.some((e) => e.t === 'hideOpen' && e.step === 'start') });
+    expect(opening.open?.left).not.toBeNull();
+    const fwd = { x: opening.pos.x + Math.cos(opening.yaw) * 0.9, z: opening.pos.z + Math.sin(opening.yaw) * 0.9 };
+    const { events } = run(opening, 20, { players: [...pl, P(2, fwd.x, fwd.z)], onTick: (_s, ev) => ev.some((e) => e.t === 'caught') });
+    expect(events.map((x) => x.e)).toContainEqual({ t: 'caught', id: 1, line: 'foundHide' });
+    expect(events.some((x) => x.e.t === 'say' && x.e.key === 'chaseStart')).toBe(false);
+  });
+});
