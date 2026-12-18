@@ -11,7 +11,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 
 /** partition (T3-42): 남쪽 줄에서 바로 동쪽 이웃 `to` 와의 사이 벽을 사무실 유리 칸막이로 하고, 그 벽에 방-방 문 하나를
  *  복도 쪽 벽에서 방 깊이의 v 비율(0..1) 자리에 낸다. 문은 양쪽 방이 같이 쓴다(별동 방-방 문과 같은 방식). */
-export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end'; partition?: { to: string; v: number }; /** T5-21b: 복도 쪽 문 door(1부터, 문 id `<방>-door<N>`)만 폭 widthM 으로 넓힌다 */ wideDoor?: { door: number; widthM: number } }
+export interface RoomDef { id: string; name: string; type: RoomType; w?: number; x?: number; verified?: boolean; zone?: 'annex' | 'end'; partition?: { to: string; v: number }; /** T5-21b: 복도 쪽 문 door(1부터, 문 id `<방>-door<N>`)만 폭 widthM 으로 넓힌다 */ wideDoor?: { door: number; widthM: number }; /** T5-30: 출입구 홀의 복도 쪽을 방 폭 전체로 튼다(문·벽 없는 현관) */ openFront?: boolean; /** T5-30: 이 방(출입구 홀)을 stairs.xRatio[atStair] 계단 정면(남쪽 줄)에 폭 hallW m 로 고정한다. 이웃 방들은 남은 칸을 w 비율로 채운다 */ atStair?: number; hallW?: number }
 /** 반층 방(P-10, T3-0). 그 층(아래층)과 바로 위층 사이 계단참(아래층 + LAYOUT.MEZZ_DY)에서 북쪽으로 들어가는 별도 건물 안의 방.
  *  stairIndex = stairs.xRatio 의 index(그 계단이 아래층·위층 모두에 있어야 한다). 방은 계단 중심 x + dxM 을 중심으로
  *  폭 widthM(동서)·깊이 depthM(남북), 남벽 = 계단실 뒷벽 줄. 문 doors 개(기본 2)는 남벽의 계단참 구간에 고르게. */

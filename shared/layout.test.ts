@@ -370,6 +370,18 @@ describe('elevator (Q-2, T3-0)', () => {
   });
 });
 
+describe('main entrance (T5-30)', () => {
+  it('is an open hall straight across from the central stair: no corridor wall, no door object, exit door on the outer wall', () => {
+    const hall = getRoom(layout, '1f-door-main')!, f1 = layout.floors.find((f) => f.id === '1F')!;
+    const cx = (hall.rect.x0 + hall.rect.x1) / 2;
+    expect(f1.stairs.some((q) => q.z1 < 0 && Math.abs((q.x0 + q.x1) / 2 - cx) < 1e-6)).toBe(true);
+    expect(hall.rect.x1 - hall.rect.x0).toBeLessThan(5);
+    for (const dx of [-1.9, -1, 0, 1, 1.9]) expect(segmentsBlock(f1.walls, { x: cx + dx, z: 0 }, { x: cx + dx, z: 3 }), `dx ${dx}`).toBe(false);
+    expect(f1.objects.some((o) => o.id.startsWith('1f-door-main-door'))).toBe(false);
+    expect(hall.doors.some((d) => d.isExit && d.pos.z === 9)).toBe(true);
+  });
+});
+
 describe('single-loaded corridor (P-10)', () => {
   it('corridor north wall is an exterior wall: open only at north-room doors and stair openings, mostly not backed by rooms', () => {
     for (const f of layout.floors) {

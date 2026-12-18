@@ -188,15 +188,22 @@ function fillWithGaps(list: RoomDef[], from: number, to: number, gaps: Interval[
 }
 
 /** 남쪽 줄 배치: 별동 방은 [0, annexW]를, 본관 방은 [annexW, extent]를 w 비율로 채운다. 남쪽 계단 칸은 비워 둔다. */
-function placeSouth(fd: FloorDef, annexW: number, extent: number, plans: StairPlan[] = []): SouthSlot[] {
+function placeSouth(fd: FloorDef, annexW: number, extent: number, plans: StairPlan[] = [], stairXs: readonly number[] = []): SouthSlot[] {
   const ann = fd.south.filter((d) => d.zone === 'annex' || d.zone === 'end');
-  const main = fd.south.filter((d) => d.zone !== 'annex' && d.zone !== 'end');
+  const rest = fd.south.filter((d) => d.zone !== 'annex' && d.zone !== 'end');
+  // T5-30: 계단 정면에 못 박는 출입구 홀은 줄에서 빼고 그 자리를 gap 으로 비워 둔다(이웃은 남은 칸을 비율로 채움)
+  const pinned = rest.filter((d) => d.atStair !== undefined && stairXs[d.atStair] !== undefined);
+  const main = rest.filter((d) => !pinned.includes(d));
   const out: SouthSlot[] = [];
   fillWithGaps(ann, 0, annexW, [], (def, x0, x1) => out.push({ def, x0, x1, annex: true }));
   const gaps: Interval[] = plans.filter((p) => p.south && !fd.south.some((d) => d.id === p.host))
     .map((p) => ({ l: p.x - LAYOUT.STAIR_W / 2, r: p.x + LAYOUT.STAIR_W / 2 }));
+  const pins: SouthSlot[] = pinned.map((d) => { const c = stairXs[d.atStair!]!, h = (d.hallW ?? 4.2) / 2; return { def: d, x0: c - h, x1: c + h, annex: false }; });
+  gaps.push(...pins.map((q) => ({ l: q.x0, r: q.x1 })));
   gaps.sort((p, q) => p.l - q.l);
   fillWithGaps(main, ann.length > 0 ? annexW : 0, extent, gaps, (def, x0, x1) => out.push({ def, x0, x1, annex: false }));
+  out.push(...pins);
+  out.sort((a, b) => a.x0 - b.x0);
   for (const p of plans) {   // 현관 안 계단: 방 칸의 동쪽 끝에 붙이고, 방(홀)은 그만큼 줄인다
     const slot = out.find((q) => q.def.id === p.host);
     if (slot) { slot.x1 = p.x - LAYOUT.STAIR_W / 2; slot.inside = true; }
@@ -249,6 +256,9 @@ function mergedGaps(ivs: Interval[]): { c: number; w: number }[] {
   return out.map((q) => ({ c: (q.l + q.r) / 2, w: q.r - q.l }));
 }
 
+/** stairs.xRatio × L (T5-30: 출입구 홀을 앞에 못 박을 때 쓴다) */
+function stairXsOf(def: BuildingDef): number[] { return def.stairs.xRatio.map((r) => r * WORLD.L); }
+
 function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): FloorLayout {
   const A = annexWidth(def, fd);
   const plans = connectedStairs(fd, allStairs);
@@ -268,7 +278,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   const dw = WORLD.DOOR_W;
 
   // --- 남쪽(별동 + 본관) ---
-  const slots = placeSouth(fd, A, ext, plans);
+  const slots = placeSouth(fd, A, ext, plans, stairXsOf(def));
   const annexSlots = slots.filter((s) => s.annex);
   const annexRooms: RoomLayout[] = annexSlots.map((s, i) => {
     const band = i === annexSlots.length - 1;   // 가장 동쪽 별동 방은 복도 폭까지 차지
@@ -311,6 +321,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     for (const f of fracs) r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w * f, z: Z_SOUTH_WALL }, isExit: false });
     const wd = fd.south.find((q) => q.id === r.id)?.wideDoor;   // T5-21b
     if (wd) { const d = r.doors[wd.door - 1]; if (d) d.width = wd.widthM; }
+    if (r.type === 'exit' && fd.south.find((q) => q.id === r.id)?.openFront) r.doors[0]!.width = w;   // T5-30: 문·벽 없는 현관
     if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w / 2, z: Z_SOUTH_BACK }, isExit: true });
     if (insideHalls.has(r.id)) r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z: SIDE_DOOR_Z }, isExit: false });   // 홀 → 계단
   }
@@ -731,7 +742,7 @@ function resolveStairs(def: BuildingDef): StairPlan[] {
     const host = def.stairs.alignToRoom?.[idx] ?? undefined;
     if (host) {   // 그 방(1층 현관) 중심 x에 맞춘다. south 지정이면 방 안 동쪽 끝(남쪽 줄)
       for (const fd of def.floors) {
-        const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L).find((q) => q.def.id === host);
+        const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L, [], stairXsOf(def)).find((q) => q.def.id === host);
         if (!slot) continue;
         if (southIdx.has(idx)) return { idx, x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors };
         return { idx, x: (slot.x0 + slot.x1) / 2, south: false, floors };

@@ -38,7 +38,7 @@
         {"id":"1f-library","name":"도서관","type":"library","w":2},
         {"id":"1f-counsel","name":"상담실","type":"room","w":0.7},
         {"id":"1f-health","name":"보건실","type":"health","w":0.8},
-        {"id":"1f-door-main","name":"중앙현관","type":"exit","w":1},
+        {"id":"1f-door-main","name":"중앙현관","type":"exit","openFront":true,"atStair":1,"hallW":4.2},
         {"id":"1f-broadcast","name":"방송실","type":"broadcast","w":1},
         {"id":"1f-art","name":"미술실","type":"art","w":1.2},
         {"id":"1f-bio","name":"생물실험실","type":"lab","w":1},
