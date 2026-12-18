@@ -41,20 +41,7 @@
 .sty-mirror.busy .sty-bar { opacity: 1; animation: sty-fill var(--run, 2s) linear forwards }
 @keyframes sty-fill { to { transform: scaleX(1) } }
 
-/* 잡힌 뒤 물티슈 */
-/* 대기석에 앉아 있을 때만 보인다(이동 버튼이 숨은 자리): 조사 버튼 바로 위 — 화면 가운데의 달력·분실물 상자를 가리지 않게(T4-9 art 확인) */
-.sty-wipe { position: fixed; z-index: 27; right: max(20px, calc(env(safe-area-inset-right) + 20px)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 112px); width: 92px; height: 92px; border-radius: 50%; padding: 0;
-  border: 0; background: conic-gradient(var(--amber) calc(var(--p, 0) * 360deg), var(--paper-edge) 0); color: var(--ink); display: none; align-items: center; justify-content: center;
-  touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 5px 0 #b9ad94, 0 10px 14px -6px rgba(4, 8, 18, .6) }
-.sty-wipe span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; height: 80px; border-radius: 50%; background: var(--grain), var(--paper); filter: brightness(.9); font: 800 15px/1.1 var(--sans) }
-.sty-wipe span small { font: 600 11px/1.1 var(--sans); opacity: .8; word-break: keep-all }
-.sty-wipe:active span { transform: translateY(3px) }
-.sty-wipe.on { display: flex; width: 104px; height: 104px }
-.sty-wipe.on span { width: 90px; height: 90px; font-size: 17px }
-.sty-wipe.on span small { font-size: 13px }
-/* 누르기 전에는 숨 쉬듯 한 번씩 커져서 '여기를 눌러라'가 보이게(T5-28①) */
-.sty-wipe.on:not(.rub) { animation: sty-nudge 1.5s ease-in-out infinite }
-@keyframes sty-nudge { 50% { transform: scale(1.1) } }
+/* 물티슈(T5-34): 버튼은 없다. 교무실 지우기·봐주기 모두 서버가 저절로 닦고, 그동안 화면 아래에서 물티슈가 문지른다 */
 /* 문지르는 동안: 아래쪽에서 물티슈 한 장이 좌우로 크게 오가며 문지르고, 가장자리가 밝아진다 */
 .sty-wipe-fx { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .2s;
   background: radial-gradient(120% 90% at 50% 50%, transparent 52%, rgba(243, 238, 226, .16)) }
@@ -63,5 +50,5 @@
 .sty-wipe-fx.on { opacity: 1 }
 .sty-wipe-fx.on::before { animation: sty-rub .36s ease-in-out infinite alternate }
 @keyframes sty-rub { from { transform: translateX(-16vw) rotate(-7deg) } to { transform: translateX(16vw) rotate(5deg) } }
-@media (prefers-reduced-motion: reduce) { .sty-wipe-fx.on::before { animation: none } .sty-wipe.on:not(.rub) { animation: none } .sty-mirror.busy .sty-bar { animation-duration: .01s } }
+@media (prefers-reduced-motion: reduce) { .sty-wipe-fx.on::before { animation: none } .sty-mirror.busy .sty-bar { animation-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .sty-mirror { display: none !important } }

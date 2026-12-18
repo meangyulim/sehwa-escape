@@ -252,7 +252,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     if (night.active && (ambienceAcc += dt) >= .25) { ambienceAcc = 0; ambienceTick(); }
     const room = world.roomAt(eye.x,eye.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
-    if (!flow.cutting) remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, chaserFloor },players);
+    if (!flow.cutting) remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, chaserFloor, pxWorld:2*Math.tan(camera.fov*Math.PI/360)/Math.max(1,innerHeight) },players);
     if (night.active) minimap.update(now, player);
     world.update(dt,time,camera.position);
     art.frame(dt,time);

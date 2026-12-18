@@ -26,6 +26,8 @@ import type { RemoteView } from './remote';
 import { clock as formatTime, duration, label as fillN, layout, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
+import { ChalkFlights } from './chalkFlight';
+import * as THREE from 'three';
 import { createNightStyle } from './styleUi';
 import { createPuzzle } from './puzzle';
 import { edgeGlowOf, setEdgeGlow } from './paperSheet';
@@ -85,6 +87,7 @@ export function createNight(c: NightCtx) {
   let offset: number | null = null;      // server ms - performance.now()
   let skew = 0;                           // corrected when the server says standUp came too early
   let caught: { releaseAt: number } | null = null;
+  let spareUntil = 0;      // 틴트 봐주기 끝나는 서버 시각(ms, T5-34), 0 = 아님
   let standPending = false;
   let lastSent = 0;
   let clock = 0;
@@ -200,7 +203,7 @@ export function createNight(c: NightCtx) {
   memo.load(welcome.memo);
   // T4-7: mirror (re-apply tint / earring in a restroom), wipe (the tissue after being caught), and the memo's star line
   const mineStyle = () => c.players().find(p => p.id === me)?.style ?? 0;
-  const styleUi = createNightStyle({ root: c.root, net, audio: c.audio, me, players: c.players, speak: t => speak(t) });
+  const styleUi = createNightStyle({ root: c.root, net, audio: c.audio, me, players: c.players, speak: t => speak(t), serverNow: () => serverNow() });
   memo.setStyle(mineStyle());
   net.on('roster', () => memo.setStyle(mineStyle()));
   net.signal.addEventListener('abort', () => styleUi.dispose(), { once: true });
@@ -357,6 +360,14 @@ export function createNight(c: NightCtx) {
       notify(noticeParts(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
     }
   });
+  // 틴트 봐주기(T5-34): 서버가 그 자리에서 3초 닦아 주고 풀어 준다(state free, 제자리 고정). 숨어 있었으면 나오고, 그동안 걷기·조작 없음
+  net.on('spared', m => {
+    if (m.id !== me) return;
+    spareUntil = m.until;
+    hideFx.cancel(); heart.stop(); tension(false); tense = false; stepAt = null;
+    player.stepOut();
+    if (active) speak(m.line);
+  });
   net.on('chaserSay', m => {
     if (m.f !== player.floorId) return;
     const ci = remote.chaserInfo;
@@ -394,6 +405,7 @@ export function createNight(c: NightCtx) {
     held = true; player.hasChalk = true; throwSentAt = 0;
     if (active && chalkHint === 'idle' && clock - lastInteractAt < 2) chalkHint = 'pending';     // 재접속으로 다시 온 loot 에는 안내하지 않는다
   });
+  const flights = new ChalkFlights(c.world.root);
   function throwChalk() {
     if (!held || caught || ended || player.hiddenIn) return;
     const to = player.throwTarget();
@@ -401,6 +413,8 @@ export function createNight(c: NightCtx) {
     held = false; player.hasChalk = false; throwSentAt = performance.now();
     if (chalkHint === 'shown' || chalkHint === 'pending') chalkHint = 'done';
     c.audio.sample('chalk-throw');
+    const gy = c.world.groundAt(to.x, to.z, c.world.floorY);
+    flights.launch(new THREE.Vector3(player.pos.x, c.world.groundAt(player.pos.x, player.pos.z, c.world.floorY) + 1.2, player.pos.z), new THREE.Vector3(to.x, gy, to.z), player.floorId);
   }
   function throwState(): 'none' | 'ready' | 'dim' { return !held || ended ? 'none' : caught || player.hiddenIn ? 'dim' : 'ready'; }
 
@@ -548,7 +562,7 @@ export function createNight(c: NightCtx) {
       if (caught) {
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         memoStep();
-        styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true });
+        styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true, seated: cocoa.isShown });
         c.touch.sync(1, false);
         c.input.takeThrow(); c.touch.setThrow(throwState());
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
@@ -560,7 +574,16 @@ export function createNight(c: NightCtx) {
         rescue.classList.remove('on');
         return;
       }
+      if (spareUntil > serverNow()) {      // 틴트 봐주기 중: 제자리에서 닦는 중
+        c.input.takeThrow(); player.frozen = true; player.update(dt);
+        styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: false });
+        c.touch.sync(player.stamina, false, c.audio.volume); c.touch.setThrow('dim'); c.touch.setPrompt(null);
+        rescue.classList.remove('on');
+        return;
+      }
+      player.frozen = false;
       if (c.input.takeThrow()) throwChalk();
+      flights.update(dt, player.floorId);
       player.update(dt);
       hintsStep(dt);
       memoStep();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { STYLE } from '@sehwa/shared/constants';
 import { POSTURE_CODE, wipeCode } from '@sehwa/shared/protocol';
-import { bodyYaw, looksOf, wipeView } from './remote';
+import { bodyYaw, looksOf, sparkleLevel, wipeView } from './remote';
 
 describe('remote student looks (T3-58)', () => {
   it('is stable per id and in range', () => {
@@ -48,5 +48,16 @@ describe('remote student facing (T5-49)', () => {
       o.getWorldDirection(d);
       expect(d.x).toBeCloseTo(-Math.sin(yaw)); expect(d.z).toBeCloseTo(-Math.cos(yaw));
     }
+  });
+});
+
+describe('earring sparkle (T5-34)', () => {
+  it('is on for ON_S of every PERIOD_S, peaks mid-way, and differs per student', () => {
+    const { PERIOD_S, ON_S } = STYLE.SPARKLE;
+    let on = 0; const N = 1600;
+    for (let i = 0; i < N; i++) { const a = sparkleLevel(i * PERIOD_S / N, 0); expect(a).toBeGreaterThanOrEqual(0); expect(a).toBeLessThanOrEqual(1); if (a > 0) on++; }
+    expect(on / N).toBeCloseTo(ON_S / PERIOD_S, 1);
+    expect(sparkleLevel(ON_S / 2, 0)).toBeCloseTo(1);
+    expect(sparkleLevel(ON_S / 2, 0)).not.toBeCloseTo(sparkleLevel(ON_S / 2, 3));
   });
 });

@@ -5,7 +5,7 @@
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts).
 // Nothing here judges anything: the server says who escaped (teamStatus.escapedRank) and when it is over (S end).
-import { STYLE_MASK, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
+import { STYLE_SCORED, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { checkMark, penSound } from './check';
@@ -97,7 +97,7 @@ export function createFinale(o: FinaleOpts) {
     l.append(img);
   }
 
-  const styled = (p: PlayerInfo) => p.state === 'escaped' && (p.style & STYLE_MASK) !== 0;
+  const styled = (p: PlayerInfo) => p.state === 'escaped' && (p.style & STYLE_SCORED) !== 0;
 
 /** One team's block of names. Rows start unchecked; check(i) draws the ✓ of row i (and the pen). */
   function block(t: number, members: readonly PlayerInfo[], rank: number | null) {

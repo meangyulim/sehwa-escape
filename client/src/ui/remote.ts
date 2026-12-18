@@ -1,8 +1,8 @@
 // Remote students and the chaser, drawn from server snapshots (net.getInterpolated, or raw snap messages with the fake net).
 // Day and night share this. Everything shown comes from the server; nothing here decides a position or a state.
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { CHASER, STYLE } from '@sehwa/shared/constants';
-import { CHASER_STATE, STATE_CODE, STYLE_GYM, STYLE_MASK, WIPE_CODE, readWipe, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
+import { CHASER_STATE, STATE_CODE, STYLE_BIT, STYLE_GYM, STYLE_MASK, WIPE_CODE, readWipe, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
@@ -15,10 +15,12 @@ import { layout } from './session';
 export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null; cf?: number }
 /** chaserFloor = server chaserHint.floor: where the chaser really is (differs from `floor` when seen on the stairs from the next floor) */
 export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId;
+  /** 화면 1px 이 1m 거리에서 차지하는 월드 크기(2·tan(fov/2)/화면 높이) — 귀걸이 반짝임 최소 크기(STYLE.SPARKLE.MIN_PX)용. 없으면 반짝임 없음 */
+  pxWorld?: number;
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null }
+interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null; spark: THREE.Sprite | null }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
@@ -46,14 +48,38 @@ export const bodyYaw = (yaw: number): number => yaw + Math.PI;
 
 /** 남이 보는 물티슈(T5-5a): k = 그릴 닦은 정도, hold = 손이 입가에 있음 */
 export interface WipeView { k: number; hold: boolean }
-/** snap 의 물티슈 코드(WIPE_CODE)로 그릴 모습을 정한다. 지울 멋이 없거나 코드가 없으면 null(평소 모습).
+/** snap 의 물티슈 코드(WIPE_CODE)로 그릴 모습을 정한다. wiping = 잡힌 학생(교무실 지우기) 또는 봐주기 중인 학생(state free, T5-34). 지울 멋이 없거나 코드가 없으면 null(평소 모습).
  *  누르는 중: 서버 단계(1/STEPS) 사이를 dt/WIPE_S 씩 채우되 서버 값 ~ 한 단계 위·0.95 안(지우는 건 서버 roster). 뗐으면 서버 값 그대로 멈춤 */
-export function wipeView(prev: WipeView | null, posture: number, caught: boolean, styled: boolean, dt: number): WipeView | null {
-  const w = caught && styled ? readWipe(posture) : null;
+export function wipeView(prev: WipeView | null, posture: number, wiping: boolean, styled: boolean, dt: number): WipeView | null {
+  const w = wiping && styled ? readWipe(posture) : null;
   if (!w) return null;
   if (!w.hold) return { k: w.k, hold: false };
   const k = Math.min(Math.max((prev?.k ?? 0) + dt / STYLE.WIPE_S, w.k), w.k + 1 / WIPE_CODE.STEPS, 0.95);
   return { k: Math.max(0.05, k), hold: true };
+}
+
+const SPARK_NEAR = 3;      // 이보다 가까우면 귀걸이 그림이 직접 보이니 반짝임 없음
+/** 귀걸이 반짝임 세기 0~1: 주기(PERIOD_S)마다 ON_S 동안 켜졌다 꺼진다. 학생마다 시작이 달라 한꺼번에 깜빡이지 않는다 */
+export function sparkleLevel(t: number, id: number): number {
+  const { PERIOD_S, ON_S } = STYLE.SPARKLE;
+  const ph = (((t + id * 0.37) % PERIOD_S) + PERIOD_S) % PERIOD_S;
+  return ph < ON_S ? Math.sin(Math.PI * ph / ON_S) : 0;
+}
+let sparkTex: THREE.CanvasTexture | null = null;
+/** 네 갈래 별 한 장(공유) */
+function sparkTexture(): THREE.CanvasTexture {
+  if (sparkTex) return sparkTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0, 'rgba(255,252,235,1)'); rg.addColorStop(0.18, 'rgba(255,245,210,.55)'); rg.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(255,252,240,.95)';
+  g.beginPath(); g.moveTo(32, 2); g.lineTo(36, 28); g.lineTo(62, 32); g.lineTo(36, 36); g.lineTo(32, 62); g.lineTo(28, 36); g.lineTo(2, 32); g.lineTo(28, 28); g.closePath(); g.fill();
+  sparkTex = new THREE.CanvasTexture(c);
+  sparkTex.colorSpace = THREE.SRGBColorSpace;
+  return sparkTex;
 }
 
 export class RemoteView {
@@ -68,10 +94,32 @@ export class RemoteView {
   /** 잡힘 컷 전 잠깐(내가 열린 은신처에서 찾아졌을 때): 서버가 나를 교무실로 옮겨도 이 동안은 그 자리 장면을 그대로 그린다 */
   private holdLeft = 0;
   private lastPose: ChaserPose | null = null;
+  private clock = 0;
 
   constructor(private readonly art: Art, private readonly scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number,
     groundAt?: (x: number, z: number, nearY?: number) => number) {
     this.chaser = new ChaserView(art, scene, audio, floorY, groundAt);
+  }
+
+  /** 귀걸이 반짝임(T5-34, GDD 4-2): 같은 조 친구 화면에만, 같은 층(snap)·STYLE.SPARKLE.RANGE 안, 벽 뒤는 깊이로 가려진다. 클라 연출뿐(서버 신호 없음) */
+  private sparkle(r: Remote, id: number, info: PlayerInfo, state: number, x: number, z: number, v: Viewer, me: PlayerInfo | undefined): void {
+    const d = Math.hypot(v.x - x, v.z - z);
+    const on = !!me && me.team !== 0 && info.team === me.team && (info.style & STYLE_BIT.EARRING) !== 0 && v.pxWorld !== undefined
+      && state === STATE_CODE.free && d < STYLE.SPARKLE.RANGE && d > SPARK_NEAR;
+    const a = on ? sparkleLevel(this.clock, id) : 0;
+    if (a <= 0) { if (r.spark) r.spark.visible = false; return; }
+    if (!r.spark) {
+      r.spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, toneMapped: false }));
+      r.spark.renderOrder = 20;
+      this.scene.add(r.spark);
+    }
+    const s = r.spark;
+    s.visible = true;
+    s.position.set(x, r.ch.root.position.y + 1.42, z);
+    // 멀어도 최소 MIN_PX 픽셀은 보이게, 가까우면 귀 크기(0.1m)에 맞춘다. 켜진 순간에 가장 크다
+    const size = Math.max(0.1, STYLE.SPARKLE.MIN_PX * 1.6 * (v.pxWorld ?? 0) * Math.max(1, d)) * (0.5 + 0.5 * a);
+    s.scale.set(size, size, 1);
+    (s.material as THREE.SpriteMaterial).opacity = a;
   }
 
   /** The chaser on the viewer's floor, from the latest snapshot (null = not here). */
@@ -141,6 +189,8 @@ export class RemoteView {
     const cur = snap && snap.f === v.floor ? snap : null;
     this.last = cur;
     for (const r of this.others.values()) r.seen = false;
+    this.clock += dt;
+    const me = v.spectator ? undefined : players.find(p => p.id === v.self);
     if (cur) {
       for (const [id, x, z, yaw, state, posture] of cur.p) {
         if (id === v.self) continue;
@@ -148,8 +198,8 @@ export class RemoteView {
         if (!info) continue;
         let r = this.others.get(id);
         if (!r || r.team !== info.team) {
-          if (r) this.scene.remove(r.ch.root);
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipe: null };
+          if (r) { this.scene.remove(r.ch.root); if (r.spark) this.scene.remove(r.spark); }
+          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipe: null, spark: null };
           this.others.set(id, r);
           this.scene.add(r.ch.root);
         } else if (r.style !== info.style) {
@@ -190,7 +240,7 @@ export class RemoteView {
         } else r.acc = 0;
         // 물티슈(T5-5a): 서버가 snap 자세 칸에 싣는 누르는 중·닦은 정도(WIPE_CODE). 누르면 손이 입가에서 닦고 틴트가 옅어지고,
         // 떼면 손을 내리고 틴트는 닦은 만큼에서 멈춘다. 멋이 지워지면(roster) 평소 모습
-        const wv = wipeView(r.wipe, posture, state === STATE_CODE.caught, (info.style & STYLE_MASK) !== 0, dt);
+        const wv = wipeView(r.wipe, posture, state === STATE_CODE.caught || state === STATE_CODE.free, (info.style & STYLE_MASK) !== 0, dt);
         const pw = r.wipe;
         if (wv?.hold) ch.setWipe(wv.k);
         else if (wv && (!pw || pw.hold || pw.k !== wv.k)) { ch.setWipe(0); ch.setTintAmount(1 - wv.k); }
@@ -198,9 +248,10 @@ export class RemoteView {
         r.wipe = wv;
         ch.setState(seat ? 'sit' : posture === 2 ? 'crouch' : posture === 1 ? 'run' : speed > MOVING ? 'walk' : 'idle');
         ch.update(dt, seat ? 0 : speed);
+        this.sparkle(r, id, info, state, x, z, v, me);
       }
     }
-    for (const r of this.others.values()) if (!r.seen) r.ch.root.visible = false;
+    for (const r of this.others.values()) if (!r.seen) { r.ch.root.visible = false; if (r.spark) r.spark.visible = false; }
 
     const c = cur?.c ?? null;
     this.info = c ? { x: c[0], z: c[1], mode: c[3], target: c[4] } : null;

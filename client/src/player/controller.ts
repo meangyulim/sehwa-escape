@@ -120,6 +120,16 @@ export class PlayerController {
     if (pos) this.markInside();
   }
 
+  /** 서버가 은신을 풀었을 때(틴트 봐주기 T5-34): 서버에 알리지 않고 은신처 밖 원래 자리로 나온다 */
+  stepOut(): void {
+    if (!this.hiddenIn) return;
+    this.leaveHide(false);
+    this.hideLocked = false;
+    this.hideView.reset();      // 틈 시야를 천천히 열지 않고 teleport 처럼 바로 걷는 시야로
+  }
+  /** 서버가 제자리에 묶는 동안(봐주기 T5-34): 입력·이동은 건너뛰고 카메라만 갱신 */
+  frozen = false;
+
   /** 서버가 위치를 옮길 때(잡힘 등). 은신·웅크림 해제 */
   teleport(floor: FloorId, pos: Vec2): void {
     if (this.hiddenIn) this.leaveHide(false);
@@ -188,6 +198,11 @@ export class PlayerController {
   update(dtRaw: number): void {
     const dt = Math.min(dtRaw, FEEL.DT_MAX);
     this.clock += dt;
+    if (this.frozen) {
+      this.input.consumeLook(); this.input.takeEdges(); this.running = false;
+      this.integrateJump(dt); this.followGround(dt); this.applyCamera(dt);
+      return;
+    }
     const look = this.input.consumeLook();
     if (!(this.hiddenIn && this.hideLocked)) {
       this.yaw += look.yaw;

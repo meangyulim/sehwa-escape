@@ -1,7 +1,7 @@
 // 멋 부리기 UI (T4-7, GDD 4-2 · CONTRACTS 3절 13번). 판정은 전부 서버(C style · C wipe), 여기는 누르는 것과 보여 주는 것만.
 //   1) 대기 화면 멋 부리기 종이: 제목 + 토글 3개(틴트·사복 후드·귀걸이) + 좋은 점·안 좋은 점 두 줄(Q-18 ③) — createStyleToggles
 //   2) 밤 화장실 거울: 수도꼭지 손 닿는 곳에서 틴트·귀걸이만 다시 하기(2초 무방비, 서버가 묶는다) — createNightStyle.mirror
-//   3) 잡힌 뒤 물티슈: 누르고 있는 시간이 3초 차면 지워진다(C wipe hold) — createNightStyle.wipe
+//   3) 물티슈(T5-34): 버튼 없음. 교무실 지우기·틴트 봐주기(S spared)는 서버가 저절로 닦고, 여기는 그동안의 물티슈 연출만 — createNightStyle
 // 글자는 전부 data/lines.json (ui.style · style). 사복 후드는 거울로 다시 못 입는다(서버가 후드를 건드리지 않는다).
 import { PLAYER, SCORE, STYLE } from '@sehwa/shared/constants';
 import { STYLE_BIT, STYLE_MASK, type PlayerInfo } from '@sehwa/shared/protocol';
@@ -62,8 +62,10 @@ export interface NightStyleOpts {
   audio: GameAudio;
   me: number;
   players(): readonly PlayerInfo[];
-  /** 지울 때(물티슈가 다 찼을 때) 학생 혼잣말 */
+  /** 지울 때(서버가 다 닦았을 때) 학생 혼잣말 */
   speak(text: string): void;
+  /** 서버 시각(ms) — S spared.until 과 같은 시계 */
+  serverNow(): number;
 }
 export interface NightStyleView {
   floor: FloorLayout;
@@ -71,6 +73,8 @@ export interface NightStyleView {
   /** 밤이고, 자유롭게 걷는 중(잡힘·숨음·종이 폄·종료 아님) */
   free: boolean;
   caught: boolean;
+  /** 대기석에 앉아 연출이 끝난 뒤(잡힘 컷이 끝나야 물티슈 연출을 보인다) */
+  seated?: boolean;
 }
 
 export function createNightStyle(o: NightStyleOpts) {
@@ -104,33 +108,36 @@ export function createNightStyle(o: NightStyleOpts) {
   }
 
   // ---------- 물티슈 ----------
-  const wipe = el('button', 'sty-wipe');
-  wipe.type = 'button';
-  { const sp = el('span', undefined, L.wipe); sp.append(el('small', undefined, L.wipeHint)); wipe.append(sp); }
+  // T5-34: 버튼 없음. 교무실 지우기(caught)·틴트 봐주기(spared)는 서버가 저절로 닦는다. 여기서는 그동안 화면 아래 물티슈를 문지르고 본인 말풍선만.
   const fx = el('div', 'sty-wipe-fx');
-  o.root.append(wipe, fx);
-  let holding = false, since = 0, acc = 0, hadStyle = false;
-  const setHold = (on: boolean) => {
-    if (on === holding) return;
-    holding = on;
-    const now = performance.now();
-    if (on) since = now; else acc += now - since;
-    fx.classList.toggle('on', on);
-    wipe.classList.toggle('rub', on);
-    o.net.send({ t: 'wipe', hold: on });
-    if (on) o.audio.sample('fabric', undefined, { db: -6 });
+  o.root.append(fx);
+  let wipeUntil = 0, hadStyle = false, sparedWait = false;
+  const startWipe = (ms: number) => {
+    if (ms <= 0) return;
+    wipeUntil = performance.now() + ms;
+    o.audio.sample('fabric', undefined, { db: -6 });
   };
-  wipe.addEventListener('pointerdown', e => { e.preventDefault(); wipe.setPointerCapture(e.pointerId); setHold(true); });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) wipe.addEventListener(ev, () => setHold(false));
-  wipe.addEventListener('contextmenu', e => e.preventDefault());
+  const stopWipe = () => { wipeUntil = 0; };
 
-  o.net.on('rescued', m => { if (m.id === o.me) { setHold(false); acc = 0; } });
-  o.net.on('caught', m => { if (m.id === o.me) { acc = 0; hadStyle = (mine() & STYLE_MASK) !== 0; } });
+  o.net.on('rescued', m => { if (m.id === o.me) { stopWipe(); hadStyle = false; sparedWait = false; } });
+  o.net.on('caught', m => {
+    if (m.id !== o.me) return;
+    sparedWait = false;
+    hadStyle = (mine() & STYLE_MASK) !== 0;
+    const s = mine();
+    startWipe(((s & STYLE_BIT.TINT ? STYLE.WIPE_S : 0) + (s & STYLE_BIT.EARRING ? STYLE.EARRING_OFF_S : 0)) * 1000);
+  });
+  o.net.on('spared', m => {
+    if (m.id !== o.me) return;
+    sparedWait = true;
+    startWipe(Math.max(0, m.until - o.serverNow()));
+  });
   o.net.on('roster', () => {
     const s = mine();
     if (pendingUntil && (s & REDO) === (wantBits & REDO)) pendingUntil = 0;
-    if (hadStyle && (s & STYLE_MASK) === 0) {       // 물티슈가 다 찼다: 서버가 멋을 지웠다
-      hadStyle = false; setHold(false); acc = 0;
+    const done = (hadStyle && (s & STYLE_MASK) === 0) || (sparedWait && (s & STYLE_BIT.TINT) === 0);
+    if (done) {       // 서버가 멋을 지웠다
+      hadStyle = false; sparedWait = false; stopWipe();
       const pool = lines.style.selfWipe;
       o.speak(pool[Math.floor(Math.random() * pool.length)] ?? '');
     }
@@ -156,19 +163,14 @@ export function createNightStyle(o: NightStyleOpts) {
       mBtns.forEach(m => m.b.setAttribute('aria-pressed', String((s & m.bit) !== 0)));
       mirror.classList.toggle('locked', pendingUntil > performance.now());
       if (!show) mirror.classList.remove('busy');
-      // 물티슈: 잡혀 있고 지울 멋이 남았을 때
-      const can = v.caught && (s & STYLE_MASK) !== 0;
-      if (can && !hadStyle) hadStyle = true;
-      wipe.classList.toggle('on', can);
-      if (can) {
-        const held = acc + (holding ? performance.now() - since : 0);
-        wipe.style.setProperty('--p', String(Math.min(1, held / (STYLE.WIPE_S * 1000))));
-      } else if (holding) setHold(false);
+      // 물티슈: 서버가 닦는 동안(교무실·봐주기) 화면 아래 물티슈가 문지른다
+      if (wipeUntil && (performance.now() >= wipeUntil || (!v.caught && !sparedWait))) stopWipe();
+      fx.classList.toggle('on', wipeUntil > 0 && (sparedWait || v.seated === true));
     },
-    /** 물티슈를 누르고 있는 중 */
-    get wiping() { return holding; },
-    /** 잡힘 연출·종료 때 눌림 풀기 */
-    release() { setHold(false); },
-    dispose() { mirror.remove(); wipe.remove(); fx.remove(); },
+    /** 서버가 닦는 중(교무실 지우기·봐주기) */
+    get wiping() { return wipeUntil > 0; },
+    /** 잡힘 연출·종료 때 닦기 표시 끄기 */
+    release() { stopWipe(); fx.classList.remove('on'); },
+    dispose() { mirror.remove(); fx.remove(); },
   };
 }
