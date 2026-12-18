@@ -216,6 +216,7 @@ function annexWidth(def: BuildingDef, fd: FloorDef): number {
   const west = fd.south.filter((d) => d.zone === 'annex' || d.zone === 'end');
   if (west.length === 0) return 0;
   if (west.some((d) => d.zone === 'annex')) return def.annex?.widthM ?? 0;
+  if (west.some((d) => d.endW !== undefined)) return west.reduce((q, r) => q + (r.endW ?? 0), 0);   // T5-52
   const sw = west.reduce((q, r) => q + (r.w ?? 1), 0);
   const all = fd.south.reduce((q, r) => q + (r.w ?? 1), 0) || 1;
   return sw * (fd.partial ? LAYOUT.ROOM_UNIT_W : WORLD.L / all);
@@ -317,7 +318,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   });
   for (const r of mainRooms) {
     const w = r.rect.x1 - r.rect.x0;
-    const fracs = w < LAYOUT.SMALL_ROOM_W ? [0.5] : LAYOUT.DOOR_FRAC;
+    const fracs = fd.south.find((q) => q.id === r.id)?.doorFrac ?? (w < LAYOUT.SMALL_ROOM_W ? [0.5] : LAYOUT.DOOR_FRAC);
     for (const f of fracs) r.doors.push({ roomId: r.id, pos: { x: r.rect.x0 + w * f, z: Z_SOUTH_WALL }, isExit: false });
     const wd = fd.south.find((q) => q.id === r.id)?.wideDoor;   // T5-21b
     if (wd) { const d = r.doors[wd.door - 1]; if (d) d.width = wd.widthM; }

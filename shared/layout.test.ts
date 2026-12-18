@@ -171,12 +171,16 @@ describe('west end', () => {
     }
   });
   it('2F-4F west rooms are ordinary south rooms with a corridor in front; 3F nameless room is small', () => {
-    for (const id of ['2f-chair', '3f-blank1', '4f-music']) {
+    for (const id of ['2f-chair', '3f-blank1']) {
       const r = getRoom(layout, id)!;
       expect(r.annex).toBeUndefined(); expect(r.deadEnd).toBeUndefined();
       expect(r.rect.x0).toBeCloseTo(0);
       expect(r.rect.z0).toBeCloseTo(1.5);
     }
+    // T5-52: 4층 음악실은 서쪽 끝 막다른 방(전실 → 짧은 통로 → 문), 서쪽 교실 2-12 는 그 동쪽 벽에서 시작하고 복도 쪽 문이 하나
+    const m = getRoom(layout, '4f-music')!, c = getRoom(layout, '2-12')!;
+    expect(m.deadEnd).toBe(true); expect(m.rect.x0).toBeCloseTo(0); expect(m.rect.x1).toBeCloseTo(8);
+    expect(m.doors.length).toBe(1); expect(c.rect.x0).toBeCloseTo(m.rect.x1); expect(c.doors.length).toBe(1);
     const w = (id: string) => { const r = getRoom(layout, id)!.rect; return r.x1 - r.x0; };
     expect(w('3f-blank1')).toBeLessThan(w('2-1'));
   });

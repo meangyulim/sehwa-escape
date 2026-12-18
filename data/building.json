@@ -98,8 +98,8 @@
         {"id":"m35-cafeteria","name":"학생식당 3F","type":"cafeteria","stairIndex":0,"widthM":31,"depthM":20,"doors":2}
       ] },
     { "id": "4F", "name": "4층", "south": [
-        {"id":"4f-music","name":"음악실","type":"music","w":1.8,"verified":false},
-        {"id":"2-12","name":"2-12","type":"classroom","w":1},{"id":"2-11","name":"2-11","type":"classroom","w":1},
+        {"id":"4f-music","name":"음악실","type":"music","w":1.8,"zone":"end","endW":8,"verified":false},
+        {"id":"2-12","name":"2-12","type":"classroom","w":1,"doorFrac":[0.8]},{"id":"2-11","name":"2-11","type":"classroom","w":1},
         {"id":"2-10","name":"2-10","type":"classroom","w":1},{"id":"2-9","name":"2-9","type":"classroom","w":1},
         {"id":"2-8","name":"2-8","type":"classroom","w":1},{"id":"2-7","name":"2-7","type":"classroom","w":1},
         {"id":"4f-g3-office","name":"3학년부 교무실","type":"office","w":0.8},
