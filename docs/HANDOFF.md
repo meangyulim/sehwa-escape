@@ -362,3 +362,9 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 ④ `data/lines.json` `ui`에 새 키 둘(`cocoaLeave` 옆): `cocoaWait` = "{s}초 뒤 일어날 수 있어요. 친구가 데리러 오면 바로!", `cocoaReady` = "이제 일어날 수 있어요." (`{s}` 자리 표시 그대로)
 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
 결과(12/14, Neon): 명령 실행 없이 `data/puzzles.json`(p-5f-locker `lead`), `data/notes.json`(n1 `text`), `data/lines.json`(`ui.puzzle.lostbox` 수정 및 `ui.cocoaWait`·`ui.cocoaReady` 추가) 4건을 P-29 ③ 원문 그대로 반영하고 맞춤법·JSON 문법을 확인함. 새 한글 글자 없음(모든 글자가 기존 `lines.json`·`puzzles.json`·`quiz.json`·`notes.json`에 존재).
+
+## H-40 [Antigravity Neon] 패치 가 글 묶음 받아 적기 (T5-43·T5-44·T5-46, PLANNING_INBOX P-30) — 상태: 대기
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `docs/PLANNING_INBOX.md` P-30의 **글 묶음** 부분(글자가 그대로 적혀 있다), `docs/COLLAB.md` 4-2절.
+고칠 것(글자는 P-30 그대로 — 내용은 바꾸지 않고 맞춤법만 본다): ① `data/lines.json` `prologue` 4줄 ② `ui.nightHints` 4줄(`_note`의 3줄 → 4줄) ③ 새 키 `ui.memo.noteNew`·`ui.puzzle.needFirst` ④ `data/puzzles.json` 표의 title·goal·prompt(그대로라고 적힌 칸은 손대지 않음, `_note` 문장도 P-30대로).
+다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
