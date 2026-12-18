@@ -239,7 +239,7 @@ describe('findPath', () => {
   });
 
   it('crosses floors through stairs and returns start/end points', () => {
-    const from = { floor: '6F' as const, pos: roomCenter(getRoom(layout, '6f-cafe')!) };
+    const from = { floor: '6F' as const, pos: roomCenter(getRoom(layout, '6f-study')!) };
     const p = findPath(layout, from, goal)!;
     expect(p[0]).toEqual(from);
     expect(p[p.length - 1]).toEqual(goal);
