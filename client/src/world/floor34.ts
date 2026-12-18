@@ -21,13 +21,19 @@ const STEEL = 0xb9bec6, STEEL_D = 0x8f959e;
 
 export interface Corr34Info { southRooms: RoomLayout[]; northRooms: RoomLayout[]; ext: number }
 
-/** 음악실 입구 전실 치수(4층, 복도 서쪽): 유리 양문 틀의 x, 전실 동쪽 끝 x. 계단(14.4~17.4) · 2-12반 문(19.1) 앞이 전실이다 */
-const VEST = { frameX: 11.8, x1: 20.4 } as const;
+/** 음악실 입구 전실 치수(4층, 복도 서쪽, T5-52): 레이아웃에서 뽑는다. 음악실(서쪽 끝 방) 동쪽 벽 + PASSAGE_M 이 유리 양문 틀의 x,
+ *  전실 동쪽 끝 x = 서쪽 끝 교실(2-12)의 동쪽 벽. 문 틀 서쪽 = 짧은 통로(음악실 문), 계단·2-12반 문 앞이 전실이다. 위치는 data/building.json(endW) 한 곳 */
+const PASSAGE_M = 3.4;
+function vestOf(ctx: FloorCtx): { frameX: number; x1: number } {
+  const music = ctx.floor.rooms.find((r) => r.deadEnd), first = ctx.floor.rooms.filter((r) => !r.deadEnd && !r.annex && r.rect.z0 > 0).sort((a, b) => a.rect.x0 - b.rect.x0)[0];
+  const a = music?.rect.x1 ?? 8;
+  return { frameX: a + PASSAGE_M, x1: first?.rect.x1 ?? a + 10.3 };
+}
 
 /** 3·4층 복도 살림. 사진 속 사물을 층마다 같은 규칙으로(문 사이마다 하나씩 달리 놓음) */
 export function dressCorridor34(ctx: FloorCtx, info: Corr34Info): void {
   const { FY, Y } = ctx;
-  const th = themeOf(ctx.floor.id);
+  const th = themeOf(ctx.floor.id), VEST = vestOf(ctx);
   const rnd = rng(hashStr(`${ctx.floor.id}-corridor`));
   const solid = (x: number, z: number, w: number, d: number, h: number) => ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x - w / 2, FY, z - d / 2), new THREE.Vector3(x + w / 2, FY + h, z + d / 2)));
   const blob = (x: number, z: number, sx: number, sz: number) => ctx.blobs.push({ x, z, sx, sz });
@@ -148,7 +154,7 @@ type Solid = (x: number, z: number, w: number, d: number, h: number) => void;
 type Blob = (x: number, z: number, sx: number, sz: number) => void;
 
 function dress4F(ctx: FloorCtx, info: Corr34Info, solid: Solid, blob: Blob, doorNear: (x: number, wallZ: number, r?: number) => boolean): void {
-  const { FY, Y } = ctx;
+  const { FY, Y } = ctx, VEST = vestOf(ctx);
   const bxc = (x: number, w: number, h: number, d: number, c: number, px: number, py: number, pz: number, bottom?: number) => ctx.chunkAt(x).batch.add('props', paint(at(box(w, h, d), px, py, pz), c, bottom));
   const papers: THREE.BufferGeometry[] = [];
 
