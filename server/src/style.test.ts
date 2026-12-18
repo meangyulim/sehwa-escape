@@ -1,4 +1,4 @@
-// 멋 부리기와 단속(GDD 4-2, T4-7): 순수 판정 + 방 흐름(대기 토글·시야 보정·물티슈·구출 막힘·탈출 보너스·거울)
+// 멋 부리기와 단속(GDD 4-2, T4-7 · T5-34 '다음 판 규칙'): 순수 판정 + 방 흐름(대기 토글·시야 보정·틴트 봐주기·저절로 지우기·구출 막힘·탈출 보너스·거울)
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHASER, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
 import { getRoom, roomCenter } from '@sehwa/shared/layout';
@@ -9,17 +9,21 @@ import { Hub } from './hub';
 import { HOLD, type Room, type Session } from './room';
 import { SRV } from './tuning';
 import { parseC2S } from './validate';
-import { lobbyStyle, mirrorStyle, spotLineIndex, styleCount, styleScore, styleSight, wipeDone, wipeHeld, wipedStyle } from './style';
+import { canSpare, lobbyStyle, mirrorStyle, officeWipeMs, scoredCount, sparedStyle, spotLineIndex, styleCount, styleScore, styleSight, wipeDone, wipePosture, wipedStyle } from './style';
 
 const { TINT, HOOD, EARRING } = STYLE_BIT;
 const SPOT_NIGHT = (LINES.style as { spotNight: string[] }).spotNight;
+const SPOT_DAY = (LINES.style as { spotDay: string[] }).spotDay;
 
 describe('style rules (pure)', () => {
-  it('count and sight: +SIGHT_PER_ITEM per item, max +6m; GYM/WIPED do not count', () => {
+  it('count and sight (T5-34): tint +3, earring +2, hood 0; GYM/WIPED do not count; score counts tint·earring only', () => {
     expect([0, TINT, TINT | HOOD, STYLE_MASK, STYLE_GYM | STYLE_WIPED, STYLE_GYM | TINT].map(styleCount)).toEqual([0, 1, 2, 3, 0, 1]);
+    expect([0, TINT, HOOD, EARRING, STYLE_MASK, STYLE_GYM | STYLE_WIPED].map(scoredCount)).toEqual([0, 1, 0, 1, 2, 0]);
     expect(styleSight(14, 0)).toBe(14);
-    expect(styleSight(14, TINT)).toBe(14 + STYLE.SIGHT_PER_ITEM);
-    expect(styleSight(14, STYLE_MASK | STYLE_GYM | STYLE_WIPED)).toBe(20);
+    expect(styleSight(14, TINT)).toBe(14 + STYLE.SIGHT.TINT);
+    expect(styleSight(14, HOOD)).toBe(14);
+    expect(styleSight(14, EARRING)).toBe(14 + STYLE.SIGHT.EARRING);
+    expect(styleSight(14, STYLE_MASK | STYLE_GYM | STYLE_WIPED)).toBe(19);
   });
   it('lobby takes only the 3 style bits', () => {
     expect(lobbyStyle(TINT | EARRING)).toBe(TINT | EARRING);
@@ -30,24 +34,39 @@ describe('style rules (pure)', () => {
     expect(mirrorStyle(HOOD | TINT, EARRING)).toBe(HOOD | EARRING);
     expect(mirrorStyle(0, 0)).toBe(0);
   });
-  it('wiped: style bits off, hood → GYM, WIPED marked; nothing to wipe → same', () => {
+  it('wiped: style bits off, hood → GYM, WIPED only when tint/earring went; nothing to wipe → same', () => {
     expect(wipedStyle(TINT | HOOD | EARRING)).toBe(STYLE_GYM | STYLE_WIPED);
     expect(wipedStyle(TINT)).toBe(STYLE_WIPED);
+    expect(wipedStyle(HOOD)).toBe(STYLE_GYM);                       // 후드만 = 장식 반납, 메모 별 줄 없음
     expect(wipedStyle(STYLE_GYM | STYLE_WIPED | EARRING)).toBe(STYLE_GYM | STYLE_WIPED);
     expect(wipedStyle(0)).toBe(0);
     expect(wipedStyle(STYLE_GYM | STYLE_WIPED)).toBe(STYLE_GYM | STYLE_WIPED);
   });
-  it('wipe judge adds up held time until WIPE_S', () => {
-    const W = STYLE.WIPE_S * 1000;
-    expect(wipeHeld(1000, null, 5000)).toBe(1000);
-    expect(wipeHeld(1000, 4000, 5000)).toBe(2000);
-    expect(wipeHeld(0, 6000, 5000)).toBe(0);
-    expect(wipeDone(W - 1, null, 0)).toBe(false);
-    expect(wipeDone(W - 500, 1000, 1500)).toBe(true);
+  it('office wipe runs by itself: tint WIPE_S then earring EARRING_OFF_S, hood only = 0', () => {
+    expect(officeWipeMs(TINT)).toBe(STYLE.WIPE_S * 1000);
+    expect(officeWipeMs(EARRING)).toBe(STYLE.EARRING_OFF_S * 1000);
+    expect(officeWipeMs(STYLE_MASK)).toBe((STYLE.WIPE_S + STYLE.EARRING_OFF_S) * 1000);
+    expect(officeWipeMs(HOOD | STYLE_GYM)).toBe(0);
+    expect(wipeDone(null, 9e9, 0)).toBe(false);
+    expect(wipeDone(1000, 3999, 3000)).toBe(false);
+    expect(wipeDone(1000, 4000, 3000)).toBe(true);
+    expect(wipePosture(0, 1000, 2000)).toBeNull();
+    expect(wipePosture(3000, null, 2000)).toBeNull();
+    expect(readWipe(wipePosture(3000, 1000, 2000)!)).toEqual({ k: 0.3, hold: true });
+    expect(readWipe(wipePosture(3000, 1000, 9000)!)).toEqual({ k: 1, hold: true });
   });
-  it('escape bonus per kept item', () => {
+  it('tint spare (T5-34): tint on and fewer than SPARE_MAX used; only tint goes, hood·earring stay, WIPED marked', () => {
+    expect(canSpare(TINT, 0)).toBe(true);
+    expect(canSpare(TINT | HOOD, STYLE.SPARE_MAX - 1)).toBe(true);
+    expect(canSpare(TINT, STYLE.SPARE_MAX)).toBe(false);
+    expect(canSpare(EARRING | HOOD, 0)).toBe(false);
+    expect(sparedStyle(TINT | HOOD | EARRING)).toBe(HOOD | EARRING | STYLE_WIPED);
+    expect(sparedStyle(TINT | STYLE_GYM)).toBe(STYLE_GYM | STYLE_WIPED);
+  });
+  it('escape bonus per kept tint·earring (hood is decoration)', () => {
     expect(styleScore(0)).toBe(0);
-    expect(styleScore(STYLE_MASK | STYLE_GYM)).toBe(3 * SCORE.STYLE);
+    expect(styleScore(STYLE_MASK | STYLE_GYM)).toBe(2 * SCORE.STYLE);
+    expect(styleScore(HOOD)).toBe(0);
     expect(styleScore(STYLE_GYM | STYLE_WIPED | TINT)).toBe(SCORE.STYLE);
   });
   it('spot line index pairs lines.style.spotNight as tint·hood·earring', () => {
@@ -72,15 +91,18 @@ describe('style rules (pure)', () => {
 });
 
 describe('chaser sight bonus (GDD 4-2)', () => {
-  it('a styled student is seen farther: 14m base, +2m per item', () => {
+  it('a styled student is seen farther: 14m base, tint +3, earring +2, hood 0 (T5-34)', () => {
     const c = createChaser('3F', { x: 30, z: 0 }, 1, 0);   // 동쪽(+x)을 본다, 복도 가운데
     const at = (d: number, style?: number) => ({ id: 1, floor: '3F' as const, pos: { x: 30 + d, z: 0 }, state: 'free' as const, ...(style ? { style } : {}) });
     expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT - 0.5))).toBe(true);
     expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 1.5))).toBe(false);
-    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 1.5, TINT))).toBe(true);
-    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 5.5, TINT))).toBe(false);
-    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 5.5, STYLE_MASK))).toBe(true);
-    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 6.5, STYLE_MASK))).toBe(false);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 1.5, HOOD))).toBe(false);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 1.5, EARRING))).toBe(true);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 2.5, EARRING))).toBe(false);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 2.5, TINT))).toBe(true);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 3.5, TINT))).toBe(false);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 4.5, STYLE_MASK))).toBe(true);
+    expect(chaserSees(LAYOUT, c, at(CHASER.SIGHT + 5.5, STYLE_MASK))).toBe(false);
   });
 });
 
@@ -140,10 +162,12 @@ describe('style in the room (T4-7)', () => {
     expect(pl(t.room, late.id).style).toBe(0);
   });
 
-  it('caught styled student: spotNight line, rescue refused until wiped, WIPE_S of rubbing (adds up) → GYM + WIPED, then rescue works', () => {
+  it('caught styled student with no spare left: spotNight line, −50, rescue refused until wiped, wipe runs by itself (WIPE_S) → GYM + WIPED, then rescue works', () => {
     const { t, ss: [a, b] } = night([TINT | HOOD, 0]);
+    pl(t.room, a!.id).spares = STYLE.SPARE_MAX;
     chaserAt(t.room, a!.id); ticks(1);
     expect(pl(t.room, a!.id).state).toBe('caught');
+    expect(t.room.statusOf(1).score).toBe(SCORE.CAUGHT);
     const line = t.c.last('caught')!.line;
     expect([SPOT_NIGHT[0], SPOT_NIGHT[1]]).toContain(line);
     chaserAway(t.room);
@@ -151,11 +175,8 @@ describe('style in the room (T4-7)', () => {
     t.room.place(pl(t.room, b!.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
     send(b!.s, { t: 'rescue', target: a!.id, hold: true });
     expect(b!.c.last('error')).toMatchObject({ code: 'notAllowed', msg: expect.stringContaining('지우는') });
-    // 문지르기: 2초 + 손 뗌 + 1초 = 3초 누적
-    send(a!.s, { t: 'wipe', hold: true }); ticks(20);
-    send(a!.s, { t: 'wipe', hold: false }); ticks(10);
-    expect(pl(t.room, a!.id).style).toBe(TINT | HOOD);
-    send(a!.s, { t: 'wipe', hold: true }); ticks(9);
+    send(a!.s, { t: 'wipe', hold: false });   // 옛 클라의 손 떼기는 무시(저절로 계속)
+    ticks(STYLE.WIPE_S * 10 - 2);
     expect(pl(t.room, a!.id).style).toBe(TINT | HOOD);
     ticks(2);
     expect(pl(t.room, a!.id).style).toBe(STYLE_GYM | STYLE_WIPED);
@@ -166,22 +187,21 @@ describe('style in the room (T4-7)', () => {
     expect(pl(t.room, a!.id).state).toBe('free');
   });
 
-  it('others see the rub in snap (T5-5a): WIPE_CODE posture = held + amount; let go → hand down, amount kept; wiped → plain posture', () => {
-    const { t, ss: [a, b] } = night([TINT, 0]);
+  it('office order: tint WIPE_S → earring EARRING_OFF_S, all by itself; others see the wipe in snap (hold, k over the whole), then plain posture', () => {
+    const { t, ss: [a, b] } = night([TINT | EARRING, 0]);
+    pl(t.room, a!.id).spares = STYLE.SPARE_MAX;
     chaserAt(t.room, a!.id); ticks(1);
     chaserAway(t.room);
     const c0 = roomCenter(HOLD);
     t.room.place(pl(t.room, b!.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
     const seen = () => readWipe(b!.c.last('snap')!.p.find((q) => q[0] === a!.id)![5]);
-    ticks(2);
-    expect(seen()).toBeNull();                       // 잡혔지만 아직 안 문지름 = 평소 자세
-    send(a!.s, { t: 'wipe', hold: true }); ticks(10);
-    expect(seen()).toEqual({ k: 0.3, hold: true });  // 1초 / WIPE_S 3초 ≈ 0.33 → 단계 3
-    send(a!.s, { t: 'wipe', hold: false }); ticks(5);
-    expect(seen()).toEqual({ k: 0.3, hold: false }); // 뗐다: 손은 내리고 닦은 만큼은 남는다
-    send(a!.s, { t: 'wipe', hold: true }); ticks(25);
+    ticks(19);                                       // 잡힌 지 2초 / 합 4초
+    expect(seen()).toEqual({ k: 0.5, hold: true });
+    ticks(15);                                       // 3.5초: 틴트는 끝났고 귀걸이 빼는 중 — 끝에 한 번에 바뀐다
+    expect(pl(t.room, a!.id).style).toBe(TINT | EARRING);
+    ticks(6);
     expect(pl(t.room, a!.id).style).toBe(STYLE_WIPED);
-    expect(seen()).toBeNull();                       // 다 지움 = 지울 멋 없음
+    expect(seen()).toBeNull();
   });
 
   it('caught with no style: normal caught line, rescue at once, wipe ignored', () => {
@@ -192,24 +212,104 @@ describe('style in the room (T4-7)', () => {
     expect(pl(t.room, a!.id).style).toBe(0);
   });
 
-  it('never rubbed (or disconnected): wiped by itself at releaseAt, so standUp still works; pause shifts the rub clock', () => {
+  it('hood only (decoration): office at once (no spare), hood handed back on the spot → GYM without WIPED', () => {
+    const { t, ss: [a] } = night([HOOD]);
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(pl(t.room, a!.id).state).toBe('caught');
+    expect(pl(t.room, a!.id).style).toBe(STYLE_GYM);
+  });
+
+  it('pause shifts the auto-wipe clock; releaseAt still wipes for standUp', () => {
     const { t, ss: [a] } = night([EARRING]);
     chaserAt(t.room, a!.id); ticks(1);
     chaserAway(t.room);
     const rel = t.c.last('caught')!.releaseAt;
-    send(a!.s, { t: 'wipe', hold: true }); ticks(10);
-    send(t.s, { t: 'admin', cmd: 'pause' }); now += 60_000; send(t.s, { t: 'admin', cmd: 'resume' });
     ticks(5);
-    expect(pl(t.room, a!.id).style).toBe(EARRING);   // 일시정지 60초는 문지른 시간에 들지 않는다
-    send(a!.s, { t: 'wipe', hold: false });
+    send(t.s, { t: 'admin', cmd: 'pause' }); now += 60_000; send(t.s, { t: 'admin', cmd: 'resume' });
+    ticks(3);
+    expect(pl(t.room, a!.id).style).toBe(EARRING);   // 일시정지 60초는 빼는 시간에 들지 않는다
+    ticks(3);
+    expect(pl(t.room, a!.id).style).toBe(STYLE_WIPED);
     now = pl(t.room, a!.id).caught!.releaseAt;
     expect(now).toBe(rel + 60_000);
     send(a!.s, { t: 'standUp' });
     expect(pl(t.room, a!.id).state).toBe('free');
-    expect(pl(t.room, a!.id).style).toBe(STYLE_WIPED);
+  });
+});
+
+describe('tint spare (T5-34, GDD 4-2 다음 판 규칙)', () => {
+  it('tint caught → no office: spared to everyone (spotDay[0]), stays free in place, no −50, chaser pauses SPARE_PAUSE_S; bound + no other actions while wiping', () => {
+    const { t, ss: [a, b] } = night([TINT | HOOD | EARRING, 0]);
+    const p = pl(t.room, a!.id), at = { f: p.f, x: p.x, z: p.z };
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(p.state).toBe('free');
+    expect(a!.c.last('caught')).toBeUndefined();
+    const m = b!.c.last('spared')!;
+    expect(m).toEqual({ t: 'spared', id: a!.id, line: SPOT_DAY[0], until: now + STYLE.WIPE_S * 1000 });
+    expect(t.c.last('spared')?.id).toBe(a!.id);
+    expect(t.room.chasers.get(0)!.pauseS).toBeCloseTo(STYLE.SPARE_PAUSE_S, 5);
+    expect(t.room.statusOf(1).score).toBe(0);
+    expect({ f: p.f, x: p.x, z: p.z }).toEqual(at);
+    send(a!.s, { t: 'pose', f: p.f, x: p.x + 2, z: p.z, yaw: 0, run: 0, crouch: 0 });
+    expect(p.x).toBe(at.x);                          // 제자리
+    send(a!.s, { t: 'hide', spot: [...OBJECTS.values()].find((e) => e.def.kind === 'hideSpot')!.def.id });
+    expect(a!.c.last('error')?.code).toBe('notAllowed');
+    // 다른 학생 눈: 같은 자리에서 state free + 물티슈 코드(교무부장님은 1초 뒤 옆의 b 를 잡을 테니 치운다)
+    chaserAway(t.room);
+    t.room.place(pl(t.room, b!.id), { f: p.f, x: p.x + 1, z: p.z, yaw: 0 }, 'spawn', now);
+    ticks(10);
+    const q = b!.c.last('snap')!.p.find((x) => x[0] === a!.id)!;
+    expect(q[4]).toBe(0);
+    expect(readWipe(q[5])).toEqual({ k: 0.3, hold: true });
   });
 
-  it('escape bonus: SCORE.STYLE per kept item; a teammate still caught loses it', () => {
+  it('after WIPE_S: tint off (hood·earring kept), WIPED; immune WIPE_S + RESCUE_GRACE_S; then without tint it is the office', () => {
+    const { t, ss: [a] } = night([TINT | HOOD | EARRING]);
+    const p = pl(t.room, a!.id);
+    chaserAt(t.room, a!.id); ticks(1);
+    ticks(STYLE.WIPE_S * 10 - 2);
+    expect(p.style).toBe(TINT | HOOD | EARRING);
+    ticks(2);
+    expect(p.style).toBe(HOOD | EARRING | STYLE_WIPED);
+    ticks(1);
+    expect(a!.c.last('roster')!.players.find((x) => x.id === a!.id)!.style).toBe(HOOD | EARRING | STYLE_WIPED);
+    chaserAt(t.room, a!.id); ticks(CHASER.RESCUE_GRACE_S * 10 - 5);
+    expect(p.state).toBe('free');                    // 무적
+    ticks(30);
+    expect(p.state).toBe('caught');                  // 틴트가 없으니 교무실
+    expect(p.spares).toBe(1);
+  });
+
+  it('SPARE_MAX per game: re-tinting at the mirror gives one more, then the office', () => {
+    const { t, ss: [a] } = night([TINT]);
+    const p = pl(t.room, a!.id);
+    for (let i = 0; i < STYLE.SPARE_MAX; i++) {
+      p.style |= TINT;                               // 거울에서 다시 바름
+      chaserAt(t.room, a!.id); ticks(1);
+      expect(p.state).toBe('free');
+      chaserAway(t.room); ticks((STYLE.WIPE_S + CHASER.RESCUE_GRACE_S) * 10 + 1);
+      expect(p.style & TINT).toBe(0);
+    }
+    p.style |= TINT;
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(p.state).toBe('caught');
+    expect(t.room.statusOf(1).score).toBe(SCORE.CAUGHT);
+  });
+
+  it('reconnect and pause resend spared with the (shifted) until', () => {
+    const { t, ss: [a] } = night([TINT]);
+    chaserAt(t.room, a!.id); ticks(1);
+    const until = a!.c.last('spared')!.until;
+    send(t.s, { t: 'admin', cmd: 'pause' }); now += 10_000; send(t.s, { t: 'admin', cmd: 'resume' });
+    expect(a!.c.last('spared')!.until).toBe(until + 10_000);
+    const tok = a!.c.last('welcome')!.token;
+    hub.close(a!.s, now);
+    const re = connect();
+    send(re.s, { t: 'hello', name: 's0', role: 'student', token: tok });
+    expect(re.c.last('spared')!.until).toBe(until + 10_000);
+  });
+
+  it('escape bonus: SCORE.STYLE per kept tint·earring (hood 0); a teammate still caught loses it', () => {
     const { t, ss: [a, b, c] } = night([TINT | EARRING, STYLE_MASK, HOOD]);
     chaserAt(t.room, c!.id); ticks(1);
     expect(pl(t.room, c!.id).state).toBe('caught');
@@ -220,8 +320,8 @@ describe('style in the room (T4-7)', () => {
     t.room.prog(1).keys.push('A', 'B', 'C');
     send(a!.s, { t: 'useExit' });
     expect(pl(t.room, a!.id).state).toBe('escaped');
-    expect(pl(t.room, c!.id).style).toBe(STYLE_GYM | STYLE_WIPED);
-    expect(a!.c.last('teamStatus')!.status.score).toBe(SCORE.ESCAPE[0] + SCORE.CAUGHT + 5 * SCORE.STYLE);
+    expect(pl(t.room, c!.id).style).toBe(STYLE_GYM);
+    expect(a!.c.last('teamStatus')!.status.score).toBe(SCORE.ESCAPE[0] + SCORE.CAUGHT + 4 * SCORE.STYLE);
   });
 
   it('mirror: wc faucet within reach, 2s bound in place, then tint/earring back; hood stays confiscated; refused elsewhere', () => {

@@ -129,7 +129,11 @@ export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450], PUZZLE: 100, CAU
 } as const;
 // 멋 부리기와 단속(GDD 4-2, T4-7). 판정은 server/src/style.ts
 export const STYLE = {
-  SIGHT_PER_ITEM: 2,                   // 항목 하나당 그 학생에 대한 교무부장님 시야 거리 +m ★ (3개면 +6m)
-  WIPE_S: 3,                           // 잡힌 뒤 물티슈로 지우기: C wipe hold 누적 시간 ★. 다 지워야 구출된다
+  SIGHT: { TINT: 3, HOOD: 0, EARRING: 2 },   // 멋마다 그 학생에 대한 교무부장님 시야 거리 +m ★ (T5-34, GDD 4-2 '다음 판 규칙' — 후드는 장식)
+  WIPE_S: 3,                           // 틴트 닦기 ★: 교무실에서는 잡힌 순간 저절로 시작(T5-34), 그 자리 봐주기에서는 이동 불가로. 다 지워야 구출된다
+  EARRING_OFF_S: 1,                    // 교무실에서 틴트 닦기 뒤 귀걸이를 빼서 접시에 내려놓는 시간 ★ (저절로, T5-34)
   MIRROR_S: 2,                         // 화장실 거울에서 틴트·귀걸이 다시 하기: 이 시간 그 자리에 묶이고(무방비) 끝나야 바뀐다 ★
+  SPARE_MAX: 2,                        // 틴트 봐주기(그 자리에서 닦고 풀려남)는 한 판에 사람당 이만큼까지 ★ (처음 + 거울 한 번, 지표 미달이면 1)
+  SPARE_PAUSE_S: 1.0,                  // 봐주기 때 교무부장님이 멈춰 물티슈를 건네는 시간 ★ (평소 잡힘은 CHASER.CATCH_PAUSE_S)
+  SPARKLE: { RANGE: 40, PERIOD_S: 1.6, ON_S: 0.25, MIN_PX: 5 },   // 귀걸이 반짝임(클라만, 같은 조·같은 층·시야 트임) ★
 } as const;

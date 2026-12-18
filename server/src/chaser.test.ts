@@ -755,7 +755,7 @@ describe('chaser — 층간 추격·방송 유인·보조 순찰자(T3-2)', () =
     expect(s.floor).toBe('4F');
   });
 
-  it('위층에서 계단을 내려가 반층 급식실(아래층 소속)로 간 학생도 따라 내려간다', () => {
+  it('위층에서 계단을 내려가 반층 학생식당(아래층 소속)로 간 학생도 따라 내려간다', () => {
     const g4 = stairGeom(stair('4F', 0));
     const pl: ChaserPlayer[] = [{ id: 1, floor: '4F', pos: { x: g4.cx + 2, z: 0 }, state: 'free' }];
     const s0 = stepChaser(createChaser('4F', { x: g4.cx + 9, z: 0 }, 1, Math.PI), { layout, players: pl, dt: DT }).state;

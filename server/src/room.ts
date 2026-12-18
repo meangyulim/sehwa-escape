@@ -20,7 +20,7 @@ import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
 import { trackLevel } from './stairs';
-import { lobbyStyle, mirrorStyle, spotLineIndex, styleCount, styleScore, wipeDone, wipedStyle, wipePosture } from './style';
+import { canSpare, lobbyStyle, mirrorStyle, officeWipeMs, sparedStyle, spotLineIndex, styleCount, styleScore, wipeDone, wipedStyle, wipePosture } from './style';
 import { createWorld, diffs, interact, resetWorld, setState, stepWorld, type ObjWorld } from './world';
 
 export type { Phase };
@@ -61,7 +61,9 @@ export interface Player {
   seat: number | null;                                   // 잡혀 앉은 대기석 번호(HOLD_SEATS index). 자리가 모자라면 null(holdSpot)
   hint: string; hintAt: number;                          // 마지막으로 보낸 chaserHint(층|near, '' = 아직)와 그 시각
   soloAt: number;                                        // 혼자인 층의 snap 을 마지막으로 보낸 틱(아니면 -Infinity)
-  wipeAcc: number; wipeSince: number | null;             // 잡혀서 물티슈로 문지른 누적 ms·지금 누르기 시작한 시각(T4-7, STYLE.WIPE_S)
+  wipeSince: number | null;                              // 잡혀서 저절로 지우기 시작한 서버 시각(T5-34, officeWipeMs 동안). 지울 게 없으면 null
+  spare: { since: number; until: number } | null;        // 틴트 봐주기로 그 자리에서 닦는 중(T5-34): until 에 틴트를 끈다. 그동안 이동·조작 불가, 무적
+  spares: number;                                        // 이번 판에 쓴 봐주기 수(STYLE.SPARE_MAX 까지)
   mirror: { style: number; at: number } | null;          // 거울에서 다시 하는 중: at(서버 시각)에 style 로 바뀐다(T4-7, STYLE.MIRROR_S)
 }
 
@@ -98,6 +100,8 @@ function spotLine(style: number, r: number): string {
   const pool = STYLE_LINES.spotNight, i = spotLineIndex(style, r);
   return Array.isArray(pool) && i >= 0 && typeof pool[i] === 'string' ? pool[i] as string : '';
 }
+/** 틴트 봐주기 대사(T5-34): lines.style.spotDay[0] "틴트 발랐니~? 자, 물티슈." — 새 대사 없음 */
+const SPARE_LINE = Array.isArray(STYLE_LINES.spotDay) && typeof STYLE_LINES.spotDay[0] === 'string' ? STYLE_LINES.spotDay[0] as string : '';
 const HIDE_FULL = typeof (LINES.ui as { hideFull?: unknown } | undefined)?.hideFull === 'string' ? (LINES.ui as { hideFull: string }).hideFull : '이미 누가 숨어 있어요';
 
 /** 잡힌 사람이 가는 대기 방(BuildingDef.holdRoomId, GDD 4절). 없으면 서버가 뜨지 않는다 */
@@ -263,7 +267,7 @@ export class Room {
       chalk: null, lastLand: -Infinity, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
       graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, tryAt: -Infinity, seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
-      wipeAcc: 0, wipeSince: null, mirror: null,
+      wipeSince: null, spare: null, spares: 0, mirror: null,
     };
     this.players.set(id, p);
     this.attach(p, sess, now, !lobby && !intro);
@@ -297,6 +301,7 @@ export class Room {
     if (p.chalk) this.send(sess, { t: 'loot', id: p.chalk, item: 'chalk' });
     if (this.phase !== 'lobby' && this.phase !== 'intro') this.send(sess, { t: 'board', teams: this.teamStatus() });
     if (p.state === 'caught' && p.caught) this.send(sess, this.caughtMsg(p, true));
+    if (p.spare) this.send(sess, this.sparedMsg(p));
     this.rosterDue = true;   // 다른 사람들에게는 다음 틱에(30명이 한꺼번에 다시 붙어도 roster 는 틱당 한 번)
   }
 
@@ -307,7 +312,7 @@ export class Room {
     else if (sess.pid !== null) {
       const p = this.players.get(sess.pid);
       if (p && p.sess === sess) {
-        p.sess = null; p.rescue = null; this.wipeHold(p, false, now);
+        p.sess = null; p.rescue = null;
         if (p.state === 'free' || p.state === 'hidden') {
           p.wasState = 'free'; p.state = 'asleep'; p.asleepSince = now; p.movedAsleep = false; p.hideSpot = null;
         }
@@ -335,6 +340,8 @@ export class Room {
     if (this.phase !== 'playing') return;   // 대기·낮 컷·일시정지·끝: 위치·조작은 버린다(T3-20)
     // 잡힌 학생은 '일어나기'만(T4-0 ④). pose 는 조용히 버리고 나머지는 notAllowed
     if (p.state === 'caught' && m.t !== 'standUp' && m.t !== 'wipe') return m.t === 'pose' ? undefined : this.error(sess, 'notAllowed', '지금은 할 수 없어요');
+    // 봐주기로 그 자리에서 닦는 중(T5-34): 제자리 pose 만(eatingUntil 이 묶는다). 나머지는 notAllowed, wipe 는 조용히
+    if (p.spare && m.t !== 'pose') return m.t === 'wipe' ? undefined : this.error(sess, 'notAllowed', '지금은 할 수 없어요');
     switch (m.t) {
       case 'pose': return this.onPose(p, m, now);
       case 'interact': return this.onInteract(p, m.id, m.action, now);
@@ -343,7 +350,7 @@ export class Room {
       case 'hide': return this.onHide(p, m.spot, now);
       case 'rescue': return this.onRescue(p, m.target, m.hold, now);
       case 'standUp': return this.onStandUp(p, now);
-      case 'wipe': return this.wipeHold(p, m.hold, now);
+      case 'wipe': return;   // T5-34: 지우기는 저절로(옛 클라 호환으로 받기만)
       case 'broadcast': return this.onBroadcast(p, m.floor, now);
       case 'puzzleOpen': return this.onPuzzleOpen(p, m.id, now);
       case 'puzzleTry': return this.onPuzzleTry(p, m.id, m.answer, now);
@@ -419,30 +426,30 @@ export class Room {
     p.eatingUntil = p.mirror.at; p.eatAt = { f: p.f, x: p.x, z: p.z };   // 간식처럼 그 자리에 묶인다(무방비)
   }
 
-  /** 물티슈 문지르기(C wipe): 누른 시간을 더한다. 다 차면 지운다 */
-  private wipeHold(p: Player, hold: boolean, now: number): void {
-    if (p.state !== 'caught' || styleCount(p.style) === 0) { p.wipeSince = null; return; }
-    if (hold) p.wipeSince ??= now;
-    else if (p.wipeSince !== null) { p.wipeAcc += Math.max(0, now - p.wipeSince); p.wipeSince = null; }
-    if (wipeDone(p.wipeAcc, p.wipeSince, now)) this.wipe(p);
-  }
-
-  /** 멋을 지운다: 멋 비트 끄고 후드는 체육복(GYM), 지운 적 있음(WIPED) → roster */
+  /** 멋을 지운다(교무실): 멋 비트 끄고 후드는 체육복(GYM), 틴트·귀걸이였으면 WIPED → roster */
   private wipe(p: Player): void {
-    p.wipeAcc = 0; p.wipeSince = null;
+    p.wipeSince = null;
     const s = wipedStyle(p.style);
     if (s !== p.style) { p.style = s; this.rosterDue = true; }
   }
 
-  /** 틱마다(밤): 거울 다시 하기 끝, 물티슈 누적 판정, 코코아 시간(releaseAt)이 되면 저절로 지움 */
+  /** 봐주기 닦기 끝(T5-34): 틴트만 끄고 WIPED → roster. 후드·귀걸이는 그대로 */
+  private endSpare(p: Player): void {
+    if (!p.spare) return;
+    p.spare = null;
+    p.style = sparedStyle(p.style); this.rosterDue = true;
+  }
+
+  /** 틱마다(밤): 거울 다시 하기 끝, 봐주기 닦기 끝, 교무실 저절로 지우기(officeWipeMs) 끝 — 코코아 시간(releaseAt)이 되면 어쨌든 지움 */
   private stepStyles(now: number): void {
     for (const p of this.players.values()) {
       if (p.mirror && now >= p.mirror.at) {
         if (p.state === 'free' || p.state === 'asleep') { p.style = p.mirror.style; this.rosterDue = true; }
         p.mirror = null;
       }
+      if (p.spare && now >= p.spare.until) this.endSpare(p);
       if (p.state === 'caught' && styleCount(p.style) > 0
-        && (wipeDone(p.wipeAcc, p.wipeSince, now) || (p.caught !== null && now >= p.caught.releaseAt))) this.wipe(p);
+        && (wipeDone(p.wipeSince, now, officeWipeMs(p.style)) || (p.caught !== null && now >= p.caught.releaseAt))) this.wipe(p);
     }
   }
 
@@ -674,6 +681,7 @@ export class Room {
       if (q.team !== team) continue;
       ids.add(q.id);
       if (q.state === 'caught') this.wipe(q);   // 잡혀 있던 조원은 멋을 지킨 게 아니다(GDD 4-2)
+      this.endSpare(q);                         // 봐주기로 닦던 조원도 틴트는 지운 것(T5-34)
       q.state = 'escaped'; q.caught = null; q.seat = null; q.hideSpot = null; q.rescue = null; q.mirror = null;
       this.addScore(team, styleScore(q.style));   // 멋을 유지한 채 탈출: 항목당 SCORE.STYLE(T4-7)
     }
@@ -844,6 +852,7 @@ export class Room {
       if (p.rescue) p.rescue.since += ms;
       if (p.mirror) p.mirror.at += ms;
       if (p.wipeSince !== null) p.wipeSince += ms;
+      if (p.spare) { p.spare.since += ms; p.spare.until += ms; this.announceSpared(p); }
       if (p.state === 'asleep' && !p.movedAsleep) p.asleepSince = p.asleepSince < this.pausedAt ? p.asleepSince + ms : this.pausedAt + ms;
       if (p.state === 'caught' && p.caught) {
         p.caught.releaseAt += ms;
@@ -927,7 +936,7 @@ export class Room {
       const k = next.get(p.team) ?? 0;
       next.set(p.team, k + 1);
       p.desk = k;
-      p.chalk = null; p.tryAt = -Infinity; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null;
+      p.chalk = null; p.tryAt = -Infinity; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null; p.spare = null; p.spares = 0;
       if (p.state === 'hidden') p.state = 'free';
       this.place(p, this.restSpot(p.team, k, p.id), 'spawn', now);
     }
@@ -1060,7 +1069,10 @@ export class Room {
           if (o && setState(w, o, e.state, now)) this.toWorld(wk, { t: 'obj', id: e.id, state: e.state });
         } else if (e.t === 'caught') {
           const p = this.players.get(e.id);
-          if (p && (p.state === 'free' || p.state === 'hidden')) this.catchPlayer(p, now, e.line ?? 'caught');
+          if (p && (p.state === 'free' || p.state === 'hidden')) {
+            if (canSpare(p.style, p.spares)) this.sparePlayer(p, now);   // 틴트 봐주기(T5-34): 교무실 대신 그 자리에서 닦기
+            else this.catchPlayer(p, now, e.line ?? 'caught');
+          }
         } else if (e.t === 'hideOpen') {   // 은신처 열기(T3-69): 그 세계·층 플레이어 + 관전 교사. start 의 doneAt = 지금 + left
           this.toWorldFloor(wk, r.state.floor, e.step === 'start'
             ? { t: 'hideOpen', f: r.state.floor, spot: e.spot, why: e.why, step: 'start', doneAt: now + Math.round(e.left * 1000) }
@@ -1081,12 +1093,38 @@ export class Room {
   private catchPlayer(p: Player, now: number, key: 'caught' | 'foundHide' = 'caught'): void {
     // 멋 부린 학생은 그 멋을 알아보는 대사(lines.style.spotNight, T4-7). 은신처에서 데려갈 때는 foundHide 그대로
     const line = (key === 'caught' ? spotLine(p.style, Math.random()) : '') || pickChaserLine(CHASER_LINES, key, Math.random());
-    p.state = 'caught'; p.hideSpot = null; p.rescue = null; p.eatingUntil = 0; p.mirror = null; p.wipeAcc = 0; p.wipeSince = null;
+    p.state = 'caught'; p.hideSpot = null; p.rescue = null; p.eatingUntil = 0; p.mirror = null; p.spare = null;
+    // 지우기는 저절로(T5-34): 틴트 닦기 → 귀걸이 빼기(officeWipeMs). 후드만이면 바로 반납
+    p.wipeSince = styleCount(p.style) > 0 ? now : null;
+    if (p.wipeSince !== null && officeWipeMs(p.style) <= 0) this.wipe(p);
     p.caught = { line, releaseAt: now + RULES.SELF_RELEASE_S * 1000 };
     this.addScore(p.team, SCORE.CAUGHT);
     this.place(p, this.seatFor(p), 'caught', now);
     this.announceCaught(p);
     this.rosterDue = true; this.boardDue = true;
+  }
+
+  /** 틴트 봐주기(T5-34, GDD 4-2 '다음 판 규칙'): 교무실 대신 그 자리에서 STYLE.WIPE_S 닦고 풀려남. 숨어 있었으면 나온다.
+   *  잡힘 −50·코코아·자리 옮김 없음. 닦는 동안 + RESCUE_GRACE_S 무적, 닦는 동안 제자리(eatingUntil). 다 닦으면 stepStyles → endSpare */
+  private sparePlayer(p: Player, now: number): void {
+    p.spares++;
+    if (p.state === 'hidden') { p.state = 'free'; p.hideSpot = null; }
+    p.rescue = null; p.mirror = null;
+    const until = now + STYLE.WIPE_S * 1000;
+    p.spare = { since: now, until };
+    p.eatingUntil = until; p.eatAt = { f: p.f, x: p.x, z: p.z };
+    p.graceUntil = until + CHASER.RESCUE_GRACE_S * 1000;
+    this.announceSpared(p);
+    this.rosterDue = true;
+  }
+  private sparedMsg(p: Player): S2C {
+    return { t: 'spared', id: p.id, line: SPARE_LINE, until: p.spare?.until ?? 0 };
+  }
+  /** S spared: 방 전체(교사 포함) */
+  private announceSpared(p: Player): void {
+    const to: Session[] = [...this.teachers];
+    for (const q of this.players.values()) if (q.sess) to.push(q.sess);
+    if (to.length) this.sendRaw(to, JSON.stringify(this.sparedMsg(p)));
   }
 
   /** S caught(잡힘·재개 때 늦춘 releaseAt): 방 전체에는 clue 없이, 잡힌 본인에게만 대기석 달력 clue 를 실어(T4-0 ③) */
@@ -1179,7 +1217,8 @@ export class Room {
       const key = `${this.worldKey(p)}|${p.f}`;
       let g = groups.get(key);
       if (!g) { g = { f: p.f, p: [], to: [], who: [], watch: [] }; groups.set(key, g); }
-      const posture = (p.state === 'caught' ? wipePosture(p.style, p.wipeAcc, p.wipeSince, now) : null)   // 잡힌 학생은 물티슈(T5-5a)
+      const posture = (p.state === 'caught' ? wipePosture(officeWipeMs(p.style), p.wipeSince, now)   // 잡힌 학생·봐주기 중인 학생은 물티슈(T5-5a, T5-34)
+        : p.spare ? wipePosture(STYLE.WIPE_S * 1000, p.spare.since, now) : null)
         ?? (p.crouch ? POSTURE_CODE.CROUCH : p.run ? POSTURE_CODE.RUN : POSTURE_CODE.STAND);
       g.p.push([p.id, r2(p.x), r2(p.z), r2(p.yaw), STATE_CODE[p.state], posture]);
       if (p.sess && !(this.watches.size && this.watches.has(p.sess))) { g.to.push(p.sess); g.who.push(p); }   // 관전 중인 탈출한 학생은 아래(따라가는 층)
@@ -1246,7 +1285,8 @@ export class Room {
   chaserPlayer(p: Player, now: number): ChaserPlayer {
     const c: ChaserPlayer = { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, lvl: p.lvl, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
     if (p.state === 'hidden' && p.hideSpot) { c.hide = p.hideSpot; c.hideAt = p.hideAt; }
-    if (p.style & STYLE_MASK) c.style = p.style & STYLE_MASK;   // 멋 부린 학생은 더 멀리서 보인다(T4-7)
+    if (p.style & STYLE_MASK) c.style = p.style & STYLE_MASK;   // 멋 부린 학생은 더 멀리서 보인다(T4-7, 멋마다 STYLE.SIGHT)
+    if (canSpare(p.style, p.spares)) c.spare = true;             // 틴트 봐주기가 남았다 → 잡으면 짧게 멈춤(T5-34)
     return c;
   }
 

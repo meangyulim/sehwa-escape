@@ -12,7 +12,7 @@
 //  - events 의 hideOpen 은 은신처 열기 시작(start, left 초 뒤 다 열림)·끝(end, found = 데려가는 학생 또는 NO_TARGET) → S hideOpen.
 //    chaserSay(sawHide·checkHide·emptyHide)는 S chaserSay. 은신처에서 데려간 잡힘은 caught.line = 'foundHide'(그 잡힘의 대사 묶음).
 //  - events 의 obj 는 교무부장님이 사물을 바꾼 것(문 열기·닫기, 불 끄기, 물 잠그기 …). 다음 틱 objs 에 반영하고 S2C obj 로 알린다.
-//  - events 의 caught 는 잡힘. 대사는 say.key 로 data/lines.json 의 chaser[key] 에서 pickChaserLine 으로 고른다.
+//  - events 의 caught 는 잡힘. 대사는 say.key 로 data/lines.json 의 chaser[key] 에서 pickChaserLine 으로 고른다. caught.spare = 틴트 봐주기(T5-34): 서버가 교무실 대신 그 자리 닦기로, 두뇌는 STYLE.SPARE_PAUSE_S 만 서 있다가 순찰.
 //
 // 은신처 열기(T3-69, GDD 4-3): ① 숨는 순간 또는 직전 tune.HIDE_SEEN_S 안에 본 학생 → 그 학생을 쫓는 CHASE 그대로 은신처 앞(STAND_OFF)까지
 //  추격 속도로 와서 HIDE_OPEN_S 열고 데려간다(다른 학생을 쫓는 중이면 들키지 않음). ② 수색을 시작할 때 놓친 지점에서 tune.SEARCH_OPEN_R 안,
@@ -32,7 +32,7 @@
 // 교무부장님은 점프하지 않는다 — 이동은 2D 길찾기 그래프(layout.nav)만 따른다.
 // 가구(T3-52, layout.furniture): 그래프 경로 중 가구를 가로지르는 구간은 furniture.ts detour 가 돌아가는 길로 바꾸고,
 //  윗면 1.2m 이상 가구는 시선·잡기를 가린다(낮은 가구 너머는 보인다).
-import { CHASER, DIFFICULTY, PLAYER, WORLD, type DifficultyTune } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, PLAYER, STYLE, WORLD, type DifficultyTune } from '@sehwa/shared/constants';
 import { NOISE_RADIUS, OBJ, isTrace, panelSegment, type NoiseKind } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, pointLevel, roomCenter, segmentsBlock, stairGeom, type PathPoint } from '@sehwa/shared/layout';
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
@@ -56,7 +56,8 @@ export interface ChaserPlayer {
   immune?: boolean;          // 구출 직후 무적(RESCUE_GRACE_S) — 쫓지도 잡지도 않는다
   hide?: string;             // 숨은 은신처 id(state hidden 일 때, T3-69)
   hideAt?: number;           // 그 은신처에 들어간 시각(아무 시계, 클수록 늦게 들어옴) — 수색 열기에서 '가장 늦게 들어온 학생'
-  style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋 항목 하나당 이 학생에 대한 시야 거리 +STYLE.SIGHT_PER_ITEM
+  style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋마다 이 학생에 대한 시야 거리 +STYLE.SIGHT(T5-34)
+  spare?: boolean;           // 틴트 봐주기가 남았다(T5-34): 잡으면 caught.spare, 멈춤은 STYLE.SPARE_PAUSE_S(평소 CATCH_PAUSE_S)
   lvl?: number;              // 그 층 바닥에서 잰 발 높이(서버 Room 이 따라감, T5-31). 계단실 위·아래 층참을 가른다. 없으면 자리로 짐작
 }
 export interface ChaserNoise { floor: FloorId; pos: Vec2; kind: NoiseKind; by?: number }   // by = 소리 낸 플레이어 id(사물·엘리베이터 등은 생략)
@@ -75,7 +76,7 @@ export interface ChaserInput {
 }
 export type ChaserEvent =
   | { t: 'obj'; id: string; state: ObjState }
-  | { t: 'caught'; id: number; line?: 'foundHide' }        // line: 은신처에서 데려감(T3-69) — 잡힘 대사를 lines.chaser.foundHide 에서
+  | { t: 'caught'; id: number; line?: 'foundHide'; spare?: true }   // line: 은신처에서 데려감(T3-69) — 잡힘 대사를 lines.chaser.foundHide 에서. spare: 봐주기(T5-34, 서버가 교무실 대신 그 자리 닦기)
   | { t: 'say'; key: ChaserLineKey }
   | { t: 'chaserSay'; key: HideSayKey; to: number }       // 은신처 대사 → S chaserSay(to = sawHide 의 그 학생, 그 밖 NO_TARGET)
   | { t: 'hideOpen'; spot: string; why: HideOpenWhy; step: 'start'; left: number }   // 은신처 앞에 서서 열기 시작, left 초 뒤 다 열림
@@ -498,10 +499,13 @@ function finishOpen(s: ChaserState, inp: ChaserInput, ev: ChaserEvent[]): void {
     : inside.find((p) => p.id === s.target) ?? inside.reduce<ChaserPlayer | undefined>((a, p) => (!a || (p.hideAt ?? 0) > (a.hideAt ?? 0) ? p : a), undefined);
   ev.push({ t: 'hideOpen', spot: o.spot, why: o.why, step: 'end', found: found?.id ?? NO_TARGET });
   if (!found) { if (o.why === 'search') ev.push({ t: 'chaserSay', key: 'emptyHide', to: NO_TARGET }); return; }
-  ev.push({ t: 'caught', id: found.id, line: 'foundHide' });
+  ev.push(found.spare ? { t: 'caught', id: found.id, line: 'foundHide', spare: true } : { t: 'caught', id: found.id, line: 'foundHide' });
   enterPatrol(s);
-  s.door = null; s.stuckS = 0; s.pauseS = CHASER.CATCH_PAUSE_S;
+  s.door = null; s.stuckS = 0; s.pauseS = catchPause(found);
 }
+
+/** 잡은 뒤 서 있는 시간: 봐주기(물티슈 건네고 순찰로, T5-34)면 STYLE.SPARE_PAUSE_S, 아니면 CATCH_PAUSE_S */
+const catchPause = (p: ChaserPlayer) => (p.spare ? STYLE.SPARE_PAUSE_S : CHASER.CATCH_PAUSE_S);
 
 /** 이 플레이어의 소리를 무시하는가: 무적(구출 직후)·포기 대상 */
 function deaf(s: ChaserState, inp: ChaserInput, id: number | undefined): boolean {
@@ -1017,11 +1021,11 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
     if (p && p.state === 'free' && targetable(s, p) && dist(s.pos, p.pos) <= s.tune.CATCH_DIST && sameSpace(inp.layout, me(s), p, CATCH_DY)
       && !segmentsBlock(makeView(inp.layout, s.floor, withEvents(objs, ev)).walls, s.pos, p.pos)
       && !furnitureBlocksSight(inp.layout, s.floor, s.pos, p.pos)) {
-      ev.push({ t: 'caught', id: p.id }, { t: 'say', key: 'caught' });
+      ev.push(p.spare ? { t: 'caught', id: p.id, spare: true } : { t: 'caught', id: p.id }, { t: 'say', key: 'caught' });
       enterPatrol(s);
       s.door = null; s.stuckS = 0;
       s.yaw = Math.atan2(p.pos.z - s.pos.z, p.pos.x - s.pos.x);
-      s.pauseS = CHASER.CATCH_PAUSE_S;
+      s.pauseS = catchPause(p);
     }
   }
 

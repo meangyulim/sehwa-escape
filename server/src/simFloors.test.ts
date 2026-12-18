@@ -21,3 +21,13 @@ describe('퍼즐 앞 서 있기(T4-6) — 짧은 판', () => {
     expect(simulate(1, { bots: 10, minutes: 2 }).stands).toBe(0);
   });
 });
+
+describe('틴트 봐주기(T5-34) — 짧은 판', () => {
+  it('tint 0.5: 봐주기가 일어나고 잡힘 사건 = 교무실행 + 봐주기, 틴트 없는 판은 봐주기 0', () => {
+    const r = simulate(1, { bots: 30, minutes: 8, difficulty: 'easy', tint: 0.5 });
+    expect(r.sparesPerBot).toBeGreaterThan(0);
+    expect(r.catchesPerBot).toBeCloseTo(r.officePerBot + r.sparesPerBot, 9);
+    expect(r.stuckSeconds).toBe(0);
+    expect(simulate(1, { bots: 10, minutes: 2 }).sparesPerBot).toBe(0);
+  });
+});

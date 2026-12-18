@@ -67,15 +67,14 @@ export type C2S =
   //   밤(playing): 화장실 거울 — at = 화장실(wc) 수도꼭지 사물 id, free·손 닿는 거리(PLAYER.REACH)·벽 너머 아님. TINT·EARRING 만 바뀌고 HOOD·GYM 은 그대로(사복은 다시 못 입음).
   //   STYLE.MIRROR_S 동안 그 자리에 묶였다가(간식처럼 무방비, 잡히면 취소) 바뀐다 → S roster. 그 밖(낮 컷·일시정지·조건 틀림)은 error notAllowed
   | { t: 'style'; style: number; at?: string }
-  // 잡힌 뒤 물티슈로 지우기(GDD 4-2, T4-7): 화면을 문지르는 동안 hold true, 손 떼면 false. 누른 시간을 더해 STYLE.WIPE_S 가 차면 서버가 지운다 → S roster.
-  //   잡힌 본인이고 멋 비트(style & STYLE_MASK)가 있을 때만 의미가 있다(아니면 조용히 버림). 다 지울 때까지 구출 불가(rescue → error notAllowed).
-  //   안 문질러도 caught.releaseAt 이 되면 서버가 저절로 지운다(끊긴 학생이 갇히지 않게)
+  // 잡힌 뒤 물티슈로 지우기(GDD 4-2, T4-7): 옛 클라가 화면을 문지르는 동안 hold true, 손 떼면 false 를 보냈다.
+  //   T5-34부터 서버는 이 메시지를 받기만 하고 무시한다(옛 클라 호환) — 지우기는 잡힌 순간 저절로 시작한다(S caught·spared 참고)
   | { t: 'wipe'; hold: boolean }
   | { t: 'greet' };                                                                // 옛 낮 대기실의 합장 인사. T3-20부터 낮 순찰 교무부장님이 없어 서버는 무시한다(옛 클라 호환으로 타입만 남김)
 
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT) + STYLE_GYM·STYLE_WIPED. 0 = 교복 그대로. 바뀌면(C style, 잡혀서 지움) S `roster` 로 다시 알린다(T4-7).
-//  멋을 유지한 채 탈출 = 조 탈출 때 escaped 이고 style & STYLE_MASK 비트 하나당 SCORE.STYLE(점수는 그때 조 점수에 더함). 결과 이름 옆 별·조 전원 칭호 lines.style.titleAllStyled 는 클라가 끝난 roster 로 센다
+//  멋을 유지한 채 탈출 = 조 탈출 때 escaped 이고 style & STYLE_SCORED(틴트·귀걸이, T5-34) 비트 하나당 SCORE.STYLE(점수는 그때 조 점수에 더함). 결과 이름 옆 별·조 전원 칭호 lines.style.titleAllStyled 는 클라가 끝난 roster 로 STYLE_SCORED 를 센다
 export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
 // broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
 // items(T4-0 ⑧): 조가 가진 퍼즐 보상 아이템(PuzzleDef.reward.item — flashlight·officePass·safeHint·broadcastKey 등). **조 공동 소지**:
@@ -115,6 +114,12 @@ export type S2C =
   //   싣는다(잡힐 때·재접속·재개 때 다시 보낼 때 모두). 다른 사람에게 가는 같은 caught 에는 없다. puzzleOpen 없이 보이는 유일한 clue(CONTRACTS 4절 예외)
   | { t: 'caught'; id: number; line: string; releaseAt: number; clue?: string }
   | { t: 'rescued'; id: number; by: number | null }                                // by null = 코코아 다 마시고 스스로 일어남(standUp). 본인에게는 correct release 가 따로 간다
+  // 틴트 봐주기(T5-34, GDD 4-2 '다음 판 규칙'): 틴트를 바른 채 잡혔고 봐주기가 남았으면(STYLE.SPARE_MAX) 교무실 대신 이것(방 전체, 교사 포함).
+  //  state 는 free 그대로(숨어 있었으면 free 로 — 그 자리에서 나옴), 위치 그대로. until = 다 닦는 서버 시각(지금 + STYLE.WIPE_S). 그때까지 이동 불가(pose 는 제자리로 되돌림)·
+  //  다른 조작 notAllowed, 무적은 until + CHASER.RESCUE_GRACE_S 까지. until 에 서버가 TINT 를 끄고 STYLE_WIPED 를 켠다 → S roster. 잡힘 −50·코코아·correct 없음.
+  //  line = lines.style.spotDay[0](교무부장님이 STYLE.SPARE_PAUSE_S 멈춰 건넴). 남에게는 snap 의 WIPE_CODE(state free) 로 닦는 모습이 보인다.
+  //  재접속·일시정지 재개 때(늦춘 until) 본인에게 다시 보낸다
+  | { t: 'spared'; id: number; line: string; until: number }
   | { t: 'puzzle'; id: string; prompt: string; clue?: string; options?: string[]; quiz?: { q: string; choices: string[] }[] }
   // reward.lead(T4-0 ①, P-25): 보상 종이 맨 아래 '다음 갈 곳' 한 줄 = PuzzleDef.lead(있을 때만). ok 일 때 푼 본인에게
   | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string; lead?: string } }
@@ -146,9 +151,12 @@ export type S2C =
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 /** PoseTuple 6번째 값. 서버가 그 사람의 최근 pose 의 run/crouch 로 정한다(crouch 가 run 보다 우선). 걷기·멈춤은 클라가 보간 속도로 구분 */
 export const POSTURE_CODE = { STAND: 0, RUN: 1, CROUCH: 2 } as const;
-/** 잡힌(caught) 학생의 PoseTuple 6번째 값(T5-5a): 물티슈. 앉아 있어 자세가 뜻이 없으니 같은 칸에 싣는다(대역폭 그대로).
- *  지울 멋이 있고 문지른 적이 있거나 누르는 중이면 BASE + 2 × 단계 + (누르는 중 ? 1 : 0), 단계 = round(누적 / STYLE.WIPE_S × STEPS) 0~STEPS.
- *  아니면 그냥 POSTURE_CODE.STAND. 읽기는 readWipe — BASE 미만이면 null(물티슈 아님) */
+/** PoseTuple 6번째 값의 물티슈(T5-5a, T5-34): 지우는 동안은 자세 대신 같은 칸에 싣는다(대역폭 그대로).
+ *  ① 잡힌(caught) 학생: 지울 멋이 있으면 잡힌 순간부터 저절로 — k = 지난 시간 / (틴트면 STYLE.WIPE_S + 귀걸이면 STYLE.EARRING_OFF_S),
+ *     순서는 틴트 닦기 → 귀걸이 빼기(둘 다면 k < WIPE_S / 합 동안 틴트). 후드만이면 지울 것 없이 잡힌 순간 반납(물티슈 없음).
+ *  ② 봐주기 중인 학생(S spared, state free): k = 지난 시간 / STYLE.WIPE_S(틴트만).
+ *  값 = BASE + 2 × 단계 + (누르는 중 ? 1 : 0), 단계 = round(k × STEPS) 0~STEPS. T5-34부터 서버는 늘 hold 1 로 싣는다.
+ *  아니면 평소 POSTURE_CODE. 읽기는 readWipe — BASE 미만이면 null(물티슈 아님) */
 export const WIPE_CODE = { BASE: 8, STEPS: 10 } as const;
 /** k = 닦은 정도 0~1(누적 / WIPE_S), hold = 지금 누르는 중 */
 export function wipeCode(k: number, hold: boolean): number {
@@ -175,13 +183,15 @@ export type ChaserSayKey = 'dayRun' | 'dayBow' | 'dayHum' | 'sawHide' | 'checkHi
 export type HideOpenWhy = 'seen' | 'search';
 /** ChaserTuple 5번째 값: 쫓는 사람이 없음. 플레이어 id 는 1부터라 겹치지 않는다 */
 export const NO_TARGET = 0;
-/** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 켠 비트 수만큼 교무부장님 시야 보정(T4-7) */
+/** PlayerInfo.style 비트(GDD 4-2): 틴트·사복 후드·귀걸이. 교무부장님 시야 보정은 비트마다 STYLE.SIGHT(T5-34: 틴트 +3·귀걸이 +2·후드 0) */
 export const STYLE_BIT = { TINT: 1, HOOD: 2, EARRING: 4 } as const;
 export const STYLE_MASK = 7;
+/** 점수·별·메모 별 줄·'완전 범죄'에 세는 멋(T5-34): 틴트·귀걸이만. 후드는 장식(시야 0·점수 0). 셀 때는 style & STYLE_SCORED */
+export const STYLE_SCORED = 5;
 /** PlayerInfo.style 의 8 비트(T4-0, 동작 T4-7): 사복 후드 압수 → 회색 체육복 윗도리 차림(art ch.setGym(true), 후드보다 우선).
  *  잡혀서 후드를 지울 때 서버가 HOOD 를 끄고 이것을 켠다. 판 끝까지 꺼지지 않는다(사복은 다시 못 입음, GDD 4-2).
  *  STYLE_MASK 밖이라 멋 부리기 개수(시야 보정·점수·별)에 들지 않는다 — 셀 때는 style & STYLE_MASK */
 export const STYLE_GYM = 8;
-/** PlayerInfo.style 의 16 비트(T4-7): 잡혀서 멋을 지운 적이 있다. 판 끝까지 꺼지지 않는다(STYLE_MASK 밖).
- *  할 일 메모의 별 줄 ui.memo.style: (style & STYLE_MASK) 또는 이 비트가 있으면 보이고, style & STYLE_MASK 가 0 이면 줄을 긋는다 */
+/** PlayerInfo.style 의 16 비트(T4-7): 잡혀서(교무실·봐주기) 틴트·귀걸이를 지운 적이 있다. 판 끝까지 꺼지지 않는다(STYLE_MASK 밖). 후드만 반납한 것은 켜지 않는다(T5-34).
+ *  할 일 메모의 별 줄 ui.memo.style: (style & STYLE_SCORED) 또는 이 비트가 있으면 보이고, style & STYLE_SCORED 가 0 이면 줄을 긋는다 */
 export const STYLE_WIPED = 16;

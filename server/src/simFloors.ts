@@ -5,11 +5,16 @@
 // 퍼즐 앞 서 있기(T4-6, P-25): standS > 0 이면 방을 고를 때 standRate 확률로 퍼즐 방(data/puzzles.json)에 가서 standS 초 서 있는다 — 숨지 않고, 쫓길 때만 달아난다.
 // 숨기(T3-69): 그 방의 은신처(정원 안)에만, 교무부장님 눈에 안 보일 때만 숨는다(은신처 앞으로 바로 옮김). 은신처가 없는 방에서는 숨지 않는다.
 //  쫓기다 따돌린 봇 절반(hideRoll)은 달아나는 길에 은신처 있는 방을 지나면 거기 숨는다 — 수색 중 열기(②)가 실제로 일어나게.
-import { CHASER, DIFFICULTY, NET, PLAYER, RULES, type Difficulty } from '@sehwa/shared/constants';
+// 틴트 봐주기(T5-34, GDD 4-2 지표): tint > 0 이면 그 비율의 봇이 틴트를 바르고 시작한다(시야 +STYLE.SIGHT.TINT). 틴트 채 잡히면 교무실 대신
+//  그 자리에서 STYLE.WIPE_S 서 있고(무적 + RESCUE_GRACE_S) 틴트가 지워진다. retint(기본 true)면 다 닦은 뒤 봐주기가 남는 한 거울에서 곧바로
+//  다시 바른 것으로 친다(봐주기를 가장 많이 쓰는 쪽 = 교무실행이 가장 적은 쪽). 잡힘 사건 = 교무실행 + 봐주기.
+import { CHASER, DIFFICULTY, NET, PLAYER, RULES, STYLE, type Difficulty } from '@sehwa/shared/constants';
+import { STYLE_BIT } from '@sehwa/shared/protocol';
 import { FLOOR_INDEX, findPath, getRoom, roomCenter, type PathPoint } from '@sehwa/shared/layout';
 import type { FloorId, ObjState, Vec2 } from '@sehwa/shared/types';
 import { chaserSees, createChaser, stepChaser, type ChaserNoise, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, LAYOUT, PUZZLES, START_ROOMS } from './data';
+import { canSpare } from './style';
 import { SRV } from './tuning';
 
 const DT = 1 / NET.TICK_HZ;
@@ -22,10 +27,14 @@ export interface SimOptions {
   bots?: number; minutes?: number; difficulty?: Difficulty;   // difficulty 기본 'normal'(T3-28)
   standS?: number;      // 퍼즐 앞 서 있는 시간(초). 0(기본)이면 끔 — T4-6
   standRate?: number;   // 다음 방을 고를 때 퍼즐 방을 고를 확률(기본 0.5)
+  tint?: number;        // 틴트를 바르고 시작하는 봇 비율 0~1(기본 0) — T5-34
+  retint?: boolean;     // 봐주기로 닦은 뒤 봐주기가 남으면 곧바로 다시 바름(기본 true)
 }
 export interface SimResult {
   seed: number; bots: number; seconds: number;
-  catchesPerBot: number;          // 학생 1인당 잡힘
+  catchesPerBot: number;          // 학생 1인당 잡힘 사건(교무실행 + 봐주기, T5-34)
+  officePerBot: number;           // 그중 교무실행
+  sparesPerBot: number;           // 그중 틴트 봐주기(그 자리에서 닦고 풀려남)
   hideCatchesPerBot: number;      // 그중 은신처에서 데려간 잡힘(T3-69)
   standCatchesPerBot: number;     // 그중 퍼즐 앞에 서 있다가(또는 거기서 쫓겨 달아나다) 잡힘(T4-6)
   stands: number;                 // 퍼즐 앞 서 있기 시작 횟수(판 합계)
@@ -40,6 +49,7 @@ export interface SimResult {
 interface Bot extends ChaserPlayer {
   route: PathPoint[]; wait: number; fleeing: boolean; hideRoll: boolean; stamina: number;
   releaseAt: number; immuneUntil: number; catches: number; gapStart: number | null;
+  spares: number; spareUntil: number;   // 틴트 봐주기 쓴 수·그 자리에서 닦기가 끝나는 시각(T5-34)
   toPuzzle: boolean;     // 퍼즐 방으로 가는 중이거나 그 앞에 서 있는 중
   fromPuzzle: boolean;   // 퍼즐 앞에서 쫓겨 달아나는 중(잡힘 집계용)
 }
@@ -122,11 +132,13 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const n = opts.bots ?? 30, seconds = (opts.minutes ?? RULES.GAME_MIN) * 60;
   const tune = DIFFICULTY[opts.difficulty ?? 'normal'];
   const standS = opts.standS ?? 0, standRate = opts.standRate ?? 0.5;
+  const tint = opts.tint ?? 0, retint = opts.retint ?? true;
   const bots: Bot[] = Array.from({ length: n }, (_, i) => {
     const r = getRoom(LAYOUT, SRV.NIGHT_ROOMS[i % SRV.NIGHT_ROOMS.length]!)!;
     const c = roomCenter(r);
     return { id: i + 1, floor: r.floor, pos: { x: c.x, z: c.z + (rnd() - 0.5) * 3 }, state: 'free', route: [], wait: rnd() * 20, fleeing: false, hideRoll: false,
-      stamina: tune.STAMINA_S, releaseAt: 0, immuneUntil: 0, catches: 0, gapStart: null, toPuzzle: false, fromPuzzle: false };
+      stamina: tune.STAMINA_S, releaseAt: 0, immuneUntil: 0, catches: 0, gapStart: null, toPuzzle: false, fromPuzzle: false,
+      spares: 0, spareUntil: -1, ...(i < Math.round(n * tint) ? { style: STYLE_BIT.TINT } : {}) };
   });
   let c = createChaser(HOLD_ROOM.floor, roomCenter(HOLD_ROOM), seed, 0, 'PATROL', 'main', tune);
   const objs = new Map<string, ObjState>();
@@ -141,6 +153,12 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
     const noises: ChaserNoise[] = [];
     const hid: number[] = [];
     for (const b of bots) {
+      if (b.spareUntil >= 0) {   // 봐주기: 그 자리에서 닦는 중
+        if (t < b.spareUntil) continue;
+        b.spareUntil = -1;
+        b.style = (b.style ?? 0) & ~STYLE_BIT.TINT;
+        if (retint && b.spares < STYLE.SPARE_MAX) b.style |= STYLE_BIT.TINT;   // 거울에서 다시 바름
+      }
       if (b.state === 'caught') {
         if (t >= b.releaseAt) {
           b.state = 'free'; b.immuneUntil = t + CHASER.RESCUE_GRACE_S;
@@ -167,7 +185,8 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
     }
     // 교무부장님
     const players: ChaserPlayer[] = bots.map((b) => ({ id: b.id, floor: b.floor, pos: b.pos, state: b.state, run: b.run, immune: t < b.immuneUntil,
-      ...(b.state === 'hidden' && b.hide ? { hide: b.hide, hideAt: b.hideAt } : {}) }));
+      ...(b.state === 'hidden' && b.hide ? { hide: b.hide, hideAt: b.hideAt } : {}),
+      ...(b.style ? { style: b.style } : {}), ...(canSpare(b.style ?? 0, b.spares) ? { spare: true } : {}) }));
     const elapsed = t / (RULES.GAME_MIN * 60);
     const prevPos = c.pos, prevTask = c.tasks[0]?.k, prevMode = c.mode;
     const r = stepChaser(c, { layout: LAYOUT, players, noises, objs, dt: DT, hid, speedMul: 1 + tune.SPEEDUP_MAX * Math.min(1, elapsed),
@@ -186,6 +205,11 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
       else if (e.t === 'caught') {
         const b = bots.find((q) => q.id === e.id)!;
         if (e.line === 'foundHide') hideCatches++;
+        if (canSpare(b.style ?? 0, b.spares)) {   // 틴트 봐주기(T5-34): 그 자리에서 WIPE_S, 무적, 교무실 안 감
+          unhide(b); b.spares++; b.spareUntil = t + STYLE.WIPE_S; b.immuneUntil = b.spareUntil + CHASER.RESCUE_GRACE_S;
+          b.route = []; b.fleeing = false; b.run = false; b.toPuzzle = false; b.fromPuzzle = false; b.wait = 0;
+          continue;
+        }
         if ((b.toPuzzle && !b.route.length) || b.fromPuzzle) standCatches++;
         b.state = 'caught'; delete b.hide; b.catches++; b.route = []; b.fleeing = false; b.toPuzzle = false; b.fromPuzzle = false; b.releaseAt = t + RULES.SELF_RELEASE_S;
         b.floor = HOLD_ROOM.floor; b.pos = roomCenter(HOLD_ROOM);
@@ -208,5 +232,6 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   for (const b of bots) if (b.gapStart !== null) gaps.push(seconds - b.gapStart);
   const sorted = [...gaps].sort((a, b) => a - b);
   const gapMedian = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 0;
-  return { seed, bots: n, seconds, catchesPerBot: bots.reduce((s, b) => s + b.catches, 0) / n, hideCatchesPerBot: hideCatches / n, standCatchesPerBot: standCatches / n, stands, opens: { seen: opensSeen, search: opensSearch }, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
+  const office = bots.reduce((s, b) => s + b.catches, 0), spared = bots.reduce((s, b) => s + b.spares, 0);
+  return { seed, bots: n, seconds, catchesPerBot: (office + spared) / n, officePerBot: office / n, sparesPerBot: spared / n, hideCatchesPerBot: hideCatches / n, standCatchesPerBot: standCatches / n, stands, opens: { seen: opensSeen, search: opensSearch }, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
 }

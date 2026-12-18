@@ -182,7 +182,7 @@ describe('same nickname = same seat (T5-9, GDD 3-2 P-28)', () => {
   it('caught at night, tab closed → new tab without token, same nickname → same id·team·desk·style·caught·pos, no late, one roster line', () => {
     const { t, ss: [a] } = started(2);
     const pa = player(t.room, a!.id);
-    pa.style = 3;
+    pa.style = 3; pa.spares = 2;   // 틴트 봐주기(T5-34)를 다 써서 교무실로
     chaserAt(t.room, a!.id); ticks(1);
     expect(pa.state).toBe('caught');
     const before = { team: pa.team, desk: pa.desk, style: pa.style, f: pa.f, x: pa.x, z: pa.z, token: pa.token };

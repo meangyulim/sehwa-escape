@@ -74,7 +74,7 @@ function tryCatch(sr: Stair, from: FloorId, sp: Spot, ticks = 400): boolean | 's
   const pts = route(sr, from, sp);
   const p: ChaserPlayer = { id: 7, floor: from, pos: { ...pts[0]! }, state: 'free', run: true, lvl: 0 };
   let s: ChaserState | null = null;
-  for (const side of [8, -8]) {   // 복도 한쪽 끝 계단은 반대쪽에서
+  for (const side of [8, -8, 4]) {   // 복도 한쪽 끝 계단은 반대쪽에서(6층은 홀이 짧아 4m 도 — T5-38)
     let q = createChaser(from, { x: pts[0]!.x + side, z: 0 }, 1, side > 0 ? Math.PI : 0);
     for (let k = 0; k < 40 && q.mode !== 'CHASE'; k++) q = stepChaser(q, { layout, players: [p], dt: DT }).state;
     if (q.mode === 'CHASE') { s = q; break; }
