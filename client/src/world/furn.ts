@@ -87,6 +87,25 @@ export function glowPlane(rm: Rm, w: number, h: number, pos: THREE.Vector3, ry: 
   return m;
 }
 
+/** 퍼즐 물건·단서 소품의 단서 빛(T5-46): 시작 교실 사물함 자물쇠와 같은 따뜻한 빛(#FFC878 k0.45~0.55). 새 점광 부품이 아니라 lampSpots 한 자리 —
+ *  update 가 가까운 하나만 고르므로 비용 늘지 않는다. 푼 조에게는 FloorWorld.setPuzzlesSolved 가 끈다.
+ *  lie = 물건 위에 눕혀 켜 둔 손전등({x, y(바닥 기준 높이), z, ry}): 점광이 다른 빛에 밀려도 물건 자체가 읽히게(공유 재질 둘, 점광 아님) */
+export function clueLamp(rm: Rm, puzzle: string, x: number, h: number, z: number, k = 0.5, range = 2.4, lie?: { x: number; y: number; z: number; ry: number }): void {
+  let glow: THREE.Object3D | undefined;
+  if (lie) {
+    flashBody ??= new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8).rotateZ(Math.PI / 2);
+    flashHead ??= new THREE.CylinderGeometry(0.028, 0.02, 0.035, 8).rotateZ(Math.PI / 2).translate(0.095, 0, 0);
+    flashMats ??= [new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.6 }), new THREE.MeshBasicMaterial({ color: 0xffd896, fog: false })];
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(flashBody, flashMats[0]), new THREE.Mesh(flashHead, flashMats[1]));
+    g.position.set(lie.x, rm.base + lie.y + 0.02, lie.z); g.rotation.y = lie.ry;
+    rm.ch.innerGroup.add(g);
+    glow = g;
+  }
+  rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(x, rm.base + h, z), always: true, warm: true, k, range, puzzle, glow });
+}
+let flashBody: THREE.BufferGeometry | undefined, flashHead: THREE.BufferGeometry | undefined, flashMats: THREE.Material[] | undefined;
+
 /** 상시 켜진 점광(냉장고·스탠드 등): 월드 update 가 가까우면 실내등 점광을 이쪽으로 옮겨 붙인다 */
 export function glowSpot(rm: Rm, x: number, h: number, z: number, id = rm.r.id): void {
   rm.ctx.lampSpots.push({ roomId: id, pos: new THREE.Vector3(x, rm.base + h, z), always: true });

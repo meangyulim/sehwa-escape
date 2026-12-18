@@ -128,6 +128,10 @@ export class FloorWorld {
     p.mesh.visible = !solved; p.lamp.hidden = solved;
     return true;
   }
+  /** 푼 퍼즐의 단서 빛(LampSpot.puzzle)을 끈다. 풀리지 않은 것은 다시 켠다(T5-46) */
+  setPuzzlesSolved(ids: readonly string[]): void {
+    for (const s of this.build.ctx.lampSpots) if (s.puzzle) { s.hidden = ids.includes(s.puzzle); if (s.glow) s.glow.visible = !s.hidden; }
+  }
   setCalendar(days: readonly number[]): boolean { const c = this.build.ctx.calendar; if (!c) return false; c.set(days); return true; }
 
   roomAt(x: number, z: number): RoomInfo {
@@ -282,7 +286,7 @@ export class FloorWorld {
         return;
       }
       if (s.warm && warmK < 0.02) return;
-      const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) / (s.warm ? 1.6 : 1);   // 교무실 빛이 근처 화장실 거울등보다 먼저
+      const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z) / (s.warm ? 1.6 : 1) * (s.puzzle ? 0.4 : 1);   // T5-46: 단서 빛이 먼저 뽑힌다   // 교무실 빛이 근처 화장실 거울등보다 먼저
       const k = inRoom ? s.k ?? 1 : s.kOut ?? s.k ?? 1;
       // 늘 켜진 자리(화장실 거울등)의 방도 스위치를 켜면 형광등 흰빛으로 바뀐다
       if (!s.warm && lv > 0) consider(`a${i}`, lv > 0.5 ? this.lowered(s.pos) : s.pos, inRoom ? 0 : d * LIT.far, LAMP.intensity * k * (1 - lv) + litInt, LAMP.range + (LIT.range - LAMP.range) * lv, LIT.decay, LAMP_COOL);

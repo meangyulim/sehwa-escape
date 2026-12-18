@@ -36,6 +36,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
 
   const floors = new Map<FloorId, FloorWorld>();
   const solvedRooms = new Set<string>();
+  let solvedPuzzles: string[] = [];
   // 층을 (다시) 지을 때 그대로 입힐 지금 상태(T5-33: 미리 지은 층·버렸다 다시 지은 층도 문·불이 맞게)
   const objStates = new Map<string, ObjState>();
   let moonPatches: boolean | null = null;
@@ -52,6 +53,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     root.add(fw.group);
     floors.set(id, fw);
     for (const rid of solvedRooms) fw.setLockerSolved(rid, true);
+    fw.setPuzzlesSolved(solvedPuzzles);
     if (moonPatches !== null) fw.setMoonPatches(moonPatches);
     return fw;
   };
@@ -122,6 +124,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     elevatorCalled(floorId) { elevatorLedCall(floorId); },
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
     setCalendar(days) { return current?.setCalendar(days) ?? false; },
+    setPuzzlesSolved(ids) { solvedPuzzles = [...ids]; for (const fw of floors.values()) fw.setPuzzlesSolved(solvedPuzzles); },
     setLockerSolved(roomId, solved) { if (solved) solvedRooms.add(roomId); else solvedRooms.delete(roomId); for (const fw of floors.values()) fw.setLockerSolved(roomId, solved); },
     getInteractables(): Interactable[] { return current?.interactables() ?? []; },
     setObjectState(id, state) { objStates.set(id, state); for (const fw of floors.values()) fw.setObjectState(id, state); },

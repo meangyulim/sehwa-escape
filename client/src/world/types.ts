@@ -27,6 +27,8 @@ export interface World {
   setCalendar(days: readonly number[]): boolean;
   /** 첫 퍼즐을 푼 조의 시작 교실: 사물함 번호 자물쇠와 단서 빛을 숨긴다(T5-15). 층이 아직 안 지어졌어도 지어질 때 적용된다 */
   setLockerSolved(roomId: string, solved: boolean): void;
+  /** 푼 퍼즐 id 목록 전체(매번 통째로). 그 퍼즐의 물건·단서 소품 단서 빛을 끈다(T5-46). 층이 늦게 지어져도 지어질 때 적용된다 */
+  setPuzzlesSolved(ids: readonly string[]): void;
   /** 매 프레임: 카메라 위치로 청크 가시성·달빛 그림자 범위·방 조명 프리셋·점광을 갱신하고 문 애니메이션을 진행 */
   update(dt: number, time: number, camera: THREE.Vector3): void;
   getInteractables(): Interactable[];

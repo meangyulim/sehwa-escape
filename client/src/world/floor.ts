@@ -13,7 +13,7 @@ import { elevatorLedMaterial } from './elevatorLed';
 import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN, blueSignTexture } from '../art/prefabs';
 import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
-import { buildClassroom, buildGenericRoom, buildWc } from './rooms';
+import { buildClassroom, buildGenericRoom, buildWc, BOARD_DZ } from './rooms';
 import { buildDecoratedRoom, buildSpecialRoom } from './special';
 import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
@@ -253,7 +253,8 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     const wallZ = onSouth ? 1.5 : -1.5, side: 1 | -1 = onSouth ? 1 : -1;
     const doors = r.doors.filter((d) => Math.abs(d.pos.z - wallZ) < EPS && !d.isExit).sort((a, b) => a.pos.x - b.pos.x);
     const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2);
-    for (const d of doors) {
+    const openFront = r.type === 'exit' && doors.some((d) => (d.width ?? 0) > 2);   // T5-30: 문·벽 없는 현관 — 작은 문틀 없음, 팻말은 보 위
+    if (!openFront) for (const d of doors) {
       ch.batch.add('props', at(paint(rbox(1.08, 0.08, T + 0.04, 0.01), PAL.frame), d.pos.x, Y(DOOR_H) + 0.04, wallZ));
     }
     if (r.type === 'wc') {
@@ -266,7 +267,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     if (doors.length && r.type !== 'elevator') { // T3-47: 엘리베이터는 이름 팻말 없음
       ctx.signs.push({
         label: r.name.startsWith('(') ? '' : r.name,
-        x: doors[0]!.pos.x, y: Y(DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI,
+        x: doors[0]!.pos.x, y: Y(openFront ? 2.3 : DOOR_H) + 0.06 + SIGN.h / 2 + 0.05, z: wallZ + (onNorth ? T / 2 : -T / 2), ry: onNorth ? 0 : Math.PI,
       });
     }
     // 대기 방(교무실, T3-5): 시트지가 안쪽 호박색 불빛에 비쳐 빛나고(warmFrost), 복도 바닥·맞은편 벽에 빛이 샌다(decals warmSpill)
@@ -486,7 +487,15 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     const H = hOf(ceilAt(x - 0.4, mz), ceilAt(x + 0.4, mz));
     const ch = chunkAt(x);
     for (const g of holedWall('z', z0 - 0.03, z1 + 0.03, x, 0, H + 0.06, T, [])) ch.batch.add('wall', g.translate(0, FY, 0));
-    if (mz > 1.5) wainscot(ch.batch, 'z', Math.max(z0, 1.5 + T / 2), Math.min(z1, SOUTH_Z - T / 2), x, wsSides([-1, 1], (sd) => [x + sd * 0.4, mz]), [], FY);
+    if (mz > 1.5) {
+      // T5-24: 교실 앞벽(방이 +x 쪽)의 허리판·난간은 칠판 폭에서 끊는다 — 칠판 아랫부분(0.9~1.05m)을 가리던 어두운 띠
+      const sides = wsSides([-1, 1], (sd) => [x + sd * 0.4, mz]);
+      const boards = floor.rooms.filter((r) => r.type === 'classroom' && Math.abs(r.rect.x0 - x) < 0.05 && r.rect.z0 < z1 && r.rect.z1 > z0)
+        .map((r) => { const c = (r.rect.z0 + r.rect.z1) / 2 + BOARD_DZ; return [c - 2.1, c + 2.1] as [number, number]; });
+      const a0 = Math.max(z0, 1.5 + T / 2), a1 = Math.min(z1, SOUTH_Z - T / 2);
+      wainscot(ch.batch, 'z', a0, a1, x, sides.filter((s) => !(s > 0 && boards.length)), [], FY);
+      if (boards.length && sides.includes(1)) wainscot(ch.batch, 'z', a0, a1, x, [1], boards, FY);
+    }
   }
   // 유리 칸막이(T3-42): 사무실 사이 벽
   for (const r of floor.rooms) if (r.partition) { yield; buildPartition(ctx, chunkAt(r.partition.x + 0.1), r); }

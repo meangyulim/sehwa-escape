@@ -30,6 +30,7 @@ export interface Objects {
 
 const SLIDE_SPEED = 2.6;   // m/s: 미닫이문이 밀리는 속도(약 0.35초)
 const ENTRY_SPEED = 2.0;   // m/s: 중앙교무실 자동문 두 짝(0.8m 씩, 0.4초 — 손으로 미는 문보다 조금 느긋하게)
+const SWITCH_PUZZLE_ROOMS = new Set(['2-3', '1-5']);   // data/puzzles.json p-3f-switch syncRoomIds (T5-46)
 
 /** stateOf: 층을 (다시) 지을 때 지금 상태를 바로 쓴다(T5-33 — 미리 지은 층·버렸다 다시 지은 층의 문이 열리는 동작 없이 그 상태로) */
 export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState | undefined): Objects {
@@ -129,6 +130,8 @@ export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState |
     const px = d.pos.x - d.dir.x * plateOffset, pz = d.pos.z - d.dir.z * plateOffset;
     const g = d.dir.z !== 0 ? box(0.08, 0.12, 0.02) : box(0.02, 0.12, 0.08);
     plateGeos.push(paint(g, 0xe8e4d8).translate(px, ctx.baseY(d.roomId) + 1.25, pz));
+    // T5-46: 동시 스위치 퍼즐(p-3f-switch)의 두 교실(2-3·1-5)은 스위치 옆에 단서 빛(사물함과 같은 부품, 푼 조에게는 꺼짐)
+    if (SWITCH_PUZZLE_ROOMS.has(d.roomId)) ctx.lampSpots.push({ roomId: d.roomId, pos: new THREE.Vector3(d.pos.x, ctx.baseY(d.roomId) + 1.5, d.pos.z), always: true, warm: true, k: 0.45, range: 2.2, puzzle: 'p-3f-switch' });
     // 켠 형광등은 차가운 흰빛(T3-63, STYLE 1절). 켜고 끌 때 깜빡임·방 밝기·복도로 새는 빛은 floorWorld 가 lit 을 보고 0.15s에 맞춘다
     const glowMesh = ctx.lightMeshes.get(d.roomId) as THREE.Mesh | undefined;
     if (glowMesh?.isMesh) glowMesh.material = M.tubeGlow;

@@ -16,7 +16,7 @@ import { rng, hashStr, mergeAll } from './util';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
 /** 교실 칠판 중심의 z 오프셋(앞벽 가운데 기준). 전자칠판(LAYOUT.SMARTBOARD_DZ)과 틀이 겹치지 않게 */
-const BOARD_DZ = -0.25;
+export const BOARD_DZ = -0.25;
 /** 첫 퍼즐 '@start' = 조마다 5층 3-N반(shared/memo startRoomOf) */
 const START_ROOMS = new Set(Array.from({ length: RULES.MAX_TEAMS }, (_, i) => startRoomOf(i + 1)));
 const DESK_LO = new THREE.Color(PAL.desk).multiplyScalar(0.74).getHex();
@@ -116,6 +116,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
     P.place(pb, P.comboPadlock(), x1 - (D + 0.016), Y(yl), lz - zl, Math.PI);
     const mesh = pb.build(ctx.M);
     ch.innerGroup.add(mesh);
+    ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.55, z: lz - zl, r: 2.4 });   // T5-45: 손 버튼·이름표는 자물쇠 달린 사물함 바로 앞(책상 위 아님)
     const lamp = { roomId: r.id, pos: new THREE.Vector3(x1 - 0.55, Y(0.98), lz - zl), always: true, warm: true, k: 0.45, range: 1.6 };   // 단서 빛(#FFC878)
     ctx.lampSpots.push(lamp);
     ctx.padlocks.set(r.id, { mesh, lamp });
@@ -185,7 +186,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const chalk = ctx.floor.objects.find((o) => o.id === `${r.id}-chalk`);
   if (chalk) {
     const cm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.014, 0.014), new THREE.MeshBasicMaterial({ color: 0xf2f0e8 }));
-    cm.position.set(chalk.pos.x, Y(0.9), chalk.pos.z);
+    cm.position.set(chalk.pos.x, Y(0.867), chalk.pos.z);   // T5-24: 받이 윗면(0.86) 위
     cm.rotation.y = 0.5;
     ch.hi.add(cm);
     ctx.setters.set(chalk.id, (s) => { cm.visible = s === 'present'; });

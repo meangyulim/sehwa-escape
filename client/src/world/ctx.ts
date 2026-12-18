@@ -30,7 +30,7 @@ export type StateSetter = (s: ObjState) => void;
 
 /** 실내등 점광 자리. always = 스위치와 무관하게 켜짐. k·range = 세기 배율·거리(없으면 STYLE 기본값). warm = 밤에만(교무실, warmK).
  *  kOut = 카메라가 그 방 밖(복도)에 있을 때의 세기 배율(문틈·창으로 새는 빛을 복도에 보이게, 없으면 k) */
-export interface LampSpot { roomId: string; pos: THREE.Vector3; always: boolean; k?: number; kOut?: number; range?: number; warm?: boolean; /** 꺼 둠(첫 퍼즐을 푼 조의 사물함 단서 빛, T5-15) */ hidden?: boolean }
+export interface LampSpot { roomId: string; pos: THREE.Vector3; always: boolean; k?: number; kOut?: number; range?: number; warm?: boolean; /** 꺼 둠(첫 퍼즐을 푼 조의 사물함 단서 빛, T5-15) */ hidden?: boolean; /** 이 퍼즐 id 를 푼 조에게는 꺼진다(T5-46 단서 빛) */ puzzle?: string; /** 단서 빛 옆의 작은 발광구(점광을 못 얻는 자리에서도 물건이 읽히게) */ glow?: THREE.Object3D }
 
 export interface MoonWindow { room: RoomLayout; wx0: number; wx1: number; wy0: number; wy1: number; wz: number }
 
