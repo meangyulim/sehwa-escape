@@ -220,7 +220,7 @@
     "floorAbove": "↑{floor}",
     "floorBelow": "↓{floor}",
     "basement": "지하층",
-    "mezzanine": { "cafeteria": "급식실", "hall": "강당" },
+    "mezzanine": { "cafeteria": "학생식당", "hall": "강당" },
     "expandMap": "평면도 펼치기",
     "foldMap": "평면도 접기",
     "noPositions": "위치 정보 대기 중",
@@ -355,5 +355,7 @@
       "불도 꺼져 있었는데…"
     ],
     "titleAllStyled": "완전 범죄"
-  }
+  },
+  "stairCheer_note": "5→6층 계단 앞판 응원 문구(T5-38, 한 단에 한 줄, 6줄 이내). 임시 문구 — Neon 이 학생회가 3학년에게 쓴 말투로 다시 쓴다(PLANNING_INBOX P-30). 교무부장님·코코아·걱정은 말하지 않는다.",
+  "stairCheer": ["3학년 선배님, 힘내세요!", "오늘도 고생 많으셨어요", "충분히 잘하고 계세요", "잠깐 숨 돌리고 가세요", "선배님은 다 잘될 거예요", "학생회가 늘 응원할게요"]
 }

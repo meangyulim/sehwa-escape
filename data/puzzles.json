@@ -96,7 +96,7 @@
       "quizTags": ["earth"], "quizCount": 3,
       "requires": ["p-b1-circuit"], "reward": { "key": "BONUS", "noteId": "n6" } },
 
-    { "id": "p-6f-cafe", "kind": "code", "roomId": "6f-cafe", "title": "카페 금고", "goal": "카페 금고", "memoLine": "extra",
+    { "id": "p-6f-cafe", "kind": "code", "roomId": "6f-study", "title": "카페 금고", "goal": "카페 금고", "memoLine": "extra",
       "prompt": "커피 머신 옆 작은 금고. '체크리스트는 모두 몇 장?' 그리고 '오늘 야자 종료 시각은?' (세 자리)",
       "variants": [ { "answer": "722", "clue": "금고 옆 낙서: '장 수 + 종료 시(時), 적힌 그대로'" } ],
       "reward": { "noteId": "n7", "score": 300 } }
