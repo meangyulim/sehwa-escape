@@ -19,8 +19,11 @@ import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
+import { dressCorridor34, is34F } from './floor34';
+import { dressHall6F } from './westDecor';
+import { themeOf } from './floorTheme';
 import { buildPartition } from './partition';
-import { is2F, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, entryLeaves, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
+import { is2F, isDressedFloor, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, entryLeaves, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -220,7 +223,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   for (const c of chunks) {
     yield;
     const w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2;
-    c.batch.add(is2F(ctx) ? 'floorCorr2' : 'floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));   // 2층: 회갈색 윤 타일(T5-17)
+    c.batch.add(isDressedFloor(ctx) ? 'floorCorr2' : 'floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));   // 2~4층: 회갈색 윤 타일(T5-17·T5-36)
     c.batch.add('ceiling', at(box(w, 0.12, 3), cx, Y(CEIL_CORR) + 0.06, 0));
     for (let x = 2 + Math.ceil((c.x0 - 2) / 3.2) * 3.2; x < c.x1; x += 3.2) if (x > 1 && x < ext - 1) P.place(c.batch, P.fluorescent(1.25), x, Y(CEIL_CORR), 0);
   }
@@ -416,6 +419,13 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     note.position.set(door.pos.x + (south ? 1 : -1) * 0.29, Y(1.45), zz);
     note.rotation.y = south ? Math.PI : 0;
     ch.group.add(note);
+    // T5-39: 문 반대쪽 옆 '카드키 소지자만' 안내판(같은 판 크기·재질 계열)
+    const tex2 = textTexture([
+      { text: '카드키', x: 128, y: 90, size: 56, color: '#2a2a2a' }, { text: '소지자만', x: 128, y: 170, size: 48, color: '#b02020' }], 256, 280, '#f3ecdc');
+    const note2 = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.23), new THREE.MeshStandardMaterial({ map: tex2, roughness: 0.9, color: 0xbab6aa }));
+    note2.position.set(door.pos.x - (south ? 1 : -1) * 0.29, Y(1.45), zz);
+    note2.rotation.y = south ? Math.PI : 0;
+    ch.group.add(note2);
     // T5-22: 문 위 빨간 LED 층 표시(prefab의 검은 창 앞면 위). 재질은 모든 층 공유 — elevatorLed.ts
     const led = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.09), elevatorLedMaterial());
     led.position.set(door.pos.x, Y(2.4), door.pos.z + (south ? -T / 2 : T / 2) + (south ? -1 : 1) * 0.0465);
@@ -454,12 +464,12 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
         const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4));
         const ch = chunkAt(mid);
         for (const g of holedWall('x', s0 - 0.03, s1 + 0.03, z, 0, H + 0.06, thick, holesFor(z, s0, s1).map(([a, b, c, d]) => [a + 0.03, b + 0.03, c, d] as [number, number, number, number]))) ch.batch.add('wall', g.translate(0, FY, 0));
-        if (is2F(ctx) && (zKey(z) === zKey(1.5) || zKey(z) === zKey(-1.5))) {
+        if (isDressedFloor(ctx) && (zKey(z) === zKey(1.5) || zKey(z) === zKey(-1.5))) {
           // 2층(T5-17): 복도 쪽은 나무 허리판 대신 흰 벽 + 민트 걸레받이, 교무 구역(교무실·교감실 줄)은 잎 무늬 벽지
           const south = zKey(z) === zKey(1.5), face = south ? z - T / 2 : z + T / 2, sd: 1 | -1 = south ? -1 : 1;
           if (south) wainscot(ch.batch, 'x', s0, s1, z, wsSides([1], (q) => [mid, z + q * 0.4]), [], FY);
           const hs = holesFor(z, s0, s1);
-          baseboard(ch.batch, FY, s0, s1, face, sd, hs.filter((h) => h[2] < 0.12).map(([a, b]) => [s0 + a, s0 + b] as [number, number]));
+          baseboard(ch.batch, FY, s0, s1, face, sd, hs.filter((h) => h[2] < 0.12).map(([a, b]) => [s0 + a, s0 + b] as [number, number]), themeOf(floor.id).base);
           if (south && leafZone.some(([a, b]) => mid > a && mid < b)) leafOverlay(ch.batch, FY, s0, s1, face, sd, hs);
         }
         else if (zKey(z) === zKey(1.5)) wainscot(ch.batch, 'x', s0, s1, z, wsSides([-1, 1], (sd) => [mid, z + sd * 0.4]), [], FY);
@@ -543,7 +553,8 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     const hold = floor.rooms.find((r) => isHoldRoom(r.id));
     const zone = plainRects.length ? { x0: Math.min(...plainRects.map((q) => q.x0)), x1: Math.max(...plainRects.map((q) => q.x1)) } : null;
     dressCorridor2F(ctx, { southRooms, northRooms, ext, entryX: hold ? entryDoor(hold)?.x ?? null : null, holdRect: zone });
-  }
+  } else if (is34F(ctx)) dressCorridor34(ctx, { southRooms, northRooms, ext });   // T5-36
+  else if (floor.id === '6F') dressHall6F(ctx);   // T5-38
 
   // ---- 병합: 청크 묶음 ----
   const cast = ['wall', 'ceiling', 'wainscot', 'props', 'board', 'screen', 'metal', 'stall', 'lacquer'];

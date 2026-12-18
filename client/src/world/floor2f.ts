@@ -14,6 +14,8 @@ import { waterPurifier } from './kit';
 import { rng, hashStr } from './util';
 
 export const is2F = (ctx: FloorCtx): boolean => ctx.floor.id === '2F';
+/** 2~4층: 흰 복도 벽 + 그 층 색 걸레받이 + 회색 점박이 윤 타일(T5-17 → T5-36) */
+export const isDressedFloor = (ctx: FloorCtx): boolean => ctx.floor.id === '2F' || ctx.floor.id === '3F' || ctx.floor.id === '4F';
 
 // ---- 색(사진에서, 밤 채도 감소는 셰이더가 한다) ----
 export const C2 = {
@@ -59,12 +61,12 @@ const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z:
 
 // ───────────── 벽 마감 ─────────────
 /** 민트 걸레받이(0.12m): 벽 면 faceZ 의 s0..s1, 바닥에서 시작하는 구멍(문·유리 칸) 구간은 뺀다. side = 복도 쪽 방향(-1 = −z 로 튀어나옴) */
-export function baseboard(b: Batch, FY: number, s0: number, s1: number, faceZ: number, side: 1 | -1, gaps: [number, number][] = []): void {
+export function baseboard(b: Batch, FY: number, s0: number, s1: number, faceZ: number, side: 1 | -1, gaps: [number, number][] = [], col: number = C2.mint): void {
   let cur = s0;
   const pieces: [number, number][] = [];
   for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) { if (g1 <= cur || g0 >= s1) continue; if (g0 > cur) pieces.push([cur, g0]); cur = Math.max(cur, g1); }
   if (cur < s1) pieces.push([cur, s1]);
-  for (const [a, c] of pieces) if (c - a > 0.05) b.add('props', paint(at(box(c - a, 0.12, 0.014), (a + c) / 2, FY + 0.06, faceZ + side * 0.007), C2.mint));
+  for (const [a, c] of pieces) if (c - a > 0.05) b.add('props', paint(at(box(c - a, 0.12, 0.014), (a + c) / 2, FY + 0.06, faceZ + side * 0.007), col));
 }
 
 /** 잎 무늬 벽지 한 겹(복도 쪽 면 위에 1cm, 걸레받이 위부터 천장까지). 구멍 = 그 벽의 창·유리 칸 */

@@ -12,5 +12,5 @@ export const ROOM_DECOR: Record<string, DecorState> = {
   '2f-lounge-m': 'done', '2f-lounge-f': 'done', '2f-g1-office': 'done', '2f-meeting': 'done', '2f-exam': 'done', '2f-teach-data': 'done',
   '3f-blank1': 'done', '3f-blank2': 'done', '3f-rights': 'done',
   '4f-music': 'done', '4f-g3-office': 'done', '4f-council': 'done',
-  '5f-study': 'type', '5f-career': 'done', '6f-study': 'type', '6f-cafe': 'done',
+  '5f-study': 'type', '5f-career': 'done', '6f-study': 'type',
 };

@@ -77,12 +77,12 @@ const ENG: Record<string, string> = {
   교육정보실: 'IT Office', 회의실: 'Meeting Room', 평가관리실: 'Exam Office', 교무자료실: 'Records Room',
   // T5-20: 모든 층이 같은 파란 팻말 — 다른 층 방의 작은 영문
   화장실: 'Restroom', 도서관: 'Library', 상담실: 'Counseling', 보건실: 'Health Room', 방송실: 'Broadcasting', 미술실: 'Art Room', 음악실: 'Music Room',
-  생물실험실: 'Biology Lab', 화학실험실: 'Chemistry Lab', 물리실험실: 'Physics Lab', 지구과학실험실: 'Earth Science Lab', 과학준비실: 'Science Prep',
+  생물실험실: 'Biology Lab', 화학실험실: 'Chemistry Lab', 물리실험실: 'Physics Lab', 지구과학실험실: 'Earth Science Lab', 화학준비실: 'Chem Prep',
   인쇄실: 'Print Room', '1층 교무실': "Teachers' Office", 자료실: 'Archive', 행정실: 'Admin Office', 시청각실: 'AV Room', 에듀테크실: 'EduTech Room',
   예능실: 'Arts Room', 체육교과실: 'P.E. Office', 운동부실: 'Athletics', 체육기재실: 'P.E. Storage', '재활용품 보관실': 'Recycling', 변전실: 'Electrical',
   자료보관실: 'Storage', 교구보관실: 'Supplies', 현관: 'Entrance', '현관(서)': 'West Entrance', '현관(동)': 'East Entrance', 중앙현관: 'Main Entrance',
   '3학년부 교무실': '3rd Grade Office', 종합강의실3: 'Lecture Room 3', 학생회실: 'Student Council', 진학상담실: 'Career Counseling',
-  '교권보호 상담실': 'Counseling', '6층 수업나눔카페': 'Class Cafe', 소나무각: 'Sonamu Hall', 얼티룸: 'Ulti Room',
+  '교권보호 상담실': 'Counseling', '6층 수업나눔카페': 'Class Cafe', 소나무방: 'Sonamu Room', 멀티룸: 'Multi Room',
 };
 const engOf = (l: string): string | undefined => ENG[l] ?? (/^\d-\d+$/.test(l) ? `Class ${l}` : undefined);
 /** 파란 팻말 글자 아틀라스(짙은 파랑 바탕 · 흰 글씨 · 아래 작은 영문 · 아래 귀퉁이 연두·남색 곡선 띠). 모든 층 같은 디자인(T5-20) */

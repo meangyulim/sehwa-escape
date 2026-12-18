@@ -12,6 +12,7 @@ import { blk, sq, solid, blob, inst, lights, glowPlane, makeRm, type Rm, type Xf
 import { PAL } from '../art/palette';
 import { lightPatchMaterial, shaftMaterial } from '../art/materials';
 import { mergeAll } from './util';
+import { hallDoorLock, lobbyDiagonal } from './westDecor';
 
 export interface MezzBuild { room: RoomLayout; group: THREE.Group }
 
@@ -203,11 +204,11 @@ function buildHall(rm: Rm): void {
   lights(rm, 6, 5, H, 6);
 }
 
-/** 두 급식실의 유일한 구별점(SPACES cafeteria, P-25, T5-2a): 양문 위, 층계참 쪽 벽에 큰 숫자 사인 '급식실 2.5' / '급식실 3.5'.
+/** 두 급식실의 유일한 구별점(SPACES cafeteria, P-25, T5-2a): 양문 위, 층계참 쪽 벽에 큰 숫자 사인 '학생식당 2F' / '3F'.
  *  계단에서 들어서기 전에 읽히게 층참 쪽(+z)을 본다. 흰 판 + 급식실 연두 띠 + 먹색 글자, 숫자만 크게. 판 1장 = 1콜, 12삼각형 */
 function cafeSign(ctx: FloorCtx, r: RoomLayout, base: number): void {
   const xs = r.doors.map((d) => d.pos.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const num = ctx.floor.id === '3F' ? '3.5' : '2.5';
+  const num = ctx.floor.id === '3F' ? '3F' : '2F';
   const W = 1.9, H = 0.5, px = 768, py = Math.round(px * H / W);
   const cv = document.createElement('canvas'); cv.width = px; cv.height = py;
   const g = cv.getContext('2d')!;
@@ -217,7 +218,7 @@ function cafeSign(ctx: FloorCtx, r: RoomLayout, base: number): void {
   g.fillStyle = '#86A238'; g.fillRect(px * 0.5 - 2, py * 0.16, 4, py * 0.56);  // 가운데 칸막이 선
   g.strokeStyle = '#C9C4B8'; g.lineWidth = 6; g.strokeRect(3, 3, px - 6, py - 6);
   g.fillStyle = '#24302A'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 ${Math.round(py * 0.36)}px ${fam}`; g.fillText('급식실', px * 0.26, py * 0.46);
+  g.font = `700 ${Math.round(py * 0.36)}px ${fam}`; g.fillText('학생식당', px * 0.26, py * 0.46);
   g.font = `800 ${Math.round(py * 0.62)}px ${fam}`; g.fillText(num, px * 0.74, py * 0.46);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   // 밤 층참은 어둡다: 손전등 없이도 글자 윤곽이 남게 아주 약한 자체 발광(유도등보다 훨씬 약하게)
@@ -250,7 +251,12 @@ export function buildMezzRoom(ctx: FloorCtx, r: RoomLayout): MezzBuild {
     for (const e of [-1, 1]) mb.add('props', at(paint(rbox(0.06, DOOR_H, T + 0.04, 0.01), 0xd9d4c8), d.pos.x + e * 0.53, base + DOOR_H / 2, dz));
     ctx.doorLeaves.push({ id: `${r.id}-door${i + 1}`, x: d.pos.x, z: dz - (T / 2 + 0.03), slide: (i % 2 === 0 ? -1 : 1) * 0.92, y: base });
   });
-  if (r.type === 'cafeteria' && r.doors.length) cafeSign(ctx, r, base);
+  if (r.type === 'cafeteria' && r.doors.length) {
+    cafeSign(ctx, r, base);
+    const xs = r.doors.map((d) => d.pos.x);
+    lobbyDiagonal(ctx, (Math.min(...xs) + Math.max(...xs)) / 2, dz + T / 2, base, ctx.floor.id === '3F' ? 0xa8c64a : 0xe8873a);   // T5-38: 사선 띠(2층 주황·3층 연두)
+  }
+  if (r.type === 'hall' && r.doors.length) hallDoorLock(ctx, r.doors.map((d) => d.pos.x), dz + T / 2, base);   // T5-38: 강당 입구 도어락
   const mats = ctx.M as unknown as Record<string, THREE.Material>;
   const built = mb.build(mats, { cast: ['ceiling', 'props', 'metal'] });
   group.add(built);

@@ -16,7 +16,7 @@ import { officeInterior2F } from './holdOffice2f';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
-  balloonBag, cafeTable, clueNote, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
+  balloonBag, clueNote, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -1288,6 +1288,7 @@ function buildStudy(rm: Rm): void {
     rm.b.add('props', at(paint(cyl(0.01, 0.01, 0.3, 5), 0x2a2e35), lx - 0.2, rm.base + 0.93, lz + 0.2));
     rm.b.add('warmGlow', at(sphere(0.045, 8, 6), lx - 0.2, rm.base + 1.1, lz + 0.2));
     glowSpot(rm, lx - 0.1, 1.15, lz + 0.2);
+    studyCafeCorner(rm);   // T5-38: 서쪽 끝 카운터 + 금고(옛 6층 수업나눔카페)
   } else {
     // B형: 긴 원목 테이블(6m) + 세로 나무 루버 칸막이 + 회색 카펫
     const rows = Math.max(2, Math.floor((rm.d - 1.6) / 1.9));
@@ -1310,10 +1311,41 @@ function buildStudy(rm: Rm): void {
     const lx = rm.x0 + 3.4, lz = rm.z0 + 1.1 + 1.9;
     rm.b.add('warmGlow', at(sphere(0.05, 8, 6), lx - 1.2, rm.base + 1.0, lz));
     glowSpot(rm, lx - 1.2, 1.1, lz);
+    studyCafeStyle(rm);   // T5-38: 카페형 — 나무 살 칸막이 카운터 · 높은 의자 · 창가 철틀 부스
   }
   lights(rm, Math.max(2, Math.floor(rm.w / 3.5)), 3, hallCeil, 2);
   // 와이어로 매단 긴 선형 LED(천장)
   for (let k = 0; k < 3; k++) rm.b.add('lampTube', at(box(rm.w - 3, 0.04, 0.06), rm.cx, rm.base + hallCeil - 0.35, rm.z0 + (rm.d * (k + 0.5)) / 3 + (k === 1 ? 0.7 : 0)));   // 가운데 줄은 기둥(0.6m)을 비껴(T3-73)
+}
+
+/** 5층 자기주도학습실 카페형 특징 셋(T5-38, SPACES '5층 자기주도학습실'): ① 방 가운데 긴 짙은 나무 카운터를 세로 나무 살 칸막이(뒤·양옆)가 감싼다
+ *  ② 카운터 앞 높은 의자 넷(InstancedMesh) ③ 남쪽(창) 벽 앞 철틀 칸막이 부스 둘 + 회색 소파 벤치. 책상 줄은 서쪽 7m 안, 이쪽은 동쪽 빈자리. 문(동쪽 z 0) 앞 통로는 비운다 */
+function studyCafeStyle(rm: Rm): void {
+  const WOOD = 0x9a7450, WOOD_D = 0x7a5a3a, cxC = rm.x0 + 9.0, zC = rm.cz + 1.6, L = 3.8;
+  blk(rm, L, 1.0, 0.7, cxC, 0, zC, 0x5a4230, 0x3e2e20); blk(rm, L + 0.06, 0.04, 0.8, cxC, 1.0, zC, 0xb98a5e, 0x8a6a48);
+  solid(rm, cxC, zC, L + 0.1, 0.8, 1.05);
+  const slat = (x: number, z: number, h: number): void => { rm.b.add('props', at(paint(box(0.05, h, 0.05), WOOD, WOOD_D), x, rm.base + h / 2, z)); };
+  for (let k = 0; k * 0.17 <= L + 0.8; k++) slat(cxC - L / 2 - 0.4 + k * 0.17, zC + 0.5, 2.0);           // 뒤(남)쪽 칸막이
+  for (const e of [-1, 1]) for (let k = 0; k < 6; k++) slat(cxC + e * (L / 2 + 0.4), zC - 0.45 + k * 0.17, 2.0);   // 양옆 칸막이(앞은 트임)
+  sq(rm, L + 0.9, 0.05, 0.1, cxC, 2.0, zC + 0.5, WOOD_D);                                                     // 칸막이 윗보
+  solid(rm, cxC, zC + 0.5, L + 0.9, 0.12, 2.0);
+  const stool = (): P.Part[] => [
+    at0(pp(cyl(0.19, 0.19, 0.05, 10), 0x6a4a32), 0, 0.74, 0), at0(pp(cyl(0.022, 0.022, 0.72, 6), 0x2a2e35), 0, 0.37, 0), at0(pp(cyl(0.2, 0.2, 0.02, 8), 0x2a2e35), 0, 0.01, 0),
+  ];
+  const st: Xf[] = [];
+  for (let k = 0; k < 4; k++) { const x = cxC - 1.35 + k * 0.9; st.push({ x, y: rm.base, z: zC - 0.62 }); solid(rm, x, zC - 0.62, 0.42, 0.42, 0.78); }
+  inst(rm, stool(), st);
+  // 창가 부스(남쪽 벽): 철틀 칸막이(낮은 유리 위 + 철 기둥) + 회색 소파 벤치
+  for (const bx of [rm.x0 + 8.4, rm.x0 + 11.6]) {
+    const bz = rm.z1 - 0.55;
+    blk(rm, 1.7, 0.46, 0.55, bx, 0, bz, 0x8a9098, 0x6b7078); blk(rm, 1.7, 0.5, 0.14, bx, 0.46, rm.z1 - 0.1, 0x8a9098, 0x6b7078);
+    for (const e of [-1, 1]) {
+      rm.b.add('props', at(paint(box(0.04, 1.5, 0.04), 0x3a3f47), bx + e * 0.95, rm.base + 0.75, bz - 0.2));
+      rm.b.add('props', at(paint(box(0.04, 1.5, 0.04), 0x3a3f47), bx + e * 0.95, rm.base + 0.75, rm.z1 - 0.05));
+      rm.b.add('props', at(paint(box(0.05, 0.05, 0.9), 0x3a3f47), bx + e * 0.95, rm.base + 1.5, bz - 0.0 - 0.1));
+    }
+    solid(rm, bx, bz, 1.8, 0.6, 0.95);
+  }
 }
 
 // ───────────── 에듀테크실 ─────────────
@@ -1408,6 +1440,34 @@ function buildStorage(rm: Rm): void {
 }
 
 // ───────────── 현관(출입구 홀) ─────────────
+/** 1층 서쪽 현관(1f-door-w, T5-38, SPACES '서쪽 현관') 특징 셋: ① 북쪽 벽 '진로 진학 정보' 게시 벽 — 위 민트 띠, 아래 흰 책꽂이 선반 · 노랑 타공판 · 흰 자석판
+ *  ② 그 앞 크림 방석 의자 셋(InstancedMesh, 검은 철 다리) + 흰 콘솔 ③ 천장에 매달린 큰 검은 화면(뒷면)과 레일 스포트. 문(양옆·남쪽)과 가운데 벤치 자리는 비운다 */
+function westEntrance(rm: Rm): void {
+  const z = rm.z0 + 0.04, w = Math.min(rm.w - 0.2, 2.6), x = rm.cx;
+  sq(rm, w, 0.55, 0.03, x, 2.05, z, 0xa6d8c4);                                                       // 민트 띠(연필 선 그림 자리)
+  for (let k = 0; k < 6; k++) sq(rm, 0.05, 0.4, 0.012, x - w / 2 + 0.25 + k * (w - 0.5) / 5, 2.12, z + 0.02, 0xe9f6f0);
+  sq(rm, w * 0.42, 1.5, 0.03, x - w * 0.29, 0.45, z, 0xe9e7e0);                                       // 흰 책꽂이 선반(왼쪽)
+  for (let t = 0; t < 4; t++) for (let m = 0; m < 5; m++) sq(rm, 0.2, 0.26, 0.16, x - w * 0.29 - 0.5 + m * 0.25, 0.55 + t * 0.34, z + 0.1, BOOKS[(t * 3 + m) % BOOKS.length]!);
+  sq(rm, w * 0.3, 1.3, 0.03, x + w * 0.04, 0.6, z, 0xe9c84a);                                         // 노랑 타공판
+  sq(rm, w * 0.24, 1.0, 0.03, x + w * 0.37, 0.7, z, 0xf4f3ee);                                        // 흰 자석판
+  for (let k = 0; k < 6; k++) sq(rm, 0.16, 0.2, 0.01, x + w * 0.04 - 0.35 + (k % 3) * 0.3, 1.25 + Math.floor(k / 3) * 0.4, z + 0.025, [0xf4f3ee, 0x9ad0b6, 0xf0b8c8][k % 3]!);
+  solid(rm, x, z + 0.18, w, 0.4, 1.9);
+  // 방석 의자(앞 = -x → 북쪽 벽을 보게)
+  const cush = (): P.Part[] => [
+    at0(pp(rbox(0.42, 0.1, 0.42, 0.03), 0xe6d8bc, 0xcdbd9c), 0, 0.46, 0),
+    ...[[0.17, 0.17], [0.17, -0.17], [-0.17, 0.17], [-0.17, -0.17]].map(([cx, cz]) => at0(pp(box(0.025, 0.42, 0.025), 0x2a2e35), cx!, 0.21, cz!)),
+  ];
+  const cs: Xf[] = [];
+  [-0.8, 0, 0.8].forEach((dx, k) => { const cxp = x + dx, czp = rm.z0 + 1.3 + (k === 1 ? 0.12 : 0); cs.push({ x: cxp, y: rm.base, z: czp, ry: face(0, -1) }); solid(rm, cxp, czp, 0.5, 0.5, 0.5); });
+  inst(rm, cush(), cs);
+  blk(rm, 0.5, 0.78, 1.1, rm.x1 - 0.3, 0, rm.z0 + 1.6, 0xf1efe8, 0xd9d4c8); solid(rm, rm.x1 - 0.3, rm.z0 + 1.6, 0.55, 1.15, 0.8);   // 흰 콘솔(동쪽 벽)
+  // 매달린 큰 검은 화면(뒷면) + 검은 레일 스포트
+  rm.b.add('props', at(paint(rbox(1.6, 0.9, 0.06, 0.02), 0x15171a), rm.cx, rm.base + 2.1, rm.z0 + 1.6));
+  for (const dx of [-0.6, 0.6]) rm.b.add('props', at(paint(cyl(0.006, 0.006, 0.25, 4), 0x2a2e35), rm.cx + dx, rm.base + 2.67, rm.z0 + 1.6));
+  rm.b.add('props', at(paint(box(w, 0.04, 0.05), 0x15171a), rm.cx, rm.base + 2.76, rm.z0 + 0.6));
+  for (let k = 0; k < 3; k++) rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 6), 0x15171a), x - 0.8 + k * 0.8, rm.base + 2.68, rm.z0 + 0.6));
+}
+
 function buildExit(rm: Rm): void {
   // 바깥(남쪽) 유리 양문: 문 구멍 틀 + 유리 + 가운데 손잡이
   for (const d of rm.r.doors) {
@@ -1421,7 +1481,9 @@ function buildExit(rm: Rm): void {
     rm.b.add('exitGlow', at(box(0.4, 0.14, 0.04), x, rm.base + 2.35, z - 0.05));
   }
   // 투명 아크릴 꽂이 진열대(홍보물·잡지) + 벤치
-  for (let k = 0; k < Math.max(1, Math.floor(rm.w / 3.5)); k++) {
+  const westHall = rm.r.id === '1f-door-w';   // T5-38: 서쪽 현관은 아크릴 꽂이 대신 진로 진학 게시 벽
+  if (westHall) westEntrance(rm);
+  for (let k = 0; k < (westHall ? 0 : Math.max(1, Math.floor(rm.w / 3.5))); k++) {
     const x = rm.x0 + 1.4 + k * 3.2, z = rm.z0 + 0.4;
     // 복도 쪽(북쪽) 문을 가리면 서쪽 벽에 세로로 붙인다: 문 폭과 문 앞 1.5m 는 비운다(T3-46c)
     const blocks = rm.r.doors.some((d) => !d.isExit && Math.abs(d.pos.z - rm.r.rect.z0) < 0.2 && Math.abs(d.pos.x - x) < 0.7 + 0.9);
@@ -1662,7 +1724,7 @@ function buildPrint(rm: Rm): void {
   lights(rm, 2, 2, CEIL_CLASS, 1);
 }
 
-/** 과학준비실(1f-sci-prep, storage 대신): 맞은편 벽 유리문 시약장 둘(갈색 병 줄)·약품 냉장고(초록 점), 흄후드, 싱크대와 유리기구 선반, 교사 책상 둘 */
+/** 화학준비실(1f-sci-prep, storage 대신): 맞은편 벽 유리문 시약장 둘(갈색 병 줄)·약품 냉장고(초록 점), 흄후드, 싱크대와 유리기구 선반, 교사 책상 둘 */
 function buildSciPrep(rm: Rm): void {
   const fN = face(0, -1);
   for (const dx of [-0.9, 0.9]) { put(rm, reagentCabinet(1.3), rm.cx + dx, rm.z1 - 0.3, fN); solid(rm, rm.cx + dx, rm.z1 - 0.3, 1.3, 0.42, 1.9); }
@@ -1930,49 +1992,31 @@ function buildCareer(rm: Rm): void {
   lights(rm, 2, 1, CEIL_CLASS, 1);
 }
 
-/** 6층 수업나눔카페(6f-cafe, 북쪽, 1순위·퍼즐 '커피 머신 옆 금고'): 북쪽 벽 카운터 위 커피 머신(대기 LED) + 컵 탑, 그 바로 옆 틈에 작은 금고 + 단서 점광,
- *  밤에도 읽히는 빛 = 메뉴판(발광)·카운터 밑 띠·선반 뒤 띠. 원탁 2 + 의자, 동쪽 책꽂이, 서쪽 '수업나눔' 포스트잇 게시판 */
-function buildCafe(rm: Rm): void {
-  const N = rm.z0, cz = N + 0.58, fS = face(0, 1), safeX = rm.cx + 0.6, gap0 = safeX - 0.37, gap1 = safeX + 0.37;
-  // 카운터: 금고 틈을 사이에 둔 두 토막
-  const seg = (xa: number, xb: number): void => {
-    const L = xb - xa, xc = (xa + xb) / 2;
-    blk(rm, L, 0.92, 0.7, xc, 0, cz, 0xb8946a, 0x8c6c4a); blk(rm, L + 0.04, 0.04, 0.78, xc, 0.92, cz, 0xe9e7e0);
-    rm.b.add('wcGlow', at(box(L - 0.2, 0.022, 0.012), xc, rm.base + 0.13, cz + 0.356));                  // 카운터 밑 빛 띠
-    solid(rm, xc, cz, L, 0.75, 0.96);
+/** 6층 스터디 카페 서쪽 끝 카운터(T5-38: 옛 6f-cafe 칸을 6층 방 하나로 합쳤다. 퍼즐 p-6f-cafe '커피 머신 옆 금고'가 이 자리로 옮겨 왔다):
+ *  서쪽 벽을 따라 낮은 카운터 + 커피 머신 + 컵 탑, 그 바로 옆 틈에 작은 금고 + 단서 점광(밤에도 읽히는 빛 = 메뉴판·카운터 밑 띠), 벽 포스트잇 게시판.
+ *  가운데 통로(carrel 줄을 비운 띠)의 서쪽 막다름이라 문에서 들어서면 정면에 보인다 */
+function studyCafeCorner(rm: Rm): void {
+  const cz = rm.cz, xc = rm.x0 + 0.36, fE = face(1, 0), safeZ = cz + 0.05, gap0 = safeZ - 0.37, gap1 = safeZ + 0.37;
+  const seg = (za: number, zb: number): void => {
+    const L = zb - za, zm = (za + zb) / 2;
+    blk(rm, 0.7, 0.92, L, xc, 0, zm, 0xb8946a, 0x8c6c4a); blk(rm, 0.78, 0.04, L + 0.04, xc, 0.92, zm, 0xe9e7e0);
+    rm.b.add('wcGlow', at(box(0.012, 0.022, L - 0.2), xc + 0.356, rm.base + 0.13, zm));   // 카운터 밑 빛 띠
+    solid(rm, xc, zm, 0.75, L, 0.96);
   };
-  seg(rm.x0 + 0.5, gap0); seg(gap1, rm.x1 - 0.85);
-  put(rm, coffeeMachine(), safeX - 0.62, cz, fS, 0.96);                                                  // 커피 머신: 금고 바로 옆
-  put(rm, cupTower(), safeX - 1.3, cz, fS, 0.96);
-  put(rm, mugTray(), rm.x1 - 1.6, cz, fS, 0.96);
-  rm.ctx.puzzleSpots.set(`p-6f-cafe|${rm.r.id}`, { x: safeX, z: N + 1.0, r: 2.2 });
-  put(rm, safeBox(), safeX, N + 0.46, fS); solid(rm, safeX, N + 0.46, 0.66, 0.6, 0.8);                    // 작은 금고(퍼즐)
-  put(rm, clueNote(0.3, 0.22), safeX + 0.02, N + 0.04, fS, 1.28);                                        // 금고 위 낙서(단서)
-  clueLamp(rm, 'p-6f-cafe', safeX, 1.5, N + 0.85, 0.55, 2.6, { x: safeX, y: 0.86, z: N + 0.46, ry: Math.PI / 2 + 0.3 });   // 단서 빛 + 발광구(T5-46)
-  // 뒷벽: 선반(병·컵) + 선반 뒤 빛 띠 + 메뉴판
-  for (const y of [1.5]) sq(rm, 2.6, 0.03, 0.22, rm.cx - 1.3, y, N + 0.13, 0xa88255);
-  rm.b.add('wcGlow', at(box(2.5, 0.02, 0.012), rm.cx - 1.3, rm.base + 1.49, N + 0.26));
-  [0xe8e4d8, 0x8aa4c8, 0xc87a6a, 0xf1ede2, 0xa8c08a, 0xe8e4d8, 0xd9b14a].forEach((c, k) => rm.b.add('props', at(paint(cyl(0.05, 0.05, 0.16 + (k % 3) * 0.04, 8), c), rm.cx - 2.35 + k * 0.38, rm.base + 1.595 + (k % 3) * 0.02, N + 0.13)));
-  wallPlane(rm, menuMat(), 2.3, 0.7, rm.cx - 1.1, 2.15, N + 0.03, 0);
-  // 원탁 둘 + 의자
-  const chairs: Xf[] = [];
-  for (const [tx, tzz] of [[rm.cx - 1.9, rm.cz + 0.25], [rm.cx + 1.95, rm.cz + 0.45]] as const) {
-    put(rm, cafeTable(tx < rm.cx ? 0xc9a27a : 0xb08a60), tx, tzz); solid(rm, tx, tzz, 0.95, 0.95, 0.8); blob(rm, tx, tzz, 2.4, 2.4);
-    [0.5, 2.5, 4.6].forEach((a, k) => { const dx = Math.cos(a + (tx < rm.cx ? 0 : 0.7)) * 0.78, dz = Math.sin(a + (tx < rm.cx ? 0 : 0.7)) * 0.78; chairs.push({ x: tx + dx, y: rm.base, z: tzz + dz, ry: face(-dx, -dz) + k * 0.05 }); });
+  seg(cz - 1.35, gap0); seg(gap1, cz + 1.35);
+  put(rm, coffeeMachine(), xc, gap0 - 0.45, fE, 0.96);                                    // 커피 머신: 금고 바로 옆
+  put(rm, cupTower(), xc, gap0 - 1.0, fE, 0.96);
+  put(rm, mugTray(), xc, gap1 + 0.6, fE, 0.96);
+  rm.ctx.puzzleSpots.set(`p-6f-cafe|${rm.r.id}`, { x: rm.x0 + 1.2, z: safeZ, r: 2.2 });
+  put(rm, safeBox(), rm.x0 + 0.34, safeZ, fE); solid(rm, rm.x0 + 0.34, safeZ, 0.6, 0.66, 0.8);   // 작은 금고(퍼즐)
+  put(rm, clueNote(0.3, 0.22), rm.x0 + 0.04, safeZ + 0.02, fE, 1.28);                      // 금고 위 낙서(단서)
+  clueLamp(rm, 'p-6f-cafe', rm.x0 + 0.85, 1.5, safeZ, 0.55, 2.6, { x: rm.x0 + 0.34, y: 0.86, z: safeZ, ry: 0.3 });   // 단서 빛 + 손전등(T5-46)
+  wallPlane(rm, menuMat(), 1.9, 0.6, rm.x0 + 0.03, 2.1, cz - 0.6, Math.PI / 2);          // 발광 메뉴판
+  for (const z of [cz - 0.6]) {                                                              // 선반 + 병·컵 + 선반 뒤 빛 띠
+    sq(rm, 0.22, 0.03, 2.4, rm.x0 + 0.13, 1.5, z, 0xa88255);
+    rm.b.add('wcGlow', at(box(0.012, 0.02, 2.3), rm.x0 + 0.26, rm.base + 1.49, z));
+    [0xe8e4d8, 0x8aa4c8, 0xc87a6a, 0xf1ede2, 0xa8c08a, 0xd9b14a].forEach((c, k) => rm.b.add('props', at(paint(cyl(0.05, 0.05, 0.16 + (k % 3) * 0.04, 8), c), rm.x0 + 0.13, rm.base + 1.595 + (k % 3) * 0.02, z - 0.9 + k * 0.36)));
   }
-  inst(rm, simpleChair(0x8a6a4a), chairs);
-  // 천장에서 내려온 펜던트 등(꺼지지 않는 찬 크림빛 갓): 카운터 앞 둘 + 원탁 위 둘 — 문에서 보면 카페로 읽히는 빛
-  for (const [x, z] of [[rm.cx - 1.7, cz + 1.2], [rm.cx - 0.2, cz + 1.2], [rm.cx - 1.9, rm.cz + 0.25], [rm.cx + 1.95, rm.cz + 0.45]] as const) {
-    rm.b.add('wcGlow', at(cyl(0.09, 0.15, 0.09, 10), x, rm.base + 2.12, z));
-    rm.b.add('props', at(paint(cyl(0.006, 0.006, 0.6, 4), 0x2a2e35), x, rm.base + 2.5, z));
-    rm.b.add('props', at(paint(cyl(0.05, 0.05, 0.03, 8), 0x2a2e35), x, rm.base + 2.19, z));
-  }
-  // 동쪽 책꽂이, 서쪽 포스트잇 게시판('수업나눔')
-  put(rm, bookcase(1.7, 1.7, 0xa88255, 0x8c6c4a, 11), rm.x1 - 0.2, N + 1.65, 0); solid(rm, rm.x1 - 0.2, N + 1.65, 0.4, 1.7, 1.7);
-  put(rm, P.bulletin(1.5, 0.9, 3), rm.x0, rm.cz - 0.3, 0, 1.7);
-  const nr = lcg(5);
-  for (let k = 0; k < 14; k++) sq(rm, 0.012, 0.1, 0.1, rm.x0 + 0.05, 1.7 - 0.38 + Math.floor(k / 7) * 0.16 + nr() * 0.12 - 0.04, rm.cz - 0.3 - 0.62 + (k % 7) * 0.2 + nr() * 0.04, [0xf2d86a, 0xf0b8c8, 0x9ad0a4, 0x9cc4f0, 0xf0b070][k % 5]!);
-  lights(rm, 2, 1, CEIL_CLASS, 1);
 }
 
 /** 2층 교무자료실(T3-65 넘김 ⑦): 서쪽 바인더 캐비닛 3 + 문 맞은편 벽 가운데 나무 깔판 위 끈으로 묶은 지난 시험지 더미(한 가지) + 동쪽 상장 용지 상자 */
@@ -1989,7 +2033,7 @@ function buildTeachData(rm: Rm): void {
 }
 const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
   '2f-teach-data': buildTeachData,
-  '3f-blank1': buildLockedBlank, '3f-blank2': buildLockedBlank, '3f-rights': buildRights, '4f-council': buildCouncil, '5f-career': buildCareer, '6f-cafe': buildCafe,
+  '3f-blank1': buildLockedBlank, '3f-blank2': buildLockedBlank, '3f-rights': buildRights, '4f-council': buildCouncil, '5f-career': buildCareer,
   '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': buildLoungeRoom, '2f-lounge-f': buildLoungeRoom, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
   '1f-meeting': buildMeeting1F, '1f-admin': buildAdmin, '1f-counsel': buildCounsel, '1f-print': buildPrint, '1f-sci-prep': buildSciPrep, '1f-data': buildData,
   ...B1_BUILDERS,   // 지하층(T3-46c): roomsB1.ts

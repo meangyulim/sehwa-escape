@@ -112,7 +112,7 @@ export function buildDecals(ctx: FloorCtx): Decals {
     const shaft = ([[0, 1], [1, 2], [2, 3], [3, 0]] as const).map(([a, b]) => quad([top[a]!, top[b]!, c[b]!, c[a]!]));
     return { patch: clipPatch(c, w.room.rect), shaft, x0: w.room.rect.x0, x1: w.room.rect.x1 };
   });
-  // B1 의 유일한 띠창(지구과학실)은 급식실(0.7 / 0.12)의 절반 세기
+  // B1 의 유일한 띠창(지구과학실)은 학생식당(0.7 / 0.12)의 절반 세기
   const base = ctx.floor.id === 'B1' ? 0.35 : 0.55, shaftBase = ctx.floor.id === 'B1' ? 0.06 : 0.05;
   const patchIn = lightPatchMaterial(PAL.moon, base, 2, 2, 0.03), patchOut = lightPatchMaterial(PAL.moon, base, 2, 2, 0.03);
   for (const [m, hs] of [[patchIn, 0], [patchOut, 0.8]] as const) { m.userData.base = base; m.userData.highScale = hs; art.rig.registerPatch(m); }

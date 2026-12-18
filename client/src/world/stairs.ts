@@ -16,6 +16,8 @@ import * as P from '../art/props';
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_SHAFT, STEPS, TREAD } from './dims';
 import { floorExtent } from '@sehwa/shared/layout';
+import { themeOf, type FloorTheme } from './floorTheme';
+import { cheerRisers } from './westDecor';
 
 /** 중앙계단(층 가운데에 가장 가까운 계단): 계단참 청록 사선 칠 + 큰 흰 층 숫자 + 베이지 디딤판·남색 모서리 + 돌기 고무 타일(T5-17, SPACES '중앙계단 2층 계단참').
  *  모든 층이 같은 방식으로 그 층 숫자를 단다(가정 — REVIEW_QUEUE R-11) */
@@ -24,7 +26,7 @@ function isCentral(ctx: FloorCtx, s: StairInfo): boolean {
   const best = [...ctx.floor.stairs].sort((a, c) => Math.abs((a.x0 + a.x1) / 2 - mid) - Math.abs((c.x0 + c.x1) / 2 - mid))[0];
   return !!best && Math.abs((best.x0 + best.x1) / 2 - s.cx) < 0.01;
 }
-const BEIGE = 0xd9ccb0, BEIGE_D = 0xb9ab8e, NAVY = 0x22305a, MINT = 0xa9ddd2, TEAL = 0x1f7f7c;
+const BEIGE = 0xd9ccb0, BEIGE_D = 0xb9ab8e, NAVY = 0x22305a;
 
 export interface StairInfo {
   x0: number; x1: number; z0: number; z1: number;
@@ -96,7 +98,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   const zMid = (zE0 + zE1) / 2, runL = zE0 - zE1;
   const pitTop = -2 * dy;                            // 구덩이 바닥(아래 층 바닥) 높이
   const central = isCentral(ctx, info);
-  const fk = ctx.floor.id === '2F' ? 'floorCorr2' : 'floorCorr';   // 입구 바닥 = 그 층 복도 바닥
+  const fk = ['2F', '3F', '4F'].includes(ctx.floor.id) ? 'floorCorr2' : 'floorCorr';   // 2~4층 = 회색 점박이 윤 타일(T5-17·T5-36)   // 입구 바닥 = 그 층 복도 바닥
   const landKey = central ? 'rubber' : 'floorCorr', entryKey = central ? 'rubber' : fk;
   /** 디딤판·챌판: 중앙계단은 밝은 베이지(정점색), 그 밖은 복도 바닥 재질 */
   const tread = (g: THREE.BufferGeometry, top = true) => central ? b.add('props', paint(g, top ? BEIGE : BEIGE_D, BEIGE_D)) : b.add('floorCorr', g);
@@ -138,6 +140,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
       tread(at(box(wTread, top, treadD), xW, FY + top / 2, z));
       b.add('props', at(paint(box(wTread, 0.02, 0.04), central ? NAVY : 0x4a5058), xW, FY + top + 0.005, z + treadD / 2 - 0.02));
     }
+    if (ctx.floor.id === '5F') cheerRisers(ch, { xW, wTread, zE0, treadD, rise, steps, FY });                          // T5-38: 5→6층 앞판 응원 띠
     b.add(landKey, at(box(x1 - x0, 0.12, zE1 - zN), cx, FY + dy - 0.06, (zE1 + zN) / 2));                          // 위 층참(폭 전체)
     thinFlight(xE, 2 * dy, -1);                                                                                         // E(F): 위층 입구(+3.6)로 내려가는 쪽
     b.add(entryKey, at(box(x1 - x0, 0.1, zS - zE0), cx, FY + 2 * dy - 0.05, (zS + zE0) / 2));                       // 위층 입구 바닥
@@ -212,7 +215,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     }
   }
 
-  if (central) centralStairPaint(ctx, ch, info, floorLabel, up, down);
+  centralStairPaint(ctx, ch, info, floorLabel, up, down);   // T5-36: 계단마다 그 층 색(중앙계단만이던 것을 모든 계단으로)
 
   // 층 표시판(복도 쪽 벽면)
   const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: info.hasUp ? `↑ ${up}   ↓ ${down}` : `↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
@@ -224,12 +227,15 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
   void PAL;
 }
 
-/** 중앙계단 벽 칠(T5-17): 계단 기울기를 따라가는 민트 판 + 그 위 청록 띠, 층참 뒷벽의 큰 청록 사선 면, 큰 흰 층 숫자.
- *  한 층 월드가 보여 주는 계단 통로(아래층 입구 ~ 위층 입구)를 모두 칠한다 — 위·아래 층 월드와 같은 높이에 같은 무늬가 오도록 높이 L(층 바닥) 기준 반복 */
+/** 계단 벽 칠(T5-17 중앙계단 → T5-36 모든 계단·층마다 색): 계단 기울기를 따라가는 연한 판 + 그 위 진한 띠, 층참 뒷벽의 큰 사선 면, 큰 층 숫자(판 위).
+ *  한 층 월드가 보여 주는 계단 통로(아래층 입구 ~ 위층 입구)를 모두 칠한다 — 위·아래 층 월드와 같은 높이에 같은 무늬가 오도록 높이 L(층 바닥) 기준 반복.
+ *  각 높이의 색은 그 높이의 층 색(아래 = down, 위 = up) */
 function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, up: string, down: string): void {
   const b = ch.batch, { x0, x1, zE0, zE1, dy } = s, zN = s.z0, zS = s.z1;
   const FY = ctx.FY, H = 3.6;
   const xW = x0 + T / 2 + 0.004, xE = x1 - T / 2 - 0.004, zB = zN + T / 2 + 0.004;
+  const thDown = themeOf(down), thOwn = themeOf(own), thUp = themeOf(up);
+  const thAt = (k: number): FloorTheme => (k < 0 ? thDown : k > 0 ? thUp : thOwn);
   /** 옆벽 판(벽 면 x, 벽 안쪽을 보는 방향 nx): (z, y) 꼭짓점 다각형 */
   const sidePoly = (x: number, nx: 1 | -1, pts: [number, number][], col: number) => {
     const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))));
@@ -237,45 +243,52 @@ function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, 
     for (let i = 0; i < pos.count; i++) { const u = pos.getX(i), v = pos.getY(i); pos.setXYZ(i, x, v, u); }
     b.add('props', paint(fixWinding(g, nx), col));
   };
-  /** 계단 한 줄(입구 L → 층참 Lz)을 따라가는 민트 판(높이 1.0) + 청록 띠(0.14) */
-  const flight = (x: number, nx: 1 | -1, L: number, Lz: number) => {
+  /** 계단 한 줄(입구 L → 층참 Lz)을 따라가는 연한 판(높이 1.0) + 진한 띠(0.14) */
+  const flight = (x: number, nx: 1 | -1, L: number, Lz: number, th: FloorTheme) => {
     const top = (z: number) => (z >= zE0 ? L : z <= zE1 ? Lz : L + (Lz - L) * (zE0 - z) / (zE0 - zE1)) + 1.0;
     const zs = [zS - T / 2, zE0, zE1, zN + T / 2];
     const bottom = zs.map((z) => [z, top(z) - 1.1] as [number, number]).reverse();
-    sidePoly(x, nx, [...zs.map((z) => [z, top(z)] as [number, number]), ...bottom], MINT);
-    sidePoly(x + nx * 0.001, nx, [...zs.map((z) => [z, top(z) + 0.14] as [number, number]), ...zs.map((z) => [z, top(z)] as [number, number]).reverse()], TEAL);
+    sidePoly(x, nx, [...zs.map((z) => [z, top(z)] as [number, number]), ...bottom], th.stairPale);
+    sidePoly(x + nx * 0.001, nx, [...zs.map((z) => [z, top(z) + 0.14] as [number, number]), ...zs.map((z) => [z, top(z)] as [number, number]).reverse()], th.strong);
   };
   for (const k of [-1, 0, 1]) {
-    const L = FY + k * H;
-    flight(xW, 1, L, L + dy);   // 서쪽: 올라가는 계단
-    flight(xE, -1, L, L - dy);  // 동쪽: 내려가는 계단
+    const L = FY + k * H, th = thAt(k);
+    flight(xW, 1, L, L + dy, th);   // 서쪽: 올라가는 계단
+    flight(xE, -1, L, L - dy, th);  // 동쪽: 내려가는 계단
   }
-  // 층참 뒷벽(북쪽 벽 안쪽 면): 아래 민트 판(창 아래까지) + 동쪽 큰 청록 사선 면(창을 피해)
-  for (const land of [FY - dy, FY + dy, FY - dy - H, FY + dy + H]) {
+  // 층참 뒷벽(북쪽 벽 안쪽 면): 아래 연한 판(창 아래까지) + 동쪽 큰 사선 면(창을 피해). landFull(4층) = 뒷벽을 진한 색으로 통으로
+  const lands: [number, FloorTheme][] = [[FY - dy, thDown], [FY + dy, thOwn], [FY - dy - H, thDown], [FY + dy + H, thUp]];
+  for (const [land, th] of lands) {
     const back = (pts: [number, number][], col: number, dz = 0) => {
       const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
       b.add('props', paint(g.translate(0, 0, zB + dz), col));
     };
-    back([[x0, land - 0.1], [x1, land - 0.1], [x1, land + 0.55], [x0, land + 0.55]], MINT);
-    back([[x0, land + 0.55], [x1, land + 0.55], [x1, land + 0.69], [x0, land + 0.69]], TEAL, 0.001);
-    back([[x1 - 1.15, land + 0.69], [x1 - T / 2, land + 0.69], [x1 - T / 2, land + 2.9]], TEAL, 0.001);
+    back([[x0, land - 0.1], [x1, land - 0.1], [x1, land + 0.55], [x0, land + 0.55]], th.stairPale);
+    back([[x0, land + 0.55], [x1, land + 0.55], [x1, land + 0.69], [x0, land + 0.69]], th.strong, 0.001);
+    if (th.landFull) back([[x0, land + 0.69], [x1, land + 0.69], [x1, land + 2.9], [x0, land + 2.9]], th.strong, 0.001);
+    else back([[x1 - 1.15, land + 0.69], [x1 - T / 2, land + 0.69], [x1 - T / 2, land + 2.9]], th.strong, 0.001);
   }
-  // 가운데 기둥(두 계단 사이 벽의 남쪽 끝 면): 청록
+  // 가운데 기둥(두 계단 사이 벽의 남쪽 끝 면): 이 층 진한 색
   {
     const yb = s.hasDown ? FY - 2 * dy : FY - 0.3;
-    b.add('props', paint(at(box(0.17, FY + CEIL_SHAFT - yb, 0.006), s.cx, (yb + FY + CEIL_SHAFT) / 2, zE0 + 0.024), TEAL));
+    b.add('props', paint(at(box(0.17, FY + CEIL_SHAFT - yb, 0.006), s.cx, (yb + FY + CEIL_SHAFT) / 2, zE0 + 0.024), thOwn.strong));
   }
-  // 큰 흰 층 숫자(높이 0.8m, 굵은 고딕): 층마다 입구 동쪽 벽 + 오르는 계단 위 서쪽 벽. 위·아래 층 것도 그 높이에 같이 그린다
+  // 큰 층 숫자(높이 0.8m, 굵은 고딕): 층마다 입구 동쪽 벽 + 오르는 계단 위 서쪽 벽. 위·아래 층 것도 그 높이에 같이 그린다. 2층 외에는 그 층 색 판 위
   const num = (l: string) => (l === '옥상' || !l ? '' : l.replace('F', ''));
-  const levels = [{ k: -1, t: num(down) }, { k: 0, t: num(own) }, { k: 1, t: s.hasUp ? num(up) : '' }].filter((q) => q.t);
+  const levels = [{ k: -1, t: num(down), id: down }, { k: 0, t: num(own), id: own }, { k: 1, t: s.hasUp ? num(up) : '', id: up }].filter((q) => q.t);
   const texts = [...new Set(levels.map((q) => q.t))];
   if (!texts.length) return;
   let tex: THREE.Texture | null = null;
   if (typeof document !== 'undefined') {
     const cv = document.createElement('canvas'); cv.width = 128 * texts.length; cv.height = 152;
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
-    g.fillStyle = '#f6f6f2'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    texts.forEach((t, i) => { g.font = `900 ${t.length > 1 ? 104 : 136}px 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`; g.fillText(t, 64 + 128 * i, 82); });
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    texts.forEach((t, i) => {
+      const th = themeOf(levels.find((q) => q.t === t)!.id);
+      if (th.plate !== null) { g.fillStyle = '#' + th.plate.toString(16).padStart(6, '0'); g.fillRect(128 * i + 2, 2, 124, 148); }
+      g.fillStyle = th.ink;
+      g.font = `900 ${t.length > 1 ? 104 : 136}px 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`; g.fillText(t, 64 + 128 * i, 82);
+    });
     const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4; tex = ct;
   }
   const geos: THREE.BufferGeometry[] = [];

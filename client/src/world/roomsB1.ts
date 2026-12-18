@@ -124,7 +124,7 @@ function buildStore(rm: Rm): void {
   lights(rm, 2, 2, CEIL_CLASS, 1);
 }
 
-// ───────────── 소나무각(옛 자습실) ─────────────
+// ───────────── 소나무방(옛 자습실) ─────────────
 function buildPine(rm: Rm): void {
   const aisle = 1.0, pitch = 0.97, rows = [4.8, 6.1, 7.4];
   const xs = [...[0, 1, 2, 3].map((k) => rm.x0 + 1.0 + 0.485 + k * pitch), ...[0, 1, 2, 3].map((k) => rm.x0 + 1.0 + 4 * pitch + aisle + 0.485 + k * pitch)];
@@ -150,7 +150,7 @@ function buildPine(rm: Rm): void {
   lights(rm, 3, 2, CEIL_CLASS, 1);
 }
 
-// ───────────── 얼티룸(다목적실): 6인 모둠 책상 + 맨 앞에 아주 큰 지구본 ─────────────
+// ───────────── 멀티룸(다목적실): 6인 모둠 책상 + 맨 앞에 아주 큰 지구본 ─────────────
 function buildUlti(rm: Rm): void {
   const accents = [0xe0463c, 0x3a78d8, 0x4ac26a, 0xf2d24a];
   const chairs: Xf[] = [], islands: [number, number][] = [[rm.cx - 2.8, 4.4], [rm.cx + 2.8, 4.4], [rm.cx - 2.8, 7.0], [rm.cx + 2.8, 7.0]];
