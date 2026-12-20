@@ -63,7 +63,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
     const p = ctx.prompt;
     const ln = ctx.label ? ctx.labelAt ?? null : null;
-    const at = ln ? projectAt(ctx, ln, 1.1, ln) : p ? project(ctx, p.def) : null;
+    const at = ln ? projectAt(ctx, ln, 0.9, ln) : p ? project(ctx, p.def) : null;
     if ((p || ln) && at) {
       const sig = ctx.label ? `L:${ctx.label}` : p!.key;
       if (sig !== shownKey) {
@@ -77,7 +77,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
       // keep a gap above the bottom hint note (phone 812×375: the tag sat on the note and read as one paper)
       const hint = document.querySelector<HTMLElement>('.hint:not(:empty)');
       const hintOn = !!hint && hint.style.opacity !== '0';
-      const ceilY = hint && hintOn ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
+      const ceilY = !ln && hint && hintOn ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
       tag.style.transform = `translate(${Math.round(at.x - tag.offsetWidth / 2)}px,${Math.round(Math.min(at.y - tag.offsetHeight - 10, ceilY))}px)`;
     } else tag.classList.remove('on');
 

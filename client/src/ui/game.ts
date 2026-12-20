@@ -59,7 +59,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       <div class="paper tape hint" role="status"></div></div>`);
   root.prepend(canvas);
   const art = createArt(renderer, scene, camera);
-  const perf = createPerf(root, renderer, signal);     // T5-55: GPU note + ?perf readout
+  const perf = createPerf(root, renderer, signal);
+  quality.onChange(t => { if (t === 'low') perf.slow(); });     // T5-55: GPU note + ?perf readout
   net.on('snap', () => perf.snap(performance.now()));
   // The class is on the 5th floor from the first second (the cut is in the start classroom).
   const spawn = welcome.pos && welcome.pos.f === START_FLOOR ? welcome.pos

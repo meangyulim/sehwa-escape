@@ -21,6 +21,7 @@ import { surfaceAt } from '../audio/surface';
 import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
 import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
+import { pickRescueTarget } from './rescue';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
 import { clock as formatTime, duration, label as fillN, layout, ui, type Message, type RoundNet } from './session';
@@ -474,20 +475,12 @@ export function createNight(c: NightCtx) {
     if (!player.hiddenIn) c.audio.sample('fabric', undefined, { db: -10, length: .3 });
   }
 
-  /** The nearest caught teammate, while I stand free in the waiting room — any distance inside the room (T5-56; the server checks only the room). */
+  /** The nearest caught teammate, while I stand free in the waiting room — any distance inside the room (T5-56; ui/rescue.ts). */
   function findRescueTarget(): number {
     const snap = remote.snapshot;
     if (!active || caught || !snap || !holdRoom || player.floorId !== holdRoom.floor || player.hiddenIn) return 0;
-    if (world.roomAt(player.pos.x, player.pos.z).id !== holdRoom.id) return 0;
-    const mine = team();
-    let best = 0, bd = Infinity;
-    for (const [id, x, z, , state] of snap.p) {
-      if (id === me || state !== STATE_CODE.caught) continue;
-      if (c.players().find(p => p.id === id)?.team !== mine) continue;
-      const d = Math.hypot(x - player.pos.x, z - player.pos.z);
-      if (d < bd) { best = id; bd = d; }
-    }
-    return best;
+    const inRoom = world.roomAt(player.pos.x, player.pos.z).id === holdRoom.id;
+    return pickRescueTarget(snap.p, me, team(), id => c.players().find(p => p.id === id)?.team, player.pos, inRoom);
   }
 
   // ---------- chaser lines, first sight ----------
