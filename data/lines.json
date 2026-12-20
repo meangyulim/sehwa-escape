@@ -242,7 +242,6 @@
     "run": "달리기",
     "crouch": "웅크리기",
     "stand": "일어서기",
-    "jump": "점프",
     "stamina": "체력",
     "stamp": "확인",
     "restart": "다시 시작",
@@ -306,6 +305,7 @@
     "teamUnset": "조 미정 {n}명",
     "cocoaLeave": "일어나기",
     "cocoaWait": "{s}초 뒤 일어날 수 있어요. 친구가 데리러 오면 바로!",
+    "cocoaWaitSolo": "코코아 다 마시면 일어나기 ({s}초)",
     "cocoaReady": "이제 일어날 수 있어요.",
     "selfRelease": [
       "코코아를 다 마셨다. …이제 가야지."
@@ -318,13 +318,8 @@
       "door.locked": "잠겨 있다",
       "lightSwitch.on": "불 켜기",
       "lightSwitch.off": "불 끄기",
-      "blind.lower": "블라인드 내리기",
-      "blind.raise": "블라인드 올리기",
       "faucet.on": "물 틀기",
       "faucet.off": "물 잠그기",
-      "smartBoard.on": "전자칠판 켜기",
-      "smartBoard.off": "전자칠판 끄기",
-      "chair.push": "의자 밀기",
       "chalk.pickup": "분필 줍기",
       "chalk.throw": "던지기",
       "snack.eat": "먹기",
@@ -332,6 +327,10 @@
       "hideSpot.enter": "숨기",
       "hideIn.podium": "교탁 밑", "hideIn.cabinet": "청소도구함 안", "hideIn.stall": "화장실 칸 안", "hideIn.bench": "실험대 밑", "hideIn.shelf": "서가 사이", "hideIn.curtain": "무대 커튼 뒤",
       "hideSpot.leave": "나오기","rescue.hold": "구하기", "greet": "인사하기"
+    },
+    "perf": {
+      "software": "그래픽 가속이 꺼져 있어요. 브라우저 설정에서 켜 보세요.",
+      "integrated": "내장 그래픽으로 실행 중이에요. 느리면 외장 그래픽으로 바꿔 보세요."
     }
   },
   "style": {
