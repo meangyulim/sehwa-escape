@@ -678,6 +678,29 @@ describe('night chaser, caught, released (T2-3)', () => {
   });
 });
 
+describe('T5-56: rescue from anywhere in the waiting room', () => {
+  it('far corner of the hold room (any distance from the seat): RESCUE_HOLD_S frees the teammate; just outside the room does not', () => {
+    const t = teacher();
+    const a = student(t.code, '갑'), b = student(t.code, '을');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 });
+    begin(t.s);
+    chaserAt(t.room, a.id); ticks(1);
+    expect(player(t.room, a.id).state).toBe('caught');
+    chaserAway(t.room);
+    const R = HOLD.rect, pa = player(t.room, a.id);
+    const corners = [[R.x0 + 0.4, R.z0 + 0.4], [R.x1 - 0.4, R.z0 + 0.4], [R.x0 + 0.4, R.z1 - 0.4]].sort((p, q) => Math.hypot(q[0]! - pa.x, q[1]! - pa.z) - Math.hypot(p[0]! - pa.x, p[1]! - pa.z));
+    const [fx, fz] = corners[0]!;
+    expect(Math.hypot(fx! - pa.x, fz! - pa.z)).toBeGreaterThan(15);           // 대기석에서 먼 구석
+    t.room.place(player(t.room, b.id), { f: HOLD.floor, x: R.x0 - 0.4, z: fz!, yaw: 0 }, 'spawn', now);   // 서쪽 벽 바로 밖
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    expect(b.c.last('error')?.code).toBe('notAllowed');
+    t.room.place(player(t.room, b.id), { f: HOLD.floor, x: fx!, z: fz!, yaw: 0 }, 'spawn', now);
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    ticks(RULES.RESCUE_HOLD_S * 10 + 1);
+    expect(t.c.last('rescued')).toEqual({ t: 'rescued', id: a.id, by: b.id });
+  });
+});
+
 function roomCenterOf() { return { x: (HOLD.rect.x0 + HOLD.rect.x1) / 2, z: (HOLD.rect.z0 + HOLD.rect.z1) / 2 }; }
 
 describe('hide (CONTRACTS 3절 4)', () => {
