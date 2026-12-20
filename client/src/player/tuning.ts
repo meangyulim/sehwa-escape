@@ -19,7 +19,6 @@ export const FEEL = {
   RUN_NOISE_S: 0.5,        // 달리는 동안 run 소리 간격
   JOY_R: 56,               // 조이스틱 반경(px)
   DEADZONE: 0.12,
-  RESCUE_REACH: 2.6,       // 구출 버튼이 뜨는 거리: 잡힌 같은 조원이 이 안에(서버는 거리를 안 보고 대기 방 안인지만 본다)
   NIGHT_FADE_MS: 6000,     // 밤 시작 암전 뒤 프롤로그 자막 4줄을 읽는 시간(T5-43, 줄당 약 1.5초)
   SUBTITLE_MS: 2000,       // 교무부장님 자막 길이(GDD 5절 2초 규칙)
   REACH_SLACK: 0.4,        // 로컬 사물 판정 여유(서버와 같은 PLAYER.REACH + 이 값)

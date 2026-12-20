@@ -215,6 +215,8 @@ export function createNight(c: NightCtx) {
     onOpen: () => { if (hintStep < 2) hintStep = 2; },
   });
   puzzle.load(welcome.memo);
+  // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다
+  for (let k = (welcome.teams || RULES.MAX_TEAMS) + 1; k <= RULES.MAX_TEAMS; k++) c.world.setLockerSolved(startRoomOf(k), true);
   let hadFlash: boolean | null = null;
   const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => {
     memo.setStatus(st); puzzle.setStatus(st);
@@ -472,13 +474,13 @@ export function createNight(c: NightCtx) {
     if (!player.hiddenIn) c.audio.sample('fabric', undefined, { db: -10, length: .3 });
   }
 
-  /** A caught teammate within reach, while I stand free in the waiting room. */
+  /** The nearest caught teammate, while I stand free in the waiting room — any distance inside the room (T5-56; the server checks only the room). */
   function findRescueTarget(): number {
     const snap = remote.snapshot;
     if (!active || caught || !snap || !holdRoom || player.floorId !== holdRoom.floor || player.hiddenIn) return 0;
     if (world.roomAt(player.pos.x, player.pos.z).id !== holdRoom.id) return 0;
     const mine = team();
-    let best = 0, bd: number = FEEL.RESCUE_REACH;
+    let best = 0, bd = Infinity;
     for (const [id, x, z, , state] of snap.p) {
       if (id === me || state !== STATE_CODE.caught) continue;
       if (c.players().find(p => p.id === id)?.team !== mine) continue;

@@ -212,6 +212,11 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
         seenV.add(key);
         const west = Math.abs(d.pos.x - r.rect.x0) < EPS, east = Math.abs(d.pos.x - r.rect.x1) < EPS;
         if (!first || (!west && !east) || d.pos.z <= r.rect.z0 + EPS || d.pos.z >= r.rect.z1 - EPS || partDoor(d.pos.x, d.pos.z)) return;
+        if (d.open) {   // T5-57: 문짝 없는 트임 — 문틀·문짝 없이 위 보만(2.3m)
+          const H = hOf(ceilAt(d.pos.x - 0.4, d.pos.z), ceilAt(d.pos.x + 0.4, d.pos.z)), top = 2.3;
+          if (H - top > 0.02) chunkAt(d.pos.x).batch.add('wall', at(box(T, H - top, d.width ?? WORLD.DOOR_W), d.pos.x, Y((top + H) / 2), d.pos.z));
+          return;
+        }
         vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true);
       });
     }

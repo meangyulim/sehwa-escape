@@ -27,7 +27,7 @@ export function paperAtlas(): THREE.CanvasTexture {
   };
   // 0 시간표
   cell(0, (x, y) => {
-    text('2학년 시간표', x + CW / 2, y + 30, 24);
+    text('주간 시간표', x + CW / 2, y + 30, 24);
     const days = ['월', '화', '수', '목', '금'];
     const gx = x + 34, gy = y + 58, cw = 42, rh = 36;
     c.strokeStyle = grey; c.lineWidth = 2;

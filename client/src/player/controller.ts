@@ -290,7 +290,8 @@ export class PlayerController {
       if (d > FEEL.NEAR_ANY && cos < FEEL.FACE_COS) continue;
       const score = d;
       // 벽·닫힌 문에 가린 사물은 제외(문 자신은 0.25m 앞에서 끊어 문짝에 안 가려지게)
-      const k = d > 1e-6 ? Math.max(0, d - 0.25) / d : 0;
+      const pull = o.kind === 'door' ? 0.25 : 0.05;   // T5-57: 벽 0.15~0.2m 앞에 붙는 사물(분필·스위치)은 0.25m 끊으면 벽 너머에서도 집혔다
+      const k = d > 1e-6 ? Math.max(0, d - pull) / d : 0;
       if (d > FEEL.NEAR_ANY && segmentsBlock(o.kind === 'hideSpot' ? this.floorSight : this.sight, this.pos, { x: this.pos.x + dx * k, z: this.pos.z + dz * k })) continue;
       let p: Prompt | null = null;
       if (o.kind === 'hideSpot') p = { id: o.id, key: 'hideSpot.enter', def: o, action: 'hide' };
