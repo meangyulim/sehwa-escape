@@ -2,7 +2,7 @@
 // 판정은 서버 몫이고 여기는 연출만 한다. DOM 은 attach() 를 불러야 생긴다(시험·서버에서는 없어도 된다).
 import type { InteractableDef, RoomLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
-import { doorAngle, setStallDoor, stepStallDoors } from '../art/stallDoor';
+import { doorAngle, setDoorHidden, setStallDoor, stepStallDoors } from '../art/stallDoor';
 
 export type HideKind = 'podium' | 'cabinet' | 'stall' | 'bench' | 'shelf' | 'curtain';
 /** spot = 따로 움직이는 칸 문이 있으면 그 은신처 id(T3-62), range = 틈 방향 좌우 시선 한계(없으면 HIDE.YAW_RANGE) */
@@ -72,11 +72,11 @@ const COVER: Record<HideKind, { cls: string; bars: R[] }> = {
   // 화장실 칸: 문은 3D 로 닫히니 가리개는 문 아래 틈으로 새는 바닥 빛 한 줄뿐
   stall: { cls: 'hv-stall', bars: [[0.06, 0.962, 0.94, 1]] },
   // 실험대 밑: 대 상판 아래면이 위를 덮고 다리가 양옆
-  bench: { cls: 'hv-lab', bars: [[0, 0, 1, 0.38], [0, 0.38, 0.09, 1], [0.91, 0.38, 1, 1]] },
+  bench: { cls: 'hv-lab', bars: [[0, 0, 1, 0.3], [0, 0.3, 0.07, 1], [0.93, 0.3, 1, 1]] },
   // 서가 사이: 책장 옆면이 양옆
   shelf: { cls: 'hv-books', bars: [[0, 0, 0.24, 1], [0.76, 0, 1, 1], [0.24, 0, 0.76, 0.07]] },
   // 강당 커튼: 천 자락이 양옆
-  curtain: { cls: 'hv-cloth', bars: [[0, 0, 0.27, 1], [0.73, 0, 1, 1], [0.27, 0, 0.73, 0.1]] },
+  curtain: { cls: 'hv-cloth', bars: [[0, 0, 0.16, 1], [0.84, 0, 1, 1], [0.16, 0, 0.84, 0.07]] },   // T5-55: opening 46% -> 68% of the width (was 70% covered at phone width)
 };
 
 const CSS = `
@@ -225,6 +225,7 @@ export class HideView {
         el.style.visibility = deg > 86 ? 'hidden' : '';
       });
     }
+    if (this.profile?.kind === 'cabinet' && this.profile.spot) setDoorHidden(this.profile.spot, this.w > 0.3);
     // 가리개는 들어가는 길 후반에 나타나고, 나올 때는 먼저 사라진다
     r.style.opacity = String(Math.max(0, Math.min(1, (this.w - 0.35) / 0.65)));
     this.tag.classList.toggle('on', this.hidden && this.w > 0.9);

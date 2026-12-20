@@ -116,8 +116,8 @@ export function createPuzzle(o: PuzzleOpts) {
     }
     return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;
   }
-  /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처만 빼고 가져가고(전자칠판·스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없거나 의자일 때만 */
-  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || p.def.kind === 'chair' || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
+  /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처·분필·간식만 빼고 가져가고(스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없을 때만 */
+  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
 
   // ---------- 종이 그리기 ----------
   function render() {
@@ -314,6 +314,14 @@ export function createPuzzle(o: PuzzleOpts) {
     setStatus(s: TeamStatus) { if (s.team !== o.team()) return; solved = new Set(s.solved); teamNotes = s.notes ?? []; },
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
     label(p: Prompt | null, hidden: boolean): string | null { const s = stepHere(); return s && claims(p, hidden, s.strong) ? s.step.title ?? null : null; },
+    /** 조사 버튼이 퍼즐을 가리킬 때 그 소품 자리(꼬리표를 거기 붙인다, T5-55). 자리가 없으면 null */
+    labelSpot(p: Prompt | null, hidden: boolean): { x: number; z: number } | null {
+      const s = stepHere();
+      if (!s || !claims(p, hidden, s.strong)) return null;
+      const here = o.roomId();
+      const sp = s.step.kind === 'sync' ? switchSpot(here) : o.spot(s.atPuzzle ? `${s.step.id}|${here}` : `${s.step.id}|${here}|clue`);
+      return sp ? { x: sp.x, z: sp.z } : null;
+    },
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();

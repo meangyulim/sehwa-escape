@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createMaterials, texturesReady, type Materials } from './materials';
 import { LightRig, type Act, type TimeOfDay } from './lighting';
 import { Post } from './post';
-import { quality, type Tier } from './quality';
+import { budgetRatio, quality, type Tier } from './quality';
 import { createCharacter as makeChar, type CharKind, type CharOpts, type Character } from './characters';
 import { SURFACE_UNIFORMS } from './surface';
 
@@ -62,7 +62,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   for (const m of [materials.warmFrost, materials.officeGlow, materials.milkGlass]) rig.registerWarm(m);
   const chars: Character[] = [];
 
-  const pixelRatio = (t: Tier) => Math.min(window.devicePixelRatio, t === 'high' ? 1.5 : 1);
+  const pixelRatio = (t: Tier, w: number, h: number) => budgetRatio(window.devicePixelRatio, t === 'high' ? 1.5 : 1, w, h);
   const api: Art = {
     materials, rig,
     get tier() { return quality.tier; },
@@ -87,7 +87,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     setFloorY(y) { SURFACE_UNIFORMS.uFloorY.value = y; },
     setTier(t) { quality.set(t); },
     resize(w, h) {
-      renderer.setPixelRatio(pixelRatio(quality.tier));
+      renderer.setPixelRatio(pixelRatio(quality.tier, w, h));
       renderer.setSize(w, h);
       camera.aspect = w / h; camera.updateProjectionMatrix();
       post.setSize(w, h);

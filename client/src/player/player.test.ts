@@ -93,41 +93,45 @@ describe('player movement', () => {
   });
 });
 
-describe('jump and crouch', () => {
-  it('jumps ~0.45 m, emits land noise once, and is refused while crouching', () => {
+describe('crouch, no jump (T5-54)', () => {
+  it('crouch toggles; the camera never rises above standing eye height and only run noises are made', () => {
     const { door, out } = classDoor();
-    const noises: string[] = []; let lands = 0, maxY = 0;
+    const noises: string[] = []; let maxY = 0;
     const camSpy = { position: { set(_x: number, y: number) { maxY = Math.max(maxY, y); } }, rotation: { order: '', set() {} } } as never;
     const objs = new LocalObjects(layout.floors), input = new InputState();
-    const pc = new PlayerController(layout, camSpy, input, objs, { floor: '3F', pos: out, yaw: yawFacing(door.dir) }, { onNoise: (n) => noises.push(n.kind), onLand: () => lands++ });
-    input.pressCrouch(); run(pc, objs, 1); input.pressJump(); run(pc, objs, 1);
-    expect(lands).toBe(0); expect(pc.crouching).toBe(true);
+    const pc = new PlayerController(layout, camSpy, input, objs, { floor: '3F', pos: out, yaw: yawFacing(door.dir) }, { onNoise: (n) => noises.push(n.kind) });
     input.pressCrouch(); run(pc, objs, 1);
-    const base = maxY; input.pressJump(); run(pc, objs, 1);
-    expect(maxY - base).toBeGreaterThan(PLAYER.JUMP_H * 0.9); expect(maxY - base).toBeLessThan(PLAYER.JUMP_H * 1.1);
-    expect(lands).toBe(1); expect(noises.filter((k) => k === 'land')).toHaveLength(1);
+    expect(pc.crouching).toBe(true);
+    input.pressCrouch(); run(pc, objs, 1);
+    expect(pc.crouching).toBe(false);
+    input.runLatched = true; input.kbY = 1; run(pc, objs, 1);
+    expect(maxY).toBeLessThanOrEqual(f3.y + PLAYER.EYE + 1e-6);
+    expect(new Set(noises)).toEqual(new Set(['run']));
+    expect('pressJump' in input).toBe(false);
   });
 });
 
 describe('objects and hiding', () => {
-  it('interact toggles the nearest door and a run-bump topples a chair', () => {
+  it('interact toggles the nearest door; running through the desk rows touches no object (chairs are decoration, T5-54)', () => {
     const { door, out } = classDoor();
     const { pc, objs, input } = make(out, yawFacing(door.dir));
     run(pc, objs, 0.1);
     expect(pc.prompt?.key).toBe('door.open');
     input.pressInteract(); run(pc, objs, 0.1);
     expect(objs.stateOf(door.id)).toBe('open');
-    const chair = f3.objects.find((o) => o.kind === 'chair')!;
-    const c = make({ x: chair.pos.x, z: chair.pos.z + 0.825 }, yawFacing({ x: 0, z: -1 }));   // 통로 가운데에서 의자 쪽으로 달림
+    const room = f3.rooms.find((r) => r.id === door.roomId)!;
+    const seat = classroomSeats(room.rect)[0]!;
+    const c = make({ x: seat.chair.x, z: seat.chair.z + 0.825 }, yawFacing({ x: 0, z: -1 }));   // 통로 가운데에서 의자 쪽으로 달림
+    const before = f3.objects.map((o) => c.objs.stateOf(o.id));
     c.input.runLatched = true; c.input.kbY = 1; run(c.pc, c.objs, 1.5);
-    expect(c.objs.stateOf(chair.id)).toBe('fallen');
+    expect(f3.objects.map((o) => c.objs.stateOf(o.id))).toEqual(before);
   });
 
   it('door wins over a wall object beside it unless that object is looked at straight on (T3-66)', () => {
     const { door } = classDoor();
     const side = { x: -door.dir.z, z: door.dir.x };
     const start = { x: door.pos.x - door.dir.x * 0.8, z: door.pos.z - door.dir.z * 0.8 };
-    const wall = f3.objects.find((o) => (o.kind === 'blind' || o.kind === 'lightSwitch') && o.id !== door.id)!;
+    const wall = f3.objects.find((o) => o.kind === 'lightSwitch' && o.id !== door.id)!;
     const at = (pc: PlayerController): void => {
       const list = (pc as unknown as { objs: InteractableDef[] }).objs;
       const i = list.findIndex((o) => o.id === wall.id);

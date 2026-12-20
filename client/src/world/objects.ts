@@ -1,9 +1,8 @@
-// 사물(shared/interactables)의 화면 표현: 문짝 인스턴스·전등 스위치·블라인드·전자칠판 화면·수도꼭지 물줄기.
-// 의자·분필은 방 만들 때(rooms.ts) 이미 setter 를 등록했다. 상태가 바뀌면 setObjectState → 여기 setter 가 화면을 바꾼다.
+// 사물(shared/interactables)의 화면 표현: 문짝 인스턴스·전등 스위치·수도꼭지 물줄기. 블라인드·전자칠판·의자는 T5-54부터 장식(사물 아님).
+// 분필은 방 만들 때(rooms.ts) 이미 setter 를 등록했다. 상태가 바뀌면 setObjectState → 여기 setter 가 화면을 바꾼다.
 import * as THREE from 'three';
 import { LAYOUT } from '@sehwa/shared/constants';
 import type { InteractableDef, ObjState } from '@sehwa/shared/types';
-import { PAL } from '../art/palette';
 import { box, paint } from '../art/geo';
 import * as P from '../art/props';
 import type { FloorCtx } from './ctx';
@@ -34,7 +33,7 @@ const SWITCH_PUZZLE_ROOMS = new Set(['2-3', '1-5']);   // data/puzzles.json p-3f
 
 /** stateOf: 층을 (다시) 지을 때 지금 상태를 바로 쓴다(T5-33 — 미리 지은 층·버렸다 다시 지은 층의 문이 열리는 동작 없이 그 상태로) */
 export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState | undefined): Objects {
-  const { FY, Y, M } = ctx;
+  const { FY, M } = ctx;
   const byId = new Map<string, Obj>();
   const list: Obj[] = [];
   for (const def of ctx.floor.objects) {
@@ -141,33 +140,6 @@ export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState |
   }
   const pg = mergeAll(plateGeos);
   if (pg) { const m = new THREE.Mesh(pg, M.props); m.name = 'switch-plates'; m.frustumCulled = false; ctx.group.add(m); }
-
-  // ---- 블라인드(복도 쪽 창): 내리면 창을 흰 판이 가린다 ----
-  for (const o of list) {
-    if (o.def.kind !== 'blind') continue;
-    const win = ctx.blindWins.get(o.def.roomId);
-    if (!win) continue;
-    const w = win.x1 - win.x0, h = 1.28;
-    const m = new THREE.Mesh(paint(box(w - 0.04, h, 0.02), PAL.blind, 0xdcd8cc), M.props);
-    m.position.set((win.x0 + win.x1) / 2, Y(1.625), win.z + win.side * (T / 2 + 0.012));
-    m.castShadow = true; m.visible = false;
-    ctx.chunkAt(m.position.x).group.add(m);
-    ctx.setters.set(o.def.id, (s) => { m.visible = s === 'down'; });
-  }
-
-  // ---- 전자칠판(켜면 화면이 푸르게 빛난다) ----
-  const screenMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8fb4e8).multiplyScalar(0.8) });
-  const screenGeo = new THREE.PlaneGeometry(1.58, 0.88).rotateY(Math.PI / 2);
-  for (const o of list) {
-    if (o.def.kind !== 'smartBoard') continue;
-    const room = ctx.floor.rooms.find((r) => r.id === o.def.roomId);
-    if (!room) continue;
-    const m = new THREE.Mesh(screenGeo, screenMat);
-    m.position.set(room.rect.x0 + T / 2 + 0.072, Y(1.55), o.def.pos.z);
-    m.visible = false;
-    ctx.chunkAt(m.position.x).innerGroup.add(m);
-    ctx.setters.set(o.def.id, (s) => { m.visible = s === 'on'; });
-  }
 
   // ---- 수도꼭지(화장실): 틀면 주둥이에서 세면기로 물줄기 ----
   const waterMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xcfe4ff), transparent: true, opacity: 0.55, depthWrite: false });

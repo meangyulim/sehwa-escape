@@ -149,7 +149,7 @@ export class CaughtCut {
 }
 
 /** wait = "{s}초 뒤 ..." (ui.cocoaWait), ready = ui.cocoaReady */
-export interface CocoaWaitText { lines: string[]; ready: string; leave: string; wait: string }
+export interface CocoaWaitText { lines: string[]; ready: string; leave: string; wait: string; /** no teammate to rescue (solo): no key = no countdown line */ waitSolo?: string }
 
 /**
  * Night net mode caught screen (GDD 4, P-23): the same warm room as CaughtCut, but the mug empties until `releaseAt`
@@ -171,6 +171,7 @@ export class CocoaWait {
   private ready = false;
   private lockUntil = 0;
   private wiping = false;
+  private solo = false;
   private secsShown = '';
   constructor(private readonly text: CocoaWaitText, private readonly onLeave: () => void, private readonly onChime: () => void = () => {}) {
     injectCss();
@@ -212,6 +213,8 @@ export class CocoaWait {
     this.timers.push(window.setTimeout(this.onChime, 700));
     this.text.lines.slice(0, 3).forEach((t, i) => this.timers.push(window.setTimeout(() => { if (!this.ready) this.line.textContent = t; }, 1100 + i * 2200)));
   }
+  /** Solo (no teammate): the countdown line uses text.waitSolo, and is empty when that key is missing */
+  setSolo(on: boolean): void { this.solo = on; }
   /** The server moved releaseAt (pause) */
   setRelease(releaseAt: number): void { this.releaseAt = releaseAt; }
   /** While the player rubs off the style the countdown line is hidden (T5-32) */
@@ -228,7 +231,8 @@ export class CocoaWait {
     this.liquid.setAttribute('y', String(y));
     this.surface.setAttribute('cy', String(y));
     this.steam.forEach(e => e.setAttribute('opacity', String(frac > 0.12 ? Math.min(1, frac * 1.4) : 0)));     // no numbers (ART_SIGNATURE 5): the cocoa sinks and the steam thins
-    const secs = left > 0 && !this.wiping ? this.text.wait.replace('{s}', String(Math.ceil(left / 1000))) : '';
+    const tpl = this.solo ? this.text.waitSolo : this.text.wait;
+    const secs = left > 0 && !this.wiping && tpl ? tpl.replace('{s}', String(Math.ceil(left / 1000))) : '';
     if (secs !== this.secsShown) { this.secsShown = secs; this.secs.textContent = secs; this.secs.hidden = secs === ''; }
     const ok = left <= 0 && performance.now() >= this.lockUntil;
     if (ok && !this.ready) {

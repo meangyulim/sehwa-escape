@@ -10,8 +10,7 @@ import './worldPrompt.css';
 
 /** height above the ground of the object's tag anchor (m) */
 const HEIGHT: Record<InteractableKind, number> = {
-  door: 1.0, lightSwitch: 1.3, hideSpot: 1.2, blind: 1.5, faucet: 1.0, smartBoard: 1.6,
-  chair: 0.9, chalk: 1.0, snack: 0.95, elevatorCall: 1.2,
+  door: 1.0, lightSwitch: 1.3, hideSpot: 1.2, faucet: 1.0, chalk: 1.0, snack: 0.95, elevatorCall: 1.2,
 };
 const HAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 013 0V10m0-1.5a1.5 1.5 0 013 0V11m0-1a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1.5a5 5 0 01-4-2L4.5 14a1.6 1.6 0 012.5-2L9 14"/></svg>';
 const MAX_DOTS = 3;
@@ -24,6 +23,8 @@ export interface WorldPromptCtx {
   pos: { x: number; z: number };
   /** the big button's text when a puzzle claimed it (T5-11): the tag shows the same words, so tag and button are always one target */
   label?: string | null;
+  /** where the puzzle's own prop is (T5-55): when a puzzle claims the button the tag sits there, not on the nearest object */
+  labelAt?: { x: number; z: number } | null;
   /** furniture-top anchor for objects whose hit position is not the furniture itself (classroom podium hide spot, T5-11) */
   anchor?(id: string): { x: number; z: number } | null;
   /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
@@ -45,12 +46,14 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   const v = new THREE.Vector3();
   /** screen position (px) of an object's anchor, or null when behind the camera / off screen */
   function project(ctx: WorldPromptCtx, o: InteractableDef): { x: number; y: number; faint: boolean } | null {
-    const a = ctx.anchor?.(o.id) ?? o.pos;
+    return projectAt(ctx, ctx.anchor?.(o.id) ?? o.pos, HEIGHT[o.kind], o.pos);
+  }
+  function projectAt(ctx: WorldPromptCtx, a: { x: number; z: number }, h: number, target: { x: number; z: number }): { x: number; y: number; faint: boolean } | null {
     const gy = ctx.groundAt(a.x, a.z, camera.position.y - 1.4);
-    v.set(a.x, gy + HEIGHT[o.kind], a.z).project(camera);
+    v.set(a.x, gy + h, a.z).project(camera);
     if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
     // stop the ray 0.25 m short of the object so its own door panel / wall never hides it
-    const dx = o.pos.x - ctx.pos.x, dz = o.pos.z - ctx.pos.z, len = Math.hypot(dx, dz) || 1, k = Math.max(0, len - .25) / len;
+    const dx = target.x - ctx.pos.x, dz = target.z - ctx.pos.z, len = Math.hypot(dx, dz) || 1, k = Math.max(0, len - .25) / len;
     const faint = segmentsBlock(sightWalls(ctx.floor, ctx.stateOf), ctx.pos, { x: ctx.pos.x + dx * k, z: ctx.pos.z + dz * k });
     return { x: (v.x * .5 + .5) * innerWidth, y: (-v.y * .5 + .5) * innerHeight, faint };
   }
@@ -59,20 +62,22 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   function update(ctx: WorldPromptCtx): void {
     if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
     const p = ctx.prompt;
-    const at = p ? project(ctx, p.def) : null;
-    if (p && at) {
-      const sig = ctx.label ? `L:${ctx.label}` : p.key;
+    const ln = ctx.label ? ctx.labelAt ?? null : null;
+    const at = ln ? projectAt(ctx, ln, 1.1, ln) : p ? project(ctx, p.def) : null;
+    if ((p || ln) && at) {
+      const sig = ctx.label ? `L:${ctx.label}` : p!.key;
       if (sig !== shownKey) {
         shownKey = sig;
-        const text = document.createElement('span'); text.textContent = ctx.label ?? (ui.act as Record<string, string>)[p.key] ?? ui.interact;
+        const text = document.createElement('span'); text.textContent = ctx.label ?? (ui.act as Record<string, string>)[p!.key] ?? ui.interact;
         tag.innerHTML = HAND; tag.append(text);
-        tag.classList.toggle('locked', !ctx.label && p.key.endsWith('.locked'));
+        tag.classList.toggle('locked', !ctx.label && p!.key.endsWith('.locked'));
       }
       tag.classList.add('on');
       tag.classList.toggle('wp-faint', at.faint);
       // keep a gap above the bottom hint note (phone 812×375: the tag sat on the note and read as one paper)
       const hint = document.querySelector<HTMLElement>('.hint:not(:empty)');
-      const ceilY = hint ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
+      const hintOn = !!hint && hint.style.opacity !== '0';
+      const ceilY = hint && hintOn ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
       tag.style.transform = `translate(${Math.round(at.x - tag.offsetWidth / 2)}px,${Math.round(Math.min(at.y - tag.offsetHeight - 10, ceilY))}px)`;
     } else tag.classList.remove('on');
 

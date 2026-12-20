@@ -83,11 +83,11 @@
 .mr-style.struck .mr-text { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-soft) }
 
 /* 대기석에 앉아 있을 때(night.ts): 움직일 수 없으니 이동 버튼·걷기 안내는 숨기고 조사·물티슈·일어나기만 남는다 */
-body.seated :is(.tc-jump, .tc-run, .tc-crouch, .tc-base) { display: none !important }
+body.seated :is(.tc-run, .tc-crouch, .tc-base) { display: none !important }
 body.seated .hud-lines .hint { visibility: hidden }
 /* T5-6: 잡힌 동안(night.ts 'caught')에는 일반 조작 전부 숨김. 앉기 전(잡힘 연출 중)에는 조사도 숨기고,
    앉은 뒤의 조사(= 분실물 상자)는 종이 쪽지 버튼으로 바꾼다(STYLE 6절: 어두운 원판 대신 종이 + 아래 두께) */
-body.caught :is(.tc-jump, .tc-run, .tc-crouch, .tc-base) { display: none !important }
+body.caught :is(.tc-run, .tc-crouch, .tc-base) { display: none !important }
 body.caught:not(.seated) .tc-act { display: none !important }
 body.caught.seated .tc-act { width: auto; min-width: 112px; height: 56px; padding: 0 18px; flex-direction: row; gap: 8px; border: 0; border-radius: 6px; font: 800 16px/1 var(--sans);
   color: var(--ink); background: var(--grain), var(--paper); box-shadow: 0 5px 0 #b9ad94, 0 10px 14px -6px rgba(4, 8, 18, .6); filter: brightness(.9) }

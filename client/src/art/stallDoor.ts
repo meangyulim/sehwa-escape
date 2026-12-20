@@ -23,6 +23,11 @@ export function registerDoorRig(spotId: string, apply: (a: number) => void, ajar
   rigs.set(spotId, { apply, ajar, wide, openWide, cur: ajar, tgt: ajar, speed: 0 });
 }
 
+/** T5-55: while I hide inside the cabinet the DOM door leaves (with real see-through vents) stand in for the 3D leaves, which are solid plates seen from 0.1 m */
+const hiders = new Map<string, (on: boolean) => void>();
+export function registerDoorHide(spotId: string, fn: (on: boolean) => void): void { hiders.set(spotId, fn); }
+export function setDoorHidden(spotId: string, on: boolean): void { hiders.get(spotId)?.(on); }
+
 export function setStallDoor(spotId: string, pose: StallPose): void {
   const r = rigs.get(spotId);
   if (!r) return;

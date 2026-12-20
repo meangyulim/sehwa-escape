@@ -60,7 +60,7 @@ const VIEWS: Record<number, View> = {
   5: { x: 15.7, z: 0.2, yaw: 0, pitch: 0.02 },                                           // 계단실 입구
   6: { x: 2.5, z: 0.2, yaw: -Math.PI / 2, pitch: 0.0 },                                  // 긴 복도(가시거리·안개)
   7: { x: 52, z: 1.0, yaw: 0.9, pitch: -0.05 },                                          // 북쪽 창 + 창밖 도로·아파트
-  8: { x: 28.6, z: 5.4, yaw: -Math.PI / 2, pitch: -0.2, on: ['2-3-light', '2-3-board'] }, // 교실 앞 → 켜진 전등·전자칠판·뒷벽 사물함
+  8: { x: 28.6, z: 5.4, yaw: -Math.PI / 2, pitch: -0.2, on: ['2-3-light'] }, // 교실 앞 → 켜진 전등·전자칠판(장식)·뒷벽 사물함
   9: { x: 45.5, z: 0.2, yaw: Math.PI / 2 + 0.1, pitch: 0.0, open: ['2-4-door1', '2-4-door2'] }, // 복도에서 열린 문
 };
 
@@ -98,7 +98,7 @@ function interactNearest(): void {
     if (d < bd) { bd = d; best = o; }
   }
   if (!best) { hud.toast('가까운 사물 없음'); return; }
-  const acts: ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup'];
+  const acts: ObjAction[] = ['open', 'close', 'on', 'off', 'pickup'];
   for (const a of acts) {
     const ns = nextState(best.def.kind, best.state, a);
     if (ns) { world.setObjectState(best.def.id, ns); hud.toast(`${best.def.id}: ${best.state} → ${ns}`); return; }

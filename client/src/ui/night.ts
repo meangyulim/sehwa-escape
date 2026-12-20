@@ -242,6 +242,8 @@ export function createNight(c: NightCtx) {
     }
     setEdgeGlow(c.root, l, r);
   }
+  /** ids just freed (clock s): the interpolated snapshot still says 'caught' for a moment, so the "office N" chip must not count them (T5-55) */
+  const freed = new Map<number, number>();
   function memoStep() {
     const sitting = !!caught && cocoa.isShown;     // 잡힘 연출 중에는 숨기고, 대기석에 앉아 있는 동안은 보인다
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
@@ -253,7 +255,7 @@ export function createNight(c: NightCtx) {
     const names: string[] = [], snap = remote.snapshot;
     for (const p of c.players()) {
       if (p.team !== team() || !p.team) continue;
-      const isCaught = p.id === me ? !!caught : !!snap?.p.some(q => q[0] === p.id && q[4] === STATE_CODE.caught);
+      const isCaught = p.id === me ? !!caught : clock - (freed.get(p.id) ?? -99) > 2 && !!snap?.p.some(q => q[0] === p.id && q[4] === STATE_CODE.caught);
       if (isCaught) names.push(p.name);
     }
     memo.setCaught(names, holdRoom?.name ?? '', holdFloor);
@@ -272,7 +274,7 @@ export function createNight(c: NightCtx) {
   let pendingPlace: Spawn | null = null;     // the move to the office waits until the found-beat has read
   let foundAt = -99;     // clock time the hide spot finished opening on me: the caught cut waits a beat so the line and the light read
   const cocoa = new CocoaWait(
-    { lines: lines.caughtSelf, ready: ui.cocoaReady, leave: ui.cocoaLeave, wait: ui.cocoaWait },
+    { lines: lines.caughtSelf, ready: ui.cocoaReady, leave: ui.cocoaLeave, wait: ui.cocoaWait, waitSolo: (ui as unknown as Record<string, string>)['cocoaWaitSolo'] },
     () => { standPending = true; net.send({ t: 'standUp' }); },
     () => c.audio.play('cocoaChime'),
   );
@@ -344,6 +346,7 @@ export function createNight(c: NightCtx) {
     }
   });
   net.on('rescued', m => {
+    freed.set(m.id, clock); caughtAt = -99;
     if (m.id === me) {
       caught = null; standPending = false;
       puzzle.close();
@@ -451,7 +454,7 @@ export function createNight(c: NightCtx) {
   function ownSteps() {
     const p = player.pos, last = stepAt;
     stepAt = { x: p.x, z: p.z };
-    if (!last || player.hiddenIn || player.crouching || player.airborne) { stepAcc = 0; return; }
+    if (!last || player.hiddenIn || player.crouching) { stepAcc = 0; return; }
     const moved = Math.hypot(p.x - last.x, p.z - last.z);
     if (moved > 2) { stepAcc = 0; return; }       // teleport (server correction, floor change)
     stepAcc += moved;
@@ -466,7 +469,7 @@ export function createNight(c: NightCtx) {
   function crouchCloth() {
     if (player.crouching === wasCrouch) return;
     wasCrouch = player.crouching;
-    if (!player.hiddenIn && !player.airborne) c.audio.sample('fabric', undefined, { db: -10, length: .3 });
+    if (!player.hiddenIn) c.audio.sample('fabric', undefined, { db: -10, length: .3 });
   }
 
   /** A caught teammate within reach, while I stand free in the waiting room. */
@@ -567,7 +570,7 @@ export function createNight(c: NightCtx) {
         c.input.takeThrow(); c.touch.setThrow(throwState());
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
-        if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
+        if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.setSolo(!c.players().some(p => p.id !== me && !!p.team && p.team === team())); cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
@@ -596,12 +599,13 @@ export function createNight(c: NightCtx) {
       }
       const key = player.prompt?.key;
       const claim = puzzle.label(player.prompt, !!player.hiddenIn);
+      c.hint.style.opacity = claim ? '0' : '';     // T5-55: at the puzzle prop the bottom note would cover it
       c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
-        prompt: player.prompt, label: claim, anchor: id => c.world.puzzleSpot(`tag|${id}`), pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
+        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`), pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
       });
-      c.touch.sync(player.stamina, player.crouching, c.audio.volume);
+      c.touch.sync(player.stamina, player.crouching, c.audio.volume, !!player.hiddenIn);
       c.touch.setThrow(throwState());
 
       const ci = remote.chaserInfo;

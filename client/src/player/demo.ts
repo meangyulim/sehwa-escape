@@ -50,9 +50,8 @@ floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(65, fl.y, 6); if (!w
 
 const objs = new LocalObjects(layout.floors);
 const marks = new Map<string, THREE.Mesh>();
-const colorOf = (k: string): number => ({ door: 0xd9a35a, lightSwitch: 0xffee66, hideSpot: 0x55ddaa, faucet: 0x55aaff, smartBoard: 0xcc88ff, chalk: 0xffffff, snack: 0xff8855, elevatorCall: 0xff5566, blind: 0x88aa88, chair: 0x99663a }[k] ?? 0xffffff);
+const colorOf = (k: string): number => ({ door: 0xd9a35a, lightSwitch: 0xffee66, hideSpot: 0x55ddaa, faucet: 0x55aaff, chalk: 0xffffff, snack: 0xff8855, elevatorCall: 0xff5566 }[k] ?? 0xffffff);
 for (const o of world ? [] : fl.objects) {
-  if (o.kind === 'chair') continue;
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial({ color: colorOf(o.kind) }));
   m.position.set(o.pos.x, fl.y + 1.0, o.pos.z); scene.add(m); marks.set(o.id, m);
 }
@@ -80,7 +79,7 @@ let chaser: LocalChaser | null = null;
 const px = params.get('x'), pz = params.get('z');
 const spawn = { floor: floorId, pos: px && pz ? { x: Number(px), z: Number(pz) } : { x: door.pos.x, z: door.pos.z + (door.pos.z < 5 ? -1.2 : 1.2) }, yaw: params.has('yaw') ? Number(params.get('yaw')) : door.pos.z < 5 ? Math.PI : 0 };
 const pc = new PlayerController(layout, camera, input, objs, spawn, {
-  onNoise: (n) => { log.push(`noise ${n.kind}`); chaser?.pushNoise(n); }, onLand: () => log.push('land'), onHide: (s) => log.push(`hide ${s}`),
+  onNoise: (n) => { log.push(`noise ${n.kind}`); chaser?.pushNoise(n); }, onHide: (s) => log.push(`hide ${s}`),
   onResult: (d, a, r) => log.push(`${d.kind}.${a} ${r}`),
   onFloorChange: (id) => { log.push(`floor ${id}`); if (world) { world.setFloor(id); art.setFloorY(world.floorY); } },
 });

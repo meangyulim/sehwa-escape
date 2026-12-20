@@ -17,6 +17,16 @@ const init = initial();
 let tier: Tier = init.tier;
 let locked = init.locked;          // 수동/URL 지정이면 자동 판정하지 않음
 
+/** most pixels drawn per frame (css px x ratio^2). 1080p at ratio 1.0 = 2.07M. A 2560x1440 screen at ratio 1.5 would be 8.3M. */
+const MAX_PIXELS = 2_300_000;
+/** frames closer together than this are skipped: 144 Hz draws at 72, 120 Hz at 60, 60 Hz untouched (T5-55) */
+export const MIN_FRAME_MS = 12;
+/** pixel ratio for a w x h css-px canvas: the tier's cap, then the pixel budget (never below 0.6) */
+export function budgetRatio(dpr: number, cap: number, w: number, h: number): number {
+  const byBudget = Math.sqrt(MAX_PIXELS / Math.max(1, w * h));
+  return Math.max(0.6, Math.min(dpr, cap, byBudget));
+}
+
 export const quality = {
   get tier(): Tier { return tier; },
   set(t: Tier, persist = true): void {

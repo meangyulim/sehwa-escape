@@ -26,7 +26,6 @@ export const SAMPLES = {
   'step-wood-a': S('sfx', 'personal', -4, 1, .44, { range: 12 }),
   'step-wood-b': S('sfx', 'personal', -4, 1, .45, { range: 12 }),
   'step-stair': S('sfx', 'personal', -4, 1, .41, { range: 12 }),
-  'land': S('sfx', 'personal', -4, 1, .56, { range: 6 }),
   'breath': S('sfx', 'personal', -8, 2, 1.04),
   'lantern': S('sfx', 'personal', -4, 1, .48, { range: 7 }),
   // doors, switches, furniture, objects
@@ -35,12 +34,10 @@ export const SAMPLES = {
   'slam': S('sfx', 'personal', -4, 1, .52, { range: 10 }),
   'switch-on': S('sfx', 'personal', -4, 1, .245, { range: 5 }),
   'switch-off': S('sfx', 'personal', -4, 1, .287, { range: 5, early: true }),
-  'blind': S('sfx', 'personal', -8, 2, 1.055, { range: 6 }),
   'tap': S('sfx', 'personal', -4, 1, 4, { range: 8, loop: true }),
   'locker-open': S('sfx', 'personal', -8, 2, .63, { range: 4 }),
   'locker-close': S('sfx', 'personal', -8, 2, .94, { range: 4 }),
   'fabric': S('sfx', 'personal', -8, 2, 1.28, { early: true }),
-  'chair': S('sfx', 'personal', -4, 1, 1.3, { range: 10 }),
   'chalk-hit': S('sfx', 'personal', -4, 1, .75, { range: 8 }),
   'chalk-mark': S('sfx', 'personal', -8, 2, .69, { range: 3 }),
   'snack': S('sfx', 'personal', -8, 2, .87),
@@ -54,7 +51,6 @@ export const SAMPLES = {
   'mug': S('sfx', 'personal', -4, 1, .56),
   // T3-40b (H-28, CC0): own-action one-shots. chalk-throw, dial-tick-1..3, lock-open and wipe wait for the stage-4 signals (sound-test page only)
   'door-locked': S('sfx', 'personal', -4, 1, .5, { range: 4 }),
-  'jump-off': S('sfx', 'personal', -4, 2, .15),
   'chalk-pickup': S('sfx', 'personal', -4, 2, .25),
   'chalk-throw': S('sfx', 'personal', 0, 1, .3),
   'dial-tick-1': S('sfx', 'personal', -4, 2, .1),

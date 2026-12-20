@@ -10,12 +10,12 @@ import { gainAt } from './gameAudio';
 export interface SoundObj { id: string; kind: string; roomId: string; f: FloorId; x: number; z: number }
 
 const HUM_KEY = 'roomhum';
-const HUM_LIGHT = .8, HUM_BOARD = .5;
+const HUM_LIGHT = .8;
 
 export function createAmbience(objs: Iterable<SoundObj>, stateOf: (id: string) => ObjState | undefined) {
   const lamps = new Map<string, SoundObj[]>(), faucets: SoundObj[] = [];
   for (const o of objs) {
-    if (o.kind === 'lightSwitch' || o.kind === 'smartBoard') {
+    if (o.kind === 'lightSwitch') {
       const k = `${o.f}|${o.roomId}`;
       (lamps.get(k) ?? lamps.set(k, []).get(k)!).push(o);
     } else if (o.kind === 'faucet') faucets.push(o);
@@ -25,7 +25,7 @@ export function createAmbience(objs: Iterable<SoundObj>, stateOf: (id: string) =
     /** the listener's floor, room and place; call a few times a second while the round plays */
     update(floor: FloorId, roomId: string, x: number, z: number): void {
       let level = 0;
-      for (const o of lamps.get(`${floor}|${roomId}`) ?? []) if (stateOf(o.id) === 'on') level = Math.max(level, o.kind === 'lightSwitch' ? HUM_LIGHT : HUM_BOARD);
+      for (const o of lamps.get(`${floor}|${roomId}`) ?? []) if (stateOf(o.id) === 'on') level = HUM_LIGHT;
       if (level > 0) engine.setLoop(HUM_KEY, { name: 'fluor', level, fade: .6 });
       else if (humOn) engine.clearLoop(HUM_KEY, .3);
       humOn = level > 0;

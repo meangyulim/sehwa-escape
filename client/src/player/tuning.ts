@@ -4,7 +4,6 @@ export const FEEL = {
   EYE_HIDDEN: 0.85,        // 숨은 눈높이(m)
   GROUND_LERP: 30,         // 계단 경사를 따라 발 높이가 붙는 속도(출렁임 완화)
   EYE_LERP: 14,            // 눈높이 보간 속도
-  GRAVITY: 9.8,            // 점프 중력(점프 시간 = 2*sqrt(2h/g) ≈ 0.6s = PLAYER.JUMP_MIN_S)
   STAMINA_RESUME: 0.25,    // 바닥나면 이 비율까지 차야 다시 달릴 수 있다
   DT_MAX: 0.05,            // 한 프레임 최대 dt (끊김 시 벽 통과 방지)
   STEP: 0.12,              // 충돌 하위 단계 최대 이동량(m) < PLAYER.RADIUS
@@ -17,8 +16,6 @@ export const FEEL = {
   NEAR_ANY: 0.25,          // 이 거리 안(몸 바로 밑)이면 방향 무관. 등 뒤 사물은 고르지 않는다(T5-11)
   DOOR_FIRST_DIST: 1.0,    // 문을 정면으로 보고 이 거리 안이면 문이 먼저(T3-66)
   STRAIGHT_COS: 0.94,      // 다른 사물을 이 정도(약 20°)로 똑바로 보면 문보다 그 사물
-  CHAIR_BIAS: 0.5,        // 의자는 다른 사물보다 후순위(거리에 더함)
-  CHAIR_BUMP: 0.35,        // 달리다 의자에 부딪히는 거리(반지름 + 이 값)
   RUN_NOISE_S: 0.5,        // 달리는 동안 run 소리 간격
   JOY_R: 56,               // 조이스틱 반경(px)
   DEADZONE: 0.12,

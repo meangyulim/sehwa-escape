@@ -1,4 +1,4 @@
-// 1인칭 플레이어. 이동·충돌·스태미나·웅크리기·점프·사물 조작·은신. 판정은 서버 몫이라 여기서는 연출과 요청만 한다(1단계는 LocalObjects 가 서버 역할).
+// 1인칭 플레이어. 이동·충돌·스태미나·웅크리기·사물 조작·은신(점프는 T5-54에서 뺐다). 판정은 서버 몫이라 여기서는 연출과 요청만 한다(1단계는 LocalObjects 가 서버 역할).
 import type * as THREE from 'three';
 import { PLAYER } from '@sehwa/shared/constants';
 import { getFloor, segmentsBlock } from '@sehwa/shared/layout';
@@ -11,10 +11,8 @@ import { FEEL } from './tuning';
 import { HideView, hideProfile } from './hideView';
 
 export interface PlayerHooks {
-  /** 소리가 났다(착지·달리기 발소리 등). 사물 소리는 ObjectSync 쪽이 낸다 */
+  /** 소리가 났다(달리기 발소리). 사물 소리는 ObjectSync 쪽이 낸다 */
   onNoise?(n: { f: FloorId; x: number; z: number; kind: NoiseKind }): void;
-  /** 착지(C2S land 로 보낼 것) */
-  onLand?(): void;
   /** 은신 시작/종료(C2S hide 로 보낼 것). spot=null 이면 나옴 */
   onHide?(spot: string | null): void;
   /** 사물 요청 결과 (cooldown·notAllowed 등 안내용) */
@@ -22,8 +20,6 @@ export interface PlayerHooks {
   onLoot?(kind: 'chalk' | 'stamina'): void;
   /** 조사를 눌렀다(T4-2-1): true 를 돌려주면 퍼즐 종이가 이 입력을 가져간 것이라 사물 조작은 하지 않는다. p = 지금 가리키는 사물(없으면 null) */
   beforeInteract?(p: Prompt | null): boolean;
-  /** 점프로 바닥을 찼다(소리용) */
-  onJump?(): void;
   /** 잠긴 문을 열어 보려 했다(소리용) */
   onLocked?(def: InteractableDef): void;
   /** 계단실에서 층이 바뀌었다(world.setFloor·art.setFloorY 로 화면을 바꾸고, pose 의 f 는 getPose 가 알아서 바뀐다) */
@@ -63,10 +59,9 @@ export class PlayerController {
 
   private terrain: Terrain | null = null;
   private footY: number;                        // 발 높이(월드 절대). 계단·반층에서 층 y 와 다르다
-  private y = 0; private vy = 0;                // 점프 높이(바닥 기준)
   private eye: number = PLAYER.EYE;
   private exhausted = false;
-  private lastJumpAt = -10; private clock = 0;
+  private clock = 0;
   /** T3-70: 은신처가 열리는 1.5초 — 나오기·시선 조작이 잠긴다(밖에서 눈치챌 틈도 없다) */
   hideLocked = false;
   private busyUntil = 0;                        // 먹는 동안 무방비
@@ -101,9 +96,8 @@ export class PlayerController {
   }
 
   /** 카메라(눈) 월드 y — 시험·HUD 용 */
-  camY(): number { return this.footY + this.eye + this.y; }
+  camY(): number { return this.footY + this.eye; }
   get floorId(): FloorId { return this.floor.id; }
-  get airborne(): boolean { return this.y > 0 || this.vy > 0; }
   get busy(): boolean { return this.clock < this.busyUntil; }
 
   /** C2S pose 에 그대로 쓴다 */
@@ -134,7 +128,7 @@ export class PlayerController {
   teleport(floor: FloorId, pos: Vec2): void {
     if (this.hiddenIn) this.leaveHide(false);
     this.hideView.reset();
-    this.crouching = false; this.y = 0; this.vy = 0;
+    this.crouching = false;
     this.setFloor(floor, pos);
     this.footY = this.terrain ? this.terrain.groundAt(pos.x, pos.z, this.floor.y) : this.floor.y;
     this.markInside();
@@ -200,7 +194,7 @@ export class PlayerController {
     this.clock += dt;
     if (this.frozen) {
       this.input.consumeLook(); this.input.takeEdges(); this.running = false;
-      this.integrateJump(dt); this.followGround(dt); this.applyCamera(dt);
+      this.followGround(dt); this.applyCamera(dt);
       return;
     }
     const look = this.input.consumeLook();
@@ -220,15 +214,12 @@ export class PlayerController {
     } else {
       if (this.busy) { this.running = false; }
       else {
-        if (edges.crouch && !this.airborne) this.crouching = !this.crouching;
-        this.tryJump(edges.jump);
+        if (edges.crouch) this.crouching = !this.crouching;
         this.move(dt);
       }
       this.refreshPrompt();
       if (edges.interact && !this.busy) this.interact();
-      this.bumpChairs();
     }
-    this.integrateJump(dt);
     this.followGround(dt);
     this.applyCamera(dt);
   }
@@ -273,26 +264,6 @@ export class PlayerController {
     if (this.inside.size) this.releaseInside();
   }
 
-  // ───────── 점프 ─────────
-  private tryJump(pressed: boolean): void {
-    if (!pressed || this.airborne || this.crouching || this.hiddenIn || this.busy) return;
-    if (this.clock - this.lastJumpAt < PLAYER.JUMP_MIN_S) return;
-    this.lastJumpAt = this.clock;
-    this.vy = Math.sqrt(2 * FEEL.GRAVITY * PLAYER.JUMP_H);
-    this.hooks.onJump?.();
-  }
-
-  private integrateJump(dt: number): void {
-    if (this.vy === 0 && this.y === 0) return;
-    this.vy -= FEEL.GRAVITY * dt;
-    this.y += this.vy * dt;
-    if (this.y <= 0) {
-      this.y = 0; this.vy = 0;
-      this.hooks.onNoise?.({ f: this.floor.id, x: this.pos.x, z: this.pos.z, kind: 'land' });
-      this.hooks.onLand?.();
-    }
-  }
-
   // ───────── 사물 조작 ─────────
   private actionFor(def: InteractableDef): ObjAction | null {
     const st = this.sync.stateOf(def.id);
@@ -317,7 +288,7 @@ export class PlayerController {
       if (o.kind === 'chalk' && this.hasChalk) continue;
       const cos = d > 1e-6 ? (dx * fx + dz * fz) / d : 1;
       if (d > FEEL.NEAR_ANY && cos < FEEL.FACE_COS) continue;
-      const score = d + (o.kind === 'chair' ? FEEL.CHAIR_BIAS : 0);
+      const score = d;
       // 벽·닫힌 문에 가린 사물은 제외(문 자신은 0.25m 앞에서 끊어 문짝에 안 가려지게)
       const k = d > 1e-6 ? Math.max(0, d - 0.25) / d : 0;
       if (d > FEEL.NEAR_ANY && segmentsBlock(o.kind === 'hideSpot' ? this.floorSight : this.sight, this.pos, { x: this.pos.x + dx * k, z: this.pos.z + dz * k })) continue;
@@ -335,7 +306,7 @@ export class PlayerController {
       if (score >= bestScore) continue;
       best = p; bestScore = score;
     }
-    // 문 옆 벽 사물(블라인드·스위치)이 문 조사를 가로채지 않게. 그 사물을 똑바로 보면 그 사물.
+    // 문 옆 벽 사물(스위치)이 문 조사를 가로채지 않게. 그 사물을 똑바로 보면 그 사물.
     if (door) best = straight ?? door;
     this.prompt = best;
   }
@@ -365,18 +336,6 @@ export class PlayerController {
     return at(Math.max(0, lo - 0.25));
   }
 
-  /** 달리다 의자에 부딪히면 넘어진다(P-13). 걷기·웅크리기는 닿아도 괜찮다 */
-  private bumpChairs(): void {
-    if (!this.running) return;
-    for (const o of this.objs) {
-      if (o.kind !== 'chair') continue;
-      if (Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) > PLAYER.RADIUS + FEEL.CHAIR_BUMP) continue;
-      if (this.sync.stateOf(o.id) !== 'upright') continue;
-      const r = this.sync.request(o, 'push', this.pos, { run: true, crouch: false });
-      this.hooks.onResult?.(o, 'push', r);
-    }
-  }
-
   // ───────── 은신 ─────────
   private enterHide(def: InteractableDef): void {
     const from = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, yaw: this.yaw, pitch: this.pitch };
@@ -401,7 +360,7 @@ export class PlayerController {
     this.eye += (target - this.eye) * Math.min(1, FEEL.EYE_LERP * dt);
     this.camera.rotation.order = 'YXZ';
     this.hideView.step(dt, this.yaw);
-    const c = this.hideView.pose({ x: this.pos.x, y: this.footY + this.eye + this.y, z: this.pos.z, yaw: this.yaw, pitch: this.pitch }, this.footY, this.y);
+    const c = this.hideView.pose({ x: this.pos.x, y: this.footY + this.eye, z: this.pos.z, yaw: this.yaw, pitch: this.pitch }, this.footY, 0);
     this.camera.position.set(c.x, c.y, c.z);
     this.camera.rotation.set(c.pitch, c.yaw, 0);
   }

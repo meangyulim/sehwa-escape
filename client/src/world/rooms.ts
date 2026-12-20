@@ -9,7 +9,7 @@ import { PAL } from '../art/palette';
 import { box, rbox, paint, at, textTexture, Batch } from '../art/geo';
 import * as P from '../art/props';
 import { wcRoom, slidingWindow } from '../art/prefabs';
-import { registerDoorRig, registerStallDoor } from '../art/stallDoor';
+import { registerDoorHide, registerDoorRig, registerStallDoor } from '../art/stallDoor';
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
@@ -141,6 +141,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
     });
     ch.innerGroup.add(cab);
     registerDoorRig(hs[1].id, (a) => { for (const l of leaves) l.g.rotation.y = -l.side * a; }, 0, P.CAB_LEAF.WIDE);
+    registerDoorHide(hs[1].id, (on) => { for (const l of leaves) l.g.visible = !on; });
   }
 
   // 천장 형광등(꺼짐) + 켜졌을 때 보이는 발광 막대
@@ -193,7 +194,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   }
 }
 
-/** 책상·의자 InstancedMesh(상세 hi / 저폴리 lo). 의자 id `${room}-chair${i+1}` 가 쓰러지면 행렬을 바꾼다 */
+/** 책상·의자 InstancedMesh(상세 hi / 저폴리 lo). 의자는 장식(T5-54, 사물 아님) */
 function seatInstances(ctx: FloorCtx, ch: Chunk, r: RoomLayout, seats: ReturnType<typeof classroomSeats>): void {
   const g = getSeatGeos();
   const M = ctx.art.materials;
@@ -220,29 +221,15 @@ function seatInstances(ctx: FloorCtx, ch: Chunk, r: RoomLayout, seats: ReturnTyp
       new THREE.Vector3(s.chair.x + SEAT.CHAIR_BACK, ctx.Y(0.75), s.desk.z + SEAT.DESK_W / 2)));
     ctx.blobs.push({ x: s.desk.x + 0.12, z: s.desk.z, sx: 1.0, sz: 0.9 });
   });
-  const setChair = (i: number, fallen: boolean) => {
-    const c = chairBase[i]!;
-    if (fallen) {
-      // 등받이 쪽(+x)으로 쓰러져 바닥에 누운 의자
-      q.setFromEuler(e.set(0, c.yaw + 0.5 * (i % 2 ? 1 : -1), -Math.PI / 2, 'YZX'));
-      m.compose(new THREE.Vector3(c.x + 0.32, ctx.FY + 0.215, c.z), q, s1);
-    } else {
-      q.setFromEuler(e.set(0, c.yaw, 0, 'XYZ'));
-      m.compose(new THREE.Vector3(c.x, ctx.FY, c.z), q, s1);
-    }
+  // 의자는 장식(T5-54): 넘어뜨리기를 뺐다. 충돌은 위 책상+의자 상자 그대로
+  chairBase.forEach((c, i) => {
+    q.setFromEuler(e.set(0, c.yaw, 0, 'XYZ'));
+    m.compose(new THREE.Vector3(c.x, ctx.FY, c.z), q, s1);
     cHi.setMatrixAt(i, m); cLo.setMatrixAt(i, m);
-    cHi.instanceMatrix.needsUpdate = true; cLo.instanceMatrix.needsUpdate = true;
-  };
-  for (let i = 0; i < n; i++) setChair(i, false);
+  });
   for (const im of [dHi, cHi, dLo, cLo]) { im.computeBoundingSphere(); im.instanceMatrix.needsUpdate = true; }
   ch.hi.add(dHi, cHi);
   ch.lo.add(dLo, cLo);
-  seats.forEach((_, i) => {
-    ctx.setters.set(`${r.id}-chair${i + 1}`, (s) => {
-      setChair(i, s === 'fallen');
-      cHi.computeBoundingSphere(); cLo.computeBoundingSphere();
-    });
-  });
 }
 
 /** 일반 방(이름 없는 방·교권보호 상담실 등): 최소한의 가구 */

@@ -1,5 +1,5 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱, 오른쪽 빈 곳 = 한 손가락 드래그 시점,
-// 오른쪽 아래 = 조사·점프·달리기(토글)·웅크리기(토글). 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
+// 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
 import { breathe, unlockHudAudio } from './hudAudio';
 import './theme.css';
@@ -11,7 +11,7 @@ if (query.get('mode') === 'player' && query.get('world') === '1') {
   void import('./offlineMap').then(({ mountOfflineMap }) => mountOfflineMap());
 }
 
-export interface UiLines { interact: string; run: string; crouch: string; stand: string; jump: string; stamina: string; act: Record<string, string> }
+export interface UiLines { interact: string; run: string; crouch: string; stand: string; stamina: string; act: Record<string, string> }
 
 const CSS = `
 .tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
@@ -25,9 +25,10 @@ const CSS = `
 .tc-btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(4,8,18,.62),0 3px 6px -3px rgba(4,8,18,.7)}
 .tc-btn.on{background:rgba(255,200,120,.24);border-color:#ffc878;color:#ffc878}
 .tc-btn.dim{opacity:.5}
+/* 숨어 있는 동안 못 쓰는 버튼(달리기·웅크리기, T5-54): 50% + 눌리지 않음(손가락은 아래 시점 영역으로) */
+.tc-btn.off{opacity:.5;pointer-events:none}
 .tc-act{--i:var(--i-hand);right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:92px;height:92px;font-size:14px;border-color:rgba(255,200,120,.8)}
 .tc-act::before{width:34px;height:34px}
-.tc-jump{--i:var(--i-jump);right:134px;bottom:28px;width:68px;height:68px}
 .tc-run{--i:var(--i-run);right:30px;bottom:134px;width:68px;height:68px}
 .tc-crouch{--i:var(--i-crouch);right:116px;bottom:116px;width:68px;height:68px}
 /* 손에 든 것 = 분필을 들고 있을 때만 생기는 던지기 버튼(GDD 4-1). 흰 분필 그림, 찬 색(호박색 없음). 흐림 = 숨었거나 잡혀 있어 지금은 못 던짐 */
@@ -43,7 +44,6 @@ const CSS = `
 export class TouchControls {
   private readonly root = document.createElement('div');
   private readonly bAct = btn('tc-act');
-  private readonly bJump = btn('tc-jump');
   private readonly bRun = btn('tc-run');
   private readonly bCrouch = btn('tc-crouch');
   private readonly bThrow = btn('tc-throw');
@@ -58,11 +58,11 @@ export class TouchControls {
     this.base.className = 'tc-base'; this.base.append(this.knob); this.knob.className = 'tc-knob'; zl.append(this.base);
     window.addEventListener('pointerdown', unlockHudAudio, { once:true });
     window.addEventListener('keydown', unlockHudAudio, { once:true });
-    this.bAct.textContent = lines.interact; this.bJump.textContent = lines.jump; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? '';
-    this.root.append(this.blur, zl, zr, this.bAct, this.bJump, this.bRun, this.bCrouch, this.bThrow);
+    this.bAct.textContent = lines.interact; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? '';
+    this.root.append(this.blur, zl, zr, this.bAct, this.bRun, this.bCrouch, this.bThrow);
     parent.append(this.root);
     this.bindJoystick(zl); this.bindLook(zr);
-    tap(this.bAct, () => input.pressInteract()); tap(this.bJump, () => input.pressJump()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow());
+    tap(this.bAct, () => input.pressInteract()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow());
     tap(this.bRun, () => { input.runLatched = !input.runLatched; });
     this.setPrompt(null);
   }
@@ -90,14 +90,15 @@ export class TouchControls {
     this.bAct.textContent = label; this.bAct.classList.remove('dim');
     this.bAct.animate([{ transform:'scale(1)' }, { transform:'scale(1.3)' }, { transform:'scale(1)' }], { duration:700, iterations:2 });
   }
-  /** 매 프레임: 스태미나(0..1), 웅크림, 달리기 토글 상태 */
-  sync(stamina: number, crouching: boolean, volume = 1): void {
+  /** 매 프레임: 스태미나(0..1), 웅크림, 달리기 토글 상태. hidden = 숨어 있는 동안 달리기·웅크리기를 흐리게(STYLE 6절 50%) */
+  sync(stamina: number, crouching: boolean, volume = 1, hidden = false): void {
     const effort = Math.max(0, 1 - stamina / .4);
     this.blur.style.opacity = effort.toFixed(2);
     if (effort > 0) breathe(effort, volume);
     this.bCrouch.textContent = crouching ? this.lines.stand : this.lines.crouch;
     this.bCrouch.classList.toggle('on', crouching);
     this.bRun.classList.toggle('on', this.input.runLatched);
+    this.bRun.classList.toggle('off', hidden); this.bCrouch.classList.toggle('off', hidden);
   }
   dispose(): void { this.root.remove(); }
 

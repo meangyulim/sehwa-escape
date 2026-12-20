@@ -6,7 +6,9 @@ import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
-import { actOf, createArt } from '../art';
+import { actOf, createArt, quality } from '../art';
+import { MIN_FRAME_MS } from '../art/quality';
+import { createPerf } from './perf';
 import { GameAudio } from '../audio/gameAudio';
 import { createAmbience } from '../audio/ambience';
 import { actMusic } from '../audio/scenes';
@@ -48,7 +50,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const team = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(68,1,.04,180);
-  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   const canvas = renderer.domElement;
   root.classList.add('lobby','dismissed');     // dismissed = HUD hidden until the night opens
   root.insertAdjacentHTML('beforeend', `<div class="tag team"><b></b></div>
@@ -57,6 +59,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       <div class="paper tape hint" role="status"></div></div>`);
   root.prepend(canvas);
   const art = createArt(renderer, scene, camera);
+  const perf = createPerf(root, renderer, signal);     // T5-55: GPU note + ?perf readout
+  net.on('snap', () => perf.snap(performance.now()));
   // The class is on the 5th floor from the first second (the cut is in the start classroom).
   const spawn = welcome.pos && welcome.pos.f === START_FLOOR ? welcome.pos
     : { f: START_FLOOR, ...firstClassroomCenter(), yaw: Math.PI / 2 };
@@ -114,7 +118,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('obj', m => change(m.id,m.state));
   net.on('objs', m => m.s.forEach(([id,s])=>change(id,s)));
 
-  // ---------- sounds that follow the server (docs/SOUND.md): obj = light switch, tap, snack; noise = doors, blinds, chairs, chalk, lift, failed puzzles ----------
+  // ---------- sounds that follow the server (docs/SOUND.md): obj = light switch, tap, snack; noise = doors, chalk, lift, failed puzzles ----------
   const objAt = new Map<string,{ id:string; kind:string; roomId:string; f:FloorId; x:number; z:number }>();
   for (const f of layout.floors) for (const o of f.objects) objAt.set(o.id,{ id:o.id, kind:o.kind, roomId:o.roomId, f:f.id, x:o.pos.x, z:o.pos.z });
   // lit-room hum and running taps follow the object states and the listener a few times a second (audio/ambience.ts)
@@ -126,8 +130,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const at = { x:o.x, z:o.z };
     if (o.kind === 'lightSwitch') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
     else if (o.kind === 'snack' && m.state === 'taken') audio.sample('snack');
-    else if (o.kind === 'smartBoard') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
-    if (o.kind === 'faucet' || o.kind === 'lightSwitch' || o.kind === 'smartBoard') ambienceTick();
+    if (o.kind === 'faucet' || o.kind === 'lightSwitch') ambienceTick();
   });
   net.on('noise', m => {
     if (m.f !== player.floorId) return;
@@ -135,12 +138,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     switch (m.kind) {
       case 'door': audio.sample('slide', at); break;
       case 'doorSlam': audio.sample('rail', at); audio.sample('slam', at, { delay:.8 }); break;
-      case 'blind': audio.sample('blind', at); break;
-      case 'chair': audio.sample('chair', at); break;
       case 'chalk': audio.sample('chalk-hit', at); break;
       case 'elevator': audio.sample('ding', at); break;
       case 'puzzleFail': audio.sample('drum', at); break;
-      case 'land': if (Math.hypot(m.x - player.pos.x, m.z - player.pos.z) > .6) audio.sample('land', at); break;
       default: break;
     }
   });
@@ -163,8 +163,8 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     renderer.forceContextLoss();
   }, { once:true });
   const player: PlayerController = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
-    onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); }, onLand: () => { net.send({t:'land'}); audio.sample('land'); },
-    onJump: () => audio.sample('jump-off'), beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
+    onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); },
+    beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
     onLocked: def => audio.sample('door-locked', { x:def.pos.x, z:def.pos.z }),
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); ambience.reset(); }
   });
@@ -228,12 +228,16 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   art.compile().then(warmed,warmed);
   setTimeout(warmed,10000);
 
+  let sampleFrom = 0;
   let prev = performance.now(), time = 0, preset = '', ambienceAcc = 0;
   function frame(now:number) {
-    const dt = Math.min(.1,(now-prev)/1000);
-    prev = now;
     if (signal.aborted) return;
     requestAnimationFrame(frame);
+    if (now - prev < MIN_FRAME_MS) return;     // T5-55: 144 Hz screens draw every other frame (dt keeps growing meanwhile)
+    const dt = Math.min(.1,(now-prev)/1000);
+    prev = now;
+    perf.frame(now);
+    if (!flow.ended && !flow.paused && !after.active && warm) { sampleFrom ||= now; quality.sample(dt*1000, now - sampleFrom); }
     if (flow.ended) {     // after the end only the morning cut draws (finale.ts); the rest is paper over black
       if (morning.active && warm) { time += dt; morning.tick(dt,now); world.update(dt,time,camera.position); art.frame(dt,time); }
       return;

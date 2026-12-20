@@ -13,6 +13,8 @@ import { ui, label, type RoundNet } from './session';
 import './finale.css';
 
 const E = lines.ending;
+/** the title's "(n/N)" counts the boxes actually drawn on the sheet (T5-55) */
+const titled = (n: number, total: number) => E.checklistTitle.replace(/\d+\s*\/\s*\d+/, `${n}/${total}`);
 /** 'cocoaMark' is not in data/lines.json yet (asked of the 총괄): until then only the ✓ is drawn */
 const COCOA = (E as { cocoaMark?: string }).cocoaMark ?? '';
 const STEP_MS = 330;            // between two ✓ on the result sheet
@@ -128,14 +130,15 @@ export function createFinale(o: FinaleOpts) {
     const mates = o.players().filter(p => p.team === o.team());
     const paper = el('div', 'paper fin-paper fin-small');
     const blk = block(o.team(), mates, status.escapedRank);
-    paper.append(el('h3', 'fin-title', E.checklistTitle), blk.el);
+    const title = el('h3', 'fin-title', titled(0, blk.count));
+    paper.append(title, blk.el);
     l.append(paper);
     const tier = E[tierOf(notesOf(status), o.notesMax)];
     const chaser = el('p', 'fin-line chaser'), students = el('p', 'fin-line students');
     l.append(chaser, students);
     let i = 0;
     const next = () => {
-      if (i < blk.count) { blk.check(i++); penSound(audio); later(B5_STEP_MS, next); return; }
+      if (i < blk.count) { blk.check(i++); title.textContent = titled(i, blk.count); penSound(audio); later(B5_STEP_MS, next); return; }
       later(700, () => { chaser.textContent = tier.chaser; chaser.classList.add('show'); });
       later(3000, () => { students.textContent = tier.students; students.classList.add('show'); });
       later(3000 + 2500, () => { if (!resultsShown) o.afterDoor?.(); });
@@ -177,14 +180,16 @@ export function createFinale(o: FinaleOpts) {
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
-    paper.append(el('h3', 'fin-title', E.checklistTitle), grid, last);
+    const total = blocks.reduce((n, b) => n + b.count, 0) + 1;
+    const title = el('h3', 'fin-title', titled(0, total));
+    paper.append(title, grid, last);
     l.append(paper);
     const queue: Array<() => void> = [];
     for (const b of blocks) for (let i = 0; i < b.count; i++) queue.push(() => b.check(i));
     let k = 0;
     const next = () => {
-      if (k < queue.length) { queue[k++]!(); penSound(audio); later(STEP_MS, next); return; }
-      later(900, () => { lastBox.append(checkMark(true)); penSound(audio); });
+      if (k < queue.length) { queue[k++]!(); title.textContent = titled(k, total); penSound(audio); later(STEP_MS, next); return; }
+      later(900, () => { lastBox.append(checkMark(true)); title.textContent = titled(total, total); penSound(audio); });
       later(900 + 4200, epilogue);
     };
     later(1400, next);
