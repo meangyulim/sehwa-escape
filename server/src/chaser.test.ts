@@ -540,7 +540,8 @@ describe('chaser — 수색 중 한 곳 열기 (T3-69 ②)', () => {
     expect(events.map((x) => x.e).filter((e) => e.t === 'caught')).toEqual([{ t: 'caught', id: 3, line: 'foundHide' }]);
     const immune = [gone, hiddenP(2, '2-4-h1', 10, near1)].map((p) => ({ ...p, immune: true }));
     const r = run(lostIn24(), 200, { players: immune, onTick: (s) => s.mode === 'PATROL' });
-    expect(opens(r.events, 'end')[0]?.e).toMatchObject({ found: NO_TARGET });
+    expect(r.events.some((x) => x.e.t === 'caught')).toBe(false);          // 무적 학생 곁이면 열기 전에 떠난다(T5-56). 열었어도 없는 것으로
+    for (const x of opens(r.events, 'end')) expect(x.e).toMatchObject({ found: NO_TARGET });
   });
 
   it('쫓던 학생이 그 은신처에 있으면 그 학생을 데려간다', () => {
@@ -563,12 +564,64 @@ describe('chaser — 무적·포기 대상의 소리', () => {
   });
   it('무적·포기 대상이 낸 소리(by)는 듣지 않고, 다른 학생의 소리는 듣는다', () => {
     const noise = (by: number): ChaserNoise => ({ floor: F, pos: { x: 52, z: 0 }, kind: 'run', by });
-    const pl = [P(1, 52, 0, { immune: true }), P(2, 53, 0), P(3, 54, 0)];
+    const pl = [P(1, 20, 0, { immune: true }), P(2, 53, 0), P(3, 54, 0)];   // 무적 학생은 멀리(곁의 소리는 아래 T5-56)
     expect(step1(s0, { players: pl, noises: [noise(1)] }).state.mode).toBe('PATROL');
     const ignoring = { ...s0, ignore: { 2: 100 } };
     expect(step1(ignoring, { players: pl, noises: [noise(2)] }).state.mode).toBe('PATROL');
     expect(step1(s0, { players: pl, noises: [noise(3)] }).state.mode).toBe('SUSPECT');
     expect(step1(s0, { players: pl, noises: [{ floor: F, pos: { x: 52, z: 0 }, kind: 'run' }] }).state.mode).toBe('SUSPECT');
+  });
+});
+
+describe('chaser — 풀려난 직후 무적 학생 곁을 떠난다(T5-56)', () => {
+  const R = CHASER.GRACE_AWAY_R;
+  const me = P(1, 40, 0, { immune: true });
+  const goTo = (s: ChaserState) => s.tasks.find((q) => q.k === 'go') as Extract<ChaserState['tasks'][number], { k: 'go' }> | undefined;
+
+  it('곁(3m)에서 둘러보던(SUSPECT) 교무부장님은 반경 바깥으로 걸어가고, 무적 RESCUE_GRACE_S 가 끝나도 바로 잡지 않는다', () => {
+    const s0 = { ...createChaser(F, { x: 43, z: 0 }, 1, Math.PI), mode: 'SUSPECT' as const, suspectAt: { floor: F, pos: { x: 40.5, z: 0 } }, tasks: [{ k: 'look' as const, left: 3 }] };
+    const first = step1(s0, { players: [me] }).state;
+    expect(first.mode).toBe('PATROL');
+    expect(Math.hypot(goTo(first)!.to.pos.x - me.pos.x, goTo(first)!.to.pos.z - me.pos.z)).toBeGreaterThanOrEqual(R);
+    const grace = run(s0, Math.round(CHASER.RESCUE_GRACE_S / DT), { players: [me] });
+    expect(grace.events.some((x) => x.e.t === 'caught')).toBe(false);
+    expect(grace.s.mode).not.toBe('CHASE');
+    expect(Math.hypot(grace.s.pos.x - me.pos.x, grace.s.pos.z - me.pos.z)).toBeGreaterThan(R * 0.75);
+    const after = run(grace.s, 10, { players: [{ ...me, immune: false }] });   // 무적이 끝난 뒤 1초
+    expect(after.events.some((x) => x.e.t === 'caught')).toBe(false);
+  });
+
+  it('멀리서 무적 학생 곁으로 가려던 걸음은 반경 바깥 다른 곳으로 바꾼다. 곁이 아닌 순찰·무적 아닌 학생이면 그대로', () => {
+    const toward = { ...createChaser(F, { x: 60, z: 0 }, 1, 0), tasks: [{ k: 'go' as const, to: { floor: F, pos: { x: 41, z: 0 } }, fast: false, path: null }] };
+    const r = step1(toward, { players: [me] }).state;
+    const to = goTo(r)!.to.pos;
+    expect(Math.hypot(to.x - me.pos.x, to.z - me.pos.z)).toBeGreaterThanOrEqual(R);
+    expect(to.x).toBeGreaterThan(me.pos.x);                                    // 교무부장님 쪽(+X)으로
+    expect(goTo(step1(toward, { players: [{ ...me, immune: false, pos: { x: 40, z: 0 } }] }).state)!.to.pos).toEqual({ x: 41, z: 0 });
+    const away = { ...toward, tasks: [{ k: 'go' as const, to: { floor: F, pos: { x: 70, z: 0 } }, fast: false, path: null }] };
+    expect(goTo(step1(away, { players: [me] }).state)!.to.pos).toEqual({ x: 70, z: 0 });
+  });
+
+  it('곁(R 안)에서 그 학생 너머로 가려던 걸음(스쳐 지나감)은 교무부장님 쪽으로 바꾼다', () => {
+    const past = { ...createChaser(F, { x: 48, z: 0 }, 1, Math.PI), tasks: [{ k: 'go' as const, to: { floor: F, pos: { x: 40 - R - 3, z: 0 } }, fast: false, path: null }] };
+    const to = goTo(step1(past, { players: [me] }).state)!.to.pos;
+    expect(to.x).toBeGreaterThan(me.pos.x + R - 0.01);
+    const far = { ...past, pos: { x: 40 + R + 4, z: 0 } };                // 반경 밖에서는 그대로
+    expect(goTo(step1(far, { players: [me] }).state)!.to.pos).toEqual({ x: 40 - R - 3, z: 0 });
+  });
+
+  it('다른 학생을 쫓는 중이면 끊지 않는다', () => {
+    const s0 = createChaser(F, { x: 43, z: 0 }, 1, Math.PI);
+    const r = step1(s0, { players: [me, P(2, 37, 0)] }).state;
+    expect(r).toMatchObject({ mode: 'CHASE', target: 2 });
+  });
+
+  it('무적 학생 곁의 소리는 다른 학생 것도 듣지 않는다(곁에서 기다리지 않게), 반경 밖은 듣는다', () => {
+    const s0 = createChaser(F, { x: 60, z: 0 }, 1, 0);                // +X를 본다. 소리는 뒤쪽
+    const pl = [P(1, 52, 0, { immune: true }), P(3, 53, 0)];
+    expect(step1(s0, { players: pl, noises: [{ floor: F, pos: { x: 53, z: 0 }, kind: 'run', by: 3 }] }).state.mode).not.toBe('SUSPECT');
+    const far = [P(1, 52 - R - 1, 0, { immune: true }), P(3, 53, 0)];
+    expect(step1(s0, { players: far, noises: [{ floor: F, pos: { x: 53, z: 0 }, kind: 'run', by: 3 }] }).state.mode).toBe('SUSPECT');
   });
 });
 

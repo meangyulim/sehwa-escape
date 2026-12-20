@@ -274,8 +274,8 @@ describe('tint spare (T5-34, GDD 4-2 다음 판 규칙)', () => {
     ticks(1);
     expect(a!.c.last('roster')!.players.find((x) => x.id === a!.id)!.style).toBe(HOOD | EARRING | STYLE_WIPED);
     chaserAt(t.room, a!.id); ticks(CHASER.RESCUE_GRACE_S * 10 - 5);
-    expect(p.state).toBe('free');                    // 무적
-    ticks(30);
+    expect(p.state).toBe('free');                    // 무적(교무부장님은 곁을 떠난다, T5-56)
+    ticks(6); chaserAt(t.room, a!.id); ticks(30);
     expect(p.state).toBe('caught');                  // 틴트가 없으니 교무실
     expect(p.spares).toBe(1);
   });

@@ -29,6 +29,9 @@
 // 층간 추격(T3-2): 놓친 대상이 계단으로 바로 위·아래층에 갔으면 놓친 지점(계단 근처)에 도착한 뒤 계단을 따라 그 층 계단실로 가서 수색한다.
 // 방송 유인(T3-2): input.broadcast 층으로 빠르게(CHASE 속도) 가서 LURE_STAY_S 동안 그 층을 순찰한다. 가는 동안 소리는 듣지 않지만 눈에 띈 학생은 쫓는다.
 // 보조 순찰자(T3-2, role 'helper'): 보지만 쫓지도 잡지도 듣지도 않는다. 학생을 보면 event call → 서버가 다음 틱 교무부장님 input.calls 로 넘긴다.
+// 풀려난 직후 무적(T5-56, players[].immune = RESCUE_GRACE_S): 쫓지도 잡지도 그 학생의 소리를 듣지도 않고, 곁을 떠난다 —
+//  쫓는 중이 아니면 무적 학생에게서 CHASER.GRACE_AWAY_R 안에 서 있거나 가려던 곳이 그 안이면 그 반대쪽 바깥 순찰 지점으로 간다(leaveGrace).
+//  그 반경 안의 소리(다른 학생 것도)는 듣지 않는다 — 곁에서 기다리다 무적이 끝나자마자 잡지 않게.
 // 교무부장님은 점프하지 않는다 — 이동은 2D 길찾기 그래프(layout.nav)만 따른다.
 // 가구(T3-52, layout.furniture): 그래프 경로 중 가구를 가로지르는 구간은 furniture.ts detour 가 돌아가는 길로 바꾸고,
 //  윗면 1.2m 이상 가구는 시선·잡기를 가린다(낮은 가구 너머는 보인다).
@@ -53,7 +56,7 @@ export interface ChaserOpen { id: number; spot: string; why: HideOpenWhy; f: Flo
 export interface ChaserPlayer {
   id: number; floor: FloorId; pos: Vec2; state: PState;
   run?: boolean; crouch?: boolean;
-  immune?: boolean;          // 구출 직후 무적(RESCUE_GRACE_S) — 쫓지도 잡지도 않는다
+  immune?: boolean;          // 풀려난 직후 무적(RESCUE_GRACE_S) — 쫓지도 잡지도 듣지도 않고 곁을 떠난다(GRACE_AWAY_R, T5-56)
   hide?: string;             // 숨은 은신처 id(state hidden 일 때, T3-69)
   hideAt?: number;           // 그 은신처에 들어간 시각(아무 시계, 클수록 늦게 들어옴) — 수색 열기에서 '가장 늦게 들어온 학생'
   style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋마다 이 학생에 대한 시야 거리 +STYLE.SIGHT(T5-34)
@@ -518,10 +521,15 @@ function heardDing(s: ChaserState, inp: ChaserInput): boolean {
   return (inp.noises ?? []).some((q) => q.kind === 'elevator' && q.floor === s.floor && !deaf(s, inp, q.by) && dist(s.pos, q.pos) <= NOISE_RADIUS.elevator);
 }
 
+/** 무적 학생(풀려난 직후) 곁 GRACE_AWAY_R 안의 지점인가(T5-56): 그곳의 소리·부름은 듣지 않는다 */
+function nearGrace(inp: ChaserInput, floor: FloorId, pos: Vec2): boolean {
+  return inp.players.some((p) => p.immune && p.floor === floor && (p.state === 'free' || p.state === 'hidden') && dist(p.pos, pos) < CHASER.GRACE_AWAY_R - EPS);
+}
+
 function heard(s: ChaserState, inp: ChaserInput): PathPoint | null {
   let best: PathPoint | null = null, bestD = Infinity;
   const consider = (floor: FloorId, pos: Vec2, radius: number) => {
-    if (floor !== s.floor) return;
+    if (floor !== s.floor || nearGrace(inp, floor, pos)) return;
     const d = dist(s.pos, pos);
     if (d <= radius && d < bestD) { best = { floor, pos }; bestD = d; }
   };
@@ -579,10 +587,11 @@ function startLure(s: ChaserState, layout: Layout, floor: FloorId, ev: ChaserEve
   s.leaving = null;   // 떠나던 층으로 불려도 그 층 학생을 다시 본다(T3-10 ③)
 }
 
-/** 보조 순찰자가 부른 지점 중 가장 가까운 곳(같은 층 우선, 다른 층은 층 차이로 멀게) */
-function nearestCall(s: ChaserState, calls: readonly PathPoint[]): PathPoint | null {
+/** 보조 순찰자가 부른 지점 중 가장 가까운 곳(같은 층 우선, 다른 층은 층 차이로 멀게). 무적 학생 곁은 뺀다(T5-56) */
+function nearestCall(s: ChaserState, inp: ChaserInput): PathPoint | null {
   let best: PathPoint | null = null, bestD = Infinity;
-  for (const c of calls) {
+  for (const c of inp.calls ?? []) {
+    if (nearGrace(inp, c.floor, c.pos)) continue;
     const d = dist(s.pos, c.pos) + Math.abs(FLOOR_INDEX[c.floor] - FLOOR_INDEX[s.floor]) * WORLD.L;
     if (d < bestD) { best = c; bestD = d; }
   }
@@ -641,6 +650,36 @@ function floorTurn(s: ChaserState, inp: ChaserInput): void {
   const doors = s.own.filter((id) => !s.ownStuck.includes(id)).map((id) => idx.objs.get(id)).filter((o): o is InteractableDef => !!o && fl.objects.includes(o))
     .sort((a, b) => dist(a.pos, s.pos) - dist(b.pos, s.pos));
   s.tasks = [...doors.flatMap((o): ChaserTask[] => [...closeTasks(idx, fl.id, o), { k: 'shut', id: o.id }]), { ...go(q, false), hop: true }];
+}
+
+/**
+ * 풀려난 직후 무적 학생 곁을 떠난다(T5-56, GDD 4절 '풀려남'): 포기(ignore)처럼 그 학생을 두고 다른 곳으로.
+ * main 이 쫓는 중(CHASE·멈칫)·은신처 열기·방송 층으로 가는 중·층 옮기는 중이 아니고, 같은 층 무적 학생에게서
+ * GRACE_AWAY_R 안으로 가려 하거나(걷기 목적지), 그 안에 있으면서 걷지 않거나(둘러보기·되돌리기) 그 학생 너머로 가려 하면(곁을 스침) →
+ * PATROL 로 그 학생들보다 교무부장님 쪽에 가까운, 반경 바깥 복도 순찰 지점으로 걸어간다(없으면 방 안, 그다음 반경 바깥 아무 곳, 그것도 없으면 가장 먼 곳).
+ */
+function leaveGrace(s: ChaserState, inp: ChaserInput, idx: LayoutIndex): void {
+  if (s.role !== 'main' || s.mode === 'CHASE' || s.spot || s.open || (s.lure && s.lure.until === null) || s.tasks.some((q) => q.k === 'go' && q.hop)) return;
+  const near = inp.players.filter((p) => p.immune && p.floor === s.floor && (p.state === 'free' || p.state === 'hidden'));
+  if (!near.length) return;
+  const R = CHASER.GRACE_AWAY_R;
+  const gap = (q: Vec2) => Math.min(...near.map((p) => dist(q, p.pos)));
+  const goes = s.tasks.filter((q): q is Extract<ChaserTask, { k: 'go' }> => q.k === 'go' && q.to.floor === s.floor);
+  // 곁(R 안)에 있으면서 걷지 않거나 그 학생 쪽 너머로 가려 함(곁을 스쳐 지나감) / 가려던 곳이 곁
+  const past = (q: Vec2) => near.some((p) => dist(s.pos, p.pos) < R - EPS && dist(q, p.pos) < dist(q, s.pos));
+  const onlyPast = !goes.some((q) => gap(q.to.pos) < R - EPS) && !(goes.length === 0 && gap(s.pos) < R - EPS);
+  if (onlyPast && !goes.some((q) => past(q.to.pos))) return;
+  const pts = idx.patrol.get(s.floor) ?? [];
+  const fl = getFloor(inp.layout, s.floor);
+  const out = pts.filter((q) => gap(q.pos) >= R);
+  const mine = out.filter((q) => near.every((p) => dist(q.pos, s.pos) < dist(q.pos, p.pos)));
+  const hall = mine.filter((q) => !q.dy && !roomAt(fl, q.pos));   // 복도 우선: 방(문 사슬)으로 들어가 문을 여닫으며 맴돌지 않게
+  const pick = hall.length ? hall : mine.length ? mine : out;
+  let to = pick[Math.floor(rand(s) * pick.length)];
+  if (!to) for (const q of pts) if (!to || gap(q.pos) > gap(to.pos)) to = q;
+  if (!to || (onlyPast && past(to.pos))) return;   // 스쳐 가는 것뿐인데 다른 길도 스치면 그대로(매 틱 다시 고르지 않게)
+  enterPatrol(s);
+  s.tasks = [go(to, false)];
 }
 
 /** 할 일이 비었을 때 다음 계획 */
@@ -994,7 +1033,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   //    다른 층으로 옮겨 가는 중(hop)에도 듣지 않는다 — 떠나는 층의 소리에 붙잡혀 제자리걸음하지 않게
   //    은신처를 열러 가거나 여는 중(T3-69)에도 듣지 않는다
   if (s.mode !== 'CHASE' && !s.open && !(s.lure && s.lure.until === null) && !s.tasks.some((q) => q.k === 'go' && q.hop)) {
-    const n = heard(s, inp) ?? nearestCall(s, inp.calls ?? []);
+    const n = heard(s, inp) ?? nearestCall(s, inp);
     const same = n && s.mode === 'SUSPECT' && s.suspectAt && dist(s.suspectAt.pos, n.pos) <= CHASER.SAME_SPOT;
     if (n && !same) {
       if (s.mode !== 'SUSPECT') ev.push({ t: 'say', key: 'suspect' });
@@ -1011,6 +1050,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   checkOpen(s, ev);
   floorTurn(s, inp);
   if (!s.door && s.tasks.length === 0 && !s.open) plan(s, inp.layout, inp.players);
+  leaveGrace(s, inp, idx);   // 풀려난 직후 무적 학생 곁에서 기다리지 않는다(T5-56)
   runTasks(s, inp, objs, ev);
   if (s.open && s.open.left === null && !s.door && s.tasks.length === 0) startOpen(s, idx, ev);
 
