@@ -387,9 +387,10 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 결과: 명령 실행 없이 `tools/out/t553/` 캡처 39장 전체를 검수해 `docs/reviews/2026-12-20-t553-rehearsal.md`에 신규 13건(높음 2·보통 5·낮음 6)과 QA 겹침 2건(`같음`)을 기록함.
 주요 높음 발견: `a-locker-3-2.png` 교실 뒤 사물함 벽 너머 옆 반 `분필 줍기` 꼬리표·손 버튼 관통, `h-hall-m45-hall-m45-hall-h1-1hidden.png` `무대 커튼 뒤` 은신 시야 70% 이상 차단. 그 외 구출 직후 `교무실 1명` 잔류(`m1-after-rescue-B`), 3-1 자물쇠 꼬리표 미표시, `0before` 9장 암막 중 입력 통과, 5층 3학년 교실 `2학년 시간표` 오표기 등 확인.
 
-## H-43 [Antigravity Neon] 패치 라 글 (T5-54·T5-55) — 상태: 대기(T5-54·T5-55 결과 줄이 생기면)
+## H-43 [Antigravity Neon] 패치 라 글 (T5-54·T5-55) — 상태: 완료
 명령은 실행하지 않는다. 파일 읽기·쓰기만.
 읽기: `docs/TASKS.md`의 T5-54·T5-55 항목과 결과 줄(지울 키·새 키 목록), `docs/STORY.md` 1절(말투), `docs/COLLAB.md` 4-2절.
 할 일: ① 결과 줄에 적힌 안 쓰게 된 키만 `data/lines.json`에서 지운다. ② 새 키를 결과 줄의 이름 그대로 만들고 글을 쓴다(혼자하기에서 잡혔을 때 줄 — 친구가 없으니 구하러 온다는 말 없이 코코아를 다 마시면 일어난다는 뜻, 그래픽 안내 줄 — 짧게). ③ 혼자하기 잡힘 쪽지 안에서 안내 존댓말과 학생 속마음 반말이 이어 붙어 어색한 곳을 다듬는다(검수 docs/reviews/2026-12-20-t553-rehearsal.md 의 s-solo 줄).
 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
-결과:
+결과: 명령 실행 없이 `data/lines.json`에서 안 쓰게 된 6키(`ui.jump`, `ui.act.blind.lower/raise`, `ui.act.smartBoard.on/off`, `ui.act.chair.push`)만 삭제하고, 새 3키(`ui.cocoaWaitSolo`는 존댓말·반말 혼용을 피해 명사형 `"코코아 다 마시면 일어나기 ({s}초)"`, `ui.perf.software`·`ui.perf.integrated`는 짧은 그래픽 안내 1줄)를 추가함(타 키·순서 미변경, JSON 문법 확인).
+새 한글 글자: `픽`, `브`, `꿔` — 총괄에서 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts` 실행 필요.

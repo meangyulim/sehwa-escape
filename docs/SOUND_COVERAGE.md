@@ -22,14 +22,14 @@
 | 웅크려 걷기 | night.ts:272 `player.crouching`이면 걸음 취소 | 무음 | 구현됨(의도: 웅크리면 조용) |
 | 웅크리기·일어서기 토글 | player/controller.ts:135 edges.crouch, 소리 호출 없음 | 없음 | 구현됨 (T3-40a: night.ts crouchCloth, fabric 0.3초 -10 dB, 은신·공중 제외) |
 | 점프 이륙 | controller.ts:136 tryJump, 호출 없음 | 없음 | **소재 필요** (N2, 선택) |
-| 점프 착지 (본인) | ui/game.ts:152 onLand → 서버 land + `audio.sample('land')` | land | 구현됨 |
-| 점프 착지 (남) | game.ts:129 noise `land`, 0.6m 안은 본인 것이라 생략 | land (6m) | 구현됨 |
+| 점프 착지 (본인) | ui/game.ts:152 onLand → 서버 land + `audio.sample('land')` | land | 삭제(T5-54, 동작을 뺌) |
+| 점프 착지 (남) | game.ts:129 noise `land`, 0.6m 안은 본인 것이라 생략 | land (6m) | 삭제(T5-54, 동작을 뺌) |
 | 다른 학생 발소리 | ui/remote.ts:116 달릴 때만 12m 안 | step-* (−4 dB, 거리 감쇠·좌우) | 구현됨 (걷기는 SOUND.md대로 생략) |
 | 다른 학생 거리별 | game audio `gainAt`, spatial(): 거리 제곱 감쇠 + 먹먹함 + 좌우 | | 구현됨 |
 | 다른 층 학생 발소리 | noise·remote 모두 같은 층만 | 없음 | 구현됨(SOUND.md 2: 층 넘어는 구두만 예외) |
 | 숨참·지침 | ui/touchControls.ts:71 → ui/hudAudio.ts `breathe` | breath | 구현됨 |
 | 은신 들어가기·나오기 | game.ts:132-139 hideSound | 천 `fabric`, 사물함·화장실 칸은 `locker-open`+`locker-close` 0.7초 뒤 | 구현됨 |
-| 달리다 문·의자에 부딪힘 | controller.ts:255 interact push → 서버 noise | chair / rail+slam | 구현됨 |
+| 달리다 문에 부딪힘(의자는 T5-54에서 뺌) | controller.ts:255 interact push → 서버 noise | chair / rail+slam | 구현됨 |
 | 간식 먹기 2초 | game.ts:109 obj snack taken | snack | 구현됨 |
 
 ## 2. 사물 조작 (shared/interactables.ts의 kind 10개 전부)
@@ -44,11 +44,11 @@ noise 종류 `NoiseKind` 11개 중 소리를 낸 것은 game.ts:121-130 한 곳.
 | lightSwitch 켜기·끄기 | obj game.ts:108 (본인·남·교무부장님 모두) | switch-on / switch-off (5m) | 구현됨 |
 | 켜진 방의 형광등 상시음 | 신호 없음(켜진 스위치 상태를 소리로 쓰는 곳 없음) | 없음. fluor는 낮 컷에서만(scenes.ts dayCut) | 구현됨 (T3-40a: audio/ambience.ts, 내가 선 방의 전등 on이면 fluor 반복 .8, 방마다 하나) |
 | hideSpot | 위 1절 | | 구현됨 |
-| blind 내리기·올리기 | noise `blind` game.ts:124 | blind (6m) | 구현됨 |
+| blind 내리기·올리기 | noise `blind` game.ts:124 | blind (6m) | 삭제(T5-54, 동작을 뺌) |
 | faucet 틀기·잠그기 | obj game.ts:110-116 | tap 반복(8m), 잠그면 0.2초에 감쇠, 층을 옮기면 stopTaps | 구현됨. T3-40a: ambience.ts가 0.25초마다 거리·층으로 음량 갱신(가까워지면 커지고 멀면 멎음) |
 | faucet 20초 자동 잠김 | 서버가 obj off를 보냄 | 같은 경로 | 구현됨 |
 | smartBoard 켜기 | noise `smartBoard`는 game.ts:121 default로 버림, obj에도 처리 없음 | 없음 (스위치 딸깍도 없음) | 구현됨 (T3-40a: switch-on/off 한 번 + 같은 방 fluor 반복 .5, 켜 둔 동안) |
-| chair 넘어뜨리기 | noise `chair` game.ts:125 | chair (10m) | 구현됨 |
+| chair 넘어뜨리기 | noise `chair` game.ts:125 | chair (10m) | 삭제(T5-54, 동작을 뺌) |
 | chalk 줍기 | 본인 loot (controller.ts:244 hooks.onLoot), 소리 없음 | 없음 | **소재 필요** (N3) |
 | chalk 던지기(날아감) | C2S throw, 소리 호출 없음 | 없음 | **소재 필요** (N4) |
 | chalk 떨어짐 | noise `chalk` game.ts:126 | chalk-hit (8m) | 구현됨 |
