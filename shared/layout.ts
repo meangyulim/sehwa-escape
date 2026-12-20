@@ -452,7 +452,8 @@ export function classroomSeats(rect: Rect): Seat[] {
 }
 
 const NO_LIGHT = new Set(['exit', 'locked', 'elevator']);
-const BLIND_ROOMS = new Set(['classroom', 'lab', 'music', 'art', 'computer', 'edutech', 'office', 'library', 'study']);
+/** 복도 쪽에 창이 있는 방 종류(창 엿보기, T1-3). 블라인드 사물은 T5-54에서 뺐다 — 창은 늘 트여 있고 웅크리면 창턱에 가린다 */
+const WINDOW_ROOMS = new Set(['classroom', 'lab', 'music', 'art', 'computer', 'edutech', 'office', 'library', 'study']);
 const FAUCET_ROOMS = new Set(['wc', 'lab']);
 
 /** 문이 놓인 벽에서 방 안쪽을 향하는 단위 벡터 */
@@ -468,6 +469,11 @@ function corridorWall(r: RoomLayout): { z: number; dir: Vec2 } | null {
   if (!r.annex && !r.deadEnd && Math.abs(r.rect.z0 - Z_SOUTH_WALL) < EPS) return { z: Z_SOUTH_WALL, dir: { x: 0, z: 1 } };
   if (Math.abs(r.rect.z1 - Z_NORTH_WALL) < EPS && r.rect.z0 < Z_NORTH_WALL) return { z: Z_NORTH_WALL, dir: { x: 0, z: -1 } };
   return null;
+}
+
+/** 복도 쪽 창이 있는 방인가(교무부장님 창 엿보기, T1-3·T5-54). 창 z 는 복도 쪽 벽 */
+export function hasCorridorWindow(r: RoomLayout): boolean {
+  return WINDOW_ROOMS.has(r.type) && corridorWall(r) !== null;
 }
 
 /** 복도 쪽 벽 위에서 문들과 가장 먼 x (후보: 폭의 0.5·0.3·0.7 지점) */
@@ -515,10 +521,6 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
       const p = { x: d0.pos.x + along.x * LAYOUT.SWITCH_OFF + n.x * IN, z: d0.pos.z + along.z * LAYOUT.SWITCH_OFF + n.z * IN };
       put(`${r.id}-light`, 'lightSwitch', r.id, inside(p), n);
     }
-    // 블라인드: 복도 쪽 창(문에서 가장 먼 지점)
-    if (cw && BLIND_ROOMS.has(r.type)) {
-      put(`${r.id}-blind`, 'blind', r.id, { x: wallSpotAwayFromDoors(r, cw.z), z: cw.z + cw.dir.z * IN }, cw.dir);
-    }
     // 수도꼭지: 북쪽 줄 화장실은 세면대(서쪽 벽, 가운데 볼) 앞. 그 밖(실험실 등)은 첫 문이 있는 벽에서 문과 먼 쪽
     if (r.type === 'wc' && cw && cw.dir.z < 0) {
       put(`${r.id}-faucet`, 'faucet', r.id, inside({ x: x0 + LAYOUT.WC_SINK_DX, z: cw.z - LAYOUT.WC_SINK_DZ }), { x: 1, z: 0 });
@@ -527,12 +529,10 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
       const x = n.z !== 0 ? wallSpotAwayFromDoors(r, d0.pos.z) : d0.pos.x;
       put(`${r.id}-faucet`, 'faucet', r.id, inside({ x: x + n.x * 0.5, z: d0.pos.z + n.z * 0.5 }), n);
     }
-    // 교실: 전자칠판·분필(앞벽 x0), 의자(좌석)
+    // 교실: 분필(앞벽 x0). 전자칠판·의자는 장식(T5-54)
     if (r.type === 'classroom') {
       const cz = (z0 + z1) / 2, front = { x: 1, z: 0 };
-      put(`${r.id}-board`, 'smartBoard', r.id, inside({ x: x0 + IN, z: cz + LAYOUT.SMARTBOARD_DZ }), front);
       put(`${r.id}-chalk`, 'chalk', r.id, { x: x0 + IN + 0.05, z: cz + LAYOUT.CHALK_DZ }, front);
-      classroomSeats(r.rect).forEach((s, i) => put(`${r.id}-chair${i + 1}`, 'chair', r.id, s.chair, { x: -1, z: 0 }));
     }
     // 매점: 간식 SNACK_COUNT개, 안쪽 벽을 따라
     if (r.type === 'store') {

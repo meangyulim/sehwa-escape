@@ -44,11 +44,10 @@ export interface Door { roomId: string; pos: Vec2; isExit: boolean; width?: numb
 export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number }
 
 // ---- 사물 상호작용 (GDD 4-1, P-13). 종류별 효과는 shared/interactables.ts 의 OBJ 표 ----
-export type InteractableKind = 'door' | 'lightSwitch' | 'hideSpot' | 'blind' | 'faucet' | 'smartBoard'
-  | 'chair' | 'chalk' | 'snack' | 'elevatorCall';
-export type ObjState = 'closed' | 'open' | 'locked' | 'off' | 'on' | 'up' | 'down' | 'upright' | 'fallen'
-  | 'present' | 'taken' | 'idle';
-export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'lower' | 'raise' | 'push' | 'pickup' | 'eat' | 'press';
+// T5-54: 의자(넘어뜨리기)·블라인드·전자칠판은 사물이 아니다 — 교실 의자·창 블라인드·칠판은 월드 장식으로만 남는다
+export type InteractableKind = 'door' | 'lightSwitch' | 'hideSpot' | 'faucet' | 'chalk' | 'snack' | 'elevatorCall';
+export type ObjState = 'closed' | 'open' | 'locked' | 'off' | 'on' | 'present' | 'taken' | 'idle';
+export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'pickup' | 'eat' | 'press';
 /** 배치된 사물 하나. id 는 건물 전체에서 유일. roomId 는 방 id, 복도에 붙은 사물(서쪽 연결문)은 'corridor'. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
  *  dir: 사물이 보는 방향의 단위 벡터 — 벽 사물(문·스위치·블라인드·전자칠판·분필)은 벽에서 방 안쪽,
  *  엘리베이터 호출 버튼은 벽에서 복도 쪽, 의자는 앉은 학생이 보는 쪽(칠판). 문의 문짝은 dir 에 수직, 폭 WORLD.DOOR_W. */

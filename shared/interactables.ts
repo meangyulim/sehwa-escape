@@ -1,28 +1,23 @@
-// 사물 상호작용 효과표 (GDD 4-1, P-13, 점프 착지 Q-1, 엘리베이터 호출 Q-2).
+// 사물 상호작용 효과표 (GDD 4-1, P-13, 엘리베이터 호출 Q-2). 점프·의자 넘어뜨리기·블라인드·전자칠판은 T5-54에서 뺐다.
 // 서버 판정과 클라 연출이 같은 표를 읽는다. 사물 배치는 shared/layout.ts(buildLayout → FloorLayout.objects).
 // ★ 표시는 GDD 값, '임시'는 GDD에 없어 정한 값(1단계 시험 후 조정).
 import { CHASER, WORLD } from './constants';
 import type { FloorLayout, InteractableDef, InteractableKind, ObjAction, ObjState, Segment } from './types';
 
 /** 소리 종류. S2C noise 의 kind. */
-export type NoiseKind = 'run' | 'puzzleFail' | 'land' | 'door' | 'doorSlam' | 'blind' | 'faucet' | 'smartBoard'
-  | 'chair' | 'chalk' | 'elevator';
+export type NoiseKind = 'run' | 'puzzleFail' | 'door' | 'doorSlam' | 'faucet' | 'chalk' | 'elevator';
 
 /** 소리 종류별 교무부장님 청각 반경(m). */
 export const NOISE_RADIUS: Record<NoiseKind, number> = {
   run: CHASER.HEAR_RUN,          // 달리기 발소리 ★
   puzzleFail: CHASER.HEAR_FAIL,  // 퍼즐 실패음 ★
-  land: 6,                       // 점프 착지 ★ (Q-1)
   door: 4,                       // 보통 걸음으로 문 여닫기 (임시)
   doorSlam: 10,                  // 달리다 문 '드르륵 쾅' ★
-  blind: 3,                      // 블라인드 (임시)
   faucet: 8,                     // 물소리 ★ (틀어 둔 동안 계속)
-  smartBoard: 8,                 // 전자칠판 대기음 (임시, 켜 둔 동안 계속)
-  chair: 10,                     // 의자 넘어지는 '쿵' ★
   chalk: 8,                      // 던진 분필 '톡' ★
   elevator: 20,                  // 엘리베이터 '딩' ★
 };
-/** 계속 나는 소리(물소리·대기음)를 서버가 noise 로 다시 보내는 간격 */
+/** 계속 나는 소리(물소리)를 서버가 noise 로 다시 보내는 간격 */
 export const NOISE_LOOP_S = 2;
 
 export type LootKind = 'chalk' | 'stamina';
@@ -60,23 +55,9 @@ export const OBJ: Record<InteractableKind, KindSpec> = {
     noise: null, cooldownS: 0.5, cooldownScope: 'object', trace: true, chaserReverts: true, lightWhen: 'on',
   },
   hideSpot: { initial: 'idle', actions: {}, noise: null, hide: true, cooldownS: 0, cooldownScope: 'object' },
-  // 내리면 창으로 방 안을 들여다보지 못한다(교무부장님 '창 엿보기' 차단, T1-3). 2D 벽은 이미 불투명이라 sightWalls 에는 넣지 않는다
-  blind: {
-    initial: 'up', actions: { lower: ['up', 'down'], raise: ['down', 'up'] },
-    noise: 'blind', quietCrouch: true, blocksSightWhen: ['down'], cooldownS: 1, cooldownScope: 'object',
-  },
   faucet: {
     initial: 'off', actions: { on: ['off', 'on'], off: ['on', 'off'] },
     noise: 'faucet', loopNoise: true, revertS: 20 /* ★ */, cooldownS: 1, cooldownScope: 'object', trace: true, chaserReverts: true,
-  },
-  smartBoard: {
-    initial: 'off', actions: { on: ['off', 'on'], off: ['on', 'off'] },
-    noise: 'smartBoard', loopNoise: true, cooldownS: 1, cooldownScope: 'object', trace: true, chaserReverts: true, lightWhen: 'on',
-  },
-  // 넘어뜨리기. 달리다 부딪혀도 넘어진다 — 클라가 충돌을 감지해 interact push 를 보낸다
-  chair: {
-    initial: 'upright', actions: { push: ['upright', 'fallen'] },
-    noise: 'chair', revertS: 30 /* ★ */, cooldownS: 0, cooldownScope: 'object',
   },
   chalk: { initial: 'present', actions: { pickup: ['present', 'taken'] }, noise: null, loot: 'chalk', cooldownS: 0, cooldownScope: 'object' },
   snack: { initial: 'present', actions: { eat: ['present', 'taken'] }, noise: null, loot: 'stamina', cooldownS: 0, cooldownScope: 'object' },
@@ -99,7 +80,7 @@ export function actionNoise(kind: InteractableKind, mods: { run: boolean; crouch
   return s.noise;
 }
 
-/** 이 사물이 지금 흔적인가 (열린 문·켜진 불·틀어진 물·켜진 전자칠판) */
+/** 이 사물이 지금 흔적인가 (열린 문·켜진 불·틀어진 물) */
 export function isTrace(def: InteractableDef, state: ObjState): boolean {
   return !!OBJ[def.kind].trace && state !== def.state;
 }

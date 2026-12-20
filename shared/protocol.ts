@@ -51,7 +51,7 @@ export type C2S =
   | { t: 'useExit' }
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
-  | { t: 'land' }                                                                  // 점프 착지 → 서버가 최근 pose 위치에서 noise land. 점프 자체는 서버에 보내지 않는다
+  | { t: 'land' }                                                                  // 옛 점프 착지(T5-54에서 점프를 뺐다). 옛 클라 호환으로 받기만 하고 무시한다
   // teams·mode(T3-20) = 대기(lobby) 중에만: teams arg = 조 수(4~RULES.MAX_TEAMS, 범위 밖은 가까운 값) — 없어진 조의 학생은 미정(0)으로,
   //   mode arg = 'shared'|'separate'. 바뀌면 모두에게 S setup + roster. lobby 밖이거나 arg 가 틀리면 error notAllowed.
   // difficulty(T3-28) = 대기(lobby) 중에만: arg = 'easy'|'normal'|'hard'(constants DIFFICULTY). 바뀌면 모두에게 S setup. 일시정지 중에도 안 된다

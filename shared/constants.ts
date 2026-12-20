@@ -17,7 +17,7 @@ export const LAYOUT = {
   // 사물 자동 배치(T1-1a). 앞=칠판=방의 서쪽 벽(x0).
   OBJ_INSET: 0.15,                     // 벽에 붙는 사물(스위치·블라인드·전자칠판)이 벽에서 방 안쪽으로 떨어진 거리
   SWITCH_OFF: 0.6,                     // 전등 스위치: 문 중심에서 벽을 따라 떨어진 거리
-  SMARTBOARD_DZ: 2.75, CHALK_DZ: -1.0, // 교실 앞벽 중심 z에서 전자칠판·분필의 z 오프셋
+  SMARTBOARD_DZ: 2.75, CHALK_DZ: -1.0, // 교실 앞벽 중심 z에서 전자칠판(장식, T5-54)·분필의 z 오프셋
   SNACK_COUNT: 3,                      // 매점 간식 수량(방 전체 한정) ★
   // 화장실 수도꼭지(T1-1b): client/src/art/prefabs.ts wcRoom 의 가운데 세면기 자리에 맞춘다.
   //  세면대는 서쪽 벽(x0)을 따라 놓이고, 가운데 볼은 복도 벽에서 1.35(가림벽)+0.4+3.1/2 = 3.3m 안쪽.
@@ -38,8 +38,6 @@ export const SEAT = {
 export const NET ={ TICK_HZ: 10, POSE_HZ: 10, TEAM_HZ: 2, INTERP_MS: 100, PORT: 8787 } as const;
 export const PLAYER = {
   WALK: 2.2, RUN: 4.2, CROUCH: 1.1, RADIUS: 0.3, EYE: 1.5, STAMINA_S: 6, STAMINA_REGEN_S: 10,
-  JUMP_H: 0.45,                        // 낮은 점프(Q-1). 서버는 위치 검증에 넣지 않고 착지 소리만 처리
-  JUMP_MIN_S: 0.6,                     // 착지 이벤트 최소 간격(서버가 이보다 잦은 land 는 버린다)
   REACH: 1.6,                          // 사물 조작 거리(서버 판정)
   THROW_RANGE: 8,                      // 분필 던지기 최대 거리 ★
   EAT_S: 2,                            // 간식 먹는 동안 무방비 ★

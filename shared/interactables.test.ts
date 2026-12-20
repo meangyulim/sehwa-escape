@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
 import { SEAT, WORLD } from './constants';
-import { OBJ, actionNoise, isTrace, nextState, sightWalls } from './interactables';
+import { NOISE_RADIUS, OBJ, actionNoise, isTrace, nextState, sightWalls } from './interactables';
 import { buildLayout, classroomSeats, getFloor, getRoom, segmentsBlock } from './layout';
 import type { BuildingDef, InteractableDef, ObjState } from './types';
 
@@ -57,15 +57,18 @@ describe('object placement', () => {
     }
   });
 
-  it('every 3F classroom: 24 chairs, smart board, chalk, blind, light switch', () => {
+  it('every 3F classroom: chalk and light switch; chairs, blinds and the smart board are decoration only (T5-54)', () => {
     const f3 = getFloor(layout, '3F');
     const classes = f3.rooms.filter((r) => r.type === 'classroom');
     expect(classes.length).toBeGreaterThanOrEqual(10);
     for (const r of classes) {
       const kinds = f3.objects.filter((o) => o.roomId === r.id).map((o) => o.kind);
-      expect(kinds.filter((k) => k === 'chair'), r.id).toHaveLength(24);
-      for (const k of ['smartBoard', 'chalk', 'blind', 'lightSwitch'] as const) expect(kinds.filter((q) => q === k), `${r.id} ${k}`).toHaveLength(1);
+      for (const k of ['chalk', 'lightSwitch'] as const) expect(kinds.filter((q) => q === k), `${r.id} ${k}`).toHaveLength(1);
     }
+    const gone = new Set(['chair', 'blind', 'smartBoard']);
+    for (const f of layout.floors) for (const o of f.objects) expect(gone.has(o.kind as string), o.id).toBe(false);
+    for (const k of ['chair', 'blind', 'smartBoard']) expect(Object.keys(OBJ)).not.toContain(k);
+    for (const k of ['land', 'chair', 'blind', 'smartBoard']) expect(Object.keys(NOISE_RADIUS)).not.toContain(k);
   });
 
   it('wc and lab get a faucet, the store gets SNACK_COUNT snacks', () => {
@@ -179,7 +182,7 @@ describe('closed doors block sight', () => {
     expect(segmentsBlock(sightWalls(f3, closed), from, to)).toBe(true);
     expect(segmentsBlock(sightWalls(f3, closed), to, from)).toBe(true);
   });
-  it('blinds and other objects never add sight walls', () => {
+  it('objects other than doors never add sight walls', () => {
     const open = new Map(f3.objects.filter((o) => o.kind === 'door').map((o) => [o.id, 'open' as ObjState]));
     expect(sightWalls(f3, (id) => open.get(id)).length).toBe(f3.walls.length);
   });
@@ -194,12 +197,11 @@ describe('effect table', () => {
     expect(actionNoise('door', { run: true, crouch: false })).toBe('doorSlam');
     expect(actionNoise('door', { run: false, crouch: false })).toBe('door');
   });
-  it('traces: open door / light on / faucet on count, fallen chair does not', () => {
+  it('traces: open door / light on / faucet on count, a snack taken does not', () => {
     const d = { id: 'x', kind: 'door', roomId: 'r', pos: { x: 0, z: 0 }, dir: { x: 0, z: 1 }, state: 'closed' } as InteractableDef;
     expect(isTrace(d, 'open')).toBe(true);
     expect(isTrace(d, 'closed')).toBe(false);
-    expect(isTrace({ ...d, kind: 'chair', state: 'upright' }, 'fallen')).toBe(false);
+    expect(isTrace({ ...d, kind: 'snack', state: 'present' }, 'taken')).toBe(false);
     expect(OBJ.faucet.revertS).toBe(20);
-    expect(OBJ.chair.revertS).toBe(30);
   });
 });
