@@ -150,11 +150,14 @@ try {
         room.place(pb, { f: HOLD.floor, x: cx, z: cz, yaw: 0 }, 'spawn', Date.now());
         await sleep(1500);
         const dist = +Math.hypot(pb.x - pa.x, pb.z - pa.z).toFixed(1);
-        const h = await handInfo(S2);
+        // a cross-floor teleport (pb was on another floor) needs the floor load + first snap before the hand can show: poll up to 8 s
+        const t0 = Date.now(); let h = await handInfo(S2);
+        while (!(h && h.on) && Date.now() - t0 < 8000) { await sleep(200); h = await handInfo(S2); }
+        const handAfterS = +((Date.now() - t0) / 1000 + 1.5).toFixed(1);
         const where = await S2.evaluate('(() => { var p = window.__sehwa.player; return { f: p.floorId, x: +p.pos.x.toFixed(1), z: +p.pos.z.toFixed(1), room: window.__sehwa.world.roomAt(p.pos.x, p.pos.z).id }; })()');
         let freed: number | null = null;
         if (h && h.on) { await press(S2, h); freed = await freeAfter(8); await rel(S2); }
-        farRows.push({ corner: [+cx.toFixed(1), +cz.toFixed(1)], distFromCaughtM: dist, clientAt: where, serverPb: { x: pb.x, z: pb.z, state: pb.state }, hand: !!(h && h.on), freedAfterS: freed, aState: pa.state });
+        farRows.push({ corner: [+cx.toFixed(1), +cz.toFixed(1)], distFromCaughtM: dist, clientAt: where, serverPb: { x: pb.x, z: pb.z, state: pb.state }, hand: !!(h && h.on), handAfterS, freedAfterS: freed, aState: pa.state });
         sayRow('farRescue', farRows[farRows.length - 1]);
         if (pa.state !== 'caught') { room.catchPlayer(pa, Date.now()); await sleep(1200); }
       }
