@@ -276,7 +276,6 @@ class Bot {
     else { this.x += dx / d * speed; this.z += dz / d * speed; this.yaw = Math.atan2(-dx, -dz); }
     send(this.ws, { t: 'pose', f: this.f, x: this.x, z: this.z, yaw: this.yaw, run: this.run ? 1 : 0, crouch: 0 });
     if (arrived) s.then?.();
-    if (Math.random() < 0.005) send(this.ws, { t: 'land' });
   }
 }
 

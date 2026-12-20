@@ -13,9 +13,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type T = { id: string; kind: string; pos: { x: number; z: number }; dir: { x: number; z: number }; room: string };
 // name, floor, kind, room type, id suffix ('' = any)
 const wants: [string, string, string, string, string][] = [
-  ['door', '5F', 'door', 'classroom', ''], ['chair', '5F', 'chair', 'classroom', ''],
+  ['door', '5F', 'door', 'classroom', ''], ['chalk', '5F', 'chalk', 'classroom', ''],
   ['podium', '5F', 'hideSpot', 'classroom', '-h1'], ['cabinet', '5F', 'hideSpot', 'classroom', '-h2'],
-  ['board', '5F', 'smartBoard', 'classroom', ''], ['elevator', '5F', 'elevatorCall', '', ''],
+  ['elevator', '5F', 'elevatorCall', '', ''],
   ['piano', '4F', '*', 'music', ''],
 ];
 const vps = [['phone', 812, 375], ['tablet', 1024, 768]] as const;
