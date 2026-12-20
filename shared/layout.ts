@@ -316,6 +316,17 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     if (last) r.doors.push({ roomId: r.id, pos: { x: A, z: 0 }, isExit: false });   // 본관 복도 서쪽 끝
     if (r.type === 'exit') r.doors.push({ roomId: r.id, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: Z_SOUTH_BACK }, isExit: true });
   });
+  // T5-57: 문·벽 없는 서쪽 현관(별동 가운데 출입구 홀): 양옆 방과 잇는 문을 넓은 트임으로 바꾼다(문짝 없음)
+  annexRooms.forEach((r, i) => {
+    if (r.type !== 'exit' || !fd.south.find((q) => q.id === r.id)?.openFront) return;
+    for (const nb of [annexRooms[i - 1], annexRooms[i + 1]]) {
+      if (!nb) continue;
+      for (const room of [r, nb]) for (const d of room.doors) {
+        if (d.isExit || d.pos.z !== (Z_SOUTH_WALL + Z_SOUTH_BACK) / 2) continue;
+        if (Math.abs(d.pos.x - r.rect.x0) < EPS || Math.abs(d.pos.x - r.rect.x1) < EPS) { d.width = Z_SOUTH_BACK - Z_SOUTH_WALL - 2; d.open = true; }
+      }
+    }
+  });
   for (const r of mainRooms) {
     const w = r.rect.x1 - r.rect.x0;
     const fracs = fd.south.find((q) => q.id === r.id)?.doorFrac ?? (w < LAYOUT.SMALL_ROOM_W ? [0.5] : LAYOUT.DOOR_FRAC);
@@ -393,7 +404,7 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     const { x0, x1, z0 } = r.rect;
     walls.push(...hLineWithGaps(z0, x0, x1, stairC.filter((c) => c > x0 && c < x1).map(openGap)));
     walls.push(...hLineWithGaps(Z_SOUTH_BACK, x0, x1, r.doors.filter((d) => d.isExit).map((d) => ({ c: d.pos.x, w: dw }))));
-    const vGaps = (x: number) => r.doors.filter((d) => !d.isExit && Math.abs(d.pos.x - x) < EPS).map((d) => ({ c: d.pos.z, w: dw }));
+    const vGaps = (x: number) => r.doors.filter((d) => !d.isExit && Math.abs(d.pos.x - x) < EPS).map((d) => ({ c: d.pos.z, w: d.width ?? dw }));
     walls.push(...vLineWithGaps(x0, z0, Z_SOUTH_BACK, vGaps(x0)));
     if (i === annexRooms.length - 1) walls.push(...vLineWithGaps(x1, z0, Z_SOUTH_BACK, vGaps(x1)));
   });
@@ -506,6 +517,7 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
 
     // 문: 출입구 홀(exit)의 복도 쪽은 트인 공간이라 문을 두지 않는다. 이웃 방과 같이 쓰는 문은 한 번만
     if (r.type !== 'exit' && r.type !== 'elevator') doors.forEach((d, i) => {
+      if (d.open) return;   // T5-57: 문짝 없는 트임
       const key = `${d.pos.x.toFixed(3)}|${d.pos.z.toFixed(3)}`;
       if (seenDoor.has(key)) return;
       seenDoor.add(key);

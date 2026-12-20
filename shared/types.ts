@@ -39,7 +39,7 @@ export interface BuildingDef {
 }
 
 /** width: 이 문만 다른 폭(m, T5-21b). 없으면 WORLD.DOOR_W */
-export interface Door { roomId: string; pos: Vec2; isExit: boolean; width?: number }
+export interface Door { roomId: string; pos: Vec2; isExit: boolean; width?: number; /** T5-57: 문짝 없는 넓은 트임(서쪽 현관 옆벽). width 만큼 벽이 비고 문 사물이 없다 */ open?: boolean }
 /** capacity = 이 은신처에 같이 숨을 수 있는 인원(BuildingDef.hideCapacity, 기본 1). 조가 달라도 같이 숨는다 */
 export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number }
 

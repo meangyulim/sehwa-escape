@@ -45,7 +45,9 @@ export const PLAYER = {
 // 사물·소리 효과 수치(소리 반경·쿨다운·되돌림 시간)는 shared/interactables.ts 의 OBJ·NOISE_RADIUS 표에 있다.
 export const CHASER = {
   WALK: 2.0, CHASE: 4.4, FOV_DEG: 70, SIGHT: 14, HEAR_RUN: 12, HEAR_FAIL: 20,
-  CATCH_DIST: 1.2, SEARCH_S: 8, MAX_CHASE_SAME_S: 20, RESCUE_GRACE_S: 5,
+  CATCH_DIST: 1.2, SEARCH_S: 8, MAX_CHASE_SAME_S: 20,
+  RESCUE_GRACE_S: 10,                  // 풀려난 뒤(구출·스스로 일어나기·틴트 봐주기) 무적 ★ (T5-56: 5→10)
+  GRACE_AWAY_R: 12,                    // 무적 학생 곁을 떠나는 거리: 그 안에 서 있거나 가려던 곳이 그 안이면 바깥 순찰 지점으로 간다. 그 안의 소리는 듣지 않는다 (T5-56)
   DOOR_OPEN_S: 1.5,                    // 닫힌 문을 여는 데 걸리는 시간 ★ (P-13)
   REVERT_S: 1.0,                       // 열린 문 닫기·불 끄기·물 잠그기 동작 시간 (임시)
   TRACE_NOTICE: 14,                    // 흔적(열린 문·켜진 불·틀린 물·켜진 전자칠판)을 알아채는 거리. 시야·벽 가림 적용 (임시)
