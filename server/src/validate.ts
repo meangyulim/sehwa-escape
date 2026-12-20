@@ -8,7 +8,7 @@ import { SRV } from './tuning';
 
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
-const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'lower', 'raise', 'push', 'pickup', 'eat', 'press'];
+const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'pickup', 'eat', 'press'];
 const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode', 'difficulty'] as const;
 
 type Obj = Record<string, unknown>;
@@ -236,7 +236,7 @@ export function reachPoints(def: InteractableDef): Vec2[] {
   const k = SRV.REACH_INSET, f = { x: def.pos.x + def.dir.x * k, z: def.pos.z + def.dir.z * k };
   switch (def.kind) {
     case 'door': return [f, { x: def.pos.x - def.dir.x * k, z: def.pos.z - def.dir.z * k }];
-    case 'lightSwitch': case 'blind': case 'smartBoard': case 'chalk': case 'elevatorCall': return [f];
+    case 'lightSwitch': case 'chalk': case 'elevatorCall': return [f];
     default: return [def.pos];
   }
 }

@@ -75,12 +75,12 @@ describe('chaser — 상태 전이', () => {
     expect(patrolAt - armedAt).toBeCloseTo(CHASER.SEARCH_S, 0);
   });
 
-  it('소리 반응: 엘리베이터 딩 20m, 착지 6m', () => {
+  it('소리 반응: 엘리베이터 딩 20m, 문 쾅 10m', () => {
     const s0 = createChaser(F, { x: 60, z: 0 }, 1, Math.PI);
     const mode = (kind: ChaserNoise['kind'], x: number) => step1(s0, { noises: [{ floor: F, pos: { x, z: 0 }, kind }] }).state.mode;
     expect(mode('elevator', 78)).toBe('SUSPECT');
-    expect(mode('land', 67)).toBe('PATROL');
-    expect(mode('land', 65)).toBe('SUSPECT');
+    expect(mode('doorSlam', 71)).toBe('PATROL');
+    expect(mode('doorSlam', 69)).toBe('SUSPECT');
     expect(step1(s0, { noises: [{ floor: '4F', pos: { x: 61, z: 0 }, kind: 'elevator' }] }).state.mode).toBe('PATROL');
   });
 });
@@ -89,13 +89,17 @@ describe('chaser — 시야', () => {
   const s0 = createChaser(F, { x: 42, z: 0 }, 1, Math.PI / 2);   // 2-4반 쪽(+Z)을 본다
   const inside = center('2-4');
 
-  it('벽 뒤(닫힌 문, 블라인드 내림)는 못 본다', () => {
-    const objs = new Map<string, ObjState>([['2-4-blind', 'down']]);
-    expect(chaserSees(layout, s0, P(1, inside.x, inside.z), objs)).toBe(false);
-  });
-  it('블라인드가 올라가 있으면 창으로 서 있는 사람은 보이고, 웅크리면 안 보인다', () => {
+  it('창(블라인드 없음, T5-54)으로 서 있는 사람은 보이고, 웅크리면 안 보인다', () => {
     expect(chaserSees(layout, s0, P(1, inside.x, inside.z))).toBe(true);
     expect(chaserSees(layout, s0, P(1, inside.x, inside.z, { crouch: true }))).toBe(false);
+  });
+  it('창 구간 안이어도 닫힌 문짝 너머는 못 보고, 열면 보인다 (T5-54)', () => {
+    const door = fl.objects.find((o) => o.roomId === '2-4' && o.kind === 'door' && o.dir.z > 0)!;
+    expect(door.state).toBe('closed');
+    const s = createChaser(F, { x: door.pos.x, z: 0 }, 1, Math.PI / 2);
+    const p = P(1, door.pos.x, door.pos.z + 1);
+    expect(chaserSees(layout, s, p)).toBe(false);
+    expect(chaserSees(layout, s, p, new Map([[door.id, 'open' as ObjState]]))).toBe(true);
   });
   it('문이 열리면 문틈으로 보인다 (창 없는 화장실)', () => {
     const wc = getRoom(layout, '3f-wc2')!;
@@ -242,12 +246,12 @@ describe('chaser — 문과 흔적', () => {
   it('닫힌 문 앞에서 DOOR_OPEN_S 동안 멈춘 뒤 열고 들어가고, 나올 때 닫는다', () => {
     const s0 = createChaser(F, { x: 42, z: 0 }, 1, 0);
     const target = center('2-4');
-    const objs = new Map<string, ObjState>([['2-4-blind', 'down']]);
+    const objs = new Map<string, ObjState>();
     const track: { t: number; p: Vec2 }[] = [];
     let first = true;
     const { events } = run(s0, 400, {
       objs,
-      noises: () => (first ? (first = false, [{ floor: F, pos: target, kind: 'chair' }]) : []),
+      noises: () => (first ? (first = false, [{ floor: F, pos: target, kind: 'doorSlam' }]) : []),
       onTick: (q) => { track.push({ t: q.t, p: { ...q.pos } }); },
     });
     const open = events.find((x) => x.e.t === 'obj' && x.e.state === 'open' && x.e.id.startsWith('2-4-door'));
@@ -303,7 +307,7 @@ describe('chaser — 문과 흔적', () => {
     let s = createChaser(F2, { x: locked!.pos.x, z: 0 }, 1, 0);
     const objs = new Map<string, ObjState>();
     for (let i = 0; i < 100; i++) {
-      const noises: ChaserNoise[] = i === 0 ? [{ floor: F2, pos: roomCenter(r), kind: 'chair' }] : [];
+      const noises: ChaserNoise[] = i === 0 ? [{ floor: F2, pos: roomCenter(r), kind: 'doorSlam' }] : [];
       const res = stepChaser(s, { layout, players: [], objs, noises, dt: DT });
       s = res.state;
       for (const e of res.events) if (e.t === 'obj') objs.set(e.id, e.state);
@@ -313,7 +317,7 @@ describe('chaser — 문과 흔적', () => {
   });
 
   it('순찰 중 직접 연 문은 지나간 뒤 닫는다 (영구 개방 금지)', () => {
-    const objs = new Map<string, ObjState>([['2-4-blind', 'down']]);
+    const objs = new Map<string, ObjState>();
     const s0 = createChaser(F, { x: 30, z: 0 }, 1, 0);
     s0.tasks = [{ k: 'go', to: { floor: F, pos: center('2-4') }, fast: false, path: null }];
     let openedAt = -1, closedAt = -1, opened = '';
@@ -594,7 +598,7 @@ describe('chaser — T1-6d 남은 버그', () => {
     const p0 = { ...r0.state.pos };
     let s = r0.state, resumedAt = -1;
     for (let i = 0; i < 60; i++) {
-      const r = step1(s, { players: pl, noises: [{ floor: F, pos: { x: 44, z: 0 }, kind: 'chair', by: 8 }] });
+      const r = step1(s, { players: pl, noises: [{ floor: F, pos: { x: 44, z: 0 }, kind: 'doorSlam', by: 8 }] });
       s = r.state;
       if (s.mode !== 'PATROL' || Math.hypot(s.pos.x - p0.x, s.pos.z - p0.z) > 1e-9 || r.events.length) { resumedAt = s.t - r0.state.t; break; }
     }
@@ -659,7 +663,7 @@ describe('chaser — 시뮬레이션', () => {
         b.p.run = b.speed > 3;
       }
       if (i % 30 === 0) { const d = doors[Math.floor(rnd() * doors.length)]!; objs.set(d.id, objs.get(d.id) === 'open' ? 'closed' : 'open'); }
-      const noises: ChaserNoise[] = i % 97 === 0 ? [{ floor: F, pos: pick(), kind: 'chair' }] : [];
+      const noises: ChaserNoise[] = i % 97 === 0 ? [{ floor: F, pos: pick(), kind: 'doorSlam' }] : [];
       const before = s;
       const blockers = [...fl.walls, ...doors.filter((d) => (objs.get(d.id) ?? d.state) !== 'open').map((d) => panelSegment(d)!)];
       const r = stepChaser(s, { layout, players: bots.map((b) => b.p), objs, noises, dt: DT });

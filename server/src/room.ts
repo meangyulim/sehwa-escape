@@ -45,7 +45,6 @@ export interface Player {
   lvl: number;                                           // 그 층 바닥에서 잰 발 높이(계단실 위·아래 층참을 가른다, T5-31). pose 마다 trackLevel
   move: MoveState; correctedAt: number;
   chalk: string | null;                                  // 들고 있는 분필 사물 id(재접속 때 loot 로 다시 알린다)
-  lastLand: number;
   desk: number | null;                                   // 시작 교실 좌석 번호(조 안 순번, classroomSeats index, T3-20). 밤 중 첫 입장·밤에 조를 옮긴 사람은 null(문 앞)
   eatingUntil: number; eatAt: { f: FloorId; x: number; z: number };   // 간식 먹는 동안(PLAYER.EAT_S) 그 자리에 묶인다
   /** 서버가 정한 위치(place). 이 근처 pose 가 올 때까지 옛 pose 는 버린다(T2-5a ④) */
@@ -264,7 +263,7 @@ export class Room {
       id, name, team, state: 'free', style: 0, token, sess: null,
       f: spot.f, x: spot.x, z: spot.z, yaw: spot.yaw, run: false, crouch: false, lvl: 0,
       move: freshMove(spot.f, spot.x, spot.z, now), correctedAt: -Infinity,
-      chalk: null, lastLand: -Infinity, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
+      chalk: null, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
       graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, tryAt: -Infinity, seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
       wipeSince: null, spare: null, spares: 0, mirror: null,
@@ -346,7 +345,7 @@ export class Room {
       case 'pose': return this.onPose(p, m, now);
       case 'interact': return this.onInteract(p, m.id, m.action, now);
       case 'throw': return this.onThrow(p, m.x, m.z, now);
-      case 'land': return this.onLand(p, now);
+      case 'land': return;   // 옛 클라의 점프 착지(T5-54에서 점프를 뺐다): 받기만 하고 무시
       case 'hide': return this.onHide(p, m.spot, now);
       case 'rescue': return this.onRescue(p, m.target, m.hold, now);
       case 'standUp': return this.onStandUp(p, now);
@@ -479,12 +478,6 @@ export class Room {
     }
     p.chalk = null;
     this.noise(this.worldKey(p), p.f, { x, z }, 'chalk', p.id);
-  }
-
-  private onLand(p: Player, now: number): void {
-    if (p.state !== 'free' || p.crouch || now - p.lastLand < PLAYER.JUMP_MIN_S * 1000) return;
-    p.lastLand = now;
-    this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'land', p.id);
   }
 
   /** 숨기·나오기(CONTRACTS 3절 4). 보는 앞이어도 숨기는 된다 — 봤는지는 다음 틱 교무부장님 두뇌가 정한다(T3-69, GDD 4-3 ①) */

@@ -34,7 +34,7 @@
 //  윗면 1.2m 이상 가구는 시선·잡기를 가린다(낮은 가구 너머는 보인다).
 import { CHASER, DIFFICULTY, PLAYER, STYLE, WORLD, type DifficultyTune } from '@sehwa/shared/constants';
 import { NOISE_RADIUS, OBJ, isTrace, panelSegment, type NoiseKind } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, pointLevel, roomCenter, segmentsBlock, stairGeom, type PathPoint } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, hasCorridorWindow, pointLevel, roomCenter, segmentsBlock, stairGeom, type PathPoint } from '@sehwa/shared/layout';
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, InteractableDef, Layout, NavNode, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { detour, furnitureBlocksSight } from './furniture';
@@ -166,8 +166,10 @@ const stateOf = (objs: ReadonlyMap<string, ObjState>, o: InteractableDef) => obj
 
 interface LayoutIndex {
   objs: Map<string, InteractableDef>; patrol: Map<FloorId, PathPoint[]>; lure: Map<FloorId, Vec2>;
-  /** 층별 사물 중 문짝(span)·흔적·블라인드만(교실 의자 312개를 매 틱 훑지 않게) */
-  spans: Map<FloorId, InteractableDef[]>; traces: Map<FloorId, InteractableDef[]>; blinds: Map<FloorId, InteractableDef[]>;
+  /** 층별 사물 중 문짝(span)·흔적만(층 사물 전체를 매 틱 훑지 않게) */
+  spans: Map<FloorId, InteractableDef[]>; traces: Map<FloorId, InteractableDef[]>;
+  /** 층별 창 엿보기용 벽(복도 쪽 창 구간을 뺀 층 벽). 블라인드가 없어(T5-54) 판 내내 같다 */
+  peek: Map<FloorId, Segment[]>;
   /** 문 닫을 때 설 쪽: 1 = dir 쪽(방 안), -1 = 반대쪽. 방과 방 사이 문은 복도에 가까운 쪽에서 닫는다(T3-10 ②) */
   closeSide: Map<string, 1 | -1>;
 }
@@ -177,12 +179,12 @@ const NO_PATROL = new Set(['locked', 'elevator']);
 function indexOf(layout: Layout): LayoutIndex {
   let idx = indexCache.get(layout);
   if (!idx) {
-    idx = { objs: new Map(), patrol: new Map(), lure: new Map(), spans: new Map(), traces: new Map(), blinds: new Map(), closeSide: new Map() };
+    idx = { objs: new Map(), patrol: new Map(), lure: new Map(), spans: new Map(), traces: new Map(), peek: new Map(), closeSide: new Map() };
     for (const f of layout.floors) {
       for (const o of f.objects) idx.objs.set(o.id, o);
       idx.spans.set(f.id, f.objects.filter((o) => OBJ[o.kind].span && OBJ[o.kind].blocksSightWhen));
       idx.traces.set(f.id, f.objects.filter((o) => OBJ[o.kind].trace));
-      idx.blinds.set(f.id, f.objects.filter((o) => o.kind === 'blind'));
+      idx.peek.set(f.id, windowPeekWalls(f));
       const pts: PathPoint[] = layout.nav.filter((n) => n.floor === f.id)
         .filter((n) => { const r = roomAt(f, n.pos); return !r || !NO_PATROL.has(r.type); })
         .map((n) => (n.dy ? { floor: f.id, pos: n.pos, dy: n.dy } : { floor: f.id, pos: n.pos }));
@@ -222,7 +224,7 @@ function corridorWallZ(r: RoomLayout): number | null {
 
 // ───────────── 시야 ─────────────
 
-interface View { layout: Layout; fl: FloorLayout; idx: LayoutIndex; objs: ReadonlyMap<string, ObjState>; walls: Segment[]; peek: Segment[] | null }
+interface View { layout: Layout; fl: FloorLayout; idx: LayoutIndex; objs: ReadonlyMap<string, ObjState>; walls: Segment[]; panels: Segment[] }
 
 const panelCache = new WeakMap<InteractableDef, Segment | null>();
 function panelOf(o: InteractableDef): Segment | null {
@@ -244,22 +246,21 @@ function closedPanels(idx: LayoutIndex, floor: FloorId, objs: ReadonlyMap<string
 
 function makeView(layout: Layout, floor: FloorId, objs: ReadonlyMap<string, ObjState>): View {
   const fl = getFloor(layout, floor), idx = indexOf(layout);
-  return { layout, fl, idx, objs, walls: [...fl.walls, ...closedPanels(idx, floor, objs)], peek: null };
+  const panels = closedPanels(idx, floor, objs);
+  return { layout, fl, idx, objs, walls: [...fl.walls, ...panels], panels };
 }
 
-/** 창 엿보기용 벽: 블라인드가 올라간 방의 복도 쪽 벽(창)을 뺀 시야 벽. 웅크린 사람은 창턱에 가려 안 보인다.
- *  창은 건물 벽에만 있다 — 닫힌 문짝은 창 구간 안에 있어도 그대로 가린다 */
-function peekWalls(v: View): Segment[] {
-  if (v.peek) return v.peek;
+/** 창 엿보기용 벽: 복도 쪽 창이 있는 방(hasCorridorWindow)의 복도 쪽 벽(창)을 뺀 시야 벽. 웅크린 사람은 창턱에 가려 안 보인다.
+ *  창은 건물 벽에만 있다 — 닫힌 문짝은 창 구간 안에 있어도 그대로 가린다(sees 가 v.panels 로 따로 본다).
+ *  블라인드를 뺀 뒤(T5-54) 창은 늘 트여 있어 층마다 한 번만 만든다(indexOf) */
+function windowPeekWalls(fl: FloorLayout): Segment[] {
   const wins: { z: number; x0: number; x1: number }[] = [];
-  for (const o of v.idx.blinds.get(v.fl.id) ?? []) {
-    if (stateOf(v.objs, o) !== 'up') continue;
-    const r = v.fl.rooms.find((q) => q.id === o.roomId);
-    const z = r ? corridorWallZ(r) : null;
-    if (r && z !== null) wins.push({ z, x0: r.rect.x0, x1: r.rect.x1 });
+  for (const r of fl.rooms) {
+    const z = hasCorridorWindow(r) ? corridorWallZ(r) : null;
+    if (z !== null) wins.push({ z, x0: r.rect.x0, x1: r.rect.x1 });
   }
   const out: Segment[] = [];
-  for (const w of v.fl.walls) {
+  for (const w of fl.walls) {
     const z = w.a.z;
     if (!wins.length || Math.abs(z - w.b.z) > EPS) { out.push(w); continue; }
     let pieces: [number, number][] = [[Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)]];
@@ -274,8 +275,6 @@ function peekWalls(v: View): Segment[] {
     }
     for (const [a, b] of pieces) out.push({ a: { x: a, z }, b: { x: b, z } });
   }
-  out.push(...closedPanels(v.idx, v.fl.id, v.objs));   // 닫힌·잠긴 문짝
-  v.peek = out;
   return out;
 }
 
@@ -300,7 +299,7 @@ function sees(s: ChaserState, p: ChaserPlayer, v: View): boolean {
   if (!segmentsBlock(v.walls, s.pos, p.pos)) return true;
   // 창 엿보기: 웅크리면 창턱에 가려진다
   if (p.crouch) return false;
-  return !segmentsBlock(peekWalls(v), s.pos, p.pos);
+  return !segmentsBlock(v.idx.peek.get(v.fl.id) ?? v.fl.walls, s.pos, p.pos) && !segmentsBlock(v.panels, s.pos, p.pos);   // 닫힌·잠긴 문짝은 창 구간 안이어도 가린다
 }
 
 /** 지금 교무부장님 눈에 이 플레이어가 보이는가(숨은 사람은 보이지 않는다, T3-69). 시뮬 봇·도구용 */
@@ -360,7 +359,7 @@ function switchPick(s: ChaserState, inp: ChaserInput, vis: readonly ChaserPlayer
 
 // ───────────── 흔적 ─────────────
 
-/** 흔적을 알아보는 지점: 문은 문 자리, 불·전자칠판은 복도 쪽 창의 빛, 그 외는 사물 자리 */
+/** 흔적을 알아보는 지점: 문은 문 자리, 불은 복도 쪽 창의 빛, 그 외는 사물 자리 */
 function noticePoint(s: ChaserState, fl: FloorLayout, o: InteractableDef): Vec2 {
   let p = o.pos;
   if (o.kind !== 'door' && OBJ[o.kind].lightWhen) {

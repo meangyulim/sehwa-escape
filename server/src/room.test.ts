@@ -369,7 +369,7 @@ describe('objects shared across the room (P-13)', () => {
 });
 
 describe('noise relay', () => {
-  it('chalk: pick up one, throw within range → noise chalk; land is throttled', () => {
+  it('chalk: pick up one, throw within range → noise chalk; an old client\'s land is ignored (T5-54)', () => {
     const { t, ss: [a0] } = started(1);
     const a = a0!;
     const chalk = [...OBJECTS.values()].find((e) => e.floor === SRV.NIGHT_FLOOR && e.def.kind === 'chalk');
@@ -388,10 +388,10 @@ describe('noise relay', () => {
       send(a.s, { t: 'throw', x: p.x + 3, z: p.z });
       expect(a.c.last('error')?.code).toBe('notAllowed');
     }
-    const n0 = a.c.of('noise').length;
+    const n0 = a.c.of('noise').length, e0 = a.c.of('error').length;
     send(a.s, { t: 'land' }); send(a.s, { t: 'land' });
-    expect(a.c.of('noise').length).toBe(n0 + 1);
-    expect(t.room.noises.at(-1)).toMatchObject({ kind: 'land', by: a.id });
+    expect(a.c.of('noise').length).toBe(n0);
+    expect(a.c.of('error').length).toBe(e0);
     hub.tick(now);
     expect(t.room.noises).toHaveLength(0);
   });
@@ -1117,8 +1117,10 @@ describe('teacher spectating (T3-16)', () => {
       expect(snaps).toHaveLength(3);
       expect(snaps.every((s) => s.f === '2F')).toBe(true);                         // 자기 몸이 있는 1층 snap 은 안 받는다
       now += 1000;
-      send(b.s, { t: 'land' });
-      expect(a.c.last('noise')).toMatchObject({ f: '2F', kind: 'land' });
+      const door = [...OBJECTS.values()].find((e) => e.floor === '2F' && e.def.kind === 'door' && e.def.state === 'closed')!.def;
+      t.room.place(player(t.room, b.id), { f: '2F', x: door.pos.x + door.dir.x * 0.5, z: door.pos.z + door.dir.z * 0.5, yaw: 0 }, 'spawn', now);
+      send(b.s, { t: 'interact', id: door.id, action: 'open' });
+      expect(a.c.last('noise')).toMatchObject({ f: '2F', kind: 'door' });
       expect(t.room.players.get(a.id)!.f).toBe(EXIT.floor);
       send(a.s, { t: 'watch', target: { p: a.id } });                              // 탈출한 학생은 대상이 아니다 → 교무부장님
       expect(a.c.last('watching')).toEqual({ t: 'watching', target: { c: 0 }, world: 0 });
