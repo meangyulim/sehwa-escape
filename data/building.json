@@ -32,9 +32,9 @@
       ] },
     { "id": "1F", "name": "1층", "south": [
         {"id":"1f-meeting","name":"회의실","type":"room","w":0.6,"zone":"annex"},
-        {"id":"1f-door-w","name":"현관(서)","type":"exit","w":0.3,"zone":"annex"},
+        {"id":"1f-door-w","name":"현관(서)","type":"exit","openFront":true,"w":0.3,"zone":"annex"},
         {"id":"1f-admin","name":"행정실","type":"office","w":0.6,"zone":"annex"},
-        {"id":"1f-door-w2","name":"현관","type":"exit","w":0.3},
+        {"id":"1f-door-w2","name":"현관","type":"exit","openFront":true,"w":0.3},
         {"id":"1f-library","name":"도서관","type":"library","w":2},
         {"id":"1f-counsel","name":"상담실","type":"room","w":0.7},
         {"id":"1f-health","name":"보건실","type":"health","w":0.8},
@@ -44,7 +44,7 @@
         {"id":"1f-bio","name":"생물실험실","type":"lab","w":1},
         {"id":"1f-sci-prep","name":"화학준비실","type":"storage","w":0.8},
         {"id":"1f-chem","name":"화학실험실","type":"lab","w":1},
-        {"id":"1f-door-e","name":"현관(동)","type":"exit","w":0.3}
+        {"id":"1f-door-e","name":"현관(동)","type":"exit","openFront":true,"w":0.3}
       ], "north": [
         {"id":"1f-wc1","name":"화장실","type":"wc","x":0.02},
         {"id":"1f-print","name":"인쇄실","type":"room","x":0.1},
