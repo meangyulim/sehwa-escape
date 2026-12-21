@@ -75,14 +75,14 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
   it('line B goes 1/3 → 2/3 → 3/3 → ✓ and fills its key', () => {
     const b = (solved: string[], keys: string[] = []) => memoView(team(2, solved, keys), SKEL).rows.find((r) => r.line === 'B')!;
     expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '3층 2-3반 스위치 — 1-5반과 동시에', key: 'B', keyGot: false });
-    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 컴퓨터실습실 — 세 문제 풀기' });
+    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 실습실 컴퓨터 — 세 문제 풀기' });
     expect(b(['p-3f-switch', 'p-2f-pc'])).toMatchObject({ step: 3, total: 3, done: false, id: 'p-2f-keybox' });
     expect(b(['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 3, total: 3, done: true, keyGot: true });
   });
   it('spare line: board hint before its first step, then the next step', () => {
     const s = (solved: string[]) => memoView(team(1, solved), SKEL).rows.find((r) => r.line === 'spare')!;
     expect(s([]).hint).toBe(true);
-    expect(s(['p-b1-circuit'])).toMatchObject({ step: 2, total: 2, goal: '지하 지구과학실 표본 상자', key: 'BONUS' });
+    expect(s(['p-b1-circuit'])).toMatchObject({ step: 2, total: 2, goal: '지하 지구과학실 암석 표본 상자 — 세 문제 풀기', key: 'BONUS' });
     expect(s(['p-b1-circuit']).hint).toBeUndefined();
     expect(s(['p-b1-circuit', 'p-b1-earth'])).toMatchObject({ done: true });
     // 여벌 줄은 '지금 할 일'에 오지 않는다
