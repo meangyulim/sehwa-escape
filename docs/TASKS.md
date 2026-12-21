@@ -1031,6 +1031,10 @@
 - [x] **H-46 (Neon) 패치 마 글 2** — H-45 '글' 목록 + Q-20 답대로 data 글 고치기. (12/21 3차 승인: Q-20 답 전이라 '글' 11건만 먼저 — HANDOFF H-46)
   결과(12/21): puzzles.json clue 24건(달력 '열쇠함'·사서 메모 '대출대 서랍 번호 ='·실험 노트 '시약장 색 순서 ='·'물리실 칠판: 회로판 순서 —')·prompt/goal/lead(스위치 혼자 한 번·컴퓨터·달력·암석 표본 상자) + lines.json noteGot·exitNow. 새 글자 없음. 총괄: Neon이 puzzles.json 줄끝을 CRLF로 바꿔 LF로 되돌림, shared/memo.test.ts 목표 글 2건 새 글로. Q-20 쪽지 몫은 기획실 답 뒤에.
 
+### 선생님 제보 6차 — 서쪽 계단·6층 카페 가는 길 (12/21) — 완료
+- [x] **T5-69 서쪽 계단 좌우·6층 홀·카페 입구 통로** · 총괄 — 선생님 12/21: "계단 배치 이상하지 않아? 카페로 가는 배치 보면 사진들 한번 봐봐". 12/14 사진(5층→6층 6장·서쪽 계단 12장, 저장소 밖에서만 봄)과 비교: ① 서쪽 계단 좌우 반대(사진은 복도에서 보면 올라가는 계단이 오른쪽, 1·2·3·5층 모두) ② 6층에 올라서면 정면 옥상 철문·바로 오른쪽 카페 입구 ③ 입구 안 양쪽 창 통로 → 젖빛 유리문.
+  결과(12/21): building.json `stairs.upEast` [true,false,false](서쪽 계단 B1~6F 좌우 반전 — shared stairGeom·stairZone·levelsAgree, client stairs.ts 걷기 높이·층 전환·3D·난간·벽 칠·층 숫자·응원 띠·맨 위층 막음 벽). 6층 `hallGateX` 14.4(복도 칸막이, 가운데 문 폭 트임) + 6f-study `endW` 11(카페 x 0~11, 통로 x 11~14.4). 옥상 철문 x 15.55(계단 정면), 통로 양쪽 창(skyWin)·베이지 아래 벽·4색 분리수거통·테라초 바닥·파란 배관, 카페 문 = 새 문짝 모양 'frost'(짙은 회색 틀 젖빛 유리 + 안내 종이). 중앙·동쪽 계단은 사진이 없어 그대로. 검사: typecheck·vitest 501·lint·build·collide 0·hide 0·validate·walkthrough·footprints 재생성·tools/stairs-walk.ts(뒤집힌 계단 오르내림·층 전환·급식실, 콘솔 오류 0) 통과. 캡처 tools/out/stair6f.
+
 ## 선생님이 해 주실 일 (코드 밖)
 - [x] 교무부장님께 캐릭터·얼굴 그림 사용 허락 받기 (공개 저장소에 올라간다는 점 포함) — 12/12 허락(P-15). 캐릭터는 새로 만든 3D 모델이라 push 가능. 일러스트 이미지는 쓰지 않으므로 올리지 않는다(P-16), private 폴더 gitignore 유지. 실명 미사용, 호칭 '교무부장님'.
 - [ ] 계단·복도·지하 실험실·현관 사진 직접 촬영 (SPACES의 (확인) 항목)
@@ -1080,3 +1084,4 @@
 - 12/14 · T5-33 (docs 계약만, shared 변경 없음) art 에 `compileObject(obj)`(숨긴 물체 하나의 셰이더를 장면 조명 기준 병렬 컴파일, 화면 안 그림) 추가 — world 가 미리 지은 층에 쓴다. world `setFloor` 는 미리 지어 둔 층이면 즉시, 아니면 남은 조각을 그 자리에서 짓는다. 월드는 지금 층 ±1 만 남기고 나머지는 dispose.
 - 12/14 · T5-5a protocol `WIPE_CODE {BASE 8, STEPS 10}`·`wipeCode(k, hold)`·`readWipe(code)` — 잡힌 학생의 `PoseTuple` 6번째 칸에 물티슈 누르는 중·닦은 정도(타입·대역폭 변화 없음) / CONTRACTS 3절 3번·13번 · integrator
 - 12/21 · T5-54 types `InteractableKind`에서 chair·blind·smartBoard, `ObjState`에서 up·down·upright·fallen, `ObjAction`에서 lower·raise·push 삭제 / interactables `NoiseKind`·`NOISE_RADIUS`에서 land·blind·smartBoard·chair 삭제 / constants `PLAYER.JUMP_H`·`JUMP_MIN_S` 삭제 / layout 새 `hasCorridorWindow(room)`(창 엿보기 방), 블라인드·전자칠판·의자 사물 배치 없음 / protocol C `land`는 남기되 서버가 무시 / CONTRACTS 3절 9·11번·시야 줄.
+- 12/21 · T5-69 types `StairRect {upEast?}`(FloorLayout.stairs)·`BuildingDef.stairs.upEast?`·`FloorDef.hallGateX?` / layout `stairGeom` upEast 면 xUp·xDown 이 서로 바뀜, `stairZone` 'up' = xUp 쪽, hallGateX 복도 칸막이 벽 / CONTRACTS 계단실 줄
