@@ -195,14 +195,14 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   {
     const seenV = new Set<string>();
     const partDoor = (x: number, z: number) => floor.rooms.some((q) => q.partition && Math.abs(q.partition.x - x) < EPS && Math.abs(q.partition.doorZ - z) < EPS);
-    const vDoor = (id: string, x: number, z: number, inX: 1 | -1, gap: boolean) => {
+    const vDoor = (id: string, x: number, z: number, inX: 1 | -1, gap: boolean, style?: 'frost') => {
       const ch = chunkAt(x);
       ch.batch.add('props', at(paint(rbox(T + 0.04, 0.08, 1.08, 0.01), PAL.frame), x, Y(DOOR_H) + 0.04, z));
       if (gap) {
         const H = hOf(ceilAt(x - 0.4, z), ceilAt(x + 0.4, z));
         if (H - DOOR_H > 0.02) ch.batch.add('wall', at(box(T, H - DOOR_H, WORLD.DOOR_W), x, Y((DOOR_H + H) / 2), z));
       }
-      ctx.doorLeaves.push({ id, x: x + inX * (T / 2 + 0.03), z, slide: inX > 0 ? -0.92 : 0.92, ry: inX > 0 ? Math.PI / 2 : -Math.PI / 2 });
+      ctx.doorLeaves.push({ id, x: x + inX * (T / 2 + 0.03), z, slide: inX > 0 ? -0.92 : 0.92, ry: inX > 0 ? Math.PI / 2 : -Math.PI / 2, ...(style ? { style } : {}) });
     };
     for (const r of floor.rooms) {
       if (r.dy !== undefined || r.type === 'exit' || r.type === 'elevator') continue;
@@ -217,7 +217,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
           if (H - top > 0.02) chunkAt(d.pos.x).batch.add('wall', at(box(T, H - top, d.width ?? WORLD.DOOR_W), d.pos.x, Y((top + H) / 2), d.pos.z));
           return;
         }
-        vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true);
+        vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true, r.id === '6f-study' ? 'frost' : undefined);   // 12/21 사진 s05: 6층 카페 = 젖빛 유리문
       });
     }
     for (const o of floor.objects) if (o.kind === 'door' && o.id.endsWith('-westlink')) vDoor(o.id, o.pos.x, o.pos.z, o.dir.x > 0 ? 1 : -1, false);

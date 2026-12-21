@@ -8,7 +8,7 @@ import * as P from '../art/props';
 import type { FloorCtx } from './ctx';
 import { T } from './dims';
 import type { Interactable } from './types';
-import { glassDoorParts } from './partition';
+import { frostDoorParts, glassDoorParts } from './partition';
 import { entryAtlasMaterial, entryDoorParts, entryLeafPaperMaterial, officeDoorParts } from './floor2f';
 import { mergeAll } from './util';
 
@@ -47,10 +47,10 @@ export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState |
   const cur = leaves.map(() => 0), tgt = leaves.map(() => 0);
   // 모양: 0 = 교실 미닫이(나무 + 상부 유리), 1 = 유리 칸막이 문(partition.ts), 2 = 화장실 문(불투명, T3-49), 3 = 2층 교무 구역 흰 문(좁은 세로 유리),
   // 4 = 중앙교무실 자동문 짝(밤색 틀 + 젖빛 시트 + '통'/'입' 종이, T5-17·T5-21 — 한 문에 두 짝). 모양마다 재질 키별 인스턴스 메시(문짝 수만큼)
-  const STYLES = ['wood', 'glass', 'wc', 'office', 'entry'] as const;
+  const STYLES = ['wood', 'glass', 'wc', 'office', 'entry', 'frost'] as const;   // 5 = 젖빛 유리문(6층 카페, 12/21)
   const styleOf = leaves.map((l) => Math.max(0, STYLES.indexOf((l.style ?? 'wood') as typeof STYLES[number])));
   interface LeafMesh { body: THREE.InstancedMesh; extra: THREE.InstancedMesh[] }
-  const partsOf = (k: number): P.Part[] => k === 1 ? glassDoorParts() : k === 2 ? P.wcDoor() : k === 3 ? officeDoorParts() : k === 4 ? entryDoorParts() : P.slidingDoor();
+  const partsOf = (k: number): P.Part[] => k === 1 ? glassDoorParts() : k === 2 ? P.wcDoor() : k === 3 ? officeDoorParts() : k === 4 ? entryDoorParts() : k === 5 ? frostDoorParts() : P.slidingDoor();
   const meshes: (LeafMesh | null)[] = STYLES.map((_, k) => {
     const n = styleOf.filter((s) => s === k).length;
     if (!n) return null;

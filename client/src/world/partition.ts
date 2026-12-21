@@ -46,6 +46,21 @@ export function glassDoorParts(): P.Part[] {
   ];
 }
 
+/** 짙은 회색 틀 젖빛 유리문 한 짝(12/21 사진 s05, 6층 스터디 카페 입구): 젖빛 유리 통판 + 긴 세로 막대 손잡이 */
+export function frostDoorParts(): P.Part[] {
+  const w = 0.98, h = 2.05, t = 0.035, f = 0x3a3f47;
+  const pp = (g: THREE.BufferGeometry, c: number): P.Part => ({ key: 'props', g: paint(g, c) });
+  return [
+    pp(at(box(w, 0.06, t), 0, h - 0.03, 0), f),
+    pp(at(box(w, 0.1, t), 0, 0.05, 0), f),
+    pp(at(box(0.05, h, t), -w / 2 + 0.025, h / 2, 0), f),
+    pp(at(box(0.05, h, t), w / 2 - 0.025, h / 2, 0), f),
+    pp(at(rbox(0.024, 0.9, 0.06, 0.008), -w / 2 + 0.11, 1.05, 0), 0x2a2d32),
+    pp(at(box(0.21, 0.3, t + 0.004), 0.12, 1.5, 0), 0xf4f2ec),   // 이용 안내 종이(자습 신청한 학생만 이용)
+    { key: 'frost', g: at(box(w - 0.1, h - 0.16, 0.008), 0, 0.1 + (h - 0.16) / 2, 0) },
+  ];
+}
+
 /** 칸막이 벽·유리·프레임·문짝 자리. 층의 일반 세로벽 그리기에서는 이 벽을 빼 둔다(floor.ts) */
 export function buildPartition(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const g = partitionGeom(r);

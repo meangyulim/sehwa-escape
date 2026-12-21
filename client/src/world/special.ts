@@ -1290,12 +1290,14 @@ function buildStudy(rm: Rm): void {
     const fx = rm.x1, dz = dr.pos.z, hw = 0.5, FR = 0x2a2e35;
     for (const e of [-1, 1]) {
       rm.b.add('props', at(paint(box(T + 0.1, DOOR_H, 0.07), FR), fx, rm.base + DOOR_H / 2, dz + e * hw));
-      rm.b.add('glass', at(box(0.5, DOOR_H - 0.2, 0.012), fx - 0.27, rm.base + DOOR_H / 2, dz + e * (hw + 0.1)));
+      if (A) rm.b.add('props', at(paint(box(0.5, DOOR_H - 0.2, 0.012), 0xdde2e4, 0xc9cfd2), fx - 0.27, rm.base + DOOR_H / 2, dz + e * (hw + 0.1)));   // 12/21 사진 s05: 6층은 짙은 회색 틀 젖빛 유리문
+      else rm.b.add('glass', at(box(0.5, DOOR_H - 0.2, 0.012), fx - 0.27, rm.base + DOOR_H / 2, dz + e * (hw + 0.1)));
       rm.b.add('props', at(paint(box(0.5, 0.06, 0.04), FR), fx - 0.27, rm.base + DOOR_H - 0.03, dz + e * (hw + 0.1)));
       rm.b.add('props', at(paint(box(0.5, 0.06, 0.04), FR), fx - 0.27, rm.base + 0.03, dz + e * (hw + 0.1)));
     }
     rm.b.add('props', at(paint(box(T + 0.1, 0.1, 2 * hw + 0.07), FR), fx, rm.base + DOOR_H + 0.05, dz));
     P.place(rm.b, P.exitSign(1), fx + T / 2 + 0.05, rm.base + DOOR_H + 0.3, dz, 0);
+    if (A) rm.b.add('props', at(paint(box(0.004, 0.3, 0.21), 0xf4f2ec), fx + T / 2 + 0.006, rm.base + 1.5, dz - 0.75));   // 이용 안내 종이(자습 신청한 학생만)
   }
   const cols = Math.max(2, Math.floor(rm.w / 6));
   for (let k = 0; k < cols; k++) {
