@@ -1,4 +1,5 @@
-// 계단 걷기 시험(T3-1b). 3F → (동쪽 계단 내려가) 2.5층 층참 → 2F(서쪽 계단) → 층참 → 2.5층 급식실 → 층참 → 3F.
+// 계단 걷기 시험(T3-1b). 3F → (내려가는 계단) 2.5층 층참 → 2F(올라가는 계단 줄로 내려감) → 층참 → 2.5층 급식실 → 층참 → 3F.
+// 12/21: 서쪽 계단은 좌우가 뒤집혔다(upEast) — 내려가는 줄 = 서쪽 x≈15.5, 올라가는 줄 = 동쪽 x≈16.75
 // 사용: npx tsx tools/stairs-walk.ts [--out <폴더>]   (dev 서버가 없으면 띄운다)
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -23,7 +24,7 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', (er) => errs.push(er.message));
-  await page.goto(`${base}?mode=proto&world=1&chaser=0&floor=3F&x=16.4&z=-0.8&yaw=0`, { waitUntil: 'load' });
+  await page.goto(`${base}?mode=proto&world=1&chaser=0&floor=3F&x=15.5&z=-0.8&yaw=0`, { waitUntil: 'load' });
   await page.waitForFunction('window.__player && window.__player.world', undefined, { timeout: 90_000 });
   await sleep(3500);
   await page.waitForFunction('window.__player && window.__player.world', undefined, { timeout: 90_000 });
@@ -46,21 +47,21 @@ try {
     await page.screenshot({ path: join(out, `${name}.png`) });
   };
   log.push(`start ${JSON.stringify(await state())}`);
-  await step('01-3F-east-flight-down', 16.4, -4.0);
-  await step('02-landing-2.5', 16.4, -6.4);
-  await step('03-west-flight-down', 14.8, -6.4);
-  await step('04-2F-corridor', 14.8, -1.0);
-  await step('05-back-up-landing', 14.8, -6.4);
+  await step('01-3F-down-flight', 15.5, -4.0);
+  await step('02-landing-2.5', 15.5, -6.4);
+  await step('03-up-flight-side-down', 16.75, -6.4);
+  await step('04-2F-corridor', 16.75, -1.0);
+  await step('05-back-up-landing', 16.75, -6.4);
   // 급식실 문은 닫혀 있다: 문을 보고 '조사'를 눌러 연다
   await page.evaluate(`(() => { const p = window.__player; p.pc.yaw = 0; p.pc.pitch = 0; })()`);
   await sleep(200);
   log.push(`prompt ${await page.evaluate('window.__player.pc.prompt && window.__player.pc.prompt.key')}`);
   await page.evaluate('window.__player.input.pressInteract()'); await sleep(1200);
-  await step('06-cafeteria-2.5', 14.8, -12.0);
-  await step('07-out-to-landing', 14.8, -6.4);
-  await step('08-east-landing', 16.4, -6.4);
-  await step('09-east-flight-up', 16.4, -4.0);
-  await step('10-3F-corridor', 16.4, -1.0);
+  await step('06-cafeteria-2.5', 16.75, -10.0);   // 12/21: 이 줄은 -10.5 앞에 식탁이 있다
+  await step('07-out-to-landing', 16.75, -6.4);
+  await step('08-down-side-landing', 15.5, -6.4);
+  await step('09-flight-up-to-3F', 15.5, -4.0);
+  await step('10-3F-corridor', 15.5, -1.0);
   console.log(log.join('\n'));
   console.log('floor events:', JSON.stringify(await page.evaluate("window.__player.log.filter((l) => l.startsWith('floor'))")));
 } finally { await browser.close(); stopDev(); }
