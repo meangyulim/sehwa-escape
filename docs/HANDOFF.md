@@ -394,3 +394,11 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
 결과: 명령 실행 없이 `data/lines.json`에서 안 쓰게 된 6키(`ui.jump`, `ui.act.blind.lower/raise`, `ui.act.smartBoard.on/off`, `ui.act.chair.push`)만 삭제하고, 새 3키(`ui.cocoaWaitSolo`는 존댓말·반말 혼용을 피해 명사형 `"코코아 다 마시면 일어나기 ({s}초)"`, `ui.perf.software`·`ui.perf.integrated`는 짧은 그래픽 안내 1줄)를 추가함(타 키·순서 미변경, JSON 문법 확인).
 새 한글 글자: `픽`, `브`, `꿔` — 총괄에서 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts` 실행 필요.
+
+## H-44 [Antigravity Neon] 패치 마 글 1 (멋 부리기 종이·피아노 단서) — 상태: 완료
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `docs/TASKS.md`의 H-44·T5-61·T5-62 항목, `docs/GDD.md` 4-2절 '다음 판 규칙'의 대기 화면 종이 글, `docs/STORY.md` 1절(말투), `docs/COLLAB.md` 4-2절, `data/lines.json`의 `ui.style`, `data/puzzles.json`의 `p-4f-piano`.
+할 일: ① `data/lines.json` `ui.style`에 꼬리표 3키 `tintTag`·`earringTag`·`hoodTag`를 만들고 GDD 4-2 글 그대로 쓴다. `ui.style.gain`을 GDD 4-2의 새 글로 바꾼다(`{score}` 자리 유지). `ui.style.cost`는 지운다. ② `data/puzzles.json` `p-4f-piano` 변형 6개의 clue 글에 '음악실 피아노'를 넣어, 어느 물건에 쓰는 단서인지 글만 봐도 알게 한다(예: "학생회 메모: '음악실 피아노로 칠 시작종 = 미 도 레 솔'"). 쌍점 앞 낱말(학생회 메모)과 답(음 순서)은 바꾸지 않는다.
+다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
+결과: 명령 실행 없이 `data/lines.json` `ui.style`에 꼬리표 3키(`tintTag`·`earringTag`·`hoodTag`) 추가·`gain` 교체(`{score}` 유지)·`cost` 삭제(GDD 4-2 원문 그대로) 및 `data/puzzles.json` `p-4f-piano` 변형 6개 `clue`에 `'음악실 피아노로 칠 …'` 반영(쌍점 앞 낱말·답·타 키 및 순서 미변경, JSON 문법 확인).
+새 한글 글자: `줘`, `냥` — 총괄에서 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts` 실행 필요.
