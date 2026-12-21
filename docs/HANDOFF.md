@@ -402,3 +402,16 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
 결과: 명령 실행 없이 `data/lines.json` `ui.style`에 꼬리표 3키(`tintTag`·`earringTag`·`hoodTag`) 추가·`gain` 교체(`{score}` 유지)·`cost` 삭제(GDD 4-2 원문 그대로) 및 `data/puzzles.json` `p-4f-piano` 변형 6개 `clue`에 `'음악실 피아노로 칠 …'` 반영(쌍점 앞 낱말·답·타 키 및 순서 미변경, JSON 문법 확인).
 새 한글 글자: `줘`, `냥` — 총괄에서 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts` 실행 필요.
+
+## H-45 [Antigravity Neon] 단서·이야기 연결 검수 (패치 마) — 상태: 완료
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `docs/TASKS.md`의 '선생님 실기 제보 5차 → 패치 마' 절(제보 ①·④·⑤와 H-45 항목), `docs/GDD.md` 7절(퍼즐·단서 규칙), `docs/STORY.md` 1·3절, `data/puzzles.json`(10개 퍼즐의 title·clue·clueRoom·lead), `data/notes.json`(쪽지 7장), `data/lines.json`의 startBoard·memo·lead 관련 키, `tools/out/t560/report.json`(손 버튼 글자·꼬리표). 캡처 그림 검수는 H-47(GPT)이 따로 한다 — 여기서는 글과 이야기만.
+할 일: 퍼즐마다 ② clue 글만 읽고 어느 물건(어느 방의 무엇)에 쓰는 단서인지 알 수 있는가 ③ 손 버튼 글자·메모 띠·lead·칠판이 한 곳을 가리키는가(서로 다른 이름으로 부르는 곳). 쪽지 7장의 이야기 흐름이 자연스러운가, □ 줄이 '할 일'로 오해되는 곳(n1 '가방이 그대로 있는 반' 등). 결과를 `docs/reviews/2026-12-21-h45-clue-story.md` 한 장에 쓴다: 퍼즐별 표(②·③ 판정과 근거) + 고칠 목록을 '글'(Neon이 다음에 고칠 data 글)·'이야기 바꿈'(기획실 질문 거리)으로 나눔. data 파일은 고치지 않는다.
+결과: 명령 실행·data 수정 없이 퍼즐 10개와 쪽지 7장(+분실물 상자), `t560/report.json`을 검수해 `docs/reviews/2026-12-21-h45-clue-story.md`에 퍼즐별 ②·③ 판정표와 고칠 목록을 글(H-46, 11건)·이야기 바꿈(Q-20, 4건)·소품 자리 참고(T5-63/67, 4건)로 정리함.
+핵심 지적: `clue` 대상 물건 누락 4곳(`p-2f-keybox`·`p-1f-library`·`p-1f-indicator`·`p-b1-circuit`), 이름·안내 불일치(`p-3f-switch`·`p-2f-pc`·`p-2f-keybox`·`p-b1-earth`), 쪽지 `n1`·`n2` `□` 할 일 오해 및 `n2`~`n5` `☑` 부재, `n6` `(6/7)` 단절·획득처(매점 vs 지구과학실) 불일치, `n5` 선택 방 배치.
+
+## H-47 [Codex GPT] 단서 소품 그림 검수 (패치 마, 이미지 분석) — 상태: 완료
+구역: `docs/reviews/` 에 새 파일 하나만 쓴다. 코드·data·다른 문서는 고치지 않는다. 명령은 파일 읽기만.
+읽기: `docs/TASKS.md`의 '선생님 실기 제보 5차 → 패치 마' 절, `data/puzzles.json`(퍼즐 10개의 title·clue), `tools/out/t560/report.json`, 그리고 첨부 이미지(`tools/out/t560/prop-*.png` = 퍼즐 물건 앞, `clue-*.png` = 단서 소품 앞, 한 장에 방향 4장 2x2, `startBoard.png` = 시작 칠판).
+할 일: 퍼즐마다 ① 단서 소품 그림만 보고(글 없이) 무엇에 쓰는지 짐작되는가 — 예: 학생회 메모가 까만 줄뿐이라 피아노 단서로 안 보임 ② 손 버튼 글자·꼬리표가 화면에서 보이고 읽히는가 ③ 퍼즐 물건과 단서 소품이 그림으로 서로 이어지는가(같은 색·모양·기호). 정답이 되는 내용을 그림에 그리라는 제안은 하지 않는다(여러 조가 같이 본다). 결과를 `docs/reviews/2026-12-21-h47-clue-images.md`에: 퍼즐별 표(①②③ 판정·근거 이미지 파일명) + 고칠 목록(무엇을 어떻게 그리면 되는지 한 줄씩, 우선순위 순).
+결과: 명령 실행 없이 tools/out/t560 캡처 22장 + report.json 을 분석해 `docs/reviews/2026-12-21-h47-clue-images.md`에 퍼즐별 ①②③ 판정표와 T5-63 그림 고칠 순서 11건(학생회 메모 오선·건반 → 회로판 전구 기호 → 단서 자리·꼬리표 → 칠판 자물쇠 그림 …)을 씀. 주의: 캡처가 1조 첫 단계 상태라 뒤 단계 단서 자리의 손 버튼 판정(②)은 잠김 때문.
