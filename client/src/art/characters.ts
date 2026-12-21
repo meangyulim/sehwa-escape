@@ -39,6 +39,8 @@ export interface Character {
   material: THREE.MeshStandardMaterial;
   /** 얼굴(머리 피부) 재질: 림라이트는 여기만 (P-6 4) */
   faceMaterial: THREE.MeshStandardMaterial;
+  /** 머리카락 재질(교무부장님만 따로, 학생은 material 과 같다). 저품질 림 맞춤용 */
+  hairMaterial: THREE.MeshStandardMaterial;
   /** 교무부장님 랜턴의 호박색 점광 (ART 3-1절). 두 품질 모두 켜고 그림자는 없다(폰에서 점광 그림자가 천장에 톱니로 깨졌다, P-6 1) */
   warmLight: THREE.PointLight | null;
   /** 랜턴 아래 바닥 번짐(가산) */
@@ -279,7 +281,7 @@ function hairGrain(part: Part, c: THREE.Vector3, hi: number, ringY = 0.52): Part
   return part;
 }
 
-function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material): Rig & { root: THREE.Group; face: ChaserFace | null; style: StyleRig | null } {
+function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THREE.Material, hairMat: THREE.Material = mat): Rig & { root: THREE.Group; face: ChaserFace | null; style: StyleRig | null } {
   const chaser = kind === 'chaser';
   const s = chaser ? 1 : 0.93;
   const root = new THREE.Group();
@@ -615,8 +617,8 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     }
   }
   // 학생 머리카락만 달빛 림을 조금 더(T3-58): 어두운 머리가 등 뒤에서 윤곽 없이 검은 공이 되던 것. 머리는 원래 따로 그리는 메시라 드로콜 그대로
-  head.add(partMesh(hp, chaser ? mat : characterMaterial(PAL.moon, 0.15, 2.4)));
-  if (hpNoOutline.length) head.add(partMesh(hpNoOutline, chaser ? mat : characterMaterial(PAL.moon, 0.15, 2.4), false));
+  head.add(partMesh(hp, chaser ? hairMat : characterMaterial(PAL.moon, 0.15, 2.4)));
+  if (hpNoOutline.length) head.add(partMesh(hpNoOutline, chaser ? hairMat : characterMaterial(PAL.moon, 0.15, 2.4), false));
 
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
   // 교무부장님의 눈·눈썹·입·홍조는 얼굴 앞면에 감긴 평면 그림(buildChaserFace). 학생은 점 눈 + 입
@@ -798,13 +800,23 @@ function steamMat(): THREE.MeshBasicMaterial {
   return steamM;
 }
 const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c);
+// T5-65 시간대 색 맞춤(원화 기준). tint = 지각 밝기 곱(16진 색, 0xffffff = 그대로), fill = 낮 보충광
+const CHASER_TOD = {
+  body: { dayFill: 0.55, tintDay: 0xffeed6 },                        // 낮 재킷이 남색으로 뜨지 않고 진회색으로
+  face: { dayFill: 0.4, tintDay: 0xfff0dc, tintNight: 0xfff0d8 },    // 낮 잿빛·밤 라벤더 → 복숭아빛
+  hair: { dayFill: 0.55, tintDay: 0x8c8c8c, tintNight: 0xd4d4d4 },   // 짙은 흑갈색(밤은 랜턴이 밑에서 밝혀 조금만)
+} as const;
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const chaser = kind === 'chaser';
   // 림라이트: 몸은 아주 약하게(금색 스티커 외곽 금지), 얼굴(머리 피부)만 또렷하게 (P-6 4)
-  const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0) : characterMaterial(PAL.moon, 0.06, 3.5);
-  const faceMat = chaser ? characterMaterial(PAL.warm, 0.14, 2.6, 0.5) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
-  const r = buildRig(kind, o, mat, faceMat);
+  // T5-65 교무부장님 = 원화(진회색 재킷·복숭아빛 피부·짙은 흑갈색 머리)에 시간대마다 맞춘다.
+  //  낮: 실내 낮빛만으로는 앞면이 칙칙하게 죽어(재킷 남흑색·피부 잿빛) 보충광을 넣고, 머리는 밤용으로 올려 둔 밝기를 낮에 되돌린다(×0.55).
+  //  밤: 랜턴 아래 얼굴이 푸른 반구광과 섞여 라벤더빛으로 바래 → 얼굴 알베도만 청색을 덜어 복숭아빛으로(밤 조명 규칙은 그대로)
+  const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0, CHASER_TOD.body) : characterMaterial(PAL.moon, 0.06, 3.5);
+  const faceMat = chaser ? characterMaterial(PAL.warm, 0.14, 2.6, 0.5, CHASER_TOD.face) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
+  const hairMat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0, CHASER_TOD.hair) : mat;
+  const r = buildRig(kind, o, mat, faceMat, hairMat);
   const root = r.root;
   root.name = kind;
 
@@ -903,7 +915,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const refreshOutline = () => { const off = lowTier && wasSit; root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material === outlineMat) m.visible = !off; }); };
 
   const ch: Character = {
-    kind, root, warmLight, glowDecal, material: mat, faceMaterial: faceMat,
+    kind, root, warmLight, glowDecal, material: mat, faceMaterial: faceMat, hairMaterial: hairMat,
     setState(s) {
       target.crouch = s === 'crouch' || s === 'hide' ? 1 : 0;
       target.hide = s === 'hide' ? 1 : 0;
@@ -973,7 +985,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
       lightBase = lit ? BASE_INT * (1 + 0.12 * warmth) : 0;
       if (warmLight) warmLight.intensity = lightBase;
       // 조도 상한은 바로 앞 랜턴에 타지 않게 하려는 것: 랜턴이 없으면 풀어 준다(낮 햇빛에 얼굴이 칙칙해지지 않게)
-      for (const m of [mat, faceMat]) {
+      for (const m of new Set([mat, faceMat, hairMat])) {
         const u = m.userData.surface as { uLightCap: { value: number } } | undefined;
         if (!u) continue;
         m.userData.lightCap ??= u.uLightCap.value;

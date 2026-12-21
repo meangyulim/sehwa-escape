@@ -212,8 +212,9 @@ export function dayNightBasic(mode: 'vc' | 'ic', extra: THREE.MeshBasicMaterialP
 }
 
 /** 캐릭터용: 버텍스 컬러 + 림라이트 */
-export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.2): THREE.MeshStandardMaterial {
-  return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow, lightCap }, { vertexColors: true });
+export function characterMaterial(rim: number, rimStr: number, rimPow = 2.6, lightCap = 1.2,
+  tod: Pick<SurfaceOpts, 'tintNight' | 'tintDay' | 'dayFill'> = {}): THREE.MeshStandardMaterial {
+  return std(0xffffff, 0.7, { noise: 0.03, noiseScale: 6, contact: 0.15, desat: 0.08, rim, rimStr, rimPow, lightCap, ...tod }, { vertexColors: true });
 }
 
 /** 접지 그림자 (가구 아래·벽 밑동). uv.y=0 진한 쪽, 1 투명. 박스형/원형 두 가지. */

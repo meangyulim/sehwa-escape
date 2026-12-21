@@ -17,6 +17,11 @@ export interface SurfaceOpts {
   rimPow?: number;
   /** 직접광 상한(조도 기준, 0=끔). 캐릭터가 바로 앞 랜턴에 하얗게 타지 않게: 받는 빛만 자르고 색 차이(흰 이너 vs 진회색 재킷)는 그대로 둔다 */
   lightCap?: number;
+  /** 알베도 곱(색). uDay(창밖 낮 비율)로 밤 값 ↔ 낮 값을 섞는다. 캐릭터 색을 시간대마다 원화에 맞추는 용(T5-65). 기본 흰색 = 그대로 */
+  tintNight?: THREE.ColorRepresentation;
+  tintDay?: THREE.ColorRepresentation;
+  /** 낮 보충광: 알베도 × 값을 간접 난반사에 더한다(× uDay). 실내 낮에 캐릭터 앞면이 칙칙하게 죽지 않게(T5-65). 기본 0 */
+  dayFill?: number;
 }
 
 /** 전 재질 공용 uniform. uFloorY = 현재 층 바닥 높이(접지 어둠 기준).
@@ -107,6 +112,9 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
     uRimPow: { value: o.rimPow ?? 3 },
     uLightCap: { value: o.lightCap ?? 0 },
     uPatMix: { value: 1 },          // 텍스처가 들어오면 낮춘다(무늬 중복 방지)
+    uTintNight: { value: new THREE.Color(o.tintNight ?? 0xffffff) },
+    uTintDay: { value: new THREE.Color(o.tintDay ?? 0xffffff) },
+    uDayFill: { value: o.dayFill ?? 0 },
   };
   mat.userData.surface = u;
   mat.onBeforeCompile = (sh) => {
@@ -123,14 +131,14 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSW; varying vec3 vSN;
-        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap, uNightK;
-        uniform vec3 uRimColor;
+        uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap, uNightK, uDay, uDayFill;
+        uniform vec3 uRimColor, uTintNight, uTintDay;
         ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 sp = vSW;
         ${PATTERN_GLSL[pattern]}
         float blot = sh_fbm(sp*uNoiseScale);
-        diffuseColor.rgb *= mix(1.0, pat, uPatMix) * (1.0 + (blot-0.5)*2.0*uNoise);
+        diffuseColor.rgb *= mix(1.0, pat, uPatMix) * (1.0 + (blot-0.5)*2.0*uNoise) * mix(uTintNight, uTintDay, uDay);
         float hh = sp.y - uFloorY;
         float side = 1.0 - abs(vSN.y);
         float ground = mix(1.0 - uContact, 1.0, smoothstep(0.0, 0.9, hh));
@@ -145,7 +153,8 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
           float mI = max(irr.r, max(irr.g, irr.b));
           float k = mI > uLightCap ? uLightCap / mI : 1.0;
           reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k;
-        }`)
+        }
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayFill * uDay;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), uRimPow);
         totalEmissiveRadiance += uRimColor * rimF * uRimStr * mix(0.35, 1.0, uNightK);   // 낮에는 달빛 림을 거의 끈다`);

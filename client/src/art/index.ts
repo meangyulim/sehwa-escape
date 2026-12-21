@@ -41,10 +41,11 @@ export interface Art {
 /** 품질별 캐릭터 조정. 랜턴 점광은 위험 신호라 저품질에서도 켠다. 림은 얼굴만 또렷하게(몸은 약하게), 저품질은 조금 키운다 */
 function tierChar(c: Character, t: Tier): void {
   type U = { uRimStr: { value: number } } | undefined;
-  const body = c.material.userData.surface as U, face = c.faceMaterial.userData.surface as U;
+  const body = c.material.userData.surface as U, face = c.faceMaterial.userData.surface as U, hair = c.hairMaterial.userData.surface as U;
   const high = t === 'high';
   if (c.warmLight) {
     if (body) body.uRimStr.value = high ? 0.06 : 0.09;
+    if (hair) hair.uRimStr.value = high ? 0.06 : 0.09;
     if (face) face.uRimStr.value = high ? 0.18 : 0.24;
   }
   c.setLowTier(t === 'low');
