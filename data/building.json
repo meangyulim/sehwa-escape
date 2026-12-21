@@ -10,7 +10,7 @@
   "_holdSeatsNote": "대기석 8자리(SPACES office: 소파 3개 + 보조 의자 2). u·v = 대기 방 rect 비율(u 서→동, v 복도→창). 동쪽 끝 낮은 탁자(약 86.2, 5.8) 둘레: 동벽 소파 2 · 창가 소파 2 · 안쪽 소파 2 · 복도 쪽 보조 의자 2. 동쪽 문(u≈0.8)을 막지 않는다. 잡힌 순서대로 채운다.",
   "hideCapacity": { "wc": 2, "hall": 4 },
   "_hideCapacityNote": "은신처 정원(GDD 4절 Q-8): 방 종류 → 한 은신처에 같이 숨는 최대 인원. 적지 않은 종류는 1(사물함·청소도구함·교탁 밑·실험대 밑·서가). 화장실 칸 2, 강당 무대 커튼 4★(커튼 은신처는 아직 없음 — 만들면 자동으로 4).",
-  "stairs": { "_note": "추정: 화장실 옆 작은 칸. 첫 계단은 1층 현관(1f-door-w2) 정면 북쪽. 서쪽 끝 별동 계단은 없음(선생님 확인)", "xRatio": [0.2, 0.603, 0.97], "alignToRoom": ["1f-door-w2", null, null], "south": [], "verified": false },
+  "stairs": { "_note": "추정: 화장실 옆 작은 칸. 첫 계단은 1층 현관(1f-door-w2) 정면 북쪽. 서쪽 끝 별동 계단은 없음(선생님 확인). upEast: 서쪽 계단은 복도에서 보면 올라가는 계단이 오른쪽(동쪽) — 12/14 사진 1·2·3·5층(12/21 확인)", "xRatio": [0.2, 0.603, 0.97], "alignToRoom": ["1f-door-w2", null, null], "upEast": [true, false, false], "south": [], "verified": false },
   "floors": [
     { "id": "B1", "name": "지하층", "south": [
         {"id":"b1-store","name":"매점","type":"store","w":1,"zone":"end"},
@@ -130,8 +130,8 @@
         {"id":"5f-wc2","name":"화장실","type":"wc","x":0.58},
         {"id":"5f-wc3","name":"화장실","type":"wc","x":0.97}
       ] },
-    { "id": "6F", "name": "6층", "partial": true, "_note": "서쪽 일부만 있는 층: 계단 앞 홀 + 스터디 카페 한 칸(T5-38, 선생님 12/14: 6층은 방 하나)", "south": [
-        {"id":"6f-study","name":"스터디 카페","type":"study","w":1.6,"zone":"end"}
+    { "id": "6F", "name": "6층", "partial": true, "_note": "서쪽 일부만 있는 층: 계단 앞 홀 + 스터디 카페 한 칸(T5-38, 선생님 12/14: 6층은 방 하나). 12/21 사진: 홀 → 카페 입구(hallGateX) → 양쪽 창 통로(x 11~14.4) → 젖빛 유리문 → 카페", "hallGateX": 14.4, "south": [
+        {"id":"6f-study","name":"스터디 카페","type":"study","w":1.6,"zone":"end","endW":11}
       ], "north": [] }
   ]
 }

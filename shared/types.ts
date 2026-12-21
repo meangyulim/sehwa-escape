@@ -8,6 +8,8 @@ export type RoomType = 'classroom' | 'lab' | 'office' | 'library' | 'music' | 's
 export interface Vec2 { x: number; z: number }
 export interface Segment { a: Vec2; b: Vec2 }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
+/** 계단실 사각형. upEast = 올라가는 계단이 동쪽(복도에서 계단실을 볼 때 오른쪽) — 기본은 서쪽(왼쪽). 12/21 사진: 서쪽 계단 */
+export interface StairRect extends Rect { upEast?: boolean }
 
 /** partition (T3-42): 남쪽 줄에서 바로 동쪽 이웃 `to` 와의 사이 벽을 사무실 유리 칸막이로 하고, 그 벽에 방-방 문 하나를
  *  복도 쪽 벽에서 방 깊이의 v 비율(0..1) 자리에 낸다. 문은 양쪽 방이 같이 쓴다(별동 방-방 문과 같은 방식). */
@@ -16,7 +18,9 @@ export interface RoomDef { id: string; name: string; type: RoomType; w?: number;
  *  stairIndex = stairs.xRatio 의 index(그 계단이 아래층·위층 모두에 있어야 한다). 방은 계단 중심 x + dxM 을 중심으로
  *  폭 widthM(동서)·깊이 depthM(남북), 남벽 = 계단실 뒷벽 줄. 문 doors 개(기본 2)는 남벽의 계단참 구간에 고르게. */
 export interface MezzanineDef { id: string; name: string; type: RoomType; stairIndex: number; widthM: number; depthM: number; doors?: number; dxM?: number }
-export interface FloorDef { id: FloorId; name: string; partial?: boolean; south: RoomDef[]; north: RoomDef[]; mezzanines?: MezzanineDef[] }
+export interface FloorDef { id: FloorId; name: string; partial?: boolean; south: RoomDef[]; north: RoomDef[]; mezzanines?: MezzanineDef[];
+  /** 12/21: 복도를 이 x 에서 가로막는 칸막이(가운데 z 0 에 문 폭 DOOR_W 트임, 문짝 없음). 6층 = 계단 앞 홀 | 카페 입구 통로 */
+  hallGateX?: number }
 export interface BuildingDef {
   floors: FloorDef[];
   stairs: {
@@ -24,6 +28,7 @@ export interface BuildingDef {
     alignToRoom?: (string | null)[];   // [i]=방 id 이면 i번째 계단은 그 방(1층 현관) 안, 동쪽 끝에 붙는다 (남쪽 줄 계단)
     south?: number[];                  // 남쪽 줄에 있는 계단 index (나머지는 북쪽 줄)
     floors?: (FloorId[] | null)[];     // [i]=층 목록이면 i번째 계단은 그 층에만 있다 (null=전 층)
+    upEast?: boolean[];                // [i]=true 이면 i번째 계단은 올라가는 계단이 동쪽(복도에서 보면 오른쪽) — 좌우가 기본과 반대(12/21 서쪽 계단 사진)
   };
   annex?: { widthM: number };                                       // 서쪽 별동(회색 건물, 1층만 복도 없음) 폭. zone='annex' 방이 서쪽부터 이 폭을 채운다
   /** 엘리베이터(Q-2, T3-0, T3-35): 북쪽 줄, xRatio 의 nextToStair 번째 계단 바로 서쪽에 붙는 폭 widthM 칸. 부분 층이 아닌 모든 층의 같은 x 에 type 'elevator' 방(id `<층 소문자>-elev`)으로 놓는다 */
@@ -58,7 +63,7 @@ export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
  *  반층 방 노드 +MEZZ_DY. 없으면 0. 같은 층·같은 평면 위치에 높이가 다른 노드가 겹칠 수 있다(2층 첫 계단의 위·아래 층참) */
 export interface NavNode { id: number; floor: FloorId; pos: Vec2; links: number[]; dy?: number }
 export interface RoomLayout { id: string; name: string; type: RoomType; floor: FloorId; rect: Rect; doors: Door[]; annex?: boolean; deadEnd?: boolean; dy?: number; partition?: { x: number; to: string; doorZ: number } }   // partition: 동쪽 벽(x)이 이웃 `to` 와의 유리 칸막이, 문 중심 z(RoomDef.partition 결과, 이 방이 주인) / annex: 복도 없는 별동 방 / deadEnd: 복도 서쪽 끝 막다른 방(복도 폭까지 차지) / dy: 바닥 높이 = FloorLayout.y + dy (반층 방만, LAYOUT.MEZZ_DY)
-export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: Rect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
+export interface FloorLayout { id: FloorId; y: number; rooms: RoomLayout[]; walls: Segment[]; stairs: StairRect[]; hideSpots: HideSpot[]; objects: InteractableDef[] }
 /** 가구 발자국(T3-52): 월드 충돌 상자 중 몸 높이(그 방 바닥 + 0.2~1.5m)에 걸치는 것의 바닥 사각형(월드 x·z).
  *  h = 그 방 바닥(반층 방은 층 바닥 + dy)에서 잰 윗면 높이. 원본은 월드가 만들고 data/footprints.json 으로 뽑는다(tools/footprints.ts) */
 export interface Footprint { x0: number; z0: number; x1: number; z1: number; h: number }

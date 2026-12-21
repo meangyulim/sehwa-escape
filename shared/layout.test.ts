@@ -474,3 +474,29 @@ describe('T5-21b wide office entrance', () => {
     expect(f.objects.find((o) => o.id === '2f-main-office-door1')!.span).toBeUndefined();
   });
 });
+
+describe('12/21 west stair mirrored (upEast)', () => {
+  it('west stair goes up on the east side on every floor; the other stairs keep the west side', () => {
+    for (const f of layout.floors) {
+      const sorted = [...f.stairs].sort((a, b) => a.x0 - b.x0);
+      sorted.forEach((s, i) => {
+        const g = stairGeom(s);
+        if (i === 0) {
+          expect(s.upEast).toBe(true);
+          expect(g.xUp).toBeGreaterThan(g.cx);
+          expect(g.xDown).toBeLessThan(g.cx);
+          expect(stairZone(s, { x: g.xUp, z: g.zFlightNode })).toBe('up');
+          expect(stairZone(s, { x: g.xDown, z: g.zFlightNode })).toBe('down');
+          expect(pointLevel(layout, f.id, { x: g.xUp, z: g.zFlightNode })).toBeGreaterThan(0);
+        } else {
+          expect(s.upEast).toBeUndefined();
+          expect(g.xUp).toBeLessThan(g.cx);
+        }
+      });
+    }
+  });
+  it('6F → 5F path through the mirrored west stair exists', () => {
+    const s6 = layout.floors.find((f) => f.id === '6F')!.stairs[0]!, g = stairGeom(s6);
+    expect(findPath(layout, { floor: '6F', pos: { x: 12, z: 0 } }, { floor: '5F', pos: { x: g.cx, z: 0 } })).not.toBeNull();
+  });
+});

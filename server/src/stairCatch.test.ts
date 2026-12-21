@@ -139,7 +139,7 @@ describe('T5-31 stairs.ts', () => {
 
   it('위 층참의 교무부장님은 바로 아래 층참(같은 층 라벨) 학생을 못 보고 못 잡는다', () => {
     const g = stairGeom(both.st);
-    const s0: ChaserState = { ...createChaser(both.f, { x: g.xDown, z: g.zLandNode }, 1, Math.atan2(0, -1)), lvl: M };
+    const s0: ChaserState = { ...createChaser(both.f, { x: g.xDown, z: g.zLandNode }, 1, Math.atan2(0, g.xUp - g.xDown)), lvl: M };   // 올라가는 쪽(upEast 계단이면 동쪽)을 본다
     const p: ChaserPlayer = { id: 3, floor: both.f, pos: { x: g.xUp, z: g.zLandNode }, state: 'free', lvl: -M };
     expect(chaserSees(layout, s0, p)).toBe(false);
     expect(chaserSees(layout, s0, { ...p, lvl: M })).toBe(true);

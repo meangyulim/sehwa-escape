@@ -4,7 +4,7 @@ import { LAYOUT, SEAT, WORLD } from './constants';
 import { OBJ } from './interactables';
 import type {
   BuildingDef, FloorDef, FloorId, FloorLayout, HideSpot, InteractableDef, InteractableKind, Layout, NavNode, ObjState,
-  Rect, RoomDef, RoomLayout, Seat, Segment, Vec2,
+  Rect, RoomDef, RoomLayout, Seat, Segment, StairRect, Vec2,
 } from './types';
 
 export const FLOOR_INDEX: Record<FloorId, number> = { B1: -1, '1F': 0, '2F': 1, '3F': 2, '4F': 3, '5F': 4, '6F': 5 };
@@ -71,10 +71,10 @@ function vSeg(x: number, z0: number, z1: number): Segment { return { a: { x, z: 
 /** 계단실 안 구역(T3-1c). 월드(client/src/world/stairs.ts)와 같은 치수: 복도 쪽 입구 구역 → 계단 구역(중앙 벽 x=cx 로 갈림) → 층참 구역.
  *  sg = 안쪽 방향(북쪽 계단 −1, 남쪽 계단 +1). zEntry = 입구|계단 경계, zLand = 계단|층참 경계. xUp = 올라가는 계단 쪽, xDown = 내려가는 계단 쪽 */
 export interface StairGeom { cx: number; sg: 1 | -1; zEntry: number; zLand: number; xUp: number; xDown: number; zEntryNode: number; zFlightNode: number; zLandNode: number }
-export function stairGeom(s: Rect): StairGeom {
+export function stairGeom(s: StairRect): StairGeom {
   const sg = s.z0 > 0 ? 1 : -1;
   const front = sg < 0 ? s.z1 : s.z0, back = sg < 0 ? s.z0 : s.z1;
-  const cx = (s.x0 + s.x1) / 2, q = (s.x1 - s.x0) / 4;
+  const cx = (s.x0 + s.x1) / 2, q = ((s.x1 - s.x0) / 4) * (s.upEast ? -1 : 1);   // upEast: 올라가는 계단이 동쪽(12/21 서쪽 계단)
   const zEntry = front + sg * LAYOUT.STAIR_ENTRY_D;
   const zLand = zEntry + sg * LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD;
   return {
@@ -150,7 +150,7 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
   return pts.map((pos, i) => ({ id: `${room.id}-h${i + 1}`, roomId: room.id, pos, capacity }));
 }
 
-interface StairPlan { idx: number; x: number; south: boolean; host?: string; floors?: FloorId[] }   // idx = stairs.xRatio 의 index
+interface StairPlan { idx: number; x: number; south: boolean; host?: string; floors?: FloorId[]; upEast?: boolean }   // idx = stairs.xRatio 의 index
 
 /** 이 층에 있는 계단. 부분 층(6F)은 그중 가장 서쪽 1개만 연결 */
 function connectedStairs(fd: FloorDef, all: StairPlan[]): StairPlan[] {
@@ -264,9 +264,10 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   const A = annexWidth(def, fd);
   const plans = connectedStairs(fd, allStairs);
   // 북쪽 계단은 z0=-7.5..z1=-1.5 (입구는 z1 쪽), 남쪽 계단은 z0=1.5..z1=9 (입구는 z0 쪽)
-  const stairs: Rect[] = plans.map((p) => ({
+  const stairs: StairRect[] = plans.map((p) => ({
     x0: p.x - LAYOUT.STAIR_W / 2, x1: p.x + LAYOUT.STAIR_W / 2,
     z0: p.south ? Z_SOUTH_WALL : Z_NORTH_BACK, z1: p.south ? Z_SOUTH_BACK : Z_NORTH_WALL,
+    ...(p.upEast ? { upEast: true } : {}),
   }));
   const northStairs = stairs.filter((r) => r.z1 < 0), southStairs = stairs.filter((r) => r.z0 > 0);
   let ext = fd.partial && stairs.length > 0
@@ -426,6 +427,8 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
   // 계단실 중앙 벽(T3-1c): 올라가는 계단과 내려가는 계단 사이, 계단 구역 전체. 구덩이 바닥부터 천장까지라 충돌·시야 모두 막는다.
   //  난간은 중앙 벽·옆벽에 붙어 있어 따로 선분이 없다.
   for (const s of stairs) { const g = stairGeom(s); walls.push(vSeg(g.cx, Math.min(g.zEntry, g.zLand), Math.max(g.zEntry, g.zLand))); }
+  // 복도 칸막이(12/21, 6층 카페 입구): 가운데 문 폭 트임. 복도 노드(z 0)는 트임을 지난다
+  if (fd.hallGateX !== undefined) walls.push(...vLineWithGaps(fd.hallGateX, -WORLD.CORRIDOR_HALF, WORLD.CORRIDOR_HALF, [{ c: 0, w: dw }]));
 
   for (const r of southRooms) hideSpots.push(...hideSpotsFor(r, true, def.hideCapacity));
   for (const r of northRooms) hideSpots.push(...hideSpotsFor(r, false, def.hideCapacity));
@@ -752,16 +755,17 @@ function resolveStairs(def: BuildingDef): StairPlan[] {
   const southIdx = new Set(def.stairs.south ?? []);
   return def.stairs.xRatio.map((r, idx): StairPlan => {
     const floors = def.stairs.floors?.[idx] ?? undefined;
+    const upEast = def.stairs.upEast?.[idx] ? true : undefined;
     const host = def.stairs.alignToRoom?.[idx] ?? undefined;
     if (host) {   // 그 방(1층 현관) 중심 x에 맞춘다. south 지정이면 방 안 동쪽 끝(남쪽 줄)
       for (const fd of def.floors) {
         const slot = placeSouth(fd, annexWidth(def, fd), WORLD.L, [], stairXsOf(def)).find((q) => q.def.id === host);
         if (!slot) continue;
-        if (southIdx.has(idx)) return { idx, x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors };
-        return { idx, x: (slot.x0 + slot.x1) / 2, south: false, floors };
+        if (southIdx.has(idx)) return { idx, x: slot.x1 - LAYOUT.STAIR_W / 2, south: true, host, floors, upEast };
+        return { idx, x: (slot.x0 + slot.x1) / 2, south: false, floors, upEast };
       }
     }
-    return { idx, x: r * WORLD.L, south: southIdx.has(idx), floors };
+    return { idx, x: r * WORLD.L, south: southIdx.has(idx), floors, upEast };
   }).sort((a, b) => a.x - b.x);
 }
 
@@ -788,17 +792,17 @@ export interface PathPoint { floor: FloorId; pos: Vec2; dy?: number }
 
 /** 계단실 안 구역(T3-10): entry = 복도 쪽 입구, up = 올라가는 계단(xUp 쪽), down = 내려가는 계단, landing = 층참. 계단실 밖이면 null */
 export type StairZone = 'entry' | 'up' | 'down' | 'landing';
-export function stairZone(s: Rect, p: Vec2): StairZone | null {
+export function stairZone(s: StairRect, p: Vec2): StairZone | null {
   if (p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) return null;
   const g = stairGeom(s);
   const k = (p.z - g.zEntry) * g.sg;            // 입구 경계에서 안쪽으로 들어간 거리
   if (k < 0) return 'entry';
-  if (k < LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD) return p.x < g.cx ? 'up' : 'down';
+  if (k < LAYOUT.STAIR_STEPS * LAYOUT.STAIR_TREAD) return (p.x < g.cx) === (g.xUp < g.cx) ? 'up' : 'down';
   return 'landing';
 }
 
 /** 계단실 안 발 높이(그 층 바닥 기준, m). 계단은 경사를 곧게 편 값, 층참은 lvl 의 부호(+ 위 층참, − 아래 층참). 계단실 밖은 0 */
-export function stairFootRel(s: Rect, p: Vec2, lvl: number): number {
+export function stairFootRel(s: StairRect, p: Vec2, lvl: number): number {
   const z = stairZone(s, p);
   if (z === null || z === 'entry') return 0;
   if (z === 'landing') return lvl >= 0 ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY;
@@ -808,7 +812,7 @@ export function stairFootRel(s: Rect, p: Vec2, lvl: number): number {
 }
 
 /** p 가 들어 있는 이 층 계단실 사각형 */
-export function stairAt(fl: FloorLayout, p: Vec2): Rect | undefined {
+export function stairAt(fl: FloorLayout, p: Vec2): StairRect | undefined {
   return fl.stairs.find((s) => p.x >= s.x0 && p.x <= s.x1 && p.z >= s.z0 && p.z <= s.z1);
 }
 
@@ -983,7 +987,7 @@ function levelsAgree(layout: Layout, a: PathPoint, b: PathPoint): boolean {
     if ((da > 0) !== (db > 0)) {
       const k = da / (da - db), x = a.pos.x + (b.pos.x - a.pos.x) * k;
       if (x < s.x0 || x > s.x1) continue;
-      const want = x < g.cx ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY, far = da > 0 ? la : lb;
+      const want = (x < g.cx) === (g.xUp < g.cx) ? LAYOUT.MEZZ_DY : -LAYOUT.MEZZ_DY, far = da > 0 ? la : lb;
       if (Number.isNaN(far) || Math.abs(far - want) > LAYOUT.MEZZ_DY / 2) return false;
     } else if (da > 0 && (deep(a.pos, s, g) || deep(b.pos, s, g))) {
       if ((high(la) || high(lb) || Number.isNaN(la) || Number.isNaN(lb)) && !(Math.abs(la - lb) < LAYOUT.MEZZ_DY / 2)) return false;
