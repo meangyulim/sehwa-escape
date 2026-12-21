@@ -49,17 +49,15 @@ try {
     await sleep(500);
     console.log(size, 'open at the seat:', await page.locator('.puzzle-sheet.open').count());
     await page.keyboard.press('Escape');
-    // 1a. 칠판 앞: 단서만(답 칸 없음)
-    await goSpot('|clue', 0.3);
+    // 1a. (T5-60) 패치 라 뒤 시작 교실에는 칠판 단서 자리(|clue)가 없다: 사물함에서 떨어진 교실 가운데에서는 손 버튼이 퍼즐을 가리키지 않는다
+    await tp(`var c = w.puzzleSpot('p-5f-locker|' + rid); var room = window.__solo.room; var p = Array.from(room.players.values())[0]; room.place(p, { f: '5F', x: c.x - 5, z: c.z, yaw: -Math.PI / 2 }, 'spawn', Date.now())`);
     await sleep(900);
-    console.log(size, 'at board:', await page.evaluate(`JSON.stringify({ p: window.__sehwa.player.pos, f: window.__sehwa.player.floorId, label: window.__sehwa.night.puzzle.label(null, false), room: window.__sehwa.world.roomAt(window.__sehwa.player.pos.x, window.__sehwa.player.pos.z).id, sp: window.__sehwa.world.puzzleSpot('p-5f-locker|3-1|clue') })`));
+    console.log(size, 'away from locker label:', await page.evaluate(`window.__sehwa.night.puzzle.label(window.__sehwa.player.prompt, false)`));
     await page.keyboard.press('KeyE');
-    await page.waitForSelector('.puzzle-sheet.open', { timeout: 5000 });
     await sleep(400);
-    await shot('board-clue');
-    console.log(size, 'board: keypad keys =', await page.locator('.pz-pad .pz-key').count(), '| clue:', await text(page, '.pz-clue'));
+    console.log(size, 'open away from locker:', await page.locator('.puzzle-sheet.open').count());
     await page.keyboard.press('Escape');
-    await sleep(300);
+    await shot('board-clue');
     // 1b. 사물함 앞: 답 칸
     await goSpot('', -0.3);
     await sleep(900);
@@ -126,10 +124,13 @@ try {
     await place('pal', b);
     await place('me', a);
     await sleep(2500);
+    console.log(size, 'at switch:', await page.evaluate(`JSON.stringify({ f: window.__sehwa.player.floorId, p: window.__sehwa.player.pos, room: window.__sehwa.world.roomAt(window.__sehwa.player.pos.x, window.__sehwa.player.pos.z).id, prompt: window.__sehwa.player.prompt && window.__sehwa.player.prompt.key, label: window.__sehwa.night.puzzle.label(window.__sehwa.player.prompt, false) })`));
+    await page.waitForFunction(`window.__sehwa.night.puzzle.label(window.__sehwa.player.prompt, false) !== null`, null, { timeout: 15000 });
     await page.keyboard.press('KeyE');
     await page.waitForSelector('.puzzle-sheet.open', { timeout: 8000 });
     await sleep(300);
     await shot('sync-open');
+    await page.locator('.pz-key.press').waitFor({ timeout: 8000 }).catch(async () => { console.log(size, 'NO press key; sheet says:', (await text(page, '.puzzle-sheet')).replace(/\n/g, ' / ')); throw new Error('sync press key missing'); });
     await page.locator('.pz-key.press').click();
     await sleep(700);
     await shot('sync-wait');
@@ -142,7 +143,8 @@ try {
     await page.keyboard.press('Escape');
     // 7. 잡힘: 대기석에서 달력(동그라미)과 분실물 상자
     await page.evaluate(`(() => { var room = window.__solo.room; var me = Array.from(room.players.values())[0]; room.catchPlayer(me, Date.now()); })()`);
-    await sleep(6000);
+    await page.waitForFunction(`document.body.classList.contains('seated')`, null, { timeout: 40000 }).catch(() => console.log(size, 'never seated; body class:', 'see shot'));
+    await sleep(1500);
     await shot('seat');
     console.log(size, 'seat act label:', await text(page, '.tc-btn.act, .tc-act'));
     await page.evaluate(`(() => { var pl = window.__sehwa.player; pl.yaw = Math.PI / 2; pl.pitch = 0; })()`);
