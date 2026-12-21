@@ -5,6 +5,7 @@ import { PAL } from '../art/palette';
 import { Batch, box, rbox, cyl, sphere, paint, at, textTexture, holedWall } from '../art/geo';
 import * as P from '../art/props';
 import type { RoomLayout } from '@sehwa/shared/types';
+import { WORLD } from '@sehwa/shared/constants';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
 import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, clueLamp, makeRm, type Rm, type Xf } from './furn';
@@ -935,18 +936,18 @@ function buildLab(rm: Rm): void {
     cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
     put(rm, reagentCabinet(1.3), rm.x1 - 0.2, rm.cz - 1.6); solid(rm, rm.x1 - 0.25, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장(T5-35: 지시약 퍼즐 자리 = 이 장, 앞 = -x)
   } else if (id.includes('physics')) {
-    rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[1]!, r: 2.6 });
-    clueLamp(rm, 'p-b1-circuit', cols[0]!, 1.7, rows[1]!, 0.5, 2.4, { x: cols[0]! + 0.25, y: 0.95, z: rows[1]! + 0.3, ry: 0.5 });   // T5-46
+    rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });   // T5-67: 앞 실험대(rows[0]) — 가운데 실험대(rows[1])는 은신처 b1-physics-h1 자리라 손 버튼이 '숨기'로 뺏겼다
+    clueLamp(rm, 'p-b1-circuit', cols[0]!, 1.7, rows[0]!, 0.5, 2.4, { x: cols[0]! + 0.25, y: 0.95, z: rows[0]! + 0.3, ry: 0.5 });   // T5-46
     for (let k = 0; k < 4; k++) {
       sq(rm, 0.3, 0.02, 0.4, cols[0]!, 0.95, rows[k % 3]! - 0.6 + (k > 2 ? 0.8 : 0), 0x2a7a4a);                       // 회로판
       rm.b.add('metal', at(cyl(0.01, 0.01, 0.9, 5), rm.x0 + 0.5 + k * 0.0, rm.base + 0.45, rm.z1 - 0.5 - k * 0.18));
     }
-    blk(rm, 0.4, 0.2, 0.3, cols[0]!, 0.95, rows[1]! + 0.5, 0x4a5058, 0x30343a);                                                   // 전원장치
+    blk(rm, 0.4, 0.2, 0.3, cols[0]!, 0.95, rows[0]! + 0.5, 0x4a5058, 0x30343a);                                                   // 전원장치
     // 앞판(T5-2a): 다이얼 둘 + 빨강·검정 단자 + 초록 전원 점(B1 = 차가운 빛만). 앞 = 교사 쪽(−x)
-    for (const dz of [-0.07, 0.03]) rm.b.add('props', at(paint(cyl(0.025, 0.025, 0.015, 10).rotateZ(Math.PI / 2), 0xd8dadc, 0x9a9ea4), cols[0]! - 0.205, rm.base + 1.08, rows[1]! + 0.5 + dz));
-    for (const [dz, c] of [[0.1, 0xc83a32], [0.125, 0x1a1c20]] as const) rm.b.add('props', at(paint(cyl(0.008, 0.008, 0.02, 6).rotateZ(Math.PI / 2), c), cols[0]! - 0.207, rm.base + 1.01, rows[1]! + 0.5 + dz));
-    rm.b.add('moonGlow', at(box(0.004, 0.008, 0.008), cols[0]! - 0.202, rm.base + 1.11, rows[1]! + 0.5 + 0.12));
-    put(rm, circuitDemo(), cols[0]! - 0.1, rows[1]! + 0.05, face(-1, -1), 0.95);                                         // 문에서 보이는 앞 실험대 위 시연 회로판(전구 둘, T3-46c)
+    for (const dz of [-0.07, 0.03]) rm.b.add('props', at(paint(cyl(0.025, 0.025, 0.015, 10).rotateZ(Math.PI / 2), 0xd8dadc, 0x9a9ea4), cols[0]! - 0.205, rm.base + 1.08, rows[0]! + 0.5 + dz));
+    for (const [dz, c] of [[0.1, 0xc83a32], [0.125, 0x1a1c20]] as const) rm.b.add('props', at(paint(cyl(0.008, 0.008, 0.02, 6).rotateZ(Math.PI / 2), c), cols[0]! - 0.207, rm.base + 1.01, rows[0]! + 0.5 + dz));
+    rm.b.add('moonGlow', at(box(0.004, 0.008, 0.008), cols[0]! - 0.202, rm.base + 1.11, rows[0]! + 0.5 + 0.12));
+    put(rm, circuitDemo(), cols[0]! - 0.1, rows[0]! + 0.05, face(-1, -1), 0.95);                                         // 문에서 보이는 앞 실험대 위 시연 회로판(전구 둘, T3-46c)
   } else if (id.includes('bio')) {
     for (const x of cols) for (const z of rows) {
       blk(rm, 0.1, 0.28, 0.1, x - 0.1, 0.95, z + 0.3, 0x2a2e35); blk(rm, 0.12, 0.04, 0.16, x - 0.1, 0.95, z + 0.3, 0x2a2e35);   // 현미경 6대
@@ -1468,10 +1469,93 @@ function westEntrance(rm: Rm): void {
   for (let k = 0; k < 3; k++) rm.b.add('props', at(paint(cyl(0.04, 0.05, 0.1, 6), 0x15171a), x - 0.8 + k * 0.8, rm.base + 2.68, rm.z0 + 0.6));
 }
 
+/** 1층 중앙현관(1f-door-main, T5-68, SPACES '1층·중앙현관' 현관문·현관 홀 줄). 선생님 12/21 "사진과 너무 다르다":
+ *  나무 바닥·가운데 벤치·불투명 문의 좁은 복도 → ① 남쪽 벽 전체 스테인리스 틀 유리면(왼쪽 고정 유리 · 여닫이 한 짝(긴 세로 막대 손잡이) ·
+ *  가운데 자동 미닫이 둘(교표 동그라미 스티커) · 오른쪽 고정 유리 · 위 채광창 + 센서 상자), 문턱 안쪽 인조잔디 띠
+ *  ② 흰 점박이 비닐 바닥 + 양옆 연두 띠 + 가운데 짙은 회색 매트 ③ 천장 검은 레일 스포트 둘, 복도와 만나는 자리 가로 전선 트레이
+ *  ④ 양 벽 글 없는 학교 소개 패널·사진 게시판, 홀 입구 양쪽 벽에 붙은 열린 방화문. 벽 구멍(DOOR_W)은 그대로 — 구멍 밖 유리는 밤 유리색으로 칠한다 */
+function mainEntrance(rm: Rm): void {
+  // zf: 바깥벽 안쪽 마감면보다 앞(벽 안쪽 면 가까이는 벽에 가려 안 보였다)
+  const zf = rm.z1 - 0.1, H = 2.75, TR = 2.2, STEEL = 0xc9ced4, NIGHT_GLASS = 0x070b12;
+  const ex = rm.r.doors.find((d) => d.isExit);
+  const gx0 = ex ? ex.pos.x - WORLD.DOOR_W / 2 : 0, gx1 = ex ? ex.pos.x + WORLD.DOOR_W / 2 : 0;
+  const mid = ex?.pos.x ?? rm.cx;
+  // 틀 세로대: 왼쪽 끝 · 고정|여닫이 · 여닫이|미닫이 · 미닫이 가운데 · 미닫이|고정 · 오른쪽 끝
+  const xs = [rm.x0 + 0.03, mid - 1.7, mid - 0.8, mid, mid + 0.8, rm.x1 - 0.03];
+  for (const x of xs) sq(rm, x === mid ? 0.03 : 0.06, H, 0.06, x, 0, zf, STEEL, undefined, 'metal');
+  for (const y of [0, TR, H - 0.05]) sq(rm, rm.w, 0.05, 0.06, rm.cx, y, zf, STEEL, undefined, 'metal');
+  // 유리: 벽 구멍 안은 진짜 유리(밖이 보인다), 벽 앞은 밤 유리색
+  const pane = (a: number, b: number, y0: number, y1: number) => {
+    const cuts = [a, Math.max(a, Math.min(b, gx0)), Math.max(a, Math.min(b, gx1)), b];
+    for (let k = 0; k < 3; k++) {
+      const p = cuts[k]!, q = cuts[k + 1]!;
+      if (q - p < 0.01) continue;
+      const gTop = k === 1 ? Math.min(y1, DOOR_H) : y0;   // 벽 구멍(문 높이까지)은 진짜 유리
+      if (gTop > y0) rm.b.add('glass', at(box(q - p, gTop - y0, 0.02), (p + q) / 2, rm.base + (y0 + gTop) / 2, rm.z1 + 0.02));
+      if (y1 - gTop > 0.01) {
+        sq(rm, q - p, y1 - gTop, 0.015, (p + q) / 2, gTop, zf + 0.012, NIGHT_GLASS);
+        if (y1 - gTop > 1 && q - p > 0.25) rm.b.add('props', at(paint(box(0.05, (y1 - gTop) * 0.7, 0.004), 0x2a3646), p + (q - p) * 0.3, rm.base + (gTop + y1) / 2, zf + 0.002, 0, 0, 0.35));   // 유리 비침 한 줄
+      }
+    }
+  };
+  for (let i = 0; i < xs.length - 1; i++) pane(xs[i]! + 0.03, xs[i + 1]! - 0.03, 0.05, TR);
+  pane(rm.x0 + 0.06, rm.x1 - 0.06, TR + 0.05, H - 0.05);                                                    // 위 채광창
+  sq(rm, 0.36, 0.1, 0.1, mid, TR + 0.05, zf - 0.07, 0xd8dadc);                                              // 자동문 센서 상자
+  rm.b.add('props', at(paint(cyl(0.012, 0.012, 1.2, 6), STEEL), mid - 0.88, rm.base + 1.1, zf - 0.07));     // 여닫이 긴 세로 막대 손잡이
+  for (const dx of [-0.4, 0.4]) rm.b.add('props', at(paint(cyl(0.07, 0.07, 0.004, 18).rotateX(Math.PI / 2), 0xd8dcd6), mid + dx, rm.base + 1.45, zf - 0.012));   // 교표 동그라미 스티커(글자 없음)
+  sq(rm, rm.w, 0.012, 0.6, rm.cx, 0, rm.z1 - 0.35, 0x4f8a3a);                                               // 문턱 안쪽 인조잔디 띠
+  // 바닥: 흰 점박이 비닐 + 양옆 연두 띠 + 가운데 짙은 회색 매트
+  sq(rm, rm.w, 0.004, rm.d - 0.66, rm.cx, 0, rm.cz - 0.33, 0xe4e1da);
+  for (let k = 0; k < 220; k++) sq(rm, 0.025, 0.002, 0.025, rm.x0 + 0.1 + rm.rnd() * (rm.w - 0.2), 0.004, rm.z0 + 0.1 + rm.rnd() * (rm.d - 0.8), k % 3 ? 0x9a978f : 0x6f6c66);
+  for (const x of [rm.x0 + 0.22, rm.x1 - 0.22]) sq(rm, 0.16, 0.006, rm.d - 0.66, x, 0, rm.cz - 0.33, 0xa6d04a);
+  sq(rm, 1.6, 0.012, 2.6, rm.cx, 0, rm.cz + 0.6, 0x5a5e64);
+  // 천장: 검은 레일 스포트 둘 + 복도와 만나는 자리 가로 전선 트레이
+  for (const x of [rm.cx - 0.95, rm.cx + 0.95]) {
+    rm.b.add('props', at(paint(box(0.05, 0.04, rm.d - 1.2), 0x15171a), x, rm.base + 2.76, rm.cz));
+    for (let k = 0; k < 4; k++) rm.b.add('props', at(paint(cyl(0.045, 0.055, 0.12, 8), 0x15171a), x, rm.base + 2.68, rm.z0 + 1.0 + k * (rm.d - 2.0) / 3));
+  }
+  sq(rm, rm.w, 0.06, 0.28, rm.cx, 2.66, rm.z0 + 0.25, 0x8a8e94, undefined, 'metal');
+  // 양 벽: 동쪽 = 학교 소개 패널 셋(색 띠 + 사진 칸, 글 없음), 서쪽 = 사진 게시판(아크릴 꽂이 뒤쪽)
+  const panel = (x: number, z: number, side: 1 | -1, band: number) => {
+    sq(rm, 0.02, 0.9, 1.2, x, 1.1, z, 0xf1ece0);
+    sq(rm, 0.024, 0.12, 1.2, x, 1.88, z, band);
+    sq(rm, 0.026, 0.38, 0.5, x, 1.35, z - 0.28, 0x8ea2b2);
+    sq(rm, 0.026, 0.38, 0.5, x, 1.35, z + 0.28, 0xb89c7c);
+    for (let t = 0; t < 2; t++) sq(rm, 0.026, 0.03, 1.0, x, 1.2 - t * 0.06 + 0.0 * side, z, 0xc9c4b8);
+  };
+  [[rm.z0 + 1.2, 0x2f6d8a], [rm.z0 + 2.6, 0x3c8a5a], [rm.z0 + 4.0, 0x8a4a3c]].forEach(([z, c]) => panel(rm.x1 - 0.02, z!, -1, c!));
+  sq(rm, 0.02, 1.0, 1.5, rm.x0 + 0.02, 1.0, rm.z1 - 1.5, 0xb08a5a);                                          // 사진 게시판(코르크)
+  for (let k = 0; k < 8; k++) sq(rm, 0.026, 0.24, 0.3, rm.x0 + 0.02, 1.15 + (k >> 2) * 0.42, rm.z1 - 2.05 + (k & 3) * 0.37, [0xf4f3ee, 0x9ab4c8, 0xd8c8a8, 0xa8c49a][k & 3]!);
+  // 홀 입구(복도 쪽) 양쪽 벽에 붙은 열린 방화문(흰 큰 문짝)
+  for (const x of [rm.x0 + 0.04, rm.x1 - 0.04]) sq(rm, 0.05, 2.1, 1.0, x, 0, rm.z0 + 0.6, 0xf2f2ee, 0xd8d8d2);
+  // 야간 보안 잠금 패널(열쇠 조각 슬롯 3개): 앞 유리면 대신 동쪽 벽, 문 옆
+  const pz = rm.z1 - 1.0, px = rm.x1 - 0.03;
+  sq(rm, 0.05, 0.7, 0.5, px, 0.85, pz, 0x2a2e35);
+  for (let k = 0; k < 3; k++) { sq(rm, 0.02, 0.1, 0.1, px - 0.035, 1.3, pz - 0.15 + k * 0.15, 0x15171a); rm.b.add('warmGlow', at(box(0.02, 0.012, 0.04), px - 0.045, rm.base + 1.3 + 0.12, pz - 0.15 + k * 0.15)); }
+  sq(rm, 0.02, 0.12, 0.34, px - 0.035, 1.55, pz, 0x15171a);
+  // 문밖(유리 구멍 너머로 보이는 것): 화강석 문 앞 평지 + 계단 9단(1층 바닥이 땅보다 반 층 높다) + 양옆 난간벽(끝 공 장식)
+  // + 화강석 네모 기둥 둘이 받친 평지붕 차양(두 단 테두리). 안쪽 묶음이라 홀 가까이에서만 그린다
+  const GR = 0xb9b3a7, GR_D = 0x958f84, oz = rm.r.rect.z1 + T / 2, ow = 5.0;
+  sq(rm, ow, 1.6, 2.0, mid, -1.6, oz + 1.0, GR);
+  for (let k = 0; k < 9; k++) sq(rm, ow - 0.7, 1.6 - 0.15 * (k + 1), 0.3, mid, -1.6, oz + 2.15 + 0.3 * k, k % 2 ? GR : GR_D);
+  for (const sx of [-1, 1]) {
+    const x = mid + sx * (ow / 2 - 0.18);
+    sq(rm, 0.34, 2.4, 2.0, x, -1.6, oz + 1.0, GR_D);                                                          // 평지 옆 난간벽(바닥 위 0.8)
+    sq(rm, 0.34, 1.3, 2.7, x, -1.6, oz + 3.35, GR_D);                                                         // 계단 옆 낮은 난간벽
+    rm.b.add('props', at(paint(sphere(0.17, 10, 8), GR), x, rm.base + 0.97, oz + 0.2 + 1.8));                 // 끝 공 장식
+    sq(rm, 0.44, 3.0, 0.44, mid + sx * 1.9, 0, oz + 1.7, GR);                                                  // 네모 기둥
+  }
+  sq(rm, ow + 0.4, 0.24, 2.4, mid, 3.0, oz + 1.2, GR);                                                        // 평지붕 차양
+  sq(rm, ow + 0.6, 0.1, 2.6, mid, 3.24, oz + 1.3, GR_D);                                                      // 두 번째 테두리 단
+}
+
 function buildExit(rm: Rm): void {
+  const main = rm.r.id === '1f-door-main';
+  if (main) mainEntrance(rm);
   // 바깥(남쪽) 유리 양문: 문 구멍 틀 + 유리 + 가운데 손잡이
   for (const d of rm.r.doors) {
     if (!d.isExit) continue;
+    if (main) { rm.b.add('exitGlow', at(box(0.4, 0.14, 0.04), d.pos.x, rm.base + 2.62, d.pos.z - 0.12)); continue; }   // 비상구 등: 채광창 앞
     const z = d.pos.z - T / 2 * 0, x = d.pos.x;
     for (const sx of [-1, 1]) {
       rm.b.add('props', at(paint(rbox(0.5, 2.1, 0.05, 0.01), 0x6b7078), x + sx * 0.25, rm.base + 1.05, z));
@@ -1498,6 +1582,7 @@ function buildExit(rm: Rm): void {
     for (let t = 0; t < 3; t++) for (let m = 0; m < 4; m++) sq(rm, 0.34, 0.2, 0.01, x - 0.5 + m * 0.34, 0.45 + t * 0.32, z + 0.1, BOOKS[(k + t + m) % BOOKS.length]!);
     solid(rm, x, z, 1.4, 0.4, 1.4);
   }
+  if (main) { lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), 2, CEIL_CLASS, 1); return; }   // T5-68: 중앙현관은 벤치 대신 매트, 보안 패널은 mainEntrance 가 동쪽 벽에
   const bw = Math.min(2.2, rm.w - 1.8);   // 좁은 현관 홀은 벤치 양옆에 0.9m 이상 남겨 안쪽 칸이 갇히지 않게(T3-34)
   blk(rm, bw, 0.08, 0.5, rm.cx, 0.42, rm.cz, 0xb9895a); blk(rm, bw - 0.2, 0.4, 0.4, rm.cx, 0.02, rm.cz, 0x8a6a48); solid(rm, rm.cx, rm.cz, bw, 0.5, 0.5);
   // 야간 보안 잠금 패널(열쇠 조각 슬롯 3개) — 주 현관 문 옆

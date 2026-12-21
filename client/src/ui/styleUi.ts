@@ -149,10 +149,13 @@ export function createNightStyle(o: NightStyleOpts) {
   });
   o.net.on('error', () => { pendingUntil = 0; mirror.classList.remove('busy'); });
 
-  const wcRooms = new Set(layout.floors.flatMap(f => f.rooms).filter(r => r.type === 'wc').map(r => r.id));
+  // T5-67: 거리만 보면 계단·옆방에서도 벽 너머 수도꼭지가 잡힌다 → 그 화장실 방 안에 서 있을 때만(서버도 벽을 넘으면 거절한다)
+  const wcRects = new Map(layout.floors.flatMap(f => f.rooms).filter(r => r.type === 'wc').map(r => [r.id, r.rect] as const));
+  const IN = 0.05;
   const nearFaucet = (v: NightStyleView): string => {
     for (const ob of v.floor.objects) {
-      if (ob.kind !== 'faucet' || !wcRooms.has(ob.roomId)) continue;
+      const r = ob.kind === 'faucet' ? wcRects.get(ob.roomId) : undefined;
+      if (!r || v.pos.x < r.x0 - IN || v.pos.x > r.x1 + IN || v.pos.z < r.z0 - IN || v.pos.z > r.z1 + IN) continue;
       if (Math.hypot(ob.pos.x - v.pos.x, ob.pos.z - v.pos.z) <= PLAYER.REACH * 0.9) return ob.id;
     }
     return '';

@@ -525,8 +525,13 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   }
   for (const r of southRooms) {
     if (basement) continue;   // B1 띠창 밖은 벽돌이 아니라 하늘과 달(SPACES B1 공통)
-    const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2), w = r.rect.x1 - r.rect.x0;
-    ch.batch.add('brick', at(box(w, FY + WIN_S[0] + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY + WIN_S[0] - 0.2) / 2, SOUTH_Z + (T + 0.1) / 2 + 0.02));
+    const ch = chunkAt((r.rect.x0 + r.rect.x1) / 2), w = r.rect.x1 - r.rect.x0, bz = SOUTH_Z + (T + 0.1) / 2 + 0.02;
+    const ex = r.doors.find((d) => d.isExit);
+    if (!ex) { ch.batch.add('brick', at(box(w, FY + WIN_S[0] + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY + WIN_S[0] - 0.2) / 2, bz)); continue; }
+    // T5-68: 현관 바깥 문 구멍 앞은 벽돌 띠를 비운다(문 너머가 벽돌로 막혀 보였다) — 바닥 아래는 그대로
+    const g0 = ex.pos.x - WORLD.DOOR_W / 2, g1 = ex.pos.x + WORLD.DOOR_W / 2, top = FY + WIN_S[0];
+    ch.batch.add('brick', at(box(w, FY + 0.2, 0.03), (r.rect.x0 + r.rect.x1) / 2, (FY - 0.2) / 2, bz));
+    for (const [a, b] of [[r.rect.x0, g0], [g1, r.rect.x1]] as const) if (b - a > 0.01) ch.batch.add('brick', at(box(b - a, top - FY, 0.03), (a + b) / 2, (FY + top) / 2, bz));
   }
   const northBlocks = [...northRooms.map((r) => r.rect), ...floor.stairs];
   for (const b of northBlocks) {
