@@ -415,3 +415,15 @@ Astra는 소재만 — 코드는 고치지 않는다(연결은 T4-3).
 읽기: `docs/TASKS.md`의 '선생님 실기 제보 5차 → 패치 마' 절, `data/puzzles.json`(퍼즐 10개의 title·clue), `tools/out/t560/report.json`, 그리고 첨부 이미지(`tools/out/t560/prop-*.png` = 퍼즐 물건 앞, `clue-*.png` = 단서 소품 앞, 한 장에 방향 4장 2x2, `startBoard.png` = 시작 칠판).
 할 일: 퍼즐마다 ① 단서 소품 그림만 보고(글 없이) 무엇에 쓰는지 짐작되는가 — 예: 학생회 메모가 까만 줄뿐이라 피아노 단서로 안 보임 ② 손 버튼 글자·꼬리표가 화면에서 보이고 읽히는가 ③ 퍼즐 물건과 단서 소품이 그림으로 서로 이어지는가(같은 색·모양·기호). 정답이 되는 내용을 그림에 그리라는 제안은 하지 않는다(여러 조가 같이 본다). 결과를 `docs/reviews/2026-12-21-h47-clue-images.md`에: 퍼즐별 표(①②③ 판정·근거 이미지 파일명) + 고칠 목록(무엇을 어떻게 그리면 되는지 한 줄씩, 우선순위 순).
 결과: 명령 실행 없이 tools/out/t560 캡처 22장 + report.json 을 분석해 `docs/reviews/2026-12-21-h47-clue-images.md`에 퍼즐별 ①②③ 판정표와 T5-63 그림 고칠 순서 11건(학생회 메모 오선·건반 → 회로판 전구 기호 → 단서 자리·꼬리표 → 칠판 자물쇠 그림 …)을 씀. 주의: 캡처가 1조 첫 단계 상태라 뒤 단계 단서 자리의 손 버튼 판정(②)은 잠김 때문.
+
+## H-46 [Antigravity Neon] 패치 마 글 2 (단서가 가리키는 물건·이름 맞추기) — 상태: 완료
+명령은 실행하지 않는다. 파일 읽기·쓰기만.
+읽기: `docs/reviews/2026-12-21-h45-clue-story.md` 3-1절 표(11건), `docs/STORY.md` 1절(말투), `docs/COLLAB.md` 4-2절, `data/puzzles.json`, `data/lines.json`의 `ui.puzzle.noteGot`·`ui.memo.exitNow`.
+할 일: 3-1절 표 11건을 그대로 고친다. 표에서 고를 거리가 있던 곳은 이렇게 정했다(총괄 12/21):
+① `p-b1-earth`: `title` "암석 표본 상자"는 그대로. `goal` = "지하 지구과학실 암석 표본 상자 — 세 문제 풀기", `p-b1-circuit` `lead` = "옆 지구과학실 암석 표본 상자에 불이 들어왔다."
+② `p-2f-pc` `goal` = "2층 실습실 컴퓨터 — 세 문제 풀기".
+③ `p-3f-switch` `prompt` 끝에 " (혼자라면 한 번만 눌러도 된다)"를 붙인다 — 서버가 혼자 남은 조는 한 번 누름으로 풀어 준다(확인함).
+④ clue 글은 쌍점 앞 낱말(물건 이름 — 손 버튼 글자가 된다)과 답(숫자·순서·색)을 바꾸지 않는다. 단 `p-b1-circuit`만 쌍점 앞을 "물리실 칠판"으로 바꾼다. 변형 6개 모두 같은 틀로.
+Q-20(쪽지 ☑·n1 □·n5·n6)은 기획실 답이 아직 없으니 이번에 건드리지 않는다. 다른 키·순서는 바꾸지 않는다. JSON이 깨지지 않게. 새 한글 글자가 생기면 결과 줄에 적는다(총괄이 `npx tsx tools/fonts.ts`·`npx tsx tools/validate-data.ts`).
+결과: 명령 실행 없이 `docs/reviews/2026-12-21-h45-clue-story.md` 3-1절 11건과 총괄 확정 사항 ①~④를 `data/puzzles.json`(`p-2f-keybox`·`p-1f-library`·`p-1f-indicator`·`p-b1-circuit` 변형 각 6개 `clue` 및 `p-3f-switch`·`p-2f-pc`·`p-2f-keybox`·`p-b1-circuit`·`p-b1-earth`의 `prompt`·`goal`·`lead`)과 `data/lines.json`(`ui.puzzle.noteGot`·`ui.memo.exitNow`)에 반영하고 JSON 문법을 확인함(`data/notes.json` 등 Q-20 및 타 키·순서·답 미변경).
+새 한글 글자 없음(수정·추가된 모든 글자가 기존 `data/lines.json`·`data/puzzles.json`에 존재).
