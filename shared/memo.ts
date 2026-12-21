@@ -10,7 +10,7 @@ import type { KeyId, MemoLineId, PuzzleDef, PuzzleKind } from './types';
 export interface MemoStep {
   id: string; line: MemoLineId; goal: string; key?: KeyId; note?: string;
   // T4-2-1: 클라가 '어느 방에서 이 퍼즐을 여는가'를 알도록 정답 없는 자리 정보를 같이 싣는다(정답·단서·보기는 puzzle 메시지로만).
-  kind?: PuzzleKind; title?: string; room?: string; clueRoom?: string; syncRooms?: [string, string]; requires?: string[];
+  kind?: PuzzleKind; title?: string; clueName?: string; room?: string; clueRoom?: string; syncRooms?: [string, string]; requires?: string[];
 }
 
 /** puzzles.json puzzles → 메모 뼈대. goal·memoLine 이 없는 퍼즐은 뺀다 */
@@ -22,6 +22,9 @@ export function memoSkeleton(puzzles: readonly PuzzleDef[]): MemoStep[] {
     if (p.reward.key) s.key = p.reward.key;
     if (p.reward.noteId) s.note = p.reward.noteId;
     s.kind = p.kind; s.title = p.title; s.room = p.roomId;
+    // T5-62: 단서 소품 앞 손 버튼 글자 = clue 글의 쌍점 앞 낱말('학생회 메모'·'실험 노트'). 변형마다 같은 낱말이라 첫 변형에서 얻는다(답·단서 내용은 싣지 않는다)
+    const cn = /^([^:]{1,12}):/.exec(p.variants?.[0]?.clue ?? '')?.[1]?.trim();
+    if (cn) s.clueName = cn;
     if (p.clueRoomId) s.clueRoom = p.clueRoomId;
     if (p.syncRoomIds) s.syncRooms = [...p.syncRoomIds];
     if (p.requires?.length) s.requires = [...p.requires];

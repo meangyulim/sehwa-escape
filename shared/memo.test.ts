@@ -26,7 +26,7 @@ describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
     const txt = JSON.stringify(SKEL);
     for (const p of PUZZLES) for (const v of p.variants ?? []) expect(txt).not.toContain(v.clue);
     for (const s of SKEL) expect(Object.keys(s).sort()).toEqual(expect.arrayContaining(['goal', 'id', 'line']));
-    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'room', 'clueRoom', 'syncRooms', 'requires']).toContain(k);
+    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'clueName', 'room', 'clueRoom', 'syncRooms', 'requires']).toContain(k);
   });
   it('A·B·C first-step goals are the route words of the start board, word for word', () => {
     const first = (l: string) => head(SKEL.find((s) => s.line === l)!.goal);
