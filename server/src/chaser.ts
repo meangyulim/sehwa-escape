@@ -178,6 +178,9 @@ interface LayoutIndex {
 }
 const indexCache = new WeakMap<Layout, LayoutIndex>();
 const NO_PATROL = new Set(['locked', 'elevator']);
+/** 문 바로 앞뒤(문 지나기 길찾기 점, 문에서 0.5·0.6m)는 순찰 지점에서 뺀다(T5-59): 문턱을 목적지로 고르면 열고 들어가 닫고 다시 고르는
+ *  왕복이 생긴다(6F 자습실 — 순찰 지점이 적은 층에서 두드러짐). 그 방은 방 안 지점으로 순찰한다 */
+const PATROL_DOOR_GAP = 0.8;
 
 function indexOf(layout: Layout): LayoutIndex {
   let idx = indexCache.get(layout);
@@ -190,6 +193,7 @@ function indexOf(layout: Layout): LayoutIndex {
       idx.peek.set(f.id, windowPeekWalls(f));
       const pts: PathPoint[] = layout.nav.filter((n) => n.floor === f.id)
         .filter((n) => { const r = roomAt(f, n.pos); return !r || !NO_PATROL.has(r.type); })
+        .filter((n) => !roomAt(f, n.pos) || !f.objects.some((o) => o.kind === 'door' && dist(o.pos, n.pos) < PATROL_DOOR_GAP))
         .map((n) => (n.dy ? { floor: f.id, pos: n.pos, dy: n.dy } : { floor: f.id, pos: n.pos }));
       idx.patrol.set(f.id, pts);
       // 방송 유인 지점: 본관 복도 가운데에서 가장 가까운 순찰 지점(계단·반층 방 아닌 곳)

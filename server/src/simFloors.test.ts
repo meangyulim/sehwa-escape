@@ -31,3 +31,13 @@ describe('틴트 봐주기(T5-34) — 짧은 판', () => {
     expect(simulate(1, { bots: 10, minutes: 2 }).sparesPerBot).toBe(0);
   });
 });
+
+describe('문 왕복 끼임(T5-59) — 6F 자기주도학습실 문', () => {
+  it('예전에 왕복하던 판(보통 #3·어려움 #11·쉬움 #8): 문 왕복 0', () => {
+    for (const [seed, difficulty] of [[3, 'normal'], [11, 'hard'], [8, 'easy']] as const) {
+      const r = simulate(seed, { difficulty });
+      expect(r.loopDoors).toEqual({});
+      expect(r.doorLoopSeconds).toBe(0);
+    }
+  });
+});

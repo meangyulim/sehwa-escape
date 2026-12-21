@@ -43,6 +43,7 @@ export interface SimResult {
   gapMedian: number;
   stuckSeconds: number;           // 끼임 시간 합: 걷기 작업 중 STUCK_S 넘게 제자리(실패로 작업이 매 틱 버려져도) + 문 왕복(doorLoopSeconds)
   doorLoopSeconds: number;        // 같은 문을 LOOP_WINDOW_S 안에 LOOP_OPENS 번 넘게 다시 연 왕복 구간(T3-10 ②, 1f-admin)
+  loopDoors: Record<string, number>;   // 문별 왕복 끼임(초) — 어느 문인지 찾기용(T5-59)
   floorTime: Partial<Record<FloorId, number>>;   // 교무부장님이 층마다 있던 시간(초)
 }
 
@@ -146,6 +147,7 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const floorTime: Partial<Record<FloorId, number>> = {};
   let stuck = 0, still = 0, loopS = 0, hideCatches = 0, standCatches = 0, stands = 0, opensSeen = 0, opensSearch = 0;
   const opens = new Map<string, number[]>();   // 교무부장님이 연 문 → 연 시각들(LOOP_WINDOW_S 안)
+  const loopDoors: Record<string, number> = {};
   const ticks = Math.round(seconds / DT);
   for (let k = 0; k < ticks; k++) {
     const t = k * DT;
@@ -196,7 +198,7 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
       if (e.t === 'obj') {
         if (e.state === 'open' && objs.get(e.id) !== 'open') {
           const l = (opens.get(e.id) ?? []).filter((x) => t - x <= LOOP_WINDOW_S);
-          if (l.length >= LOOP_OPENS - 1) loopS += t - l[l.length - 1]!;   // 왕복 한 번(직전에 연 뒤로)을 끼임으로
+          if (l.length >= LOOP_OPENS - 1) { loopS += t - l[l.length - 1]!; loopDoors[e.id] = (loopDoors[e.id] ?? 0) + t - l[l.length - 1]!; }   // 왕복 한 번(직전에 연 뒤로)을 끼임으로
           l.push(t); opens.set(e.id, l);
         }
         objs.set(e.id, e.state);
@@ -233,5 +235,5 @@ export function simulate(seed: number, opts: SimOptions = {}): SimResult {
   const sorted = [...gaps].sort((a, b) => a - b);
   const gapMedian = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 0;
   const office = bots.reduce((s, b) => s + b.catches, 0), spared = bots.reduce((s, b) => s + b.spares, 0);
-  return { seed, bots: n, seconds, catchesPerBot: (office + spared) / n, officePerBot: office / n, sparesPerBot: spared / n, hideCatchesPerBot: hideCatches / n, standCatchesPerBot: standCatches / n, stands, opens: { seen: opensSeen, search: opensSearch }, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, floorTime };
+  return { seed, bots: n, seconds, catchesPerBot: (office + spared) / n, officePerBot: office / n, sparesPerBot: spared / n, hideCatchesPerBot: hideCatches / n, standCatchesPerBot: standCatches / n, stands, opens: { seen: opensSeen, search: opensSearch }, gaps, gapMedian, stuckSeconds: stuck + loopS, doorLoopSeconds: loopS, loopDoors, floorTime };
 }

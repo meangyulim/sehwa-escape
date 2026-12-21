@@ -33,4 +33,7 @@ console.table([
   { 지표: '끼임 합계(초)', 측정값: stuck.toFixed(1), 목표: '0' },
 ]);
 console.log('판별:', rs.map((r) => `#${r.seed} 잡힘 ${r.catchesPerBot.toFixed(2)} 공백중앙 ${r.gapMedian.toFixed(0)}s 끼임 ${r.stuckSeconds.toFixed(1)}s(문 왕복 ${r.doorLoopSeconds.toFixed(1)}s)`).join(' | '));
+const loops: Record<string, number> = {};
+for (const r of rs) for (const [id, v] of Object.entries(r.loopDoors)) loops[id] = (loops[id] ?? 0) + v;
+if (Object.keys(loops).length) console.log('문 왕복(초, 합계):', Object.entries(loops).sort((a, b) => b[1] - a[1]).map(([id, v]) => `${id} ${v.toFixed(1)}`).join(' · '));
 console.log('층별 체류(초, 판 평균):', Object.entries(floorTime).map(([f, v]) => `${f} ${v.toFixed(0)}`).join(' · '));
