@@ -17,7 +17,7 @@ import { officeInterior2F } from './holdOffice2f';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
-  balloonBag, clueNote, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
+  balloonBag, dialNote, musicNote, pianoKeyTag, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -136,6 +136,8 @@ function buildOffice(rm: Rm): void {
   if (main) {
     // 열쇠함(퍼즐) · 큰 달력(단서) · 전기포트와 코코아 · 대기석 소파 3 + 담요
     P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
+    P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.12, rm.cz - 1.5);   // T5-63: 열쇠함 위 황동 열쇠
+    P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.32, rm.cz + 1.6);   // 달력 위 같은 열쇠
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}`, { x: rm.x0 + 0.7, z: rm.cz - 1.5, r: 2.2 });
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}|clue`, { x: rm.x0 + 0.7, z: rm.cz + 1.6, r: 2.2 });
     clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.6, rm.cz - 1.5); clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.7, rm.cz + 1.6);   // T5-46 열쇠함·달력 단서 빛
@@ -698,6 +700,7 @@ function buildHoldOffice(room: Rm): void {
   }
   // 서쪽 벽: 열쇠함(퍼즐). 큰 달력(단서)은 대기석 쪽 벽(SPACES office: '달력은 대기석 쪽 벽, 지금 게시판 자리')으로 — 아래 탕비 선반 위
   P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
+  P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.12, rm.cz - 1.5);   // T5-63: 열쇠함 위 황동 열쇠(달력 옆과 같은 그림)
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}`, { x: rm.x0 + 0.7, z: rm.cz - 1.5, r: 2.2 });            // T5-35: 교무실(대기석 방)에도 열쇠함 손 버튼 자리
   rm.ctx.puzzleSpots.set(`p-2f-keybox|${rm.r.id}|clue`, { x: rm.x1 - 0.8, z: rm.cz - 0.5, r: 2.2 });      // 달력(동쪽 벽) 앞
   clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.6, rm.cz - 1.5); clueLamp(rm, 'p-2f-keybox', rm.x1 - 0.8, 1.7, rm.cz - 0.5);   // T5-46 열쇠함·달력 단서 빛
@@ -775,6 +778,7 @@ function buildHoldOffice(room: Rm): void {
       cal.position.set(rm.x1 - 0.035, rm.base + 1.56, kz + 0.05); cal.rotation.y = -Math.PI / 2;
       rm.ch.innerGroup.add(cal);
       blk(rm, 0.02, 0.05, 0.12, rm.x1 - 0.02, 2.17, kz + 0.05, 0x3a3f47);                                      // 거는 고리
+      P.place(rm.b, brassKey(), rm.x1 - 0.02, rm.base + 2.3, kz + 0.3, Math.PI);                                // T5-63: 달력 위 황동 열쇠(열쇠함 위와 같은 그림)
       const cv = calTex.image as HTMLCanvasElement, g = cv.getContext('2d')!;
       const plain = g.getImageData(0, 0, cv.width, cv.height);
       rm.ctx.calendar = {
@@ -831,6 +835,17 @@ function buildHoldOffice(room: Rm): void {
   rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(rm.x0 + rm.w * 0.25, rm.base + 2.45, rm.cz), always: true, k: 1.4, range: 9, warm: true });
 }
 
+/** 황동 열쇠 실루엣(T5-63 · H-47 ⑧): 열쇠함 위와 교무실 달력 옆에 같은 그림 — 달력 단서가 열쇠함에 쓰인다는 게 그림으로 이어진다.
+ *  부품 좌표: 벽 면 위, 앞 = +x(keyBox 와 같은 약속) */
+function brassKey(s = 1.4): P.Part[] {
+  const B = 0xc9a23a;
+  return [
+    pp(at(new THREE.TorusGeometry(0.035 * s, 0.009 * s, 6, 14).rotateY(Math.PI / 2), 0.012, 0, -0.07 * s), B, 0x9a7a2a),
+    pp(at(box(0.012, 0.016 * s, 0.13 * s), 0.012, 0, 0.03 * s), B),
+    pp(at(box(0.012, 0.03 * s, 0.014 * s), 0.012, -0.02 * s, 0.075 * s), B),
+    pp(at(box(0.012, 0.022 * s, 0.014 * s), 0.012, -0.016 * s, 0.045 * s), B),
+  ];
+}
 function keyBox(): P.Part[] {
   const p: P.Part[] = [pp(rbox(0.12, 0.9, 1.1, 0.015), 0x8a8f96, 0x6b7078)];
   p[0]!.g = at(p[0]!.g, 0.06, 1.55, 0);
@@ -918,6 +933,10 @@ function buildLab(rm: Rm): void {
       rm.b.add('props', at(paint(sphere(0.026 + (i % 3) * 0.006, 6, 5), [0x6a6e74, 0xa89a88, 0x3c3f44, 0xc8c0b0, 0x8a5a48, 0x58606a][i % 6]!), gx, rm.base + 1.025, gz, i));
     }
     for (let k = 1; k < 4; k++) sq(rm, 0.008, 0.03, 0.36, cols[0]! - 0.25 + k * 0.127, 1.0, rows[0]!, 0x7a5a3a);
+    // T5-63 (H-47 ⑪): 쟁반 테두리 황동 띠 + 문 쪽(북) 가장자리 디지털 자물쇠(prompt: 표본 상자의 디지털 자물쇠)
+    for (const [w, d, ox, oz] of [[0.52, 0.012, 0, -0.206], [0.52, 0.012, 0, 0.206], [0.012, 0.42, -0.256, 0], [0.012, 0.42, 0.256, 0]] as const) sq(rm, w, 0.012, d, cols[0]! + ox, 1.0, rows[0]! + oz, 0xc9a23a);
+    sq(rm, 0.12, 0.06, 0.025, cols[0]!, 0.945, rows[0]! - 0.222, 0x2a2e35);
+    rm.b.add('exitGlow', at(box(0.08, 0.016, 0.004), cols[0]!, rm.base + 0.985, rows[0]! - 0.236));
     // 먼 벽 띠창(가운데) 바로 아래의 굴절 망원경: 삼발이 + 창을 향해 든 흰 경통 — 문에서 보면 띠창의 달과 함께 읽힌다(T3-46c)
     const tz = rm.sgn > 0 ? rm.z1 - 1.0 : rm.z0 + 1.0, tx = rm.cx + 0.4, tip = rm.sgn > 0 ? 1 : -1;
     for (let k = 0; k < 3; k++) {
@@ -935,6 +954,18 @@ function buildLab(rm: Rm): void {
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
     put(rm, reagentCabinet(1.3), rm.x1 - 0.2, rm.cz - 1.6); solid(rm, rm.x1 - 0.25, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장(T5-35: 지시약 퍼즐 자리 = 이 장, 앞 = -x)
+    // T5-63 (H-47 ⑥): 비커 옆 펼친 실험 노트(스포이트 그림) + 시약장 문에 같은 스포이트 스티커 — 노트가 시약장 단서임을 그림으로 잇는다
+    const dropper = (x: number, y: number, z: number, ry: number) => {
+      rm.b.add('props', at(paint(sphere(0.018, 8, 6), 0xd8443c), x, rm.base + y + 0.05, z, ry));
+      rm.b.add('props', at(paint(cyl(0.006, 0.004, 0.08, 6), 0xdfe6ee), x, rm.base + y, z, ry));
+    };
+    const nx = cols[0]! - 0.32, nz = rows[0]!;
+    for (const dz of [-0.1, 0.1]) rm.b.add('props', at(paint(box(0.2, 0.008, 0.19), 0xf6f3ea), nx, rm.base + 0.955 + Math.abs(dz) * 0.05, nz + dz, 0, 0, dz * 0.6));
+    for (let k = 0; k < 4; k++) rm.b.add('props', at(paint(box(0.13, 0.002, 0.004), 0x8a8478), nx + 0.02, rm.base + 0.963, nz + 0.04 + k * 0.03));
+    rm.b.add('props', at(paint(box(0.012, 0.004, 0.1), 0xd8443c), nx - 0.02, rm.base + 0.962, nz - 0.1, Math.PI / 2, 0, 0));   // 왼쪽 면 스포이트(누운 그림)
+    sq(rm, 0.004, 0.14, 0.14, rm.x1 - 0.2 - 0.215, 1.05, rm.cz - 1.6 + 0.35, 0xf2dc8a);
+    dropper(rm.x1 - 0.2 - 0.22, 1.08, rm.cz - 1.6 + 0.35, 0);
+    rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}|clue`, { x: nx, z: nz, r: 1.8, h: 1.3 });                                      // 실험 노트 손 버튼·꼬리표 자리
   } else if (id.includes('physics')) {
     rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });   // T5-67: 앞 실험대(rows[0]) — 가운데 실험대(rows[1])는 은신처 b1-physics-h1 자리라 손 버튼이 '숨기'로 뺏겼다
     clueLamp(rm, 'p-b1-circuit', cols[0]!, 1.7, rows[0]!, 0.5, 2.4, { x: cols[0]! + 0.25, y: 0.95, z: rows[0]! + 0.3, ry: 0.5 });   // T5-46
@@ -948,6 +979,15 @@ function buildLab(rm: Rm): void {
     for (const [dz, c] of [[0.1, 0xc83a32], [0.125, 0x1a1c20]] as const) rm.b.add('props', at(paint(cyl(0.008, 0.008, 0.02, 6).rotateZ(Math.PI / 2), c), cols[0]! - 0.207, rm.base + 1.01, rows[0]! + 0.5 + dz));
     rm.b.add('moonGlow', at(box(0.004, 0.008, 0.008), cols[0]! - 0.202, rm.base + 1.11, rows[0]! + 0.5 + 0.12));
     put(rm, circuitDemo(), cols[0]! - 0.1, rows[0]! + 0.05, face(-1, -1), 0.95);                                         // 문에서 보이는 앞 실험대 위 시연 회로판(전구 둘, T3-46c)
+    // T5-63 (H-47 ②): 칠판 오른쪽에 분필 전구·전선 그림 — 시연 회로판의 전구와 같은 그림이라 칠판 단서가 회로판에 쓰인다는 게 보인다(순서는 그리지 않는다)
+    const CH = 0xe8e6dc, bxw = rm.x0 + 0.027, bz0 = rm.cz + 1.0, by = 1.78, S = 1.7;   // S: 문에서도 읽히게 키운 배율
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; rm.b.add('props', at(paint(box(0.004, 0.014, 0.06 * S), CH), bxw, rm.base + by + 0.1 * S * Math.sin(a), bz0 + 0.1 * S * Math.cos(a), 0, Math.PI / 2 - a, 0)); }   // 원 둘레 접선 방향(x축 회전: z축 → (cos a, −sin a))
+    for (const dz of [-0.03 * S, 0.03 * S]) sq(rm, 0.004, 0.1 * S, 0.012, bxw, by - 0.1 * S, bz0 + dz, CH);   // 필라멘트(∩): 받침에서 올라온 두 줄
+    sq(rm, 0.004, 0.012, 0.06 * S + 0.012, bxw, by - 0.006, bz0, CH);
+    sq(rm, 0.004, 0.06 * S, 0.07 * S, bxw, by - 0.16 * S - 0.03 * S, bz0, CH);                                                             // 소켓
+    for (const [y, z, w, d] of [[by - 0.3 * S, bz0 + 0.25 * S, 0.012, 0.5 * S], [by - 0.18 * S, bz0 - 0.002, 0.24 * S, 0.012], [by - 0.18 * S, bz0 + 0.5 * S, 0.24 * S, 0.012]] as const) sq(rm, 0.004, w, d, bxw, y - w / 2 + 0.006, z, CH);   // 전선
+    for (const [h, dz] of [[0.12 * S, 0.42 * S], [0.07 * S, 0.46 * S]] as const) sq(rm, 0.004, h, 0.012, bxw, by - 0.3 * S - h / 2, bz0 + dz, CH);   // 전지 기호
+    rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}|clue`, { x: rm.x0 + 0.3, z: bz0 + 0.2, r: 2.6, h: 2.25 });                           // 칠판 단서 손 버튼·꼬리표 자리
   } else if (id.includes('bio')) {
     for (const x of cols) for (const z of rows) {
       blk(rm, 0.1, 0.28, 0.1, x - 0.1, 0.95, z + 0.3, 0x2a2e35); blk(rm, 0.12, 0.04, 0.16, x - 0.1, 0.95, z + 0.3, 0x2a2e35);   // 현미경 6대
@@ -1000,6 +1040,7 @@ function buildMusic(rm: Rm): void {
   sq(rm, 0.22, 0.03, 1.1, px - 0.8, 0.75, pz, 0xf4f1e8);
   for (let k = 0; k < 9; k++) sq(rm, 0.1, 0.03, 0.04, px - 0.84, 0.78, pz - 0.5 + k * 0.12, 0x15171a);
   blk(rm, 0.4, 0.06, 0.8, px - 1.4, 0.45, pz, 0x15171a);
+  put(rm, pianoKeyTag(), px - 0.705, pz + 0.55, 0, 0.86);   // T5-63: 학생회 메모와 같은 건반 띠 종이(앞판, 건반 위)
   for (const oz of [-0.34, 0.34]) for (const ox of [-0.14, 0.14]) rm.b.add('props', at(paint(cyl(0.025, 0.025, 0.45, 6), 0x15171a), px - 1.4 + ox, rm.base + 0.225, pz + oz));   // 의자 다리(T3-65: 허공에 뜨지 않게)
   solid(rm, px, pz, 1.6, 2.2, 1.0);
   // 업라이트 피아노(벽)
@@ -1051,6 +1092,7 @@ function buildLibrary(rm: Rm): void {
     }
     solid(rm, x, zc, 0.4, len, 1.8);
     sq(rm, 0.02, 0.12, 0.5, x - 0.2, 1.62, zc - 0.5, 0xf2c94c);        // 분류기호 안내판
+    sq(rm, 0.024, 0.16, 0.04, x - 0.2, 1.5, zc - 0.5 - 0.2, 0xc4302b);  // T5-63: 빨간 책갈피(사서 메모·대출대 서랍과 같은 표시)
   };
   for (let k = 1; k <= 3; k++) { const hx = rm.x0 + (rm.w * k) / 4; shelfAt(hx - 0.85, k * 11); shelfAt(hx + 0.85, k * 17 + 3); }
   // 대출대(서랍 = 퍼즐) — 문 가까운 서쪽
@@ -1059,6 +1101,10 @@ function buildLibrary(rm: Rm): void {
   clueLamp(rm, 'p-1f-library', rm.x0 + 1.5, 1.7, cz, 0.5, 2.4, { x: rm.x0 + 1.2, y: 1.05, z: cz + 0.5, ry: 0.4 });   // T5-46
   blk(rm, 0.8, 1.05, 2.2, rm.x0 + 1.1, 0, cz, 0xc9a27a, 0xa88255); solid(rm, rm.x0 + 1.1, cz, 0.8, 2.2, 1.05);
   for (let k = 0; k < 3; k++) sq(rm, 0.02, 0.18, 0.5, rm.x0 + 1.52, 0.3 + k * 0.25, cz - 0.6 + 0.0, 0x8a6a48);
+  sq(rm, 0.024, 0.2, 0.05, rm.x0 + 1.525, 0.5, cz - 0.25, 0xc4302b);                                     // T5-63: 서랍 옆 빨간 책갈피
+  sq(rm, 0.2, 0.004, 0.16, rm.x0 + 1.0, 1.05, cz - 0.45, 0xf2dc8a);                                       // 사서 메모(대출대 위)
+  for (let k = 0; k < 3; k++) sq(rm, 0.13, 0.002, 0.006, rm.x0 + 1.0, 1.054, cz - 0.5 + k * 0.035, 0x4a3a28);
+  sq(rm, 0.05, 0.003, 0.03, rm.x0 + 1.0 - 0.08, 1.055, cz - 0.34, 0xc4302b);                                  // 메모 귀퉁이 빨간 책갈피
   // 창가 바 테이블 + 빨간 의자 + 펜던트 조명(먼 벽)
   const wz = rm.sgn > 0 ? rm.z1 - 0.5 : rm.z0 + 0.5;
   blk(rm, rm.w - 4, 0.05, 0.6, rm.cx, 1.0, wz, 0xc9a27a); blk(rm, rm.w - 4, 0.95, 0.5, rm.cx, 0.05, wz, 0xb08a60);   // 가로(x)로 긴 바 테이블 — 가로·세로가 바뀌어 방을 세로로 가로질렀다(T3-34)
@@ -1099,6 +1145,15 @@ function buildComputer(rm: Rm): void {
         // T5-20: 화면 판은 몸체 앞면(앉는 쪽 +x)에 붙는다 — 테두리 안쪽, 앞면보다 1.5mm 앞(전에는 몸체 위·뒤에 떠서 뒤쪽을 봤다)
         glowPlane(rm, 0.46, 0.26, new THREE.Vector3(x - 0.12 + 0.015 + 0.0015, rm.base + 0.74 + MON_Y, z), Math.PI / 2, 0x9fd0ff, 0.85);
         glowSpot(rm, x - 0.5, 1.2, z);
+        // T5-63 (H-47 ⑩): 화면 왼쪽 위 출입증 그림 + 책상 위 카드 리더(같은 카드 모양) — 2-3·1-5에서 얻은 출입증을 여기 댄다
+        const sx = x - 0.12 + 0.0185 + 0.002, sy = rm.base + 0.74 + MON_Y;
+        rm.b.add('props', at(paint(box(0.003, 0.07, 0.11), 0xf6f4ee), sx, sy + 0.04, z + 0.12));
+        rm.b.add('props', at(paint(box(0.004, 0.016, 0.11), 0x3a78d8), sx + 0.001, sy + 0.06, z + 0.12));
+        rm.b.add('props', at(paint(box(0.004, 0.03, 0.026), 0x8a8f96), sx + 0.001, sy + 0.025, z + 0.155));
+        sq(rm, 0.1, 0.035, 0.14, x + 0.12, 0.76, z + 0.4, 0x2a2e35);
+        rm.b.add('props', at(paint(box(0.07, 0.004, 0.1), 0xf6f4ee), x + 0.12, rm.base + 0.797, z + 0.4));
+        rm.b.add('props', at(paint(box(0.072, 0.005, 0.022), 0x3a78d8), x + 0.12, rm.base + 0.798, z + 0.37));
+        rm.b.add('exitGlow', at(box(0.02, 0.006, 0.02), x + 0.075, rm.base + 0.797, z + 0.46));
       }
     }
   }
@@ -2034,7 +2089,7 @@ function buildCouncil(rm: Rm): void {
   const bx0 = rm.cx + 0.55;
   put(rm, whiteboard(1.9, 0.9, 'plan', 0x3a9a6a), rm.cx - 1.75, N, face(0, 1));
   put(rm, P.bulletin(1.5, 0.85, 7), bx0, N, -Math.PI / 2, 1.6);
-  put(rm, clueNote(), bx0 + 0.12, N + 0.05, face(0, 1), 1.62);
+  put(rm, musicNote(), bx0 + 0.12, N + 0.05, face(0, 1), 1.62);   // T5-63: 까만 줄 메모 → 오선·음표·건반 띠(피아노 앞판과 같은 그림)
   rm.ctx.puzzleSpots.set(`p-4f-piano|${rm.r.id}|clue`, { x: bx0 + 0.1, z: N + 0.85, r: 2.6, h: 1.45 });   // T5-62: 학생회 메모(벽 1.62m) 앞 손 버튼·꼬리표 자리
   rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(bx0 + 0.1, rm.base + 1.7, N + 0.95), always: true, warm: true, k: 0.5, range: 2.6, puzzle: 'p-4f-piano' });   // 단서 빛(#FFC878 0.4 / 1.7m 계열)
   // 동쪽: 말아 둔 현수막 + 풍선 자루 + 물품 상자 / 서쪽: 조끼 걸이 + 낮은 장
@@ -2095,7 +2150,7 @@ function studyCafeCorner(rm: Rm): void {
   put(rm, mugTray(), xc, gap1 + 0.6, fE, 0.96);
   rm.ctx.puzzleSpots.set(`p-6f-cafe|${rm.r.id}`, { x: rm.x0 + 1.2, z: safeZ, r: 2.2 });
   put(rm, safeBox(), rm.x0 + 0.34, safeZ, fE); solid(rm, rm.x0 + 0.34, safeZ, 0.6, 0.66, 0.8);   // 작은 금고(퍼즐)
-  put(rm, clueNote(0.3, 0.22), rm.x0 + 0.04, safeZ + 0.02, fE, 1.28);                      // 금고 위 낙서(단서)
+  put(rm, dialNote(0.3, 0.22), rm.x0 + 0.04, safeZ + 0.02, fE, 1.28);                      // 금고 위 낙서(단서) — T5-63: 다이얼 그림(금고와 같은 모양)
   clueLamp(rm, 'p-6f-cafe', rm.x0 + 0.85, 1.5, safeZ, 0.55, 2.6, { x: rm.x0 + 0.34, y: 0.86, z: safeZ, ry: 0.3 });   // 단서 빛 + 손전등(T5-46)
   wallPlane(rm, menuMat(), 1.9, 0.6, rm.x0 + 0.03, 2.1, cz - 0.6, Math.PI / 2);          // 발광 메뉴판
   for (const z of [cz - 0.6]) {                                                              // 선반 + 병·컵 + 선반 뒤 빛 띠

@@ -931,6 +931,41 @@ export function balloonBag(): P.Part[] {
   return p;
 }
 
+/** 학생회 메모(피아노 단서, T5-63 · H-47 ①): 연한 노랑 종이에 빈 오선 다섯 줄 + 음표 하나(높이 = 답 아님, 가운데 줄 고정)
+ *  + 아래 작은 건반 띠(흰 건반·검은 건반) + 붉은 핀. 같은 건반 띠를 피아노 앞판에도 붙여(pianoKeyTag) 둘을 그림으로 잇는다 */
+export function musicNote(w = 0.42, h = 0.32): P.Part[] {
+  const p: P.Part[] = [bx(0.006, h, w, 0xf2dc8a, -0.003, 0, 0)];
+  for (let k = 0; k < 5; k++) p.push(bx(0.004, 0.006, w * 0.84, 0x3a3a44, -0.007, h * 0.3 - k * 0.028, 0));
+  p.push(pp(at(sphere(0.02, 8, 6).scale(0.5, 0.75, 1.1), -0.009, h * 0.3 - 2 * 0.028, -w * 0.1), 0x2a2a32));   // 음표 머리(가운데 줄)
+  p.push(bx(0.004, 0.1, 0.006, 0x2a2a32, -0.009, h * 0.3 - 2 * 0.028 + 0.05, -w * 0.1 + 0.02));                  // 기둥
+  p.push(bx(0.003, 0.012, w * 0.12, 0x2a2a32, -0.009, h * 0.3 - 2 * 0.028 + 0.095, -w * 0.1 + 0.07));             // 꼬리(깃발)
+  p.push(...keyStrip(w * 0.62, 0.06, -0.008, -h * 0.3));
+  p.push(pp(at(sphere(0.016, 6, 4), -0.012, h / 2 - 0.02, 0), 0xc4302b));
+  return p;
+}
+/** 작은 건반 띠(원점 기준 x = 앞으로 뜬 거리, 가운데 y·z): 흰 건반 7 + 검은 건반 5. 학생회 메모와 피아노 앞판에 같이 쓴다 */
+export function keyStrip(w: number, h: number, x: number, y: number, z = 0): P.Part[] {
+  const p: P.Part[] = [bx(0.003, h, w, 0xf6f4ee, x, y, z)];
+  for (let k = 1; k < 7; k++) p.push(bx(0.003, h, 0.003, 0x8a8a90, x - 0.0015, y, z - w / 2 + (k * w) / 7));
+  [1, 2, 4, 5, 6].forEach((k) => p.push(bx(0.003, h * 0.6, w / 12, 0x1c1c22, x - 0.003, y + h * 0.2, z - w / 2 + (k * w) / 7)));
+  return p;
+}
+/** 피아노 앞판 건반 띠 꼬리표(학생회 메모와 같은 그림) — 원점 = 붙일 면 가운데, 앞 = -x */
+export function pianoKeyTag(): P.Part[] {
+  return [bx(0.004, 0.11, 0.3, 0xf2dc8a, -0.002, 0, 0), ...keyStrip(0.24, 0.06, -0.005, 0)];
+}
+
+/** 금고 옆 낙서(카페 금고 단서, T5-63 · H-47 ⑨): 종이에 둥근 다이얼 그림 + 짧은 손잡이 + 갈겨 쓴 선 둘 + 붉은 핀(앞 = -x) */
+export function dialNote(w = 0.3, h = 0.22): P.Part[] {
+  const p: P.Part[] = [bx(0.006, h, w, 0xf2dc8a, -0.003, 0, 0)];
+  p.push(pp(at(new THREE.TorusGeometry(0.045, 0.006, 5, 16).rotateY(Math.PI / 2), -0.008, 0.01, -w * 0.2), 0x2a2a32));
+  p.push(bx(0.004, 0.006, 0.045, 0x2a2a32, -0.009, 0.01, -w * 0.2 + 0.07));
+  p.push(bx(0.004, 0.022, 0.006, 0x2a2a32, -0.009, 0.045, -w * 0.2));
+  for (let k = 0; k < 2; k++) p.push(bx(0.004, 0.01, w * 0.32, 0x4a3a28, -0.007, 0.04 - k * 0.05, w * 0.2));
+  p.push(pp(at(sphere(0.014, 6, 4), -0.012, h / 2 - 0.02, 0), 0xc4302b));
+  return p;
+}
+
 /** 단서 메모 한 장(벽에 붙임, 원점 = 벽 면 가운데, y 절대): 연한 노랑 종이 + 갈겨 쓴 선(글자 아님) + 붉은 핀 */
 export function clueNote(w = 0.34, h = 0.26): P.Part[] {
   const p: P.Part[] = [bx(0.006, h, w, 0xf2dc8a, -0.003, 0, 0)];

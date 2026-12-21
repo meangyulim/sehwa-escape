@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LAYOUT } from '@sehwa/shared/constants';
 import type { InteractableDef, ObjState } from '@sehwa/shared/types';
-import { box, paint } from '../art/geo';
+import { Batch, box, paint } from '../art/geo';
 import * as P from '../art/props';
 import type { FloorCtx } from './ctx';
 import { T } from './dims';
@@ -129,6 +129,22 @@ export function buildObjects(ctx: FloorCtx, stateOf?: (id: string) => ObjState |
     const px = d.pos.x - d.dir.x * plateOffset, pz = d.pos.z - d.dir.z * plateOffset;
     const g = d.dir.z !== 0 ? box(0.08, 0.12, 0.02) : box(0.02, 0.12, 0.08);
     plateGeos.push(paint(g, 0xe8e4d8).translate(px, ctx.baseY(d.roomId) + 1.25, pz));
+    if (SWITCH_PUZZLE_ROOMS.has(d.roomId)) {   // T5-63 (H-47 ⑤): 두 교실 스위치만 노란 테두리 + 옆에 '두 손' 쪽지(prompt: 스위치 옆에 쪽지) — 두 방이 같은 그림
+      const y0 = ctx.baseY(d.roomId) + 1.25, alongX = d.dir.z !== 0, n = 0.007, mb = new Batch();
+      const put = (w: number, h: number, t: number, off: number, dy: number, c: number): void => {
+        const g = alongX ? box(w, h, t) : box(t, h, w);
+        mb.add('props', paint(g, c).translate(px - d.dir.x * n + (alongX ? off : 0), y0 + dy, pz - d.dir.z * n + (alongX ? 0 : off)));
+      };
+      put(0.13, 0.17, 0.01, 0, 0, 0xf2c94c);                                         // 노란 테두리(판 뒤로 비친다)
+      // 쪽지는 스위치 바로 위(옆은 문틀·복도 창이 가까워 겹친다)
+      const nx = 0.03, ny = 0.165;
+      put(0.11, 0.11, 0.004, nx, ny, 0xf2dc8a);
+      for (const sd of [-1, 1]) {                                                   // 두 손(손바닥 + 손가락 넷)
+        put(0.028, 0.03, 0.008, nx + sd * 0.025, ny - 0.016, 0xc4302b);
+        for (let k = 0; k < 4; k++) put(0.005, 0.02, 0.008, nx + sd * 0.025 - 0.0105 + k * 0.007, ny + 0.01, 0xc4302b);
+      }
+      ctx.chunkAt(px).innerGroup.add(mb.build(M));   // 방 조각 안쪽 묶음에 따로 붙여 그 방 불빛을 받게 한다(층 전체 스위치 판 메시는 어둡게 보인다)
+    }
     // T5-46: 동시 스위치 퍼즐(p-3f-switch)의 두 교실(2-3·1-5)은 스위치 옆에 단서 빛(사물함과 같은 부품, 푼 조에게는 꺼짐)
     if (SWITCH_PUZZLE_ROOMS.has(d.roomId)) ctx.lampSpots.push({ roomId: d.roomId, pos: new THREE.Vector3(d.pos.x, ctx.baseY(d.roomId) + 1.5, d.pos.z), always: true, warm: true, k: 0.45, range: 2.2, puzzle: 'p-3f-switch' });
     // 켠 형광등은 차가운 흰빛(T3-63, STYLE 1절). 켜고 끌 때 깜빡임·방 밝기·복도로 새는 빛은 floorWorld 가 lit 을 보고 0.15s에 맞춘다
