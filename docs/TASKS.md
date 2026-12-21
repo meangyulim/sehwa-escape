@@ -1031,7 +1031,7 @@
 - [x] **H-46 (Neon) 패치 마 글 2** — H-45 '글' 목록 + Q-20 답대로 data 글 고치기. (12/21 3차 승인: Q-20 답 전이라 '글' 11건만 먼저 — HANDOFF H-46)
   결과(12/21): puzzles.json clue 24건(달력 '열쇠함'·사서 메모 '대출대 서랍 번호 ='·실험 노트 '시약장 색 순서 ='·'물리실 칠판: 회로판 순서 —')·prompt/goal/lead(스위치 혼자 한 번·컴퓨터·달력·암석 표본 상자) + lines.json noteGot·exitNow. 새 글자 없음. 총괄: Neon이 puzzles.json 줄끝을 CRLF로 바꿔 LF로 되돌림, shared/memo.test.ts 목표 글 2건 새 글로. Q-20 쪽지 몫은 기획실 답 뒤에.
 
-### 선생님 제보 6차 — 서쪽 계단·6층 카페 가는 길 (12/21) — 완료
+### 선생님 제보 6차 — 서쪽 계단·6층 카페 가는 길 (12/21) — 완료·배포(12/21, b259cbd: Pages·집 서버·E2E 통과)
 - [x] **T5-69 서쪽 계단 좌우·6층 홀·카페 입구 통로** · 총괄 — 선생님 12/21: "계단 배치 이상하지 않아? 카페로 가는 배치 보면 사진들 한번 봐봐". 12/14 사진(5층→6층 6장·서쪽 계단 12장, 저장소 밖에서만 봄)과 비교: ① 서쪽 계단 좌우 반대(사진은 복도에서 보면 올라가는 계단이 오른쪽, 1·2·3·5층 모두) ② 6층에 올라서면 정면 옥상 철문·바로 오른쪽 카페 입구 ③ 입구 안 양쪽 창 통로 → 젖빛 유리문.
   결과(12/21): building.json `stairs.upEast` [true,false,false](서쪽 계단 B1~6F 좌우 반전 — shared stairGeom·stairZone·levelsAgree, client stairs.ts 걷기 높이·층 전환·3D·난간·벽 칠·층 숫자·응원 띠·맨 위층 막음 벽). 6층 `hallGateX` 14.4(복도 칸막이, 가운데 문 폭 트임) + 6f-study `endW` 11(카페 x 0~11, 통로 x 11~14.4). 옥상 철문 x 15.55(계단 정면), 통로 양쪽 창(skyWin)·베이지 아래 벽·4색 분리수거통·테라초 바닥·파란 배관, 카페 문 = 새 문짝 모양 'frost'(짙은 회색 틀 젖빛 유리 + 안내 종이). 중앙·동쪽 계단은 사진이 없어 그대로. 검사: typecheck·vitest 501·lint·build·collide 0·hide 0·validate·walkthrough·footprints 재생성·tools/stairs-walk.ts(뒤집힌 계단 오르내림·층 전환·급식실, 콘솔 오류 0) 통과. 캡처 tools/out/stair6f.
 
