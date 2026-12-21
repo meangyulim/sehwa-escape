@@ -22,7 +22,7 @@ export interface World {
    *  이때 한 번에 짓는다(느리다 — 검은 화면·컷 중에 부를 것). 지금 층 ±1 밖의 층은 버린다(최대 3층) */
   setFloor(id: FloorId): void;
   /** 퍼즐 소품 앞 자리(T4-2-2). key = `퍼즐id|방id`, 단서 소품은 `…|clue`. 현재 층에 없으면 null(방 안 어디서나 열림으로 본다) */
-  puzzleSpot(key: string): { x: number; z: number; r: number } | null;
+  puzzleSpot(key: string): { x: number; z: number; r: number; h?: number } | null;
   /** 교무실 달력에 동그라미를 그린다. 현재 층에 달력이 없으면 false(층이 만들어진 뒤 다시 부른다) */
   setCalendar(days: readonly number[]): boolean;
   /** 첫 퍼즐을 푼 조의 시작 교실: 사물함 번호 자물쇠와 단서 빛을 숨긴다(T5-15). 층이 아직 안 지어졌어도 지어질 때 적용된다 */

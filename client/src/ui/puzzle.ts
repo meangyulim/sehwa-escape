@@ -44,7 +44,7 @@ export interface PuzzleOpts {
   roomId: () => string;
   /** 내 위치 · 퍼즐 소품 앞 자리(world.puzzleSpot, T4-2-2): 자리가 등록된 소품은 그 앞(r m 안)에서만 열린다 */
   pos: () => { x: number; z: number };
-  spot: (key: string) => { x: number; z: number; r: number } | null;
+  spot: (key: string) => { x: number; z: number; r: number; h?: number } | null;
   /** 내 시선 방향(yaw). 주면 소품 자리는 앞 시야 원뿔 안에 있을 때만 '여기'로 친다(T5-11). 안 주면 거리만 */
   yaw?: () => number;
   /** server clock in ms */
@@ -91,7 +91,7 @@ export function createPuzzle(o: PuzzleOpts) {
     return (dx * -Math.sin(o.yaw()) + dz * -Math.cos(o.yaw())) / d >= FACE_COS;
   };
   /** 동시 스위치 = 그 방의 전등 스위치 앞 */
-  const switchSpot = (room: string) => {
+  const switchSpot = (room: string): { x: number; z: number; r: number; h?: number } | null => {
     const sw = layout.floors.flatMap(f => f.objects).find(x => x.kind === 'lightSwitch' && x.roomId === room);
     return sw ? { x: sw.pos.x, z: sw.pos.z, r: 2.4 } : null;
   };
@@ -313,14 +313,14 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 내 조 상태(teamStatus·board) */
     setStatus(s: TeamStatus) { if (s.team !== o.team()) return; solved = new Set(s.solved); teamNotes = s.notes ?? []; },
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
-    label(p: Prompt | null, hidden: boolean): string | null { const s = stepHere(); return s && claims(p, hidden, s.strong) ? s.step.title ?? null : null; },
+    label(p: Prompt | null, hidden: boolean): string | null { const s = stepHere(); return s && claims(p, hidden, s.strong) ? (s.atPuzzle ? s.step.title : s.step.clueName ?? s.step.title) ?? null : null; },
     /** 조사 버튼이 퍼즐을 가리킬 때 그 소품 자리(꼬리표를 거기 붙인다, T5-55). 자리가 없으면 null */
-    labelSpot(p: Prompt | null, hidden: boolean): { x: number; z: number } | null {
+    labelSpot(p: Prompt | null, hidden: boolean): { x: number; z: number; h?: number } | null {
       const s = stepHere();
       if (!s || !claims(p, hidden, s.strong)) return null;
       const here = o.roomId();
       const sp = s.step.kind === 'sync' ? switchSpot(here) : o.spot(s.atPuzzle ? `${s.step.id}|${here}` : `${s.step.id}|${here}|clue`);
-      return sp ? { x: sp.x, z: sp.z } : null;
+      return sp ? { x: sp.x, z: sp.z, h: sp.h } : null;
     },
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {

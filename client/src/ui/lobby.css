@@ -71,6 +71,17 @@ button.team-tag:focus-visible { outline:3px solid var(--amber); outline-offset:3
   .wait2d .tt-names { font-size:14px; gap:0 12px }
   .wait2d .tt-names>* { height:1.85em; padding-top:.35em }
 }
+/* T5-61: 아주 낮은 가로 화면(CSS 높이 380 이하): 카드 줄 간격·이름 칸을 더 줄여 멋 부리기 종이까지 스크롤 없이 */
+@media (max-height:380px) {
+  .wait2d { gap:3px; padding-top:max(4px,env(safe-area-inset-top)); padding-bottom:4px }
+  .wait2d header { min-height:40px }
+  .wait2d .wait-note { min-height:0; font-size:17px }
+  .board { gap:5px }
+  .team-tag { min-height:52px }
+  .wait2d .tt-head b { font-size:22px }
+  .wait2d .tt-names { font-size:13px }
+  .wait2d .tt-names>* { height:1.6em; padding-top:.25em }
+}
 @media (max-width:640px) and (orientation:portrait) { .board, .board[data-n="4"] { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media (prefers-reduced-motion:reduce) { .team-tag { transition:none } }
 

@@ -12,10 +12,12 @@ import { layout, type RoundNet } from './session';
 import './styleUi.css';
 
 const L = lines.ui.style;
+// tag = 토글 밑 꼬리표 한 줄(T5-61, lines.json ui.style.tintTag·earringTag·hoodTag). 키가 없으면 그리지 않는다.
+const TAGS = L as unknown as Record<string, string | undefined>;
 const ITEMS = [
-  { bit: STYLE_BIT.TINT, text: L.tint },
-  { bit: STYLE_BIT.HOOD, text: L.hood },
-  { bit: STYLE_BIT.EARRING, text: L.earring },
+  { bit: STYLE_BIT.TINT, text: L.tint, tag: TAGS.tintTag },
+  { bit: STYLE_BIT.HOOD, text: L.hood, tag: TAGS.hoodTag },
+  { bit: STYLE_BIT.EARRING, text: L.earring, tag: TAGS.earringTag },
 ] as const;
 const REDO = STYLE_BIT.TINT | STYLE_BIT.EARRING;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -35,14 +37,17 @@ export function createStyleToggles(host: HTMLElement, onChange: (bits: number) =
     b.type = 'button';
     b.dataset.sfx = 'paper';
     b.setAttribute('aria-pressed', 'false');
-    row.append(b);
+    const item = el('div', 'sty-item');
+    item.append(b);
+    if (it.tag) { const t = el('span', 'sty-tag', it.tag); t.id = `sty-tag-${it.bit}`; b.setAttribute('aria-describedby', t.id); item.append(t); }
+    row.append(item);
     return b;
   });
-  // 좋은 점(별 그림 + 점수)과 안 좋은 점: 늘 보이는 두 줄, 누르거나 펼치는 것 없음. 색으로 좋고 나쁨을 가르지 않는다
-  const gain = el('p', 'sty-line sty-gain'), cost = el('p', 'sty-line sty-cost', L.cost);
+  // 맨 아래 한 줄(별 그림 + 점수): 늘 보이고 누르거나 펼치는 것 없음. 안 좋은 점 줄(cost)은 그리지 않는다(T5-61)
+  const gain = el('p', 'sty-line sty-gain');
   gain.append(el('i', 'sty-star', '\u2605'), L.gain.replace('{score}', String(SCORE.STYLE)));
   const info = el('div', 'sty-info');
-  info.append(gain, cost);
+  info.append(gain);
   host.append(title, row, info);
   let bits = 0;
   buttons.forEach((b, i) => b.addEventListener('click', () => { onChange((bits ^ ITEMS[i]!.bit) & STYLE_MASK); }));

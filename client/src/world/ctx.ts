@@ -59,7 +59,7 @@ export interface FloorCtx {
   /** 실내등 점광 후보(방 중심) — 월드 update 가 가장 가까운 것 하나에 점광을 붙인다 */
   lampSpots: LampSpot[];
   /** 퍼즐 소품 앞 자리(T4-2-2): 키 `퍼즐id|방id`(단서 소품은 끝에 `|clue`). 그 점에서 r m 안에서만 조사로 퍼즐 종이가 열린다 */
-  puzzleSpots: Map<string, { x: number; z: number; r: number }>;
+  puzzleSpots: Map<string, { x: number; z: number; r: number; h?: number }>;   // h = 꼬리표 높이(m, 기본 0.9). 벽 높이 걸린 소품은 그 높이로(T5-62)
   /** 시작 교실 사물함 번호 자물쇠 + 단서 빛(T5-12): 방 id → 그 조가 첫 퍼즐을 풀면 둘 다 숨긴다(모양·빛 값은 그대로, 보이기만) */
   padlocks: Map<string, { mesh: THREE.Object3D; lamp: LampSpot }>;
   /** 교무실 달력에 날짜 동그라미를 그린다(잡힌 학생의 단서, T4-2-2). 교무실이 아닌 층에는 없다 */

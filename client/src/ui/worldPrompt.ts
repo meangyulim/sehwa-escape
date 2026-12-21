@@ -24,7 +24,7 @@ export interface WorldPromptCtx {
   /** the big button's text when a puzzle claimed it (T5-11): the tag shows the same words, so tag and button are always one target */
   label?: string | null;
   /** where the puzzle's own prop is (T5-55): when a puzzle claims the button the tag sits there, not on the nearest object */
-  labelAt?: { x: number; z: number } | null;
+  labelAt?: { x: number; z: number; h?: number } | null;
   /** furniture-top anchor for objects whose hit position is not the furniture itself (classroom podium hide spot, T5-11) */
   anchor?(id: string): { x: number; z: number } | null;
   /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
@@ -63,7 +63,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
     const p = ctx.prompt;
     const ln = ctx.label ? ctx.labelAt ?? null : null;
-    const at = ln ? projectAt(ctx, ln, 0.9, ln) : p ? project(ctx, p.def) : null;
+    const at = ln ? projectAt(ctx, ln, ln.h ?? 0.9, ln) : p ? project(ctx, p.def) : null;
     if ((p || ln) && at) {
       const sig = ctx.label ? `L:${ctx.label}` : p!.key;
       if (sig !== shownKey) {

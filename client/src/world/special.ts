@@ -1950,6 +1950,7 @@ function buildCouncil(rm: Rm): void {
   put(rm, whiteboard(1.9, 0.9, 'plan', 0x3a9a6a), rm.cx - 1.75, N, face(0, 1));
   put(rm, P.bulletin(1.5, 0.85, 7), bx0, N, -Math.PI / 2, 1.6);
   put(rm, clueNote(), bx0 + 0.12, N + 0.05, face(0, 1), 1.62);
+  rm.ctx.puzzleSpots.set(`p-4f-piano|${rm.r.id}|clue`, { x: bx0 + 0.1, z: N + 0.85, r: 2.6, h: 1.45 });   // T5-62: 학생회 메모(벽 1.62m) 앞 손 버튼·꼬리표 자리
   rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(bx0 + 0.1, rm.base + 1.7, N + 0.95), always: true, warm: true, k: 0.5, range: 2.6, puzzle: 'p-4f-piano' });   // 단서 빛(#FFC878 0.4 / 1.7m 계열)
   // 동쪽: 말아 둔 현수막 + 풍선 자루 + 물품 상자 / 서쪽: 조끼 걸이 + 낮은 장
   put(rm, rolledBanners(), rm.x1 - 0.4, N + 0.4); solid(rm, rm.x1 - 0.4, N + 0.45, 0.6, 0.5, 1.6);
