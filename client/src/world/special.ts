@@ -17,7 +17,7 @@ import { officeInterior2F } from './holdOffice2f';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
-  balloonBag, dialNote, musicNote, pianoKeyTag, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
+  balloonBag, dialNote, dropperSign, musicNote, pianoKeyTag, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -954,17 +954,13 @@ function buildLab(rm: Rm): void {
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
     put(rm, reagentCabinet(1.3), rm.x1 - 0.2, rm.cz - 1.6); solid(rm, rm.x1 - 0.25, rm.cz - 1.6, 0.5, 1.3, 1.9);  // 시약장(T5-35: 지시약 퍼즐 자리 = 이 장, 앞 = -x)
-    // T5-63 (H-47 ⑥): 비커 옆 펼친 실험 노트(스포이트 그림) + 시약장 문에 같은 스포이트 스티커 — 노트가 시약장 단서임을 그림으로 잇는다
-    const dropper = (x: number, y: number, z: number, ry: number) => {
-      rm.b.add('props', at(paint(sphere(0.018, 8, 6), 0xd8443c), x, rm.base + y + 0.05, z, ry));
-      rm.b.add('props', at(paint(cyl(0.006, 0.004, 0.08, 6), 0xdfe6ee), x, rm.base + y, z, ry));
-    };
-    const nx = cols[0]! - 0.32, nz = rows[0]!;
-    for (const dz of [-0.1, 0.1]) rm.b.add('props', at(paint(box(0.2, 0.008, 0.19), 0xf6f3ea), nx, rm.base + 0.955 + Math.abs(dz) * 0.05, nz + dz, 0, 0, dz * 0.6));
-    for (let k = 0; k < 4; k++) rm.b.add('props', at(paint(box(0.13, 0.002, 0.004), 0x8a8478), nx + 0.02, rm.base + 0.963, nz + 0.04 + k * 0.03));
-    rm.b.add('props', at(paint(box(0.012, 0.004, 0.1), 0xd8443c), nx - 0.02, rm.base + 0.962, nz - 0.1, Math.PI / 2, 0, 0));   // 왼쪽 면 스포이트(누운 그림)
-    sq(rm, 0.004, 0.14, 0.14, rm.x1 - 0.2 - 0.215, 1.05, rm.cz - 1.6 + 0.35, 0xf2dc8a);
-    dropper(rm.x1 - 0.2 - 0.22, 1.08, rm.cz - 1.6 + 0.35, 0);
+    // T5-63 (H-47 ⑥, r2 12/21 선생님: 빨간 줄 하나로는 스포이트로 안 읽혔다): 비커 옆 펼친 실험 노트 오른쪽 쪽 + 시약장 유리문에 같은 스포이트 표지(kit dropperSign)
+    const nx = cols[0]! - 0.3, nz = rows[0]!;
+    sq(rm, 0.3, 0.012, 0.44, nx, 0.95, nz, 0x3a5a8a);                                                                       // 노트 표지(파랑)
+    for (const dz of [-0.105, 0.105]) sq(rm, 0.28, 0.006, 0.2, nx, 0.962, nz + dz, 0xf6f3ea);                               // 펼친 두 쪽
+    for (let k = 0; k < 6; k++) sq(rm, 0.2, 0.002, 0.004, nx, 0.968, nz - 0.175 + k * 0.028, 0x8a8478);                    // 왼쪽 쪽 줄글
+    P.place(rm.b, dropperSign(0.62).map((pt) => ({ ...pt, g: pt.g.clone().rotateZ(-Math.PI / 2) })), nx, rm.base + 0.97, nz + 0.105, -Math.PI / 2);   // 오른쪽 쪽에 누운 표지(위 = 문 반대쪽 +z)
+    put(rm, dropperSign(), rm.x1 - 0.408, rm.cz - 1.6 + 0.3, 0, 1.45);                                                     // 시약장 유리문 눈높이
     rm.ctx.puzzleSpots.set(`p-1f-indicator|${rm.r.id}|clue`, { x: nx, z: nz, r: 1.8, h: 1.3 });                                      // 실험 노트 손 버튼·꼬리표 자리
   } else if (id.includes('physics')) {
     rm.ctx.puzzleSpots.set(`p-b1-circuit|${rm.r.id}`, { x: cols[0]!, z: rows[0]!, r: 2.6 });   // T5-67: 앞 실험대(rows[0]) — 가운데 실험대(rows[1])는 은신처 b1-physics-h1 자리라 손 버튼이 '숨기'로 뺏겼다

@@ -812,6 +812,12 @@ export function circuitDemo(): P.Part[] {
     p.push(pp(at(sphere(0.058, 10, 8), -0.1, 0.3, z), 0xdfe6ea, 0xaebcc4));                          // 전구(꺼짐, 뽀얀 유리)
     p.push(bx(0.006, 0.03, 0.008, 0x2a2e35, -0.1, 0.3, z));                                        // 필라멘트
   }
+  // T5-63 r2: 물리실 칠판과 같은 분필 전구 그림(흰 선: 원 + ∩ 필라멘트 + 받침)을 판 왼쪽 위에 — 칠판 단서가 이 판에 쓰인다는 표시
+  const cy = 0.44, cz = -0.27, r = 0.042, W = 0xe8e6dc;
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; p.push(pp(at(box(0.003, 0.006, 0.024), -0.028, cy + r * Math.sin(a), cz + r * Math.cos(a), 0, Math.PI / 2 - a, 0), W)); }
+  for (const dz of [-0.012, 0.012]) p.push(bx(0.003, 0.04, 0.005, W, -0.028, cy - 0.02, cz + dz));
+  p.push(bx(0.003, 0.005, 0.029, W, -0.028, cy, cz));
+  p.push(bx(0.003, 0.022, 0.028, W, -0.028, cy - r - 0.013, cz));
   return p;
 }
 
@@ -953,6 +959,20 @@ export function keyStrip(w: number, h: number, x: number, y: number, z = 0): P.P
 /** 피아노 앞판 건반 띠 꼬리표(학생회 메모와 같은 그림) — 원점 = 붙일 면 가운데, 앞 = -x */
 export function pianoKeyTag(): P.Part[] {
   return [bx(0.004, 0.11, 0.3, 0xf2dc8a, -0.002, 0, 0), ...keyStrip(0.24, 0.06, -0.005, 0)];
+}
+
+/** 스포이트 표지(화학실 단서 짝, T5-63 r2): 크림 바탕 + 붉은 테두리 + 붉은 고무 머리·회색 목·유리관·끝 + 파란 방울.
+ *  벽에 붙임(원점 = 면 가운데, 앞 = -x, y 상대), s = 배율. 시약장 유리문과 실험 노트 쪽에 같은 그림을 쓴다 */
+export function dropperSign(s = 1): P.Part[] {
+  const W = 0.2 * s, H = 0.3 * s, b = 0.012 * s;
+  const p: P.Part[] = [bx(0.004, H, W, 0xf6f0d8, -0.002, 0, 0)];
+  for (const [h, w, y, z] of [[b, W, H / 2 - b / 2, 0], [b, W, -H / 2 + b / 2, 0], [H, b, 0, W / 2 - b / 2], [H, b, 0, -W / 2 + b / 2]] as const) p.push(bx(0.005, h, w, 0xc4302b, -0.003, y, z));
+  p.push(pp(at(sphere(0.034 * s, 10, 8).scale(0.35, 1.25, 1), -0.006, 0.08 * s, 0), 0xd8443c));   // 고무 머리
+  p.push(bx(0.006, 0.014 * s, 0.05 * s, 0x5a5e64, -0.006, 0.035 * s, 0));                         // 목
+  p.push(bx(0.006, 0.11 * s, 0.024 * s, 0xa9d4ec, -0.006, -0.027 * s, 0));                        // 유리관
+  p.push(bx(0.006, 0.028 * s, 0.01 * s, 0xa9d4ec, -0.006, -0.096 * s, 0));                        // 끝
+  p.push(pp(at(sphere(0.012 * s, 8, 6).scale(0.4, 1.25, 1), -0.006, -0.118 * s, 0.035 * s), 0x3a78d8));   // 떨어지는 방울
+  return p;
 }
 
 /** 금고 옆 낙서(카페 금고 단서, T5-63 · H-47 ⑨): 종이에 둥근 다이얼 그림 + 짧은 손잡이 + 갈겨 쓴 선 둘 + 붉은 핀(앞 = -x) */
