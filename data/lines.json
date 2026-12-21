@@ -270,7 +270,7 @@
       "syncLate": "…아무 일도 없다.",
       "solved": "풀었다",
       "keyGot": "열쇠 조각 {k}",
-      "noteGot": "쪽지를 주웠다",
+      "noteGot": "누군가의 쪽지를 주웠다",
       "readNote": "쪽지 읽기",
       "lostbox": "분실물 상자 열어 보기",
       "notesEmpty": "아직 주운 쪽지가 없다.",
@@ -282,7 +282,7 @@
     "memo": {
       "title": "할 일",
       "head": "현관 = 열쇠 세 조각",
-      "exitNow": "중앙현관으로! 다 같이",
+      "exitNow": "1층 중앙현관으로! 다 같이",
       "exitRule": "절반 넘게 모이면 열려",
       "caught": "{floor} {room}: {names}",
       "caughtChip": "{room} {n}명",
