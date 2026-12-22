@@ -1521,7 +1521,7 @@ describe('first five minutes: code puzzle, team rewards, teamStatus, exit (T4-1a
   it('teammate A solves the locker → A gets the reward paper, B gets flashlight in the same teamStatus, other team unchanged', () => {
     const { t, a, b, c } = night();
     send(a.s, { t: 'puzzleOpen', id: LOCKER.id });
-    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: LOCKER.id, prompt: LOCKER.prompt, clue: startClue(PUZZLES, t.code, 1) });
+    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: LOCKER.id, prompt: LOCKER.prompt, clue: startClue(PUZZLES, t.code, 1), len: 4 });
     const cBefore = c.c.last('teamStatus')!;
     const nc = c.c.msgs.length;
     send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: '0000' === answerOf(t.code, 1) ? '9999' : '0000' });
@@ -1676,7 +1676,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     t.room.prog(1).solved.push('p-5f-locker');
     now += 1000;
     send(a.s, { t: 'puzzleOpen', id: PIANO.id });
-    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: PIANO.id, prompt: PIANO.prompt, clue: v.clue });   // 학생회실: 메모만
+    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: PIANO.id, prompt: PIANO.prompt, card: v.card });   // 학생회실: 메모 그림만(풀어 쓴 글은 보내지 않는다)
     send(a.s, { t: 'puzzleTry', id: PIANO.id, answer: v.answer });                                    // 학생회실에서는 못 누름
     expect(a.c.last('error')?.code).toBe('notAllowed');
     into(t.room, b.id, '4f-music');
@@ -1690,6 +1690,37 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(b.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: PIANO.id, ok: true, reward: { key: 'A', note: 'n2' } });
     expect(a.c.last('teamStatus')!.status).toMatchObject({ keys: ['A'], solved: ['p-5f-locker', PIANO.id] });
     expect(t.c.last('board')!.teams[0]!.keys).toEqual(['A']);
+  });
+
+  it('quiet peek (T5-74): the clue picture only, before its turn too; never an error, nothing from the wrong room', () => {
+    const { t, a } = night();
+    const v = pickVariant(PIANO, t.code, 1)!;
+    const errs = a.c.of('error').length;
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });                                          // 아직 시작 교실
+    expect(a.c.last('puzzle')).toBeUndefined();
+    send(a.s, { t: 'puzzleOpen', id: 'p-5f-locker', peek: true });                                         // 주번 번호는 그림이 없어 글로(칠판에 적는다)
+    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: 'p-5f-locker', prompt: '', clue: startClue(PUZZLES, t.code, 1), peek: true });
+    into(t.room, a.id, '4f-council');
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });                                          // 사물함을 안 풀었어도 메모는 벽에 있다
+    expect(a.c.last('puzzle')).toEqual({ t: 'puzzle', id: PIANO.id, prompt: '', card: v.card, peek: true });
+    into(t.room, a.id, '4f-music');
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });
+    expect(a.c.of('puzzle')).toHaveLength(2);
+    expect(a.c.of('error')).toHaveLength(errs);
+  });
+
+  it('how-to hint (T5-74): only after RULES.HINT_AFTER_FAILS misses of that team, then also when opened again', () => {
+    const { t, a, b } = night();
+    const v = pickVariant(PIANO, t.code, 1)!, wrong = [...(v.answer as string[])].reverse();
+    t.room.prog(1).solved.push('p-5f-locker');
+    into(t.room, a.id, '4f-music'); into(t.room, b.id, '4f-music', 0.5);
+    for (let i = 1; i <= RULES.HINT_AFTER_FAILS; i++) {
+      now += SRV.PUZZLE_TRY_MS;
+      send(a.s, { t: 'puzzleTry', id: PIANO.id, answer: wrong });
+      expect(a.c.last('puzzleResult')!.hint).toBe(i < RULES.HINT_AFTER_FAILS ? undefined : PIANO.hint);
+    }
+    send(b.s, { t: 'puzzleOpen', id: PIANO.id });
+    expect(b.c.last('puzzle')!.hint).toBe(PIANO.hint);
   });
 
   it('quiz: questions and choices without answers, all must be right, third miss is loud', () => {

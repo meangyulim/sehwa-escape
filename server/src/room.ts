@@ -338,6 +338,7 @@ export class Room {
     if (m.t === 'style') return this.onStyle(p, m.style, m.at, now);
     if (this.phase !== 'playing') return;   // 대기·낮 컷·일시정지·끝: 위치·조작은 버린다(T3-20)
     // 잡힌 학생은 '일어나기'만(T4-0 ④). pose 는 조용히 버리고 나머지는 notAllowed
+    if (m.t === 'puzzleOpen' && m.peek) return this.onPuzzlePeek(p, m.id);   // 조용한 물음: 어떤 상태에서도 오류를 보내지 않는다(T5-74)
     if (p.state === 'caught' && m.t !== 'standUp' && m.t !== 'wipe') return m.t === 'pose' ? undefined : this.error(sess, 'notAllowed', '지금은 할 수 없어요');
     // 봐주기로 그 자리에서 닦는 중(T5-34): 제자리 pose 만(eatingUntil 이 묶는다). 나머지는 notAllowed, wipe 는 조용히
     if (p.spare && m.t !== 'pose') return m.t === 'wipe' ? undefined : this.error(sess, 'notAllowed', '지금은 할 수 없어요');
@@ -564,10 +565,28 @@ export class Room {
     const quiz = atPuzzle && q.kind === 'quiz' ? pickQuiz(q, QUIZ, this.code, p.team).map((x) => ({ q: x.q, choices: [...x.choices] })) : undefined;
     this.send(p.sess, {
       t: 'puzzle', id, prompt: q.prompt,
-      ...(v && cr && inRoom(p, cr) ? { clue: v.clue } : {}),
+      ...(v && cr && inRoom(p, cr) ? (v.card ? { card: v.card } : { clue: v.clue }) : {}),
+      ...this.hintOf(p.team, q, this.fails.get(`${p.team}|${id}`) ?? 0),
+      ...(atPuzzle && q.kind === 'code' && v ? { len: v.answer.length } : {}),
       ...(atPuzzle && q.options ? { options: q.options } : {}),
       ...(quiz ? { quiz } : {}),
     });
+  }
+
+  /** 조용한 물음(T5-74): 단서 방 안이면 그 조의 단서 그림만(그림 없는 시작 교실 주번은 글 — 밤에 조를 옮긴·다른 층에서 새로고침한 학생의 칠판).
+   *  순서·풀었는지와 무관(달력의 동그라미는 늘 있다). 대기석에 앉은 학생도. 그 방이 아니면 답하지 않는다 */
+  private onPuzzlePeek(p: Player, id: string): void {
+    const q = PUZZLES.find((x) => x.id === id);
+    const v = q && p.team >= 1 && (p.state === 'free' || p.state === 'caught') ? pickVariant(q, this.code, p.team) : undefined;
+    const cr = q && getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
+    if (p.sess && q && v && cr && inRoom(p, cr)) this.send(p.sess, { t: 'puzzle', id, prompt: '', ...(v.card ? { card: v.card } : q.roomId === '@start' ? { clue: v.clue } : {}), peek: true });
+  }
+
+  /** 넣는 법 한 줄은 그 조가 RULES.HINT_AFTER_FAILS 번 틀린 뒤에만(T5-74) */
+  private hintOf(team: number, q: PuzzleDef, fails: number): { hint?: string } {
+    if (team < 1 || fails < RULES.HINT_AFTER_FAILS) return {};
+    const hint = pickVariant(q, this.code, team)?.hint ?? q.hint;
+    return hint ? { hint } : {};
   }
 
   private inPuzzleRoom(p: Player, q: PuzzleDef): boolean {
@@ -610,7 +629,7 @@ export class Room {
     if (judge(q, pickVariant(q, this.code, p.team), answer, quiz)) return this.solve(p, q);
     const k = `${p.team}|${id}`, n = (this.fails.get(k) ?? 0) + 1;
     this.fails.set(k, n);
-    this.send(p.sess, { t: 'puzzleResult', id, ok: false });
+    this.send(p.sess, { t: 'puzzleResult', id, ok: false, ...this.hintOf(p.team, q, n) });
     if (failNoise(n)) this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'puzzleFail', p.id);
   }
 
