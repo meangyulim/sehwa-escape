@@ -52,6 +52,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
   const finish = (id: FloorId, build: FloorBuild): FloorWorld => {
     const fw = new FloorWorld(art, getFloor(layout, id), lamp, nbOf(id), { build, stateOf: (oid) => objStates.get(oid) });
     root.add(fw.group);
+    fw.freeze();
     floors.set(id, fw);
     for (const rid of solvedRooms) fw.setLockerSolved(rid, true);
     fw.setPuzzlesSolved(solvedPuzzles);

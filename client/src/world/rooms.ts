@@ -136,6 +136,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
       const g = new THREE.Group();
       g.add(lb.build(ctx.M));
       g.position.set(0.45, 0, side * P.CAB_LEAF.HINGE);
+      g.userData.moves = true;
       cab.add(g);
       return { g, side };
     });

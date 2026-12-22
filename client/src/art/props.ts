@@ -2,7 +2,7 @@
 // 각 함수는 로컬 좌표(바닥 중심 원점, 앞 = -x)의 부품 목록을 돌려준다. 키는 materials.ts 이름.
 import * as THREE from 'three';
 import { PAL } from './palette';
-import { rbox, box, cyl, sphere, paint, at, type Batch } from './geo';
+import { rbox, box, cyl, sphere, paint, at, type Batch, cloneGeo, moveGeo } from './geo';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { paperQuad, PAPER_CELLS } from './paper';
 
@@ -10,8 +10,7 @@ export interface Part { key: string; g: THREE.BufferGeometry }
 const P = (key: string, g: THREE.BufferGeometry): Part => ({ key, g });
 
 export function place(batch: Batch, parts: Part[], x: number, y: number, z: number, ry = 0): void {
-  const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
-  for (const p of parts) batch.add(p.key, p.g.clone().applyMatrix4(m));
+  for (const p of parts) batch.add(p.key, moveGeo(cloneGeo(p.g), x, y, z, ry));
 }
 
 /** 부품을 하나의 버텍스 컬러 형상으로 합침(인스턴싱용). */

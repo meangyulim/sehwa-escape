@@ -14,6 +14,7 @@ export const STALL_T = { CLOSE: 0.3, OPEN: 0.15, SETTLE: 0.4 } as const;
 
 export function registerStallDoor(spotId: string, group: THREE.Object3D, ajar: number): void {
   // 교무부장님이 여는 장면은 2.1rad(약 120°)까지: 안에서 경첩 틈을 보는 시선에서 문짝이 비켜나 그 뒤에 선 사람이 보이게(T3-71)
+  group.userData.moves = true;   // world/floorWorld.ts freeze: 이 묶음만 위치를 다시 계산한다
   registerDoorRig(spotId, (a) => { group.rotation.y = -a; }, ajar, STALL_DOOR.WIDE, 2.1);
 }
 

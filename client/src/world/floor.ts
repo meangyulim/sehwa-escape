@@ -571,8 +571,9 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   for (const c of chunks) {
     yield;
     const mats = Object.assign(Object.create(M) as Record<string, THREE.Material>, { propsNS: M.props });   // propsNS = 그림자 없는 소품(블라인드 살). 펼치기 대신 프로토타입: 재질 묶음이 Proxy여도(tools/footprints) 키를 잃지 않게
-    const g = c.batch.build(mats, { cast });
-    c.innerGroup.add(c.inner.build(mats, { cast }), c.hi, c.lo);
+    const g = yield* c.batch.buildSteps(mats, { cast });
+    yield;
+    c.innerGroup.add(yield* c.inner.buildSteps(mats, { cast }), c.hi, c.lo);
     c.group.add(g, c.innerGroup);
     group.add(c.group);
     const bb = new THREE.Box3().setFromObject(g);

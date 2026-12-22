@@ -62,6 +62,15 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   }
 
   let shownKey = '';
+  /** the tag's size and the hint note's top edge, read only when they can have changed: reading layout every frame cost 14% of a slow device's time (T5-76) */
+  let sizedKey = '', tagW = 0, tagH = 0, hintTop = Infinity, hintAt = 0;
+  function readHint(now: number): void {
+    if (now - hintAt < 250) return;
+    hintAt = now;
+    const hint = document.querySelector<HTMLElement>('.hint:not(:empty)');
+    hintTop = hint && hint.style.opacity !== '0' ? hint.getBoundingClientRect().top : Infinity;
+  }
+  addEventListener('resize', () => { sizedKey = ''; });
   function update(ctx: WorldPromptCtx): void {
     if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
     const p = ctx.prompt;
@@ -75,13 +84,14 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
         tag.innerHTML = HAND; tag.append(text);
         tag.classList.toggle('locked', !ctx.label && p!.key.endsWith('.locked'));
       }
+      const fresh = !tag.classList.contains('on') || sig !== sizedKey;
       tag.classList.add('on');
       tag.classList.toggle('wp-faint', at.faint);
+      if (fresh) { sizedKey = sig; tagW = tag.offsetWidth; tagH = tag.offsetHeight; }
       // keep a gap above the bottom hint note (phone 812×375: the tag sat on the note and read as one paper)
-      const hint = document.querySelector<HTMLElement>('.hint:not(:empty)');
-      const hintOn = !!hint && hint.style.opacity !== '0';
-      const ceilY = !ln && hint && hintOn ? hint.getBoundingClientRect().top - 12 - tag.offsetHeight : Infinity;
-      tag.style.transform = `translate(${Math.round(at.x - tag.offsetWidth / 2)}px,${Math.round(Math.min(at.y - tag.offsetHeight - 10, ceilY))}px)`;
+      if (!ln) readHint(performance.now());
+      const ceilY = ln ? Infinity : hintTop - 12 - tagH;
+      tag.style.transform = `translate(${Math.round(at.x - tagW / 2)}px,${Math.round(Math.min(at.y - tagH - 10, ceilY))}px)`;
     } else tag.classList.remove('on');
 
     // other reachable objects: nearest few, dots only

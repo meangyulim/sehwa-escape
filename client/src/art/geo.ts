@@ -3,6 +3,32 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+/** 형상 복사(T5-76). three 의 clone()/copy() 는 속성마다 배열을 두 번 복사하고 상자·그룹까지 옮긴다. 층 하나에 수만 번 불리므로 필요한 것만 한 번 */
+export function cloneGeo(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const k in g.attributes) { const a = g.attributes[k] as THREE.BufferAttribute; out.setAttribute(k, new THREE.BufferAttribute((a.array as Float32Array).slice(), a.itemSize, a.normalized)); }
+  if (g.index) out.setIndex(new THREE.BufferAttribute((g.index.array as Uint16Array).slice(), 1));
+  return out;
+}
+/** 옮기기만: 법선은 그대로라 자리만 더한다 */
+function shift(g: THREE.BufferGeometry, x: number, y: number, z: number): THREE.BufferGeometry {
+  const a = (g.getAttribute('position') as THREE.BufferAttribute).array;
+  for (let i = 0; i < a.length; i += 3) { a[i]! += x; a[i + 1]! += y; a[i + 2]! += z; }
+  g.boundingBox = null; g.boundingSphere = null;
+  return g;
+}
+/** Y 회전 + 옮기기(가구 놓기의 거의 전부). 원본을 바꾼다 */
+export function moveGeo(g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number): THREE.BufferGeometry {
+  if (ry) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    for (const k of ['position', 'normal']) {
+      const a = (g.getAttribute(k) as THREE.BufferAttribute | undefined)?.array;
+      if (a) for (let i = 0; i < a.length; i += 3) { const px = a[i]!, pz = a[i + 2]!; a[i] = c * px + s * pz; a[i + 2] = c * pz - s * px; }
+    }
+  }
+  return shift(g, x, y, z);
+}
+
 /** 같은 치수 상자는 한 번만 만들고 복사해 준다(T5-33 층 짓기 시간의 절반이 RoundedBoxGeometry 생성이었다).
  *  돌려주는 것은 평범한 BufferGeometry: three 의 clone() 은 new this.constructor() 로 기본 상자를 한 번 더 만들기 때문이다 */
 const shapeCache = new Map<string, THREE.BufferGeometry>();
@@ -15,7 +41,7 @@ function cachedShape(key: string, make: () => THREE.BufferGeometry): THREE.Buffe
     src.dispose();
     shapeCache.set(key, g);
   }
-  return new THREE.BufferGeometry().copy(g);
+  return cloneGeo(g);
 }
 /** 모서리를 깎은 상자. r=베벨 반경(m). 아주 작은 상자는 r을 자동으로 줄인다. */
 export function rbox(w: number, h: number, d: number, r = 0.015, seg = 1): THREE.BufferGeometry {
@@ -32,29 +58,29 @@ export function capsule(r: number, len: number, cs = 4, rs = 10): THREE.BufferGe
 
 /** 버텍스 컬러 칠하기(위→아래 그라디언트 가능: top 색에서 bottom 색으로). */
 export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation, bottom?: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  const c1 = new THREE.Color(color), c2 = new THREE.Color(bottom ?? color);
-  g.computeBoundingBox();
-  const bb = g.boundingBox as THREE.Box3;
-  const h = Math.max(1e-6, bb.max.y - bb.min.y);
-  const arr = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const t = (pos.getY(i) - bb.min.y) / h;
-    c.copy(c2).lerp(c1, t);
-    arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
+  const pos = g.getAttribute('position') as THREE.BufferAttribute, p = pos.array, count = pos.count;
+  const c1 = PAINT_A.set(color), arr = new Float32Array(count * 3);
+  if (bottom === undefined) for (let i = 0; i < arr.length; i += 3) { arr[i] = c1.r; arr[i + 1] = c1.g; arr[i + 2] = c1.b; }
+  else {
+    const c2 = PAINT_B.set(bottom);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < p.length; i += 3) { const y = p[i]!; if (y < lo) lo = y; if (y > hi) hi = y; }
+    const h = Math.max(1e-6, hi - lo);
+    for (let i = 0; i < arr.length; i += 3) {
+      const t = (p[i + 1]! - lo) / h;
+      arr[i] = c2.r + (c1.r - c2.r) * t; arr[i + 1] = c2.g + (c1.g - c2.g) * t; arr[i + 2] = c2.b + (c1.b - c2.b) * t;
+    }
   }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return g;
 }
+const PAINT_A = new THREE.Color(), PAINT_B = new THREE.Color();
 
 /** 배치: 회전(y, x, z 라디안) 후 이동. 원본을 바꾼다. */
 export function at(g: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): THREE.BufferGeometry {
   if (rx) g.rotateX(rx);
   if (rz) g.rotateZ(rz);
-  if (ry) g.rotateY(ry);
-  g.translate(x, y, z);
-  return g;
+  return moveGeo(g, x, y, z, ry);
 }
 
 function normalize(g: THREE.BufferGeometry, withColor: boolean): THREE.BufferGeometry {
@@ -80,10 +106,18 @@ export class Batch {
   private parts = new Map<string, THREE.BufferGeometry[]>();
   add(key: string, g: THREE.BufferGeometry): THREE.BufferGeometry { (this.parts.get(key) ?? this.parts.set(key, []).get(key)!).push(g); return g; }
   /** 같은 모양을 여러 행렬로 복제해 추가 */
-  addMany(key: string, g: THREE.BufferGeometry, mats: THREE.Matrix4[]): void { for (const m of mats) this.add(key, g.clone().applyMatrix4(m)); }
+  addMany(key: string, g: THREE.BufferGeometry, mats: THREE.Matrix4[]): void { for (const m of mats) this.add(key, cloneGeo(g).applyMatrix4(m)); }
   build(mats: Record<string, THREE.Material>, opts: { cast?: string[]; noReceive?: string[] } = {}): THREE.Group {
+    const it = this.buildSteps(mats, opts);
+    for (;;) { const r = it.next(); if (r.done) return r.value; }
+  }
+  /** build 를 재질 하나씩 나눠서(층 미리 짓기: 한 프레임에 하나) */
+  * buildSteps(mats: Record<string, THREE.Material>, opts: { cast?: string[]; noReceive?: string[] } = {}): Generator<void, THREE.Group, void> {
     const group = new THREE.Group();
+    let first = true;
     for (const [key, list] of this.parts) {
+      if (!first) yield;
+      first = false;
       const mat = mats[key];
       if (!mat) throw new Error(`no material ${key}`);
       const withColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
