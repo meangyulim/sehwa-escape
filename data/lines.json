@@ -285,6 +285,14 @@
         "dyes": "지시약이 산성, 중성, 염기성에서 띠는 색을 적은 표"
       }
     },
+    "device": {
+      "padlock": "숫자 바퀴 자물쇠", "pull": "당겨 보기",
+      "keypad": "전자 번호판", "clear": "지움",
+      "cards": "분류 카드 서랍", "drawer": "서랍 열기",
+      "safe": "금고 다이얼", "handle": "손잡이",
+      "piano": "피아노 건반", "again": "처음부터",
+      "tubes": "시험관", "circuit": "회로판", "wall": "벽 스위치"
+    },
     "puzzle": {
       "submit": "확인",
       "erase": "지우기",
