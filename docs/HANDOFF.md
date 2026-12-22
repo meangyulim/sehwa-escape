@@ -442,7 +442,7 @@ Q-20(쪽지 ☑·n1 □·n5·n6)은 기획실 답이 아직 없으니 이번에 
 금지: 글자·로고·학교 이름, 학생 얼굴, 사진 같은 질감.
 완료 기준: 1920×1080 WebP 300KB 이하로 같은 이름에 덮어씀. ASSETS.md ending 줄의 '결과'를 '(H-48) 3/4 옆모습·갈색 짧은 머리·안경·진주 귀걸이·차콜 정장, 크기·바이트'로 고침. 저장소 안 변경은 그 두 파일뿐.
 
-## H-49 [Antigravity Neon] 첫 쪽지 '가방' 줄 바꾸기 + 새 글 검수 (Q-20 ① 선생님 직접 답, T5-72·T5-70 글) — 상태: 대기
+## H-49 [Antigravity Neon] 첫 쪽지 '가방' 줄 바꾸기 + 새 글 검수 (Q-20 ① 선생님 직접 답, T5-72·T5-70 글) — 상태: 완료
 명령은 실행하지 않는다. 파일 읽기와 아래 구역 쓰기만.
 구역: `data/notes.json`의 n1 `text` 한 줄, `data/lines.json`의 `ui.puzzle.special`·`ui.sound.ask` **값만**(키·{n}·{max}는 그대로). 다른 파일·키는 고치지 않는다.
 읽기: `docs/PLANNING_INBOX.md`의 Q-20 ①, `docs/STORY.md` 7절(체크리스트 쪽지), `data/notes.json` n1~n7(말투 맞추기).
@@ -453,3 +453,4 @@ Q-20(쪽지 ☑·n1 □·n5·n6)은 기획실 답이 아직 없으니 이번에 
 - `ui.puzzle.special.floors` — 층 버튼 이름(6층~1층, 지하). 버튼이 작으니 3글자 안.
 - `ui.sound.ask` — 학생 화면 위의 소리 버튼 글자 '소리 켜기'(누르면 소리가 켜짐). 4~5글자.
 결과: 이 항목 아래 '결과(날짜, Neon):' 한 줄 — 바꾼 n1 줄 그대로와 ② 바꾼 키 목록.
+결과(12/22, Neon): ① `data/notes.json` n1 셋째 줄 → `"□ 아직 집에 안 간 아이들 찾기"` ② `data/lines.json` 다듬은 키 3건(`ui.puzzle.special.exit.ready`, `ui.puzzle.special.broadcast.locked`, `ui.puzzle.special.broadcast.pick`), 나머지(`exit.title/need/open`, `broadcast.title/none`, `floors`, `ui.sound.ask`)는 검수 후 문제 없어 유지. JSON 문법 확인, 새 한글 글자 없음.
