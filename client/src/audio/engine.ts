@@ -101,6 +101,9 @@ class Engine {
   get teacherOn(): boolean { return this.stored.teacher; }
   setRole(role: Role): void { if (this.role !== role) { this.role = role; this.changed(); } }
   setMode(mode: Mode): void { this.stored.mode = mode; this.save(); this.changed(); }
+  /** T5-70 (12/22): a student page starts silent until the student presses the sound button (a sound that was 'on' from load
+   *  could stay unheard after loading). Not saved: the stored choice stays as it was until the student presses */
+  startOff(): void { if (this.stored.mode !== 'off') { this.stored.mode = 'off'; this.changed(); } }
   setVolume(v: number): void { this.stored.volume = Math.min(1, Math.max(0, v)); this.save(); this.applyMaster(); }
   setTeacherOn(on: boolean): void { this.stored.teacher = on; this.save(); this.changed(); }
   /** is this device allowed to make a sound of this channel right now */

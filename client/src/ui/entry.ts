@@ -94,6 +94,7 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   document.body.append(root, rotate);
   mountFullscreenButton();
   engine.setRole(teacher ? 'teacher' : 'student');
+  if (!teacher) engine.startOff();   // T5-70: students turn the sound on themselves (the sound button says so in words)
   mountSoundButton();
   wireButtonSounds();
   return root;

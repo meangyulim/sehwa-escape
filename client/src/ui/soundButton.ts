@@ -10,7 +10,7 @@ const ICON = {
   off: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
 } as const;
 const svg = (body: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const sound = ui.sound as { on: string; off: string; teacherOn: string; teacherOff: string; hint: string };
+const sound = ui.sound as { on: string; off: string; teacherOn: string; teacherOff: string; hint: string; ask: string };
 
 const css = `
 .snd-btn { position:fixed; z-index:60; top:max(8px,env(safe-area-inset-top)); left:calc(50% + 40px);
@@ -20,6 +20,10 @@ const css = `
   transition:opacity .15s,transform .08s }
 .snd-btn svg { width:22px; height:22px; flex:none }
 .snd-btn.off { opacity:.5 }
+/* T5-70: a student page starts silent; while off the button says '소리 켜기' in words, bright, until pressed */
+.snd-btn.ask { opacity:1; gap:6px; padding:0 14px 0 10px; border-color:#ffc878; color:#ffe2b0; font:700 15px/1 system-ui,"Malgun Gothic",sans-serif; animation:snd-ask 1.6s ease-in-out infinite }
+.snd-btn.ask span { white-space:nowrap }
+@keyframes snd-ask { 50% { box-shadow:0 0 0 6px rgba(255,200,120,.22), 0 3px 10px rgba(4,8,18,.35) } }
 /* Teacher desk (R-3: every device plays everything, so the classroom speaker is an optional extra and off is normal):
    a calm icon toggle, words only in title/aria-label. On = amber icon, the one hint that the room speaker is playing too.
    The header keeps stamp + clock left and start/pause/end right, so the free strip is LEFT of the centred fullscreen
@@ -35,7 +39,7 @@ const css = `
 .snd-btn:focus-visible { outline:3px solid #ffc878; outline-offset:2px; opacity:1 }
 /* The entry screen has the labelled fullscreen button in the middle: the sound control waits until the lobby. */
 :root:has(.entry) .snd-btn { display:none }
-@media (prefers-reduced-motion:reduce) { .snd-btn { transition:none } }
+@media (prefers-reduced-motion:reduce) { .snd-btn { transition:none } .snd-btn.ask { animation:none } }
 `;
 
 let mounted = false;
@@ -63,8 +67,10 @@ export function mountSoundButton(): void {
       off = !engine.teacherOn; icon = off ? 'off' : 'on'; text = off ? sound.teacherOff : sound.teacherOn;
     } else { icon = engine.mode; off = icon === 'off'; text = sound[icon]; }
     const teacher = engine.role === 'teacher';
-    button.innerHTML = svg(ICON[icon]);
-    button.classList.toggle('off', off);
+    const ask = !teacher && off;
+    button.innerHTML = svg(ICON[icon]) + (ask ? `<span>${sound.ask}</span>` : '');
+    button.classList.toggle('ask', ask);
+    button.classList.toggle('off', off && !ask);
     button.classList.toggle('teacher', teacher);
     button.classList.toggle('on', teacher && !off);
     button.setAttribute('aria-label', text);
