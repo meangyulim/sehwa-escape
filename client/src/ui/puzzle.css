@@ -9,8 +9,66 @@
 .pz-card { display: block; max-width: 100%; height: auto; max-height: min(58vh, 470px); max-height: min(58dvh, 470px); margin: 2px auto 6px; border-radius: 2px; box-shadow: 0 2px 6px rgba(40, 30, 10, .35) }
 .pz-use { margin: 0; text-align: center; color: var(--ink-soft) }
 .pz-hint { margin: 0 0 8px; padding: 4px 10px; border-left: 3px solid var(--amber-deep); background: rgba(255, 200, 120, .22); word-break: keep-all }
-.pz-board { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto 4px; touch-action: manipulation; cursor: pointer }
-.pz-key.dye::before { content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 7px; border-radius: 50%; vertical-align: -2px; background: var(--dye); box-shadow: inset 0 0 0 1.5px rgba(42, 36, 24, .45) }
+/* T5-79 문제 풀이 겉모습: 실습실 컴퓨터 = 켜진 화면, 암석 상자 = 나무 표본 상자와 돌 셋(고른 만큼 밝아진다) */
+.paper.puzzle-sheet[data-look='pc'] { color: #e8f1ff; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px), linear-gradient(180deg, #1c3d6e, #0f2547); border: 12px solid #23272e; border-bottom-width: 26px; border-radius: 12px; box-shadow: inset 0 0 40px rgba(120, 180, 255, .25), 0 0 34px rgba(120, 180, 255, .3), 0 22px 40px -12px rgba(4, 8, 18, .6) }
+[data-look='pc'] .pz-text h3 { margin: -4px -6px 10px; padding: 6px 10px; border-radius: 4px; background: linear-gradient(90deg, #3a78d8, #2456a4); color: #fff; font: 700 18px/1.2 var(--sans) }
+[data-look='pc'] .pz-prompt, [data-look='pc'] .pz-q { font-family: var(--sans); font-size: .82em; line-height: 1.4 }
+[data-look='pc'] .pz-q { font-size: 1em }
+[data-look='pc'] .pz-feedback { color: #ff9c8a }
+[data-look='pc'] .pz-choices .pz-key { background: #e9f0fb; box-shadow: 0 3px 0 #9db3d6, inset 0 0 0 1px rgba(60, 90, 140, .35) }
+[data-look='pc'] .pz-choices .pz-key.on { background: #bcd7ff }
+[data-look='rock'].puzzle-sheet { background: linear-gradient(176deg, #c79a63, #a9793f); box-shadow: inset 0 0 0 8px #8a6236, inset 0 0 0 10px #c9a24a, 0 22px 40px -12px rgba(4, 8, 18, .6) }
+[data-look='rock'] .pz-body { padding: 8px }
+[data-look='rock'] .pz-page { position: relative; width: 74px; height: 58px; padding: 0; border-radius: 48% 52% 44% 56% / 58% 52% 48% 42%; color: #fff; background: radial-gradient(circle at 32% 26%, #9a9fa6, #575c63 60%, #3b3f45); box-shadow: 0 5px 0 rgba(60, 36, 10, .5) }
+[data-look='rock'] .pz-page:nth-child(2) { background: radial-gradient(circle at 32% 26%, #d8b89a, #a2694a 60%, #6e4128); border-radius: 56% 44% 52% 48% / 46% 56% 44% 54% }
+[data-look='rock'] .pz-page:nth-child(3) { background: radial-gradient(circle at 32% 26%, #6c7078, #2c2f35 60%, #17191d); border-radius: 44% 56% 48% 52% / 52% 44% 56% 48% }
+[data-look='rock'] .pz-page.on { outline: 3px solid #ffcf6a; outline-offset: 2px; transform: none }
+[data-look='rock'] .pz-page.done { filter: brightness(1.35) }
+
+/* T5-79 장치(devices.ts): 그림은 SVG 라 폭만 정하면 된다. 확인 단추는 그림의 빈 오른쪽 위 구석 */
+.pz-body.device { gap: 4px }
+.pz-body.device h3 { margin: 0; font: 800 24px/1.15 var(--serif) }
+.pz-body.device .pz-prompt { margin: 0 0 4px; font-size: .92em; line-height: 1.25 }
+.pz-notes { min-height: 1.3em }
+.pz-notes p { margin: 2px 0 0 }
+.dv { position: relative; user-select: none; -webkit-user-select: none; touch-action: none }
+.dv { --dvh: min(50vh, 340px); --dvh: min(50dvh, 340px) }
+.dv svg, .dv canvas { display: block; width: min(100%, calc(var(--dvh) * 1.8667)); height: auto; aspect-ratio: 560 / 300; margin: 0 auto; touch-action: none; overflow: visible }   /* 상자 비율 = 그림 비율: 손가락 자리 계산이 맞는다 */
+.dv canvas { border-radius: 10px; box-shadow: 0 3px 0 #123a24, 0 6px 14px rgba(20, 30, 20, .4) }
+.dv text { font-family: var(--sans); pointer-events: none }
+.dv-go { position: absolute; top: 0; right: 0 }
+.dv-hit { cursor: pointer; outline: none }
+.dv-hit:focus-visible { filter: drop-shadow(0 0 3px var(--amber)) drop-shadow(0 0 3px var(--amber)) }
+.dv-wheel { cursor: ns-resize }
+.dv-dial { cursor: grab }
+.dv-shackle { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1) }
+.dv-shackle.up { transform: translateY(-30px) }
+.dv-key .cap, .dv-white, .dv-black, .dv-rocker { transition: transform .07s }
+.dv-key:active .cap { transform: translateY(4px) }
+.dv-white.down { transform: translateY(5px) }
+.dv-black.down { transform: translateY(4px) }
+.dv-card .face { transition: transform .18s cubic-bezier(.3, 1.5, .5, 1) }
+.dv-card .bg { opacity: 0; transition: opacity .15s }
+.dv-card .sheet { transition: transform .18s }
+.dv-card.out .face { transform: translateY(7px) }
+.dv-card.out .sheet { transform: translateY(-13px) }
+.dv-card.out .bg { opacity: 1 }
+.dv.cards svg { transition: transform .5s }
+.dv.cards.opened svg { transform: scale(1.04) translateY(8px) }
+.dv-win { opacity: .45; transition: opacity .2s }
+.dv-win.live { opacity: 1 }
+.dv-spokes { opacity: .5; transition: opacity .2s }
+.dv-spokes.ready { opacity: 1 }
+.dv-liquid { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); opacity: 0; transition: transform .4s cubic-bezier(.3, 1.3, .5, 1), opacity .15s, fill .25s }
+.dv-liquid.full { transform: scaleY(1); opacity: .92 }
+.dv.tubes.glow .dv-liquid { filter: brightness(1.25) drop-shadow(0 0 8px rgba(255, 255, 255, .8)) }
+.dv-bottle { transition: transform .1s }
+.dv-bottle:active { transform: translateY(5px) }
+.dv.circuit.bright canvas { box-shadow: 0 0 26px 6px rgba(255, 210, 90, .75) }
+.dv-lamp { fill: #4a4436; transition: fill .12s }
+.dv-lamp.lit { fill: #ffd15c; filter: drop-shadow(0 0 10px #ffc24a) }
+.dv-rocker { transform-box: fill-box; transform-origin: 50% 50% }
+.dv-rocker.on { transform: perspective(400px) rotateX(-13deg) translateY(4px) }
 .pz-feedback { margin: 0 0 6px; color: var(--stamp); font-weight: 700; animation: pz-shake .3s }
 @keyframes pz-shake { 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
 .pz-solved { margin: 0 0 6px; font: 800 26px/1.1 var(--serif); color: var(--stamp) }
@@ -62,7 +120,10 @@
   .pz-prompt { margin-bottom: 6px }
   .pz-hint { padding: 3px 8px; margin-bottom: 5px }
   .pz-card { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); margin: 0 auto 4px }
-  .pz-board { max-width: 210px }
+  .pz-body.device h3 { font-size: 17px }
+  .pz-body.device .pz-prompt { font-size: 14px; margin-bottom: 2px }
+  .pz-notes { min-height: 0 }
+  .dv { --dvh: calc(100vh - 176px); --dvh: calc(100dvh - 176px) }
   .pz-pad { grid-template-columns: repeat(3, 50px); gap: 6px }
   .pz-pad .pz-key, .pz-opts .pz-key { min-height: 46px }
   .pz-key.small { font-size: 14px; padding: 0 8px }

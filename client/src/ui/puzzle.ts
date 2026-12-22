@@ -6,7 +6,8 @@ import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
 import type { ClueCard, FloorId } from '@sehwa/shared/types';
-import { CLUE_SIZE, clueAlt, drawCircuit, drawClue, whenHandReady, type ClueKind } from '../art/clueArt';
+import { CLUE_SIZE, clueAlt, drawClue, whenHandReady, type ClueKind } from '../art/clueArt';
+import { DEVICES, wallSwitch, type Device } from './devices';
 import type { PuzzleSpot } from '../world/types';
 import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
@@ -23,6 +24,8 @@ const NOTES = notes as Record<string, { title: string; text: string }>;
 const CODE_MAX = 8;
 const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
 type Special = 'exit' | 'broadcast';
+/** 문제 풀이 종이의 겉모습(T5-79): 켜진 컴퓨터 화면 / 암석 표본 상자 */
+const QUIZ_LOOK: Record<string, string> = { 'p-2f-pc': 'pc', 'p-b1-earth': 'rock' };
 type Look = 'dyes';
 const LOOKS: readonly Look[] = ['dyes'];
 const SP = L.special as { exit: Record<'title' | 'ready' | 'need' | 'open', string>; broadcast: Record<'title' | 'locked' | 'pick' | 'none', string>; floors: Record<FloorId, string> };
@@ -72,8 +75,6 @@ export interface PuzzleOpts {
 const FACE_COS = 0.5, FACE_NEAR = 0.35;
 /** 조용한 물음(T5-74): 방에 들어선 뒤 답이 없으면 PEEK_MS 뒤 다시(서버가 아는 내 자리가 화면보다 조금 늦다), PEEK_TRIES 번 뒤로는 PEEK_SLOW_MS 마다(끊김·숨어 있음) */
 const PEEK_MS = 900, PEEK_TRIES = 3, PEEK_SLOW_MS = 6000;
-/** 시약장 색 단추 옆 색 점(비커와 같은 색) */
-const SWATCH: Record<string, string> = { 노랑: '#f2d24a', 초록: '#4ac26a', 파랑: '#3a78d8', 빨강: '#e0463c', 보라: '#8a58c8' };
 
 export function createPuzzle(o: PuzzleOpts) {
   const { root, net } = o;
@@ -85,6 +86,11 @@ export function createPuzzle(o: PuzzleOpts) {
   let special: Special | null = null;
   let specialSentAt = 0;
   const drafts = new Map<string, Draft>();
+  /** 장치가 종이를 내렸다 펴도 기억할 것(퍼즐마다) */
+  const mems = new Map<string, { s?: unknown }>();
+  /** 펴 있는 장치(T5-79): 틀려도 다시 그리지 않고 그 자리에서 덜컥거린다 */
+  let dev: { id: string; d: Device; note: HTMLElement } | null = null;
+  let opening = false;        // 맞아서 열리는 동안(보상 종이를 펴기 전)
   const draft = (id: string): Draft => { let d = drafts.get(id); if (!d) { d = { code: '', seq: [], picks: [], page: 0 }; drafts.set(id, d); } return d; };
   let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean; locked?: boolean } | null = null;
   let openingAt = false;      // 마지막 조사를 퍼즐 소품 앞에서 눌렀는가(종이에 답 칸을 보일지)
@@ -99,6 +105,8 @@ export function createPuzzle(o: PuzzleOpts) {
   const asked = new Set<string>();
   let cardTeam = 0, peekRoom = '', peekAt = 0, peekLeft = 0;
   let wait: SyncWait | null = null;
+  /** 동시 스위치: 지금 눌려 있는 방들 */
+  const pressed = new Set<string>();
   let ticker = 0;
 
   const sheet: PaperSheet = createPaperSheet(root, {
@@ -156,7 +164,7 @@ export function createPuzzle(o: PuzzleOpts) {
   function peek() {
     const t = o.team(), here = o.roomId(), now = performance.now();
     if (t !== cardTeam) {
-      if (cardTeam) { sheet.close(); cur = null; drafts.clear(); feedback = ''; wait = null; }
+      if (cardTeam) { sheet.close(); cur = null; dev = null; drafts.clear(); mems.clear(); pressed.clear(); feedback = ''; wait = null; }
       for (const id of cards.keys()) o.onCard?.(id, null);
       cards.clear(); hints.clear(); asked.clear(); cardTeam = t; peekRoom = '';
     }
@@ -182,13 +190,17 @@ export function createPuzzle(o: PuzzleOpts) {
     if (!cur && !special) return;
     if (!cur) return renderSpecial(special!);
     if (special) return renderSpecial(special);
+    if (dev && view === 'puzzle' && dev.id === cur.step.id && dev.d.el.isConnected) { note(); return; }
+    dev = null;
     const { step, msg } = cur;
     sheet.el.setAttribute('aria-label', step.title ?? '');
     const t = o.team(), rooms = stepRooms(step, t);
     const atPuzzle = !cur.locked && (!!cur.force || (!!cur.atPuzzle && rooms.puzzle.includes(o.roomId())));
     const body = h('div', 'pz-body');
-    sheet.el.replaceChildren(body);
+    sheet.el.replaceChildren(body); delete sheet.el.dataset.look;
     if (view === 'reward') return renderReward(body, step);
+    const make = DEVICES[step.id];
+    if (atPuzzle && (make || step.kind === 'sync')) return renderDevice(body, step, msg, make);
     const text = h('div', 'pz-text');
     if (!atPuzzle && !cur.locked && msg.card) {   // 단서 소품 앞: 소품과 같은 그림 한 장. 넣는 법·답은 글로 적지 않는다(T5-74)
       text.append(h('h3', undefined, step.clueName ?? step.title ?? ''), clueFigure(msg.card.kind, msg.card, clueAlt(msg.card)), h('p', 'pz-use', fill(LC.use, { title: step.title ?? '' })));
@@ -204,9 +216,35 @@ export function createPuzzle(o: PuzzleOpts) {
     if (!atPuzzle) { input.hidden = true; body.classList.add('single'); return; }
     if (step.kind === 'code') renderCode(text, input, step.id, msg.len);
     else if (step.kind === 'sequence' && msg.options) renderSequence(text, input, step.id, msg.options);
-    else if (step.kind === 'quiz' && msg.quiz) renderQuiz(text, input, step.id, msg.quiz);
-    else if (step.kind === 'sync') renderSync(text, input, step);
+    else if (step.kind === 'quiz' && msg.quiz) { sheet.el.dataset.look = QUIZ_LOOK[step.id] ?? ''; renderQuiz(text, input, step.id, msg.quiz); }
     else { input.hidden = true; body.classList.add('single'); }
+  }
+
+  /** 장치 화면(devices.ts): 제목·할 일 한 줄 + 장치 + 도움말 줄 */
+  function renderDevice(body: HTMLElement, step: MemoStep, msg: Message<'puzzle'>, make: (typeof DEVICES)[string] | undefined) {
+    const id = step.id, mem = mems.get(id) ?? {}; mems.set(id, mem);
+    const d = make ? make({ audio: o.audio, mem, options: msg.options ?? [], submit: a => submit(id, a) }) : wall(step);
+    dev = { id, d, note: h('div', 'pz-notes') };
+    body.classList.add('single', 'device');
+    body.append(h('h3', undefined, step.title ?? ''), h('p', 'pz-prompt', msg.prompt), d.el, dev.note);
+    note(); if (!make) paintSync();
+  }
+  /** 장치 아래 한 줄: 틀렸을 때 한마디, 세 번 틀린 뒤의 넣는 법 */
+  function note() {
+    if (!dev) return;
+    const hint = hints.get(dev.id);
+    const left = wait && wait.puzzle === dev.id ? Math.ceil((wait.until - o.now()) / 1000) : 0;
+    dev.note.replaceChildren(...(left > 0 ? [h('p', 'pz-wait', fill(L.syncWait, { s: left }))] : []), ...(feedback ? [h('p', 'pz-feedback', feedback)] : []), ...(hint ? [h('p', 'pz-hint', hint)] : []));
+  }
+  const roomName = (id: string) => layout.floors.flatMap(f => f.rooms).find(r => r.id === id)?.name ?? id;
+  function wall(step: MemoStep): Device {
+    const here = o.roomId(), there = step.syncRooms?.find(r => r !== here) ?? '';
+    return wallSwitch({ audio: o.audio, here: roomName(here), there: roomName(there), now: o.now,
+      press: () => { feedback = ''; note(); net.send({ t: 'syncPress', id: step.id, roomId: o.roomId(), down: true }); } });
+  }
+  function paintSync() {
+    const w = wait && dev && wait.puzzle === dev.id && wait.until > o.now() ? wait : null, here = o.roomId();
+    dev?.d.sync?.(w ? [...pressed].map(r => (r === here ? 'here' : 'there')) : [], w?.until ?? 0);
   }
 
   function clueFigure(kind: ClueKind, card: ClueCard | null, alt: string): HTMLElement {
@@ -218,7 +256,7 @@ export function createPuzzle(o: PuzzleOpts) {
     return cv;
   }
 
-  const submit = (id: string, answer: string | string[] | number[]) => { feedback = ''; net.send({ t: 'puzzleTry', id, answer }); };
+  const submit = (id: string, answer: string | string[] | number[]) => { feedback = ''; note(); net.send({ t: 'puzzleTry', id, answer }); };
 
   function renderCode(text: HTMLElement, input: HTMLElement, id: string, len = 0) {
     const d = draft(id);
@@ -240,37 +278,15 @@ export function createPuzzle(o: PuzzleOpts) {
   function renderSequence(text: HTMLElement, input: HTMLElement, id: string, options: string[]) {
     const d = draft(id);
     const slots = h('div', 'pz-seq');
-    // 회로판(T5-74): 글로 풀던 회로를 그림으로. 누른 스위치가 닫히고, 이어지면 전구에 불이 든다. 그림의 스위치를 눌러도 된다
-    const board = options.every(op => /^S\d$/.test(op)) ? h('canvas', 'pz-board') : null;
-    let spots: { id: string; x: number; y: number }[] = [];
-    const paintBoard = () => {
-      if (!board) return;
-      const g = board.getContext('2d')!;
-      g.clearRect(0, 0, board.width, board.height);
-      spots = drawCircuit(g, 16, 10, board.width - 32, board.height - 20, { ink: '#2a2418', labels: true, closed: new Set(d.seq), live: '#c98a1e' });
-    };
-    if (board) {
-      board.width = 600; board.height = 380;
-      board.addEventListener('pointerdown', e => {
-        const b = board.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * board.width, y = (e.clientY - b.top) / b.height * board.height;
-        const hit = spots.map(s => ({ s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, c) => a.d - c.d)[0];
-        if (hit && hit.d < 80 && d.seq.length < CODE_MAX) { d.seq.push(hit.s.id); paint(); }
-      });
-    }
-    const paint = () => { paintBoard(); slots.replaceChildren(...d.seq.map(s => h('span', 'on', s))); if (!d.seq.length) slots.append(h('span')); go.disabled = !d.seq.length; };
+    const paint = () => { slots.replaceChildren(...d.seq.map(s => h('span', 'on', s))); if (!d.seq.length) slots.append(h('span')); go.disabled = !d.seq.length; };
     const grid = h('div', 'pz-opts');
-    for (const op of options) {
-      const b = button('opt', op, () => { d.seq.push(op); paint(); });
-      if (SWATCH[op]) { b.classList.add('dye'); b.style.setProperty('--dye', SWATCH[op]!); }
-      grid.append(b);
-    }
+    for (const op of options) grid.append(button('opt', op, () => { d.seq.push(op); paint(); }));
     const go = button('go', L.submit, () => submit(id, [...d.seq]));
     const bar = h('div', 'pz-bar');
     bar.append(button('small', L.erase, () => { d.seq.pop(); paint(); }), go);
-    if (board) text.append(board);
     text.append(slots);
     input.append(grid, bar);
-    paint(); if (board) whenHandReady(paintBoard);
+    paint();
   }
 
   function renderQuiz(text: HTMLElement, input: HTMLElement, id: string, quiz: NonNullable<Message<'puzzle'>['quiz']>) {
@@ -282,7 +298,7 @@ export function createPuzzle(o: PuzzleOpts) {
       const q = quiz[d.page]!;
       const pager = h('div', 'pz-pager');
       quiz.forEach((_, i) => {
-        const b = button(i === d.page ? 'page on' : 'page', fill(L.quizStep, { i: i + 1, n: quiz.length }), () => { d.page = i; paint(); });
+        const b = button(i === d.page ? 'page on pz-page' : 'page pz-page', fill(L.quizStep, { i: i + 1, n: quiz.length }), () => { d.page = i; paint(); });
         if (d.picks[i] !== undefined) b.classList.add('done');
         pager.append(b);
       });
@@ -302,25 +318,8 @@ export function createPuzzle(o: PuzzleOpts) {
     paint();
   }
 
-  function renderSync(text: HTMLElement, input: HTMLElement, step: MemoStep) {
-    const status = h('p', 'pz-wait');
-    const tick = () => {
-      const w = wait && wait.puzzle === step.id ? wait : null;
-      const left = w && w.until > 0 ? Math.max(0, Math.ceil((w.until - o.now()) / 1000)) : 0;
-      status.textContent = w && w.until > 0 && left > 0 ? fill(L.syncWait, { s: left }) : w && w.until === 0 ? '' : status.textContent;
-    };
-    text.append(status);
-    input.append(button('press', L.press, () => {
-      feedback = '';
-      net.send({ t: 'syncPress', id: step.id, roomId: o.roomId(), down: true });
-    }));
-    clearInterval(ticker);
-    ticker = window.setInterval(tick, 200);
-    tick();
-  }
-
   function renderSpecial(k: Special) {
-    const body = h('div', 'pz-body');
+    const body = h('div', 'pz-body'); delete sheet.el.dataset.look;
     sheet.el.setAttribute('aria-label', SP[k].title);
     sheet.el.replaceChildren(body);
     const text = h('div', 'pz-text'), input = h('div', 'pz-input');
@@ -408,6 +407,8 @@ export function createPuzzle(o: PuzzleOpts) {
     gotCard(m.id, m.card);
     if (m.hint) hints.set(m.id, m.hint);
     if (m.peek) { asked.add(m.id); if (m.clue) o.onStartClue?.(m.clue); return; }
+    if (opening) return;
+    dev = null;
     cur = { step, msg: m, atPuzzle: openingAt }; special = null;
     view = 'puzzle'; feedback = '';
     noteSheet.close();
@@ -420,16 +421,26 @@ export function createPuzzle(o: PuzzleOpts) {
       if (!step || !m.ok) return;
       cur = { step, msg: { t: 'puzzle', id: m.id, prompt: '' } };
     }
-    if (m.ok) { special = null; view = 'reward'; reward = m.reward; wait = null; render(); noteSheet.close(); sheet.open(); return; }
+    if (m.ok) {
+      const show = () => { opening = false; if (!cur || cur.step.id !== m.id) return; special = null; view = 'reward'; reward = m.reward; wait = null; pressed.clear(); dev = null; render(); noteSheet.close(); sheet.open(); };
+      if (dev?.id !== m.id || !sheet.isOpen || !dev.d.el.isConnected) return show();
+      opening = true; feedback = ''; note();
+      setTimeout(show, dev.d.open());       // 장치가 열리는 모습을 보고 나서 보상 종이
+      return;
+    }
     const d = draft(m.id);
     d.code = ''; d.seq = []; d.picks = []; d.page = 0;
     feedback = L.wrong;
     if (m.hint) hints.set(m.id, m.hint);
-    if (sheet.isOpen) render();
+    if (dev?.id === m.id && dev.d.el.isConnected) { dev.d.wrong(); note(); }
+    else if (sheet.isOpen) render();
   });
   const onSync = (m: SyncWait) => {
+    if (m.until > 0) pressed.add(m.room); else pressed.clear();
     wait = m.until > 0 ? m : null;
-    if (!m.until && cur?.step.id === m.puzzle && view === 'puzzle') { feedback = L.syncLate; render(); }
+    if (cur?.step.id !== m.puzzle || view !== 'puzzle') return;
+    if (!m.until) { feedback = L.syncLate; dev?.d.wrong(); }
+    paintSync(); if (sheet.isOpen) render();
   };
   (net as unknown as { on(t: string, h: (m: SyncWait) => void): () => void }).on('syncWait', onSync);
   // 현관 문·마이크를 누른 직후의 거절(열쇠·과반·쿨다운)은 그 종이에도 적는다(화면 위 알림은 night.ts 가 띄운다)
@@ -443,6 +454,7 @@ export function createPuzzle(o: PuzzleOpts) {
     setStatus(s: TeamStatus) {
       if (s.team !== o.team()) return;
       solved = new Set(s.solved); teamNotes = s.notes ?? []; status = s;
+      if (cur && view === 'puzzle' && !opening && !special && solved.has(cur.step.id) && sheet.isOpen) sheet.close();   // 다른 조원이 먼저 풀었다
       if (special && sheet.isOpen) { if (s.escapedRank !== null) sheet.close(); else render(); }
     },
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
@@ -476,6 +488,7 @@ export function createPuzzle(o: PuzzleOpts) {
       if (s.look) {
         cur = null; special = null; noteSheet.close();
         const body = h('div', 'pz-body single clue'), text = h('div', 'pz-text');
+        delete sheet.el.dataset.look;
         text.append(h('h3', undefined, LC.look[s.look]), clueFigure(s.look, null, LC.alt[s.look]));
         body.append(text); sheet.el.setAttribute('aria-label', LC.look[s.look]); sheet.el.replaceChildren(body); sheet.open();
         return true;
@@ -504,7 +517,7 @@ export function createPuzzle(o: PuzzleOpts) {
     debugOpen(m: Message<'puzzle'>) {
       const step = skel.find(s => s.id === m.id);
       if (!step) return;
-      cur = { step, msg: m, force: true }; special = null; view = 'puzzle'; feedback = '';
+      cur = { step, msg: m, force: true }; special = null; dev = null; view = 'puzzle'; feedback = '';
       render(); sheet.open();
     },
   };
