@@ -2,6 +2,7 @@
 export const FEEL = {
   EYE_CROUCH: 0.95,        // 웅크린 눈높이(m)
   EYE_HIDDEN: 0.85,        // 숨은 눈높이(m)
+  EYE_SEATED: 1.2,         // 교무실 대기석에 앉은 눈높이(m, T5-82)
   GROUND_LERP: 30,         // 계단 경사를 따라 발 높이가 붙는 속도(출렁임 완화)
   EYE_LERP: 14,            // 눈높이 보간 속도
   STAMINA_RESUME: 0.25,    // 바닥나면 이 비율까지 차야 다시 달릴 수 있다

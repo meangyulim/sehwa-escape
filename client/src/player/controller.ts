@@ -123,6 +123,8 @@ export class PlayerController {
   }
   /** 서버가 제자리에 묶는 동안(봐주기 T5-34): 입력·이동은 건너뛰고 카메라만 갱신 */
   frozen = false;
+  /** 교무실 대기석에 앉아 있음: 눈높이가 낮아지고 고개만 돌린다(lookAround) */
+  seated = false;
 
   /** 서버가 위치를 옮길 때(잡힘 등). 은신·웅크림 해제 */
   teleport(floor: FloorId, pos: Vec2): void {
@@ -222,6 +224,14 @@ export class PlayerController {
     }
     this.followGround(dt);
     this.applyCamera(dt);
+  }
+
+  /** 앉은 채 둘러보기(T5-82): 움직임·조사 없이 시선만. 전에는 잡힌 동안 화면이 굳어 있어 달력이 안 보이는 자리가 있었다 */
+  lookAround(dtRaw: number): void {
+    const dt = Math.min(dtRaw, FEEL.DT_MAX), look = this.input.consumeLook();
+    this.clock += dt; this.running = false; this.crouching = false;
+    this.yaw += look.yaw; this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
+    this.followGround(dt); this.applyCamera(dt);
   }
 
   /** 계단·반층 방 높이를 따라가고, 계단실에서 층이 바뀌면 알린다 */
@@ -357,7 +367,7 @@ export class PlayerController {
 
   // ───────── 카메라 ─────────
   private applyCamera(dt: number): void {
-    const target = this.hiddenIn ? FEEL.EYE_HIDDEN : this.crouching ? FEEL.EYE_CROUCH : PLAYER.EYE;
+    const target = this.hiddenIn ? FEEL.EYE_HIDDEN : this.seated ? FEEL.EYE_SEATED : this.crouching ? FEEL.EYE_CROUCH : PLAYER.EYE;
     this.eye += (target - this.eye) * Math.min(1, FEEL.EYE_LERP * dt);
     this.camera.rotation.order = 'YXZ';
     this.hideView.step(dt, this.yaw);

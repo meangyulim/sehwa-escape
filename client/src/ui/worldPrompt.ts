@@ -71,8 +71,10 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     hintTop = hint && hint.style.opacity !== '0' ? hint.getBoundingClientRect().top : Infinity;
   }
   addEventListener('resize', () => { sizedKey = ''; });
+  /** nothing to touch: caught, wiping, cut scenes. Without this the last tag stayed on screen in the waiting room (T5-82) */
+  function hide(): void { tag.classList.remove('on'); for (const d of dots) d.style.display = 'none'; }
   function update(ctx: WorldPromptCtx): void {
-    if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
+    if (ctx.suppressed) { hide(); return; }
     const p = ctx.prompt;
     const ln = ctx.label ? ctx.labelAt ?? null : null;
     const at = ln ? projectAt(ctx, ln, ln.h ?? 0.9, ln, true) : p ? project(ctx, p.def) : null;
@@ -114,5 +116,5 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     }
     for (; n < MAX_DOTS; n++) dots[n]!.style.display = 'none';
   }
-  return { update, dispose: () => layer.remove(), el: layer };
+  return { update, hide, dispose: () => layer.remove(), el: layer };
 }

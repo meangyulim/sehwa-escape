@@ -196,6 +196,17 @@ describe('furniture boxes from the world (T3-49)', () => {
     expect(pc.pos).toEqual(inBox);
   });
 
+  it('a seated player only turns the head, with lower eyes (T5-82)', () => {
+    const layoutCam = { y: 0, position: { set(_x: number, y: number) { layoutCam.y = y; } }, rotation: { order: '', set() {} } };
+    const input = new InputState(), objs = new LocalObjects(layout.floors), pc = new PlayerController(layout, layoutCam as never, input, objs, { floor: '3F', pos: out, yaw: east });
+    input.kbY = 1; pc.seated = true; input.addLook(0.4, 0);
+    const from = { ...pc.pos };
+    for (let k = 0; k < 40; k++) pc.lookAround(1 / 30);
+    expect(pc.pos).toEqual(from);
+    expect(pc.yaw).toBeCloseTo(east + 0.4, 3);
+    expect(layoutCam.y - f3.y).toBeCloseTo(1.2, 1);
+  });
+
   it('a new box list (floor change) rebuilds the grid', () => {
     const { pc, objs, input } = make(out, east);
     let list = [box(0, 0, 0.1, 0.1, 0, 1)];

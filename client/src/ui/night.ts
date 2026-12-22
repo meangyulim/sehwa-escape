@@ -296,7 +296,7 @@ export function createNight(c: NightCtx) {
   function place(s: Spawn) {
     if (s.f !== player.floorId) { floorDip.play(); doors.clear(); world.setFloor(s.f); art.setFloorY(world.floorY); art.setAct(actOf(s.f)); }
     player.teleport(s.f, { x: s.x, z: s.z });
-    if (s.yaw !== null) { player.yaw = s.yaw; player.pitch = 0; }
+    if (s.yaw !== null) { player.yaw = s.yaw; player.pitch = caught ? 0.15 : 0; }     // seated: the calendar sits just below the cocoa note (T5-82)
     player.update(0);
   }
 
@@ -565,7 +565,10 @@ export function createNight(c: NightCtx) {
       document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
       document.body.classList.toggle('caught', !!caught);                     // 잡힌 동안: 일반 조작(조이스틱·달리기·웅크리기·조사) 숨김, 잡힘 전용만
       if (caught) {
+        c.worldPrompt.hide();
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
+        player.seated = cocoa.isShown;
+        if (player.seated) player.lookAround(dt);
         memoStep();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true, seated: cocoa.isShown });
         c.touch.sync(1, false);
@@ -580,13 +583,13 @@ export function createNight(c: NightCtx) {
         return;
       }
       if (spareUntil > serverNow()) {      // 틴트 봐주기 중: 제자리에서 닦는 중
-        c.input.takeThrow(); player.frozen = true; player.update(dt);
+        c.input.takeThrow(); player.frozen = true; player.update(dt); c.worldPrompt.hide();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: false });
         c.touch.sync(player.stamina, false, c.audio.volume); c.touch.setThrow('dim'); c.touch.setPrompt(null);
         rescue.classList.remove('on');
         return;
       }
-      player.frozen = false;
+      player.frozen = false; player.seated = false;
       if (c.input.takeThrow()) throwChalk();
       flights.update(dt, player.floorId);
       player.update(dt);
