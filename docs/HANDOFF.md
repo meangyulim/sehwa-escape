@@ -455,7 +455,7 @@ Q-20(쪽지 ☑·n1 □·n5·n6)은 기획실 답이 아직 없으니 이번에 
 결과: 이 항목 아래 '결과(날짜, Neon):' 한 줄 — 바꾼 n1 줄 그대로와 ② 바꾼 키 목록.
 결과(12/22, Neon): ① `data/notes.json` n1 셋째 줄 → `"□ 아직 집에 안 간 아이들 찾기"` ② `data/lines.json` 다듬은 키 3건(`ui.puzzle.special.exit.ready`, `ui.puzzle.special.broadcast.locked`, `ui.puzzle.special.broadcast.pick`), 나머지(`exit.title/need/open`, `broadcast.title/none`, `floors`, `ui.sound.ask`)는 검수 후 문제 없어 유지. JSON 문법 확인, 새 한글 글자 없음.
 
-## H-50 [Codex GPT] 엔딩 그림의 교무부장님을 일러스트 모습 그대로 (T5-71 2차, 12/22 선생님 제보) — 상태: 대기
+## H-50 [Codex GPT] 엔딩 그림의 교무부장님을 일러스트 모습 그대로 (T5-71 2차, 12/22 선생님 제보) — 상태: 완료(후보 b, 총괄 확인. 커밋은 공개 허락 확인 뒤 — TASKS T5-71 2차)
 구역: `client/public/img/ending.webp` 덮어쓰기, `docs/ASSETS.md`의 ending 줄 '결과', 후보 파일 `tools/out/ending-h50-a.webp`·`-b.webp`(gitignore). 그 밖의 파일은 고치지 않는다.
 까닭: 선생님 — "너무 나이가 있어 보이시고 머리가 저렇진 않아. 일러스트 모습 그대로." H-48은 글 설명만으로 그려서 얼굴·머리·나이가 다르게 나왔다.
 **이번에는 참고 그림을 쓴다**: `client/public/private/chaser-ref-crop.png`(선생님이 준 일러스트, 본인 허락 P-15, ASSETS 원칙 7줄). 이 그림을 직접 열어 보고 `image_gen` 편집 모드에 **인물 참고 이미지**로, `client/public/img/ending.webp`를 **장면 참고 이미지**로 함께 넣는다. 일러스트를 오려 붙이는 합성은 하지 않고(P-16) 장면과 같은 그림체로 새로 그린다. 일러스트 원본·잘라 낸 것은 private 밖으로 복사하지 않는다.
