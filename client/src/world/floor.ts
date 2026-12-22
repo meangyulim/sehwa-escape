@@ -14,7 +14,7 @@ import { slidingWindow, protrudingSign, signFace, elevatorFront, SIGN, blueSignT
 import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
 import { buildClassroom, buildGenericRoom, buildWc, BOARD_DZ } from './rooms';
-import { buildDecoratedRoom, buildSpecialRoom } from './special';
+import { buildDecoratedRoom, buildHoldRoom, buildSpecialRoom } from './special';
 import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
@@ -157,13 +157,14 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
       const za = z0 + T / 2 + 1.3;
       ch.batch.add('officeTile', paint(at(box(w, 0.1, za - z0), cx, FY - 0.05, (z0 + za) / 2), 0x6e7072));
       ch.batch.add('officeTile', paint(at(box(w, 0.1, z1 - za), cx, FY - 0.05, (za + z1) / 2), 0xe6dcc8));
-      ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
+      ch.batch.add('wallWhite', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
     } else if (r.type !== 'wc') {
       ch.batch.add(r.type === 'study' || r.type === 'edutech' ? 'carpet' : 'floorWood', at(box(w, 0.1, d), cx, FY - 0.05, cz));
       ch.batch.add('ceiling', at(box(w, 0.12, d + T), cx, Y(CEIL_CLASS) + 0.06, cz));
     }
     if (r.type === 'classroom') buildClassroom(ctx, ch, r);
     else if (r.type === 'wc') buildWc(ctx, ch, r);
+    else if (isHoldRoom(r.id)) yield* buildHoldRoom(ctx, ch, r);
     else if (buildDecoratedRoom(ctx, ch, r)) { /* 방 id 전용 꾸밈(T3-46) */ }
     else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
     else buildSpecialRoom(ctx, ch, r);

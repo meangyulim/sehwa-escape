@@ -2,18 +2,18 @@
 // 교실·화장실·이름 없는 방은 rooms.ts. 모든 모양은 art 의 박스·원기둥 조합(새 화풍 없음), 반복 가구는 InstancedMesh(furn.inst).
 import * as THREE from 'three';
 import { PAL } from '../art/palette';
-import { Batch, box, rbox, cyl, sphere, paint, at, textTexture, holedWall } from '../art/geo';
+import { box, rbox, cyl, sphere, paint, at, textTexture, holedWall } from '../art/geo';
 import * as P from '../art/props';
 import type { RoomLayout } from '@sehwa/shared/types';
 import { WORLD } from '@sehwa/shared/constants';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
 import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, clueLamp, clueBoard, spot, makeRm, type Rm, type Xf } from './furn';
-import { holdCenter, holdSeatsIn, isHoldRoom, seatFacing } from './hold';
 import { partitionGeom } from './partition';
 import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
-import { officeInterior2F } from './holdOffice2f';
+import { buildHoldOffice } from './holdOffice2f';
+import { deskUnit, officeChair } from './officeKit';
 import {
   a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
@@ -35,77 +35,13 @@ function meshChair(color = 0x2f343c): P.Part[] {
 }
 function at0(p: P.Part, x: number, y: number, z: number): P.Part { return { key: p.key, g: at(p.g, x, y, z) }; }
 
-/** 교무실 의자: 회색 방석·등판 + 흰 등판 테두리 + 팔걸이(기둥 + 받침)(앞 = -x, 등받이 +x). 각진 상자 위주(삼각형 절약) */
-function officeChair(): P.Part[] {
-  const G = 0x868c94, W = 0xe2e4e6, D = 0x4a4f57;
-  return [
-    at0(pp(box(0.46, 0.07, 0.46), 0x7c828a), 0, 0.47, 0),
-    at0r(pp(box(0.05, 0.46, 0.42), G, 0x737981), 0.22, 0.8, 0, 0, 0, -0.12),              // 등판(살짝 뒤로 기움)
-    at0r(pp(box(0.03, 0.42, 0.03), W), 0.25, 0.79, -0.215, 0, 0, -0.12),                 // 흰 테두리(양옆)
-    at0r(pp(box(0.03, 0.42, 0.03), W), 0.25, 0.79, 0.215, 0, 0, -0.12),
-    at0(pp(box(0.03, 0.3, 0.05), W), 0.22, 0.58, 0),                                       // 등판 받침
-    ...[-1, 1].flatMap((sz) => [
-      at0(pp(box(0.03, 0.2, 0.03), D), 0.06, 0.58, sz * 0.235),                             // 팔걸이 기둥
-      at0(pp(box(0.24, 0.025, 0.055), D), 0.02, 0.69, sz * 0.235),                          // 팔걸이 받침
-    ]),
-    at0(pp(cyl(0.025, 0.025, 0.4, 6), 0xb8bcc2), 0, 0.23, 0),
-    at0(pp(cyl(0.27, 0.27, 0.03, 5), D), 0, 0.04, 0),
-  ];
-}
-
-/** 교무실 칸막이 책상 한 자리(T3-43, SPACES office '실제 모습'): 1.4(z)×0.7(x) 흰 상판, 앞(-x)과 한쪽 옆(-z)에 낮은 청회색 천 칸막이
- *  (흰 알루미늄 테두리·윗면, 바닥에서 1.2m), 칸막이에 메모·작은 화이트보드·시간표, 모니터(v = 1: 한 대는 세로), 키보드·전화·서류 꽂이·탁상 달력.
- *  앉는 사람은 +x 쪽에서 -x 를 본다. 섬에서는 마주 보는 두 자리의 앞 칸막이가 등을 맞댄다 */
-function deskUnit(chair = true, v = 0): P.Part[] {
-  const FAB = PAL.screenFab, TRIM = PAL.trimWhite, top = 0.74;
-  const p: P.Part[] = [
-    at0(pp(box(0.66, 0.03, 1.38), PAL.deskWhite), 0.02, top - 0.015, 0),                   // 흰 상판
-    at0(pp(box(0.6, 0.71, 0.03), 0xd5d7da), 0.03, 0.355, 0.67),                            // 옆 다리판
-    at0(pp(box(0.42, 0.58, 0.42), 0xdcdee1, 0xb4b8bd), -0.02, 0.29, -0.43),                // 이동 서랍
-    // 앞 칸막이(바닥~1.2m): 천 판(아래로 갈수록 짙게) + 흰 윗면 + 양 끝 기둥
-    at0(pp(box(0.03, 1.12, 1.34), FAB, 0x7f8b98), -0.335, 0.62, 0),
-    at0(pp(box(0.045, 0.025, 1.42), TRIM), -0.335, 1.19, 0),
-    at0(pp(box(0.045, 1.2, 0.025), TRIM), -0.335, 0.6, 0.7),
-    at0(pp(box(0.045, 1.2, 0.025), TRIM), -0.335, 0.6, -0.7),
-    // 옆 칸막이(-z, 상판 위만, 앉는 쪽 끝은 열림)
-    at0(pp(box(0.5, 0.4, 0.025), FAB, 0x8c98a5), -0.08, top + 0.2, -0.7),
-    at0(pp(box(0.52, 0.025, 0.04), TRIM), -0.08, top + 0.41, -0.7),
-    // 칸막이에 붙은 것: 작은 화이트보드 · 시간표 · 자석 메모
-    at0(pp(box(0.006, 0.22, 0.34), 0xf6f6f2), -0.318, 1.0, 0.36),
-    at0(pp(box(0.006, 0.2, 0.15), 0xf1ede2), -0.318, 1.02, -0.05),
-    at0(pp(box(0.006, 0.07, 0.07), 0xf2d86a), -0.317, 0.9, -0.22),
-    at0(pp(box(0.006, 0.07, 0.07), 0xf0b8c8), -0.317, 1.05, -0.31),
-    // 키보드(모니터 받침은 모니터마다 아래 mon 에서)
-    at0(pp(box(0.14, 0.014, 0.42), 0x2a2e35), 0.08, top + 0.007, 0.0),
-    // 유선 전화 · 서류 꽂이(바인더 셋) · 탁상 달력
-    at0(pp(box(0.18, 0.06, 0.2), 0xe1e2e2, 0x9aa0a6), -0.08, top + 0.03, -0.5),
-    at0(pp(box(0.05, 0.04, 0.2), 0x2f3237), -0.12, top + 0.075, -0.5),
-    at0(pp(box(0.24, 0.24, 0.13), 0x8a929c), -0.2, top + 0.12, 0.6),
-    at0(pp(box(0.2, 0.25, 0.035), 0x3a5a8a), -0.2, top + 0.15, 0.57),
-    at0(pp(box(0.2, 0.23, 0.035), 0xc9b07a), -0.2, top + 0.14, 0.61),
-    at0r(pp(box(0.07, 0.1, 0.15), 0xf6f3ea), 0.06, top + 0.05, 0.6, 0, 0, 0.35),
-  ];
-  // 모니터(검은 판, 앞 = +x 앉는 쪽): v 0 = 가로 둘, v 1 = 가로 하나 + 세로 하나.
-  // T5-20: 모니터마다 제 목·받침 위에 선다(전에는 받침 하나를 둘이 나눠 써서 세로 모니터가 13cm 떠 있었다)
-  const mon = (w: number, h: number, z: number) => p.push(
-    at0(pp(box(0.025, h, w), 0x15181c), -0.22, top + 0.13 + h / 2, z),
-    at0(pp(box(0.03, 0.16, 0.05), 0x22252a), -0.247, top + 0.09, z),
-    at0(pp(box(0.14, 0.012, 0.18), 0x22252a), -0.24, top + 0.006, z),
-  );
-  if (v === 1) { mon(0.54, 0.32, -0.12); mon(0.3, 0.52, 0.32); } else { mon(0.48, 0.3, -0.22); mon(0.48, 0.3, 0.28); }
-  if (chair) for (const q of officeChair()) p.push({ key: q.key, g: q.g.clone().translate(0.72, 0, 0.15) });
-  return p;
-}
-
 // ───────────── 교무실류 ─────────────
 /** 학년부 교무실의 학년 색(T3-46a) */
 const GRADES: Record<string, { accent: number }> = { '2f-g1-office': { accent: 0x5aa860 }, '2f-g2-office': { accent: 0x4a78b8 }, '4f-g3-office': { accent: 0xc4604a } };
 function buildOffice(rm: Rm): void {
   const id = rm.r.id;
-  if (isHoldRoom(id)) { buildHoldOffice(rm); return; }
   if (id.includes('principal')) { buildPrincipal(rm); return; }
   if (id.includes('vice')) { buildVice(rm); return; }
-  const main = id.includes('main-office');
   const grade = GRADES[id], headX = rm.x0 + rm.w - 2.0;
   const cols = Math.max(1, Math.floor((rm.w - 3.4) / 2.2) + 1), rows = Math.max(1, Math.floor((rm.d - 2.0) / 1.7) + 1);
   const xfs: { x: number; y: number; z: number; ry?: number }[] = [];
@@ -133,27 +69,7 @@ function buildOffice(rm: Rm): void {
   }
   if (nCab) solid(rm, rm.x0 + 0.7 + ((nCab - 1) * 1.1) / 2, wallZ, (nCab - 1) * 1.1 + 1.0, 0.5, 1.8);   // 캐비닛 줄 전체(T3-30: 방 폭과 어긋나 빠졌다)
   if (grade) gradeOffice(rm, grade.accent, headX, ks >= 0 ? rm.x0 + 0.7 + ks * 1.1 : null);
-  if (main) {
-    // 열쇠함(퍼즐) · 큰 달력(단서) · 전기포트와 코코아 · 대기석 소파 3 + 담요
-    P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
-    P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.12, rm.cz - 1.5);   // T5-63: 열쇠함 위 황동 열쇠
-    P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.32, rm.cz + 1.6);   // 달력 위 같은 열쇠
-  spot(rm, `p-2f-keybox|${rm.r.id}`, rm.x0 + 0.8, rm.cz - 1.5, 2.2, [rm.x0 + 0.16, 2.0, rm.cz - 1.5]);
-  spot(rm, `p-2f-keybox|${rm.r.id}|clue`, rm.x0 + 0.8, rm.cz + 1.6, 2.2, [rm.x0 + 0.03, 2.15, rm.cz + 1.6]);
-    clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.6, rm.cz - 1.5); clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.7, rm.cz + 1.6);   // T5-46 열쇠함·달력 단서 빛
-  clueBoard(rm, 'p-2f-keybox', 'calendar', 0.9, rm.x0 + 0.03, 1.6, rm.cz + 1.6, Math.PI / 2);
-    blk(rm, 0.6, 0.9, 1.4, rm.x1 - 0.5, 0, rm.cz - 1.5, 0xc9a27a, 0xa88255);           // 탕비 선반
-    blk(rm, 0.2, 0.22, 0.2, rm.x1 - 0.5, 0.9, rm.cz - 1.9, 0xe8e6e0);                    // 전기포트
-    sq(rm, 0.3, 0.18, 0.22, rm.x1 - 0.5, 0.9, rm.cz - 1.4, 0x7a4a2a);                     // 코코아 상자
-    for (let k = 0; k < 3; k++) {                                                          // 대기석 소파 3
-      const px = rm.x1 - 1.2, pz = rm.cz + 0.9 + k * 1.15;
-      blk(rm, 0.8, 0.4, 1.0, px, 0, pz, 0x6a5a7a, 0x4c3f5a);
-      blk(rm, 0.2, 0.55, 1.0, px + 0.4, 0.2, pz, 0x7a6a8a, 0x5a4c6a);
-      P.place(rm.b, P.blanket(0xc9a0a0), px + 0.1, rm.base + 0.05, pz, Math.PI);
-    }
-    solid(rm, rm.x1 - 1.0, rm.cz + 2.0, 1.1, 3.6, 0.9);
-  }
-  lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, main ? 3 : 1);
+  lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
 }
 
 // ───────────── 신식 사무실 마감(T3-43, SPACES office '실제 모습'): 크림 콤비 블라인드 · 흰 벽 · 걸레받이 ─────────────
@@ -528,11 +444,11 @@ function buildPrincipal(rm: Rm): void {
   lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
 }
 
-/** 교감실: 안쪽(남쪽 창 앞)에 교감 선생님 책상 하나(의자·모니터·명패·서류함), 그 앞 낮은 협탁 + 손님 의자 둘,
- *  서쪽 벽 책장, 동쪽 벽 철제 서류 캐비닛 하나, 구석 화분. 가운데·문 앞은 비운다. */
+/** 교감실(T5-81: 폭 3.5m 작은 방): 안쪽(남쪽 창 앞)에 교감 선생님 책상 하나(의자·모니터·명패·서류함), 그 앞 작은 협탁 + 손님 의자 둘,
+ *  동쪽 벽에 철제 캐비닛·화이트보드·책장 하나씩, 구석 화분. 유리 칸막이 쪽(서쪽)은 걸어 다니는 길로 비운다. */
 function buildVice(rm: Rm): void {
   const E = rm.x1, W = rm.x0, S = rm.z1;
-  const deskX = rm.cx + 0.2, dLen = 1.6, dDep = 0.8, deskZ = S - 1.5;
+  const deskX = rm.cx + 0.3, dLen = 1.45, dDep = 0.75, deskZ = S - 1.5;
   const fN = face(0, -1);                                                                               // 북쪽(문)을 본다
   put(rm, execDesk(dLen, dDep, OAK, OAK_D), deskX, deskZ, fN);
   put(rm, deskTopItems(dDep, dLen), deskX, deskZ, fN);
@@ -540,31 +456,30 @@ function buildVice(rm: Rm): void {
   for (let k = 0; k < 3; k++) sq(rm, 0.26, 0.012, 0.2, deskX - dLen / 2 + 0.22, 0.79 + k * 0.075, deskZ + 0.05, 0xf1ede2);
   put(rm, execChair(0x22262c), deskX - 0.05, S - 0.8, fN);
   solid(rm, deskX, deskZ, dLen, dDep, 0.8); blob(rm, deskX, deskZ, 2.0, 1.2);
-  put(rm, credenza(1.4, 0.62, OAK, OAK_D), deskX, S - 0.22, fN);                                       // 창 아래 낮은 장(창을 가리지 않는다)
-  solid(rm, deskX, S - 0.22, 1.4, 0.44, 0.62);
+  put(rm, credenza(1.3, 0.62, OAK, OAK_D), deskX, S - 0.22, fN);                                       // 창 아래 낮은 장(창을 가리지 않는다)
+  solid(rm, deskX, S - 0.22, 1.3, 0.44, 0.62);
   put(rm, orchid(), deskX + 0.5, S - 0.24, 0, 0.62);
   // 협탁 + 손님 의자 둘(마주 본다). 밝은 회갈색 러그가 밤에 의자 윤곽을 바닥에서 떼어 준다
-  const tz = deskZ - 1.75, FAB = 0x3e4a62, FAB_C = 0x52607a;
-  sq(rm, 2.7, 0.012, 1.8, deskX, 0, tz, 0x7a6a58);
-  sq(rm, 2.55, 0.014, 1.65, deskX, 0, tz, 0xa89c88);
-  put(rm, lowTable(0.62, 0.62, OAK, OAK_D, false), deskX, tz);
-  sq(rm, 0.22, 0.012, 0.3, deskX, 0.44, tz, 0xf1ede2);
-  rm.b.add('props', at(paint(cyl(0.035, 0.03, 0.07, 8), 0xf2efe6), deskX + 0.15, rm.base + 0.48, tz - 0.12));
-  solid(rm, deskX, tz, 0.62, 0.62, 0.45);
+  const tx = deskX + 0.12, tz = deskZ - 2.65, FAB = 0x3e4a62, FAB_C = 0x52607a;
+  sq(rm, 2.15, 0.012, 1.5, tx, 0, tz, 0x7a6a58);
+  sq(rm, 2.02, 0.014, 1.37, tx, 0, tz, 0xa89c88);
+  put(rm, lowTable(0.5, 0.56, OAK, OAK_D, false), tx, tz);
+  sq(rm, 0.2, 0.012, 0.28, tx, 0.44, tz, 0xf1ede2);
+  rm.b.add('props', at(paint(cyl(0.035, 0.03, 0.07, 8), 0xf2efe6), tx + 0.13, rm.base + 0.48, tz - 0.12));
+  solid(rm, tx, tz, 0.5, 0.56, 0.45);
   for (const s of [-1, 1]) {
-    const ax = deskX + s * 0.82;
-    put(rm, armchair(FAB, FAB_C, 0.72), ax, tz, face(-s, 0));
-    solid(rm, ax, tz, 0.8, 0.72, 0.8);
+    const ax = tx + s * 0.68;
+    put(rm, armchair(FAB, FAB_C, 0.68), ax, tz, face(-s, 0));
+    solid(rm, ax, tz, 0.74, 0.68, 0.8);
   }
-  blob(rm, deskX, tz, 2.6, 1.2);
-  // 동쪽 벽(서쪽은 교무실과의 유리 칸막이라 가구를 붙이지 않는다): 책장 둘 + 철제 캐비닛 하나 + 벽시계 + 액자, 남서 구석 화분.
-  // 서쪽 벽 복도 쪽의 유리문(T3-42) 앞 1m 이상은 비워 둔다
-  for (let k = 0; k < 2; k++) put(rm, bookcase(0.9, 1.95, OAK, OAK_D, 3 + k * 17), E - 0.19, rm.cz - 0.2 + k * 0.92);
-  solid(rm, E - 0.19, rm.cz + 0.26, 0.38, 1.84, 1.95);
-  put(rm, fileCabinet(0.9), E - 0.23, rm.cz - 1.25);
-  solid(rm, E - 0.23, rm.cz - 1.25, 0.46, 0.9, 1.8);
-  put(rm, P.clock(10, 10), E - 0.01, rm.cz - 1.25, Math.PI, 2.25);
-  put(rm, wallFrame(0.62, 0.46, 'cert'), E - 0.02, rm.cz + 1.75, 0, 1.55);
+  blob(rm, tx, tz, 2.2, 1.1);
+  // 동쪽 벽(서쪽은 교무실과의 유리 칸막이라 가구를 붙이지 않는다): 철제 캐비닛 + 벽시계, 화이트보드(유리 너머 교무실에서 보인다), 책장, 남서 구석 화분
+  put(rm, fileCabinet(0.9), E - 0.23, rm.z0 + 1.6);
+  solid(rm, E - 0.23, rm.z0 + 1.6, 0.46, 0.9, 1.8);
+  put(rm, P.clock(10, 10), E - 0.01, rm.z0 + 1.6, Math.PI, 2.25);
+  put(rm, whiteboard(1.15, 0.75, 'plan'), E - 0.01, tz, 0);
+  put(rm, bookcase(0.9, 1.95, OAK, OAK_D, 3), E - 0.19, deskZ - 1.2);
+  solid(rm, E - 0.19, deskZ - 1.2, 0.38, 0.9, 1.95);
   put(rm, bigPlant(5), W + 0.4, S - 0.4);
   solid(rm, W + 0.4, S - 0.4, 0.44, 0.44, 0.9);
   // 흰 벽(T3-43): 복도 벽(문 구멍)·동쪽 벽·남쪽 창 벽, 서쪽 유리 칸막이의 기둥·문설주 면. 콤비 블라인드 반쯤 내림, 걸레받이
@@ -589,9 +504,6 @@ function buildVice(rm: Rm): void {
   }
   lights(rm, Math.max(1, Math.floor(rm.w / 3.5)), Math.max(1, Math.floor(rm.d / 3)), CEIL_CLASS, 1);
 }
-// ───────────── 중앙교무실 = 잡힌 학생 대기 방 (T3-5, P-24 ①) ─────────────
-// 건물에서 가장 밝고 따뜻한 방(ART_SIGNATURE 1절): 천장등이 늘 켜져 있고(officeGlow), 동쪽 끝 대기석(소파 3 + 보조 의자 2 = 8자리,
-// data holdSeats) 둘레에 낮은 탁자·코코아·담요·스탠드. 서쪽은 마주 보는 책상 섬 4개(교사 24자리). 남쪽 창 아래는 낮은 캐비닛(달빛이 든다).
 const SOFA = { seat: 0.42, depth: 0.74, back: 0.18, arm: 0.13 } as const;
 
 /** 2인 소파(앞 = -x, 길이 = z). 원점 = 좌석 가운데 바닥 */
@@ -608,194 +520,8 @@ function sofa(len: number, col: number, cush: number): P.Part[] {
   for (const sz of [-1, 1]) p.push(at0(pp(rbox(d, 0.32, SOFA.arm, 0.04), col, dark(col)), 0, 0.42, sz * (len / 2 - SOFA.arm / 2)));   // 팔걸이
   return p;
 }
-/** 보조 의자(나무 팔걸이 없는 등의자, 앞 = -x) */
-function sideChair(): P.Part[] {
-  return [
-    at0(pp(rbox(0.46, 0.07, 0.46, 0.02), 0x8a5a3e), 0, 0.42, 0),
-    at0(pp(rbox(0.06, 0.42, 0.42, 0.02), 0x7a4e36), 0.2, 0.68, 0),
-    ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => at0(pp(box(0.04, 0.4, 0.04), 0x5e3c2a), a! * 0.19, 0.2, b! * 0.19)),
-  ];
-}
 function at0r(p: P.Part, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): P.Part { return { key: p.key, g: at(p.g, x, y, z, ry, rx, rz) }; }
 function dark(c: number, k = 0.72): number { return new THREE.Color(c).multiplyScalar(k).getHex(); }
-
-function buildHoldOffice(room: Rm): void {
-  // 이 방 가구는 따로 묶어 달빛 그림자를 드리우지 않게 한다(대기석 8명 + 방이 삼각형 한도 안, STYLE 7절). 벽·창틀은 그대로 그림자를 만든다
-  const rm: Rm = { ...room, b: new Batch() };
-  const seats = holdSeatsIn(rm.r);
-  const c = holdCenter(seats);
-  // ---- 서쪽: 마주 보는 책상 섬 4개(3×2 = 6자리씩). 섬 사이 통로 0.8m, 문 앞(복도 쪽 1.3m)과 창 쪽 통로는 비운다 ----
-  const lounge0 = seats.length ? Math.min(...seats.map((s) => s.x)) - 1.3 : rm.x1 - 4;   // 대기석 영역 서쪽 끝
-  const nIsl = Math.max(1, Math.floor((lounge0 - rm.x0 - 0.9) / 3.55));
-  const pitch = (lounge0 - rm.x0 - 0.9) / nIsl;
-  const zs = [rm.z0 + 1.95, rm.z0 + 3.35, rm.z0 + 4.75];
-  const xfs: { x: number; y: number; z: number; ry?: number }[] = [];
-  const isl: number[] = [];
-  for (let i = 0; i < nIsl; i++) {
-    const xp = rm.x0 + 0.9 + pitch * (i + 0.5);
-    isl.push(xp);
-    for (const z of zs) {
-      xfs.push({ x: xp + 0.35, y: rm.base, z, ry: rm.rnd() * 0.04 - 0.02 });
-      xfs.push({ x: xp - 0.35, y: rm.base, z, ry: Math.PI + rm.rnd() * 0.04 - 0.02 });
-    }
-    solid(rm, xp, zs[1]!, 1.4, 4.2, 1.1); blob(rm, xp, zs[1]!, 2.2, 4.8);
-  }
-  inst(rm, deskUnit(true, 0), xfs.filter((_, k) => k % 3 !== 1)); inst(rm, deskUnit(true, 1), xfs.filter((_, k) => k % 3 === 1));
-  // 책상 위 생활: 서류 더미·머그·화분(몇 자리만). 한 메시
-  {
-    const stack = (n: number, x: number, z: number) => { for (let k = 0; k < n; k++) sq(rm, 0.24, 0.035, 0.31, x + (rm.rnd() - 0.5) * 0.02, 0.74 + k * 0.035, z + (rm.rnd() - 0.5) * 0.02, k % 2 ? 0xf1ede2 : 0xe2dccb); };
-    xfs.forEach((t, k) => {
-      const sx = Math.cos(t.ry ?? 0) > 0 ? 1 : -1;   // 앉는 쪽(+x면 1). 책상 부품 좌표(lx, lz) → 월드 = t + sx·(lx, lz)
-      const L = (lx: number, lz: number): [number, number] => [t.x + sx * lx, t.z + sx * lz];
-      if (k % 3 === 0) { const [x, z] = L(0.15, -0.39); stack(2 + (k % 4), x, z); }
-      if (k % 4 === 1) { const [x, z] = L(0.24, 0.36); sq(rm, 0.08, 0.09, 0.08, x, 0.74, z, [0xf1e6d2, 0x7f9fd0, 0xd9776c][k % 3]!); }
-      if (k % 5 === 2) { const [x, z] = L(0.22, 0.6); sq(rm, 0.12, 0.1, 0.12, x, 0.74, z, 0xb88a5a); P.place(rm.b, [pp(sphere(0.09, 8, 6).scale(1, 0.8, 1), 0x5f8a58, 0x3f6a3e)], x, rm.base + 0.9, z); }
-    });
-  }
-  // 스탠드 두 개(책상 위 갓이 빛난다): 늦게까지 남은 자리
-  const lampAt: [number, number][] = isl.length >= 2 ? [[isl[1]! + 0.35 + 0.2, zs[0]! + 0.55], [isl[isl.length - 1]! - 0.35 - 0.2, zs[2]! - 0.55]] : [];   // 책상 부품 좌표 (0.2, 0.55): 서류·머그·달력을 피한다
-  const shades: THREE.BufferGeometry[] = [];
-  for (const [x, z] of lampAt) {
-    sq(rm, 0.14, 0.02, 0.14, x, 0.74, z, 0x3a3f47);
-    rm.b.add('metal', at(cyl(0.012, 0.012, 0.34, 5), x, rm.base + 0.94, z));
-    shades.push(cyl(0.052, 0.113, 0.12, 10).translate(x, rm.base + 1.12, z));                             // 밤: 빛나는 갓(바깥)
-    rm.b.add('props', at(paint(cyl(0.049, 0.108, 0.115, 10), 0xd8c8a8), x, rm.base + 1.12, z));            // 낮: 천 갓(안쪽)
-  }
-  // 남쪽 창 아래 낮은 캐비닛(창을 가리지 않는다) + 위에 꽂힌 바인더
-  const wallZ = rm.sgn > 0 ? rm.z1 - 0.25 : rm.z0 + 0.25;
-  const cabN = Math.max(0, Math.floor((lounge0 - rm.x0 - 0.4) / 1.1));
-  for (let k = 0; k < cabN; k++) {
-    const x = rm.x0 + 0.6 + k * 1.1;
-    sq(rm, 1.05, 0.95, 0.45, x, 0, wallZ, 0x9aa0a6, 0x7c8288);   // 각진 상자(삼각형 절약, T3-43)
-    for (let j = 0; j < 6; j++) if ((k + j) % 4 !== 3) sq(rm, 0.07, 0.3, 0.26, x - 0.4 + j * 0.15, 0.95, wallZ, BOOKS[(k * 3 + j) % BOOKS.length]!);
-  }
-  if (cabN) solid(rm, rm.x0 + 0.6 + ((cabN - 1) * 1.1) / 2, wallZ, cabN * 1.1, 0.5, 0.95);
-  // 남쪽 창: 크림 콤비 블라인드 반쯤(T3-43). 나무 허리판 없는 벽 밑에 회색 걸레받이(복도 벽·서쪽 벽)
-  officeBlinds(rm);
-  {
-    const corr = rm.r.doors.filter((q) => Math.abs(q.pos.z - rm.r.rect.z0) < 0.01).map((q) => [q.pos.x - 0.5, q.pos.x + 0.5] as [number, number]);
-    skirting(rm, 'x', rm.x0, rm.x1, rm.z0, 1, corr);
-    skirting(rm, 'z', rm.z0, rm.r.rect.z1 - (T + 0.1) / 2, rm.x0, 1);
-  }
-  // 서쪽 벽: 열쇠함(퍼즐). 큰 달력(단서)은 대기석 쪽 벽(SPACES office: '달력은 대기석 쪽 벽, 지금 게시판 자리')으로 — 아래 탕비 선반 위
-  P.place(rm.b, keyBox(), rm.x0 + 0.04, rm.base, rm.cz - 1.5);
-  P.place(rm.b, brassKey(), rm.x0 + 0.02, rm.base + 2.12, rm.cz - 1.5);   // T5-63: 열쇠함 위 황동 열쇠(달력 옆과 같은 그림)
-  spot(rm, `p-2f-keybox|${rm.r.id}`, rm.x0 + 0.8, rm.cz - 1.5, 2.2, [rm.x0 + 0.16, 2.0, rm.cz - 1.5]);            // T5-35: 교무실(대기석 방)에도 열쇠함 손 버튼 자리
-  clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.6, rm.cz - 1.5);   // T5-46 열쇠함 빛(달력 쪽은 아래 달력 옆)
-
-  // ---- 동쪽: 대기석(소파 3 + 보조 의자 2) · 낮은 탁자 · 러그 · 스탠드 · 탕비 선반 ----
-  const SOFA_C = 0x7a4636, CUSH = 0x95604a;            // 짙은 밤색 가죽: 호박빛 아래 가장 아늑하게 읽힌다
-  const BLANKETS = [0xe8dcc4, 0xc99a96, 0xa4b08e];
-  const pairs: [number, number][] = [[0, 1], [2, 3], [4, 5]];
-  if (seats.length >= 8) {
-    // 러그(대기석 영역을 방 안의 방으로)
-    const xs = seats.map((s) => s.x), zz = seats.map((s) => s.z);
-    const rx0 = Math.min(...xs) - 0.25, rx1 = Math.min(rm.x1 - 0.05, Math.max(...xs) + 0.25), rz0 = Math.min(...zz) - 0.35, rz1 = Math.min(rm.z1 - 0.05, Math.max(...zz) + 0.1);
-    sq(rm, rx1 - rx0, 0.012, rz1 - rz0, (rx0 + rx1) / 2, 0, (rz0 + rz1) / 2, 0x5e3a34);
-    sq(rm, rx1 - rx0 - 0.3, 0.014, rz1 - rz0 - 0.3, (rx0 + rx1) / 2, 0, (rz0 + rz1) / 2, 0x7a5448);
-    pairs.forEach(([a, b], k) => {
-      const sa = seats[a]!, sb = seats[b]!;
-      const m = { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, f = seatFacing(m, c);
-      const len = Math.hypot(sa.x - sb.x, sa.z - sb.z) + 0.9;
-      // 좌석 가운데 = 자리보다 0.14m 뒤(캐릭터 원점은 좌석 앞쪽). 벽에 묻히지 않게 자른다
-      let px = m.x - f.x * 0.14, pz = m.z - f.z * 0.14;
-      const back = SOFA.depth / 2 + 0.02;
-      px = Math.min(rm.x1 - back, Math.max(rm.x0 + back, px)); if (f.z !== 0) pz = Math.min(rm.z1 - back, Math.max(rm.z0 + back, pz));
-      const ry = face(f.x, f.z);
-      P.place(rm.b, sofa(len, SOFA_C, CUSH), px, rm.base, pz, ry);
-      solid(rm, px, pz, f.x ? SOFA.depth : len, f.x ? len : SOFA.depth, 0.6); blob(rm, px, pz, f.x ? 1.0 : len + 0.3, f.x ? len + 0.3 : 1.0);
-      // 담요: 등받이 위에 걸쳐 앞뒤로 흘러내림(한쪽 끝). 담요 부품의 +x = 등받이 쪽
-      const off = (len / 2 - 0.42) * (k % 2 ? 1 : -1);
-      const bx = px - f.x * 0.06 + (f.z ? off : 0), bz = pz - f.z * 0.06 + (f.x ? off : 0);
-      P.place(rm.b, P.blanket(BLANKETS[k]!), bx, rm.base - 0.1, bz, ry);
-    });
-    for (const i of [6, 7]) {
-      const s = seats[i]!, f = seatFacing(s, c);
-      const px = s.x - f.x * 0.1, pz = s.z - f.z * 0.1;
-      P.place(rm.b, sideChair(), px, rm.base, pz, face(f.x, f.z));
-      solid(rm, px, pz, 0.46, 0.46, 0.5); blob(rm, px, pz, 0.7, 0.7);
-    }
-    // 낮은 탁자(대기석 가운데): 머그 둘·코코아 쟁반·휴지
-    const tx = (seats[0]!.x + seats[4]!.x) / 2, tz = (seats[0]!.z + seats[1]!.z) / 2;
-    blk(rm, 0.9, 0.05, 1.3, tx, 0.38, tz, 0xa87a52, 0x8a6040);
-    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const) sq(rm, 0.05, 0.38, 0.05, tx + a * 0.38, 0, tz + b * 0.58, 0x6a4a32);
-    sq(rm, 0.8, 0.02, 1.2, tx, 0.12, tz, 0x8a6040);
-    solid(rm, tx, tz, 0.9, 1.3, 0.43); blob(rm, tx, tz, 1.2, 1.6);
-    blk(rm, 0.32, 0.02, 0.44, tx - 0.1, 0.43, tz + 0.2, 0xd8c8a8);                                                // 쟁반
-    for (const [mx, mz, col] of [[-0.18, 0.08, 0xf1e6d2], [-0.02, 0.32, 0xd9776c], [0.25, -0.3, 0xf1e6d2]] as const) {
-      rm.b.add('props', at(paint(cyl(0.042, 0.038, 0.095, 10), col, dark(col, 0.85)), tx + mx, rm.base + 0.49, tz + mz));
-      rm.b.add('props', at(paint(cyl(0.035, 0.035, 0.004, 10), 0x5a3422), tx + mx, rm.base + 0.533, tz + mz));
-    }
-    blk(rm, 0.12, 0.09, 0.22, tx + 0.22, 0.43, tz + 0.35, 0xf4f1e8);                                               // 휴지 상자
-    // 스탠드(창가 소파와 동쪽 소파 사이 구석): 큰 갓이 빛난다
-    const fx = rm.x1 - 0.32, fz = rm.z1 - 0.32;
-    sq(rm, 0.3, 0.03, 0.3, fx, 0, fz, 0x3a3f47);
-    rm.b.add('metal', at(cyl(0.016, 0.016, 1.38, 6), fx, rm.base + 0.72, fz));
-    shades.push(cyl(0.133, 0.213, 0.3, 14).translate(fx, rm.base + 1.5, fz));
-    rm.b.add('props', at(paint(cyl(0.128, 0.207, 0.295, 14), 0xe6d6b8), fx, rm.base + 1.5, fz));
-    solid(rm, fx, fz, 0.35, 0.35, 1.6);
-    rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(fx - 0.6, rm.base + 1.7, fz - 0.6), always: true, k: 1.25, range: 6.5, warm: true });
-    // 탕비 선반(동쪽 벽, 복도 쪽): 전기포트(빨간 불)·코코아 상자·머그 걸이
-    // 동쪽 벽은 유리 칸막이(T3-42): 선반·게시판·벽시계는 위까지 막힌 기둥(복도 쪽, 유리문 바로 남쪽)에 붙인다
-    const pg = partitionGeom(rm.r);
-    const kx = rm.x1 - 0.3, kz = pg ? (pg.pier[0] + pg.pier[1]) / 2 : rm.z0 + 0.85;
-    blk(rm, 0.5, 0.9, 1.3, kx, 0, kz, 0xc9a27a, 0xa88255); solid(rm, kx, kz, 0.5, 1.3, 0.9);
-    rm.b.add('props', at(paint(cyl(0.085, 0.1, 0.22, 12), 0xe8e6e0, 0xc8c6c0), kx, rm.base + 1.01, kz - 0.52));     // 전기포트
-    rm.b.add('props', at(paint(cyl(0.06, 0.07, 0.03, 12), 0x3a3f47), kx, rm.base + 1.135, kz - 0.52));
-    rm.b.add('props', at(paint(rbox(0.035, 0.16, 0.05, 0.012), 0x3a3f47), kx + 0.1, rm.base + 1.02, kz - 0.52));     // 손잡이
-    rm.b.add('props', at(paint(cyl(0.012, 0.02, 0.07, 6).rotateZ(0.9), 0xe8e6e0), kx - 0.11, rm.base + 1.08, kz - 0.52));   // 주둥이
-    sq(rm, 0.22, 0.02, 0.22, kx, 0.9, kz - 0.52, 0x3a3f47);
-    rm.b.add('ledRed', at(box(0.012, 0.02, 0.03), kx - 0.1, rm.base + 0.93, kz - 0.52));
-    // 큰 달력(탕비 선반 위, 열쇠함 단서 T4-2-2 · SPACES office): 대기석 8자리 어디서나 동그라미 두 날짜가 읽히는 크기(0.9×1.2m, 3m에서 숫자 약 18px).
-    // 동그라미는 단서 그림(art/clueArt.ts)이 그린다: 교무실에 들어서거나(조용한 물음) 잡혀 앉으면 그 조의 날짜로 바뀐다
-    {
-      clueBoard(rm, 'p-2f-keybox', 'calendar', 0.82, rm.x1 - 0.035, 1.66, kz + 0.05, -Math.PI / 2);   // 아래 탕비 선반 물건이 마지막 주(29·30일)를 가리지 않는 높이
-      // T5-75: 손 버튼 자리·빛이 달력이 아니라 방 가운데 쪽(cz − 0.5) 빈 벽에 있었다 → 달력 앞(탕비 선반 바깥)
-      spot(rm, `p-2f-keybox|${rm.r.id}|clue`, rm.x1 - 1.0, kz + 0.05, 2.2, [rm.x1 - 0.04, 2.18, kz + 0.05]);
-      clueLamp(rm, 'p-2f-keybox', rm.x1 - 0.9, 1.7, kz + 0.05);
-      blk(rm, 0.02, 0.05, 0.12, rm.x1 - 0.02, 2.17, kz + 0.05, 0x3a3f47);                                      // 거는 고리
-      P.place(rm.b, brassKey(), rm.x1 - 0.02, rm.base + 2.3, kz + 0.3, Math.PI);                                // T5-63: 달력 위 황동 열쇠(열쇠함 위와 같은 그림)
-    }
-    sq(rm, 0.22, 0.17, 0.3, kx, 0.9, kz + 0.1, 0x7a4a2a);
-    sq(rm, 0.23, 0.05, 0.31, kx, 1.07, kz + 0.1, 0xc4452f);
-    for (let k = 0; k < 3; k++) rm.b.add('props', at(paint(cyl(0.04, 0.036, 0.09, 10), [0xf1e6d2, 0x7f9fd0, 0xe8c66a][k]!), kx + 0.05, rm.base + 0.945, kz + 0.42 - k * 0.0 + (k - 1) * 0.1));
-    // 벽시계(동쪽 벽, 소파 위): 12시 47분
-    const wx = rm.x1 - 0.03, wy = rm.base + (pg ? 2.5 : 2.05), wz = pg ? kz : (seats[0]!.z + seats[1]!.z) / 2;
-    rm.b.add('props', at(paint(cyl(0.215, 0.215, 0.035, 20).rotateZ(Math.PI / 2), 0x3a3f47), wx + 0.005, wy, wz));     // 테
-    rm.b.add('props', at(paint(cyl(0.19, 0.19, 0.012, 20).rotateZ(Math.PI / 2), 0xf6f3ea), wx - 0.016, wy, wz));       // 흰 판
-    rm.b.add('props', at(paint(box(0.01, 0.11, 0.018).translate(0, 0.045, 0).rotateX((12.78 / 12) * Math.PI * 2), 0x22252a), wx - 0.025, wy, wz));   // 시침(12시 47분)
-    rm.b.add('props', at(paint(box(0.01, 0.16, 0.012).translate(0, 0.07, 0).rotateX((47 / 60) * Math.PI * 2), 0x22252a), wx - 0.03, wy, wz));            // 분침
-  }
-  // 천장(T3-43, SPACES office '실제 모습'): 섬마다 가는 일자 줄조명 + 통로·대기석 위 원형 다운라이트. 보이는 모양만(점광 추가 없음).
-  // 밤 = officeGlow(늘 켜짐, 스위치와 무관), 낮 = 그 바로 위 lampTube(형광등과 같은 낮 발광). 실내등 점광 자리는 아래
-  const CY = rm.base + CEIL_CLASS;
-  const tubes: THREE.BufferGeometry[] = [];
-  const seed = (k: number) => { const v = ((k * 0.618034) % 1) * 0.96 + 0.02; return new THREE.Color(v, v, v); };
-  let li = 0;
-  const strip = (x: number, z0: number, z1: number) => {
-    const L = z1 - z0, zc = (z0 + z1) / 2;
-    rm.b.add('props', at(paint(box(0.12, 0.03, L + 0.04), 0xe8e6e0), x, CY - 0.015, zc));
-    rm.b.add('lampTube', at(paint(box(0.075, 0.006, L), seed(li++)), x, CY - 0.032, zc));
-    tubes.push(box(0.07, 0.006, L - 0.01).translate(x, CY - 0.036, zc));
-  };
-  const down = (x: number, z: number) => {
-    rm.b.add('props', at(paint(cyl(0.1, 0.1, 0.014, 10), 0xeceae4), x, CY - 0.007, z));
-    rm.b.add('lampTube', at(paint(cyl(0.072, 0.072, 0.006, 10), seed(li++)), x, CY - 0.016, z));
-    tubes.push(cyl(0.068, 0.068, 0.004, 10).translate(x, CY - 0.02, z));
-  };
-  for (const xp of isl) strip(xp, zs[0]! - 0.6, zs[2]! + 0.6);
-  const aisleX = [rm.x0 + (isl[0]! - 0.7 - rm.x0) / 2, ...isl.slice(1).map((x, i) => (x + isl[i]!) / 2), (isl[isl.length - 1]! + lounge0) / 2 + 0.3];
-  const real2F = rm.ctx.floor.id === '2F';   // T5-17 ⑨: 복도 쪽 통로 위는 배플 천장(아래 officeInterior2F)이라 그 줄 다운라이트는 없다
-  for (const x of aisleX) for (const z of real2F ? [rm.cz, rm.z1 - 0.9] : [rm.z0 + 0.75, rm.cz, rm.z1 - 0.9]) down(x, z);
-  if (seats.length) for (const dx of [-0.9, 0.9]) for (const dz of [-1.1, 1.1]) down(c.x + dx, c.z + dz);
-  if (real2F) tubes.push(...officeInterior2F(rm, { isl, zs, lounge0 }));
-  const g = mergeAll([...tubes, ...shades]);
-  if (g) { const m = new THREE.Mesh(g, rm.ctx.M.officeGlow); m.name = `${rm.r.id}-warmglow`; rm.ch.innerGroup.add(m); }
-  // 문 안쪽 위: 복도에서 다가가면 이 점광이 문 유리·문틈·복도 벽과 천장을 호박색으로 물들인다(새는 빛)
-  rm.ch.innerGroup.add(rm.b.build(rm.ctx.M as unknown as Record<string, THREE.Material>, { cast: [] }));
-  for (const d of rm.r.doors) if (Math.abs(d.pos.z - rm.r.rect.z0) < 0.01) rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(d.pos.x + 0.3, rm.base + 1.5, rm.doorZ + rm.sgn * 1.8), always: true, k: 1.4, kOut: 2.6, range: 7, warm: true });
-  rm.ctx.lampSpots.push({ roomId: rm.r.id, pos: new THREE.Vector3(rm.x0 + rm.w * 0.25, rm.base + 2.45, rm.cz), always: true, k: 1.4, range: 9, warm: true });
-}
 
 /** 황동 열쇠 실루엣(T5-63 · H-47 ⑧): 열쇠함 위와 교무실 달력 옆에 같은 그림 — 달력 단서가 열쇠함에 쓰인다는 게 그림으로 이어진다.
  *  부품 좌표: 벽 면 위, 앞 = +x(keyBox 와 같은 약속) */
@@ -2147,6 +1873,9 @@ export function buildDecoratedRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boo
   f(makeRm(ctx, ch, r));
   return true;
 }
+
+/** 중앙교무실(대기 방): 여러 걸음으로 나눠 짓는다 */
+export const buildHoldRoom = (ctx: FloorCtx, ch: Chunk, r: RoomLayout): Generator<void, void, void> => buildHoldOffice(makeRm(ctx, ch, r), { keyBox, brassKey });
 
 /** 특별실이면 꾸미고 true. 그 밖(교실·화장실·일반 방·엘리베이터·잠긴 방)은 false */
 export function buildSpecialRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boolean {

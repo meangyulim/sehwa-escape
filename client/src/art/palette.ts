@@ -30,7 +30,7 @@ export const PAL = {
   bronze: 0x4a3c30,       // 유리 칸막이 금속 프레임(짙은 청동)
   wallWhite: 0xf4f2ec,    // 교감실 흰 벽
   deskWhite: 0xf0efea,    // 교무실 흰 상판
-  screenFab: 0x9eabb9,    // 낮은 칸막이 천(연한 청회색)
+  screenFab: 0x8ca6c2,    // 낮은 칸막이 천(청회색, T5-81 사진에 맞춰 조금 더 푸르게)
   trimWhite: 0xe8eaeb,    // 칸막이 흰 알루미늄 테두리·윗면
   combiBlind: 0xe6dcc6,   // 크림 콤비 블라인드
 } as const;

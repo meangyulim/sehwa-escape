@@ -81,6 +81,26 @@ function tileGrout(): THREE.Texture | null {
   });
 }
 
+/** 콘크리트 무늬 판: 겹친 얼룩 + 세로로 흐르는 결 + 판 이음 줄(가로·세로 1.2m) */
+function concretePanels(): THREE.Texture | null {
+  return patternTexture(256, (g, n) => {
+    const rnd = (k: number) => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    g.fillStyle = '#efeeea'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 90; i++) {   // 얼룩(가장자리를 넘는 것은 반대쪽에도 그려 이어진다)
+      const x = rnd(i * 3 + 1) * n, y = rnd(i * 3 + 2) * n, r = 14 + rnd(i * 3) * 34, dark = i % 3 !== 0;
+      for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+        if (x + dx < -r || x + dx > n + r || y + dy < -r || y + dy > n + r) continue;
+        const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        q.addColorStop(0, dark ? 'rgba(120,116,108,0.13)' : 'rgba(255,255,255,0.2)'); q.addColorStop(1, 'rgba(160,156,148,0)');
+        g.fillStyle = q; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    g.fillStyle = 'rgba(92,88,82,0.09)';
+    for (let i = 0; i < 70; i++) g.fillRect(rnd(i + 500) * n, rnd(i + 700) * n, 1 + (i % 2), 10 + rnd(i + 900) * 40);
+    g.fillStyle = 'rgba(70,67,62,0.5)'; g.fillRect(0, 0, n, 1.5); g.fillRect(0, 0, 1.5, n);
+  });
+}
+
 export function createMaterials() {
   const m = {
     wall: std(PAL.wall, 0.92, { pattern: 'paint', noise: 0.06, noiseScale: 0.9, contact: 0.4 }),
@@ -95,6 +115,8 @@ export function createMaterials() {
     wallLeaf: std(0xf2efe6, 0.9, { pattern: 'none', noise: 0.04, noiseScale: 0.9, contact: 0.4 }, { map: leafPaper() }),
     /** 교무실 바닥 큰 타일(T5-17 ⑨): 정점색 = 책상 구역 베이지 포세린 / 통로 짙은 회색 돌 무늬, 줄눈 텍스처 */
     officeTile: std(0xffffff, 0.38, { pattern: 'none', noise: 0.07, noiseScale: 1.4, rough: 0.3, contact: 0 }, { vertexColors: true, map: tileGrout() }),
+    /** 밝은 콘크리트 무늬 판(T5-81, 교무실 벽·수납장): 얼룩진 회색 + 1.2m 이음 줄. 정점색 = 벽(밝음)·장(짙음) */
+    concrete: std(0xffffff, 0.78, { pattern: 'none', noise: 0.03, noiseScale: 1.3, contact: 0.3 }, { vertexColors: true, map: concretePanels() }),
     /** 회색 카펫·무광 장판(자습실·에듀테크실). 결 없이 고운 얼룩만, 광택 없음 */
     carpet: std(PAL.carpet, 0.97, { pattern: 'none', noise: 0.12, noiseScale: 3.2, contact: 0 }),
     /** 교감실 흰 벽(T3-43). 무늬·결은 wall 과 같다 */
@@ -116,11 +138,11 @@ export function createMaterials() {
     /** 시트지 붙인 반투명 유리 (교실 쪽 복도 미닫이 창, SPACES 복도 v0.2) */
     frost: new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
     /** 사무실 유리 칸막이 아랫단 젖빛 유리(T3-43): 우윳빛 반투명. 밤에는 교무실 호박빛이 비쳐 은은히 빛난다(rig.registerWarm) */
-    milkGlass: new THREE.MeshStandardMaterial({ color: 0xeeebe4, roughness: 0.85, metalness: 0, transparent: true, opacity: 0.8, depthWrite: false, emissive: 0xffa24a, emissiveIntensity: 0.22 }),
+    milkGlass: new THREE.MeshStandardMaterial({ color: 0xeeebe4, roughness: 0.85, metalness: 0, transparent: true, opacity: 0.8, depthWrite: false, emissive: 0xffc890, emissiveIntensity: 0.16 }),
     /** 교무실(대기 방, T3-5)의 복도 쪽 창 시트지: 안쪽 호박색 불빛에 비쳐 빛나는 판. 발광 세기는 rig.registerWarm(밤 1, 낮 0) */
-    warmFrost: new THREE.MeshStandardMaterial({ color: 0xe2dcd2, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, emissive: 0xff9a3a, emissiveIntensity: 1.2 }),
+    warmFrost: new THREE.MeshStandardMaterial({ color: 0xe2dcd2, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, emissive: 0xffb468, emissiveIntensity: 0.6 }),
     /** 교무실 천장등 확산판·스탠드 갓(늘 켜짐, 랜턴과 같은 계열의 따뜻한 빛, ART_SIGNATURE 1절). 세기는 rig.registerWarm */
-    officeGlow: glow(0xffd8a0, 1.7),
+    officeGlow: glow(0xffe6c0, 1.7),
     /** 화장실 거울: 환경맵 없이 어두운 광택면(밤에는 간접조명 테두리만 빛난다) */
     mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, metalness: 0.1, emissive: 0x1a222e }),   // 반사 대신 위가 밝은 회청 그라디언트(버텍스 색): 검은 판으로 보이지 않게
     screen: new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.12, metalness: 0.2, emissive: 0x0d1117 }),   // T5-2a r3: 순흑 판이 저품질 아침·낮에 구멍처럼 보였다 — 꺼진 화면의 아주 옅은 회남색
@@ -136,6 +158,8 @@ export function createMaterials() {
     /** 화장실 거울 뒤 간접조명 (밤의 작은 쉼표: 따뜻한 흰빛, ART 3-1절의 '안전한 곳') */
     wcGlow: glow(0xffe6c8, 1.05),
     ledRed: glow(0xff3020, 3.0),
+    /** 켜진 화면·네온 표지(T5-81): 색은 정점색 그대로, 빛을 받지 않는다 */
+    uiGlow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
     /** 켠 형광등 확산판(T3-63): 차가운 흰빛. 스위치를 켜면 방 불빛 메시(lightMeshes)가 이것으로 빛난다 */
     tubeGlow: glow(0xeef3ff, 1.3),
     /** 형광등 확산판. 밤에는 꺼진 회색 판, 낮에는 발광(uLampK). 정점색은 색이 아니라 등마다 다른 씨앗(하나씩 꺼지는 순서) */
