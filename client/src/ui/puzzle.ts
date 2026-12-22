@@ -4,6 +4,9 @@
 // 종이는 paperSheet.ts 규칙(게임이 멈추지 않음, 조이스틱·밖을 누르면 0.2초 안에 내려감). 적던 답은 퍼즐마다 남는다.
 import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
+import { RULES } from '@sehwa/shared/constants';
+import type { FloorId } from '@sehwa/shared/types';
+import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
 import { checkMark } from './check';
 import notes from '../../../data/notes.json';
@@ -16,6 +19,9 @@ import './puzzle.css';
 const L = lines.ui.puzzle;
 const NOTES = notes as Record<string, { title: string; text: string }>;
 const CODE_MAX = 8;
+const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
+type Special = 'exit' | 'broadcast';
+const SP = L.special as { exit: Record<'title' | 'ready' | 'need' | 'open', string>; broadcast: Record<'title' | 'locked' | 'pick' | 'none', string>; floors: Record<FloorId, string> };
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -62,6 +68,10 @@ export function createPuzzle(o: PuzzleOpts) {
   let skel: MemoStep[] = [];
   let solved = new Set<string>();
   let teamNotes: string[] = [];
+  let status: TeamStatus | null = null;
+  /** 현관 문·방송실 마이크 종이(T5-72): 퍼즐이 아닌 손 버튼. 펴 있으면 render 가 이것을 그린다 */
+  let special: Special | null = null;
+  let specialSentAt = 0;
   const drafts = new Map<string, Draft>();
   const draft = (id: string): Draft => { let d = drafts.get(id); if (!d) { d = { code: '', seq: [], picks: [], page: 0 }; drafts.set(id, d); } return d; };
   let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean; locked?: boolean } | null = null;
@@ -116,12 +126,20 @@ export function createPuzzle(o: PuzzleOpts) {
     }
     return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;
   }
+  /** 현관(조가 아직 안 나감)·방송실 안이면 그 특수 손 버튼(방 안 어디서나 — 가리키는 사물이 없을 때만) */
+  function specialHere(): Special | null {
+    if (!o.team() || (status && status.escapedRank !== null)) return null;
+    const here = o.roomId();
+    return here === EXIT_ROOM ? 'exit' : here === BROADCAST_ROOM ? 'broadcast' : null;
+  }
   /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처·분필·간식만 빼고 가져가고(스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없을 때만 */
   const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
 
   // ---------- 종이 그리기 ----------
   function render() {
-    if (!cur) return;
+    if (!cur && !special) return;
+    if (!cur) return renderSpecial(special!);
+    if (special) return renderSpecial(special);
     const { step, msg } = cur;
     sheet.el.setAttribute('aria-label', step.title ?? '');
     const t = o.team(), rooms = stepRooms(step, t);
@@ -222,6 +240,32 @@ export function createPuzzle(o: PuzzleOpts) {
     tick();
   }
 
+  function renderSpecial(k: Special) {
+    const body = h('div', 'pz-body');
+    sheet.el.setAttribute('aria-label', SP[k].title);
+    sheet.el.replaceChildren(body);
+    const text = h('div', 'pz-text'), input = h('div', 'pz-input');
+    text.append(h('h3', undefined, SP[k].title));
+    body.append(text, input);
+    if (k === 'exit') {
+      const n = status?.keys.length ?? 0;
+      const ready = n >= RULES.KEYS_TO_WIN;
+      text.append(h('p', 'pz-prompt', ready ? SP.exit.ready : fill(SP.exit.need, { n, max: RULES.KEYS_TO_WIN })));
+      if (ready) input.append(button('wide', SP.exit.open, () => { feedback = ''; specialSentAt = performance.now(); net.send({ t: 'useExit' }); }));
+    } else {
+      const has = (status?.items ?? []).includes('broadcastKey');
+      const left = status?.broadcastsLeft ?? RULES.BROADCASTS_PER_TEAM;
+      text.append(h('p', 'pz-prompt', !has ? SP.broadcast.locked : left <= 0 ? SP.broadcast.none : fill(SP.broadcast.pick, { n: left })));
+      if (has && left > 0) {
+        const grid = h('div', 'pz-floors');
+        for (const f of FLOORS) grid.append(button('floor', SP.floors[f], () => { feedback = ''; specialSentAt = performance.now(); net.send({ t: 'broadcast', floor: f }); sheet.close(); }));
+        input.append(grid);
+      }
+    }
+    if (feedback) text.append(h('p', 'pz-feedback', feedback));
+    if (!input.childElementCount) { input.hidden = true; body.classList.add('single'); }
+  }
+
   function renderReward(body: HTMLElement, step: MemoStep) {
     const r = reward ?? {};
     const text = h('div', 'pz-text');
@@ -282,7 +326,7 @@ export function createPuzzle(o: PuzzleOpts) {
   net.on('puzzle', m => {
     const step = skel.find(s => s.id === m.id);
     if (!step) return;
-    cur = { step, msg: m, atPuzzle: openingAt };
+    cur = { step, msg: m, atPuzzle: openingAt }; special = null;
     view = 'puzzle'; feedback = '';
     noteSheet.close();
     render();
@@ -294,7 +338,7 @@ export function createPuzzle(o: PuzzleOpts) {
       if (!step || !m.ok) return;
       cur = { step, msg: { t: 'puzzle', id: m.id, prompt: '' } };
     }
-    if (m.ok) { view = 'reward'; reward = m.reward; wait = null; render(); noteSheet.close(); sheet.open(); return; }
+    if (m.ok) { special = null; view = 'reward'; reward = m.reward; wait = null; render(); noteSheet.close(); sheet.open(); return; }
     const d = draft(m.id);
     d.code = ''; d.seq = []; d.picks = []; d.page = 0;
     feedback = L.wrong;
@@ -305,15 +349,26 @@ export function createPuzzle(o: PuzzleOpts) {
     if (!m.until && cur?.step.id === m.puzzle && view === 'puzzle') { feedback = L.syncLate; render(); }
   };
   (net as unknown as { on(t: string, h: (m: SyncWait) => void): () => void }).on('syncWait', onSync);
+  // 현관 문·마이크를 누른 직후의 거절(열쇠·과반·쿨다운)은 그 종이에도 적는다(화면 위 알림은 night.ts 가 띄운다)
+  net.on('error', m => { if (special && sheet.isOpen && performance.now() - specialSentAt < 2500) { feedback = m.msg ?? ''; render(); } });
   o.signal.addEventListener('abort', () => { clearInterval(ticker); sheet.dispose(); noteSheet.dispose(); root.classList.remove('puzzle-open'); }, { once: true });
 
   return {
     /** welcome.memo(뼈대) */
     load(s: readonly MemoStep[] | undefined) { skel = [...(s ?? [])]; },
     /** 내 조 상태(teamStatus·board) */
-    setStatus(s: TeamStatus) { if (s.team !== o.team()) return; solved = new Set(s.solved); teamNotes = s.notes ?? []; },
+    setStatus(s: TeamStatus) {
+      if (s.team !== o.team()) return;
+      solved = new Set(s.solved); teamNotes = s.notes ?? []; status = s;
+      if (special && sheet.isOpen) { if (s.escapedRank !== null) sheet.close(); else render(); }
+    },
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
-    label(p: Prompt | null, hidden: boolean): string | null { const s = stepHere(); return s && claims(p, hidden, s.strong) ? (s.atPuzzle ? s.step.title : s.step.clueName ?? s.step.title) ?? null : null; },
+    label(p: Prompt | null, hidden: boolean): string | null {
+      const s = stepHere();
+      if (s) return claims(p, hidden, s.strong) ? (s.atPuzzle ? s.step.title : s.step.clueName ?? s.step.title) ?? null : null;
+      const k = specialHere();
+      return k && claims(p, hidden, false) ? SP[k].title : null;
+    },
     /** 조사 버튼이 퍼즐을 가리킬 때 그 소품 자리(꼬리표를 거기 붙인다, T5-55). 자리가 없으면 null */
     labelSpot(p: Prompt | null, hidden: boolean): { x: number; z: number; h?: number } | null {
       const s = stepHere();
@@ -325,14 +380,20 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();
-      if (!s || !claims(p, hidden, s.strong)) return false;
+      if (!s) {
+        const k = specialHere();
+        if (!k || !claims(p, hidden, false)) return false;
+        cur = null; special = k; view = 'puzzle'; feedback = ''; noteSheet.close(); render(); sheet.open();
+        return true;
+      }
+      if (!claims(p, hidden, s.strong)) return false;
       if (s.locked) {
         const first = skel.find(q => s.step.requires?.includes(q.id) && !solved.has(q.id));
-        cur = { step: s.step, msg: { t: 'puzzle', id: s.step.id, prompt: fill(L.needFirst, { goal: first?.goal ?? '' }) }, locked: true };
+        cur = { step: s.step, msg: { t: 'puzzle', id: s.step.id, prompt: fill(L.needFirst, { goal: first?.goal ?? '' }) }, locked: true }; special = null;
         view = 'puzzle'; feedback = ''; noteSheet.close(); render(); sheet.open();
         return true;
       }
-      openingAt = s.atPuzzle;
+      openingAt = s.atPuzzle; special = null;
       net.send({ t: 'puzzleOpen', id: s.step.id });
       return true;
     },
@@ -349,7 +410,7 @@ export function createPuzzle(o: PuzzleOpts) {
     debugOpen(m: Message<'puzzle'>) {
       const step = skel.find(s => s.id === m.id);
       if (!step) return;
-      cur = { step, msg: m, force: true }; view = 'puzzle'; feedback = '';
+      cur = { step, msg: m, force: true }; special = null; view = 'puzzle'; feedback = '';
       render(); sheet.open();
     },
   };

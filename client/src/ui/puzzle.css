@@ -26,6 +26,10 @@
 .pz-key.on { background: var(--marker); box-shadow: 0 1px 0 var(--paper-edge), inset 0 0 0 2px var(--ink); transform: translateY(3px) }
 .pz-key.done::after { content: '✓'; margin-left: 4px }
 .pz-key.press { width: 150px; height: 88px; font-size: 26px }
+/* T5-72: 현관 문 열기 · 방송실 층 고르기 */
+.pz-key.wide { width: 150px; height: 72px; font-size: 22px; background: var(--amber); box-shadow: 0 4px 0 var(--amber-deep), inset 0 0 0 1px rgba(150, 130, 90, .35) }
+.pz-floors { display: grid; grid-template-columns: repeat(2, 72px); gap: 8px }
+.pz-key.floor { padding: 0; font-size: 18px }
 .pz-pad { display: grid; grid-template-columns: repeat(3, 56px); gap: 8px }
 .pz-pad .pz-key { padding: 0 }
 .pz-opts, .pz-choices { display: flex; flex-wrap: wrap; gap: 8px; max-width: 220px }
