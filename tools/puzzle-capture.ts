@@ -4,6 +4,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { PUZZLES } from '../server/src/data';
+import { pickVariant } from '../server/src/puzzles';
 import { chromium, type Page } from 'playwright';
 import { buildLayout } from '../shared/layout';
 import type { BuildingDef } from '../shared/types';
@@ -65,9 +67,12 @@ try {
     await page.waitForSelector('.puzzle-sheet.open', { timeout: 5000 });
     await sleep(400);
     await shot('locker-open');
-    const clue = await text(page, '.pz-clue');
-    const nums = [...clue.matchAll(/(\d+)번/g)].map(m => m[1]!.padStart(2, '0')).join('');
-    console.log(size, 'clue:', clue, '->', nums);
+    // T5-74: 자물쇠 종이에는 단서 글이 없다. 번호는 칠판에만 있으므로 그 판의 변형을 서버와 같은 함수로 고른다
+    const paper = await text(page, '.puzzle-sheet.open');
+    if (/주번|오늘/.test(paper)) throw new Error('자물쇠 종이에 단서가 그대로 나온다: ' + paper);
+    const who = await page.evaluate(`(() => { var room = window.__solo.room; return { code: room.code, team: Array.from(room.players.values())[0].team }; })()`) as { code: string; team: number };
+    const nums = String(pickVariant(PUZZLES.find(p => p.id === 'p-5f-locker')!, who.code, who.team)!.answer);
+    console.log(size, 'answer on the board:', nums);
     // 2. 틀린 답 → 맞는 답
     const type = async (digits: string) => { for (const c of digits) await page.locator('.pz-pad .pz-key', { hasText: new RegExp(`^${c}$`) }).click(); };
     await type('0000');
@@ -105,7 +110,7 @@ try {
     await page.keyboard.press('Escape');
     // 5. 나머지 종이: 가짜 메시지
     const fake = async (name: string, msg: object) => { await page.evaluate(`window.__sehwa.night.puzzle.debugOpen(${JSON.stringify({ t: 'puzzle', ...msg })})`); await sleep(400); await shot(name); await page.keyboard.press('Escape'); await sleep(250); };
-    await fake('sequence', { id: 'p-4f-piano', prompt: '피아노 건반 네 개에 스티커가 붙어 있다.', clue: '학생회실 메모: 순서가 적혀 있다', options: ['도', '레', '미', '솔'] });
+    await fake('sequence', { id: 'p-4f-piano', prompt: '피아노 건반 네 개에 스티커가 붙어 있다.', hint: '줄과 칸을 번갈아 한 음씩 올라간다.', options: ['도', '레', '미', '솔'] });
     await page.evaluate(`window.__sehwa.night.puzzle.debugOpen({ t: 'puzzle', id: 'p-4f-piano', prompt: '건반', options: ['도', '레', '미', '솔'] })`);
     await page.locator('.pz-opts .pz-key').nth(2).click();
     await page.locator('.pz-opts .pz-key').nth(0).click();
