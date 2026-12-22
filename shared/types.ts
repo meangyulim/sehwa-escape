@@ -73,7 +73,14 @@ export interface Layout { floors: FloorLayout[]; nav: NavNode[]; furniture?: Par
 // ---- 퍼즐 ----
 export type PuzzleKind = 'code' | 'sequence' | 'quiz' | 'sync';
 export type KeyId = 'A' | 'B' | 'C' | 'BONUS';
-export interface PuzzleVariant { answer: string | string[]; clue: string }   // code: "4817" / sequence: ["도","미","솔"]
+export interface PuzzleVariant { answer: string | string[]; clue: string; card?: ClueCard; hint?: string }   // hint = 이 변형만의 넣는 법(퍼즐 hint 대신) / code: "4817" / sequence: ["도","미","솔"]
+/** 단서 그림(T5-74): 화면과 3D 소품에 같은 그림으로 그린다. 글로 풀어 쓴 clue 는 화면에 내지 않는다(그림이 없는 단서·읽어 주기용) */
+export type ClueCard =
+  | { kind: 'calendar'; days: number[] }                       // 교무실 달력: 열쇠 그림과 함께 동그라미 친 날
+  | { kind: 'staff'; title: string; notes: string[] }          // 학생회 메모: 오선 위 음표
+  | { kind: 'books'; order: string[] }                         // 사서 메모: 책등 셋(분류 이름, 번호는 비움)
+  | { kind: 'beakers'; steps: { ind: string; ph: string }[] }  // 실험 노트: 색을 비운 비커 셋
+  | { kind: 'circuit'; lines: string[] };                      // 물리실 칠판: 회로 그림 + 분필 글 두 줄
 /** 할 일 메모(GDD 8절, Q-12)에서 퍼즐이 속하는 줄: first = 맨 윗줄 / A·B·C = 열쇠 조각 줄(조마다 칠판 routes 순서로 돌림) /
  *  spare = 여벌 줄 / extra = 풀고 나서야 ✓로 적히는 줄(퍼즐마다 한 줄). 같은 줄(extra 빼고)의 퍼즐은 파일 순서대로 그 줄의 단계 */
 export type MemoLineId = 'first' | 'A' | 'B' | 'C' | 'spare' | 'extra';
@@ -83,6 +90,7 @@ export interface PuzzleDef {
   goal?: string;                  // 할 일 메모의 그 단계 글자(GDD 8절). 모든 조 같은 글자, 답·단서 내용 없음
   memoLine?: MemoLineId;          // 할 일 메모의 줄(GDD 8절)
   clueRoomId?: string;            // 단서가 놓이는 방 (없으면 같은 방)
+  hint?: string;                  // 넣는 법 한 줄(T5-74): 그 조가 RULES.HINT_AFTER_FAILS 번 틀린 뒤에만 보낸다. 답은 적지 않는다
   variants?: PuzzleVariant[];     // code, sequence
   options?: string[];             // sequence: 누를 수 있는 물체 이름 전체
   quizTags?: string[]; quizCount?: number;   // quiz

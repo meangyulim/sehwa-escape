@@ -1,5 +1,5 @@
 // 클라이언트 <-> 서버 메시지. 모든 메시지는 JSON 객체이고 t 필드로 구분한다.
-import type { FloorId, ObjAction, ObjState } from './types';
+import type { ClueCard, FloorId, ObjAction, ObjState } from './types';
 import type { LootKind, NoiseKind } from './interactables';
 import type { Difficulty } from './constants';
 import type { MemoStep } from './memo';
@@ -42,7 +42,8 @@ export type C2S =
   | { t: 'team'; team: number }                                                    // 대기 화면 조 카드 누르기(lobby 만, 1~조 수, 정원 검사만 — 자리 무관, T3-20). 다시 누르면 옮김
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
-  | { t: 'puzzleOpen'; id: string }
+  // peek(T5-74): 단서 방에 들어서면 클라가 조용히 묻는다 — 3D 소품에 단서 그림을 그리려고. 순서(requires)·풀었는지·잡혔는지와 무관하게 card(그림 없는 시작 교실 주번은 clue)만. 그 방이 아니면 아무 답도 없음
+  | { t: 'puzzleOpen'; id: string; peek?: boolean }
   | { t: 'puzzleTry'; id: string; answer: string | string[] | number[] }           // quiz는 선택 번호 배열
   | { t: 'syncPress'; id: string; roomId: string; down: boolean }
   | { t: 'rescue'; target: number; hold: boolean }
@@ -120,9 +121,10 @@ export type S2C =
   //  line = lines.style.spotDay[0](교무부장님이 STYLE.SPARE_PAUSE_S 멈춰 건넴). 남에게는 snap 의 WIPE_CODE(state free) 로 닦는 모습이 보인다.
   //  재접속·일시정지 재개 때(늦춘 until) 본인에게 다시 보낸다
   | { t: 'spared'; id: number; line: string; until: number }
-  | { t: 'puzzle'; id: string; prompt: string; clue?: string; options?: string[]; quiz?: { q: string; choices: string[] }[] }
+  //  card(T5-74) = 단서 그림 — 그림이 있는 단서는 clue(넣는 법까지 풀어 쓴 글) 대신 이것만 싣는다. hint = 그 조가 RULES.HINT_AFTER_FAILS 번 넘게 틀렸으면 넣는 법 한 줄. peek = 조용한 물음의 답(종이를 펴지 않는다). len = code 자물쇠의 자릿수(퍼즐 방 안일 때)
+  | { t: 'puzzle'; id: string; prompt: string; clue?: string; card?: ClueCard; hint?: string; peek?: boolean; len?: number; options?: string[]; quiz?: { q: string; choices: string[] }[] }
   // reward.lead(T4-0 ①, P-25): 보상 종이 맨 아래 '다음 갈 곳' 한 줄 = PuzzleDef.lead(있을 때만). ok 일 때 푼 본인에게
-  | { t: 'puzzleResult'; id: string; ok: boolean; reward?: { key?: string; item?: string; note?: string; lead?: string } }
+  | { t: 'puzzleResult'; id: string; ok: boolean; hint?: string; reward?: { key?: string; item?: string; note?: string; lead?: string } }
   // 동시 스위치 기다림(T4-1b): sync 퍼즐 누름이 풀리지 않았을 때 누른 학생의 같은 조(본인 포함)에게. room = 누른 방(syncRoomIds 중 하나), until = 누른 서버 시각 + SRV.SYNC_WINDOW_MS.
   //  더 누르면 새 값으로 덮어씀. 풀리면 평소 puzzleResult·teamStatus 가 대기를 끝내고, 마감이 지나면 취소 {room:'', until:0} 한 번. 클라는 남은 시간만 그린다
   | { t: 'syncWait'; puzzle: string; room: string; until: number }
