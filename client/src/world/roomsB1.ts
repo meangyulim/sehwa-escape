@@ -235,7 +235,7 @@ function buildPeOffice(rm: Rm): void {
   put(rm, trophyShelf(1.6), rm.x1 - 0.22, 5.0, 0); solid(rm, rm.x1 - 0.22, 5.0, 0.46, 1.6, 1.8);
   put(rm, costumeRail(3), rm.x0, 4.6, WALL.w);
   put(rm, miniFridge(), rm.x1 - 0.5, rm.z1 - 0.4, face(0, -1)); solid(rm, rm.x1 - 0.5, rm.z1 - 0.4, 0.55, 0.55, 0.9);
-  put(rm, P.clock(10, 10), rm.cx, rm.z1, Math.PI / 2, 2.3);
+  put(rm, P.clock(10, 10), rm.cx, rm.z1 - 0.06, Math.PI / 2, 2.3);
   lights(rm, 2, 1, CEIL_CLASS, 1);
 }
 

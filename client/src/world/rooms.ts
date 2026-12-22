@@ -330,7 +330,8 @@ export function buildWc(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const hw = wc.highWindow;
   if (ctx.floor.id !== 'B1') {   // B1 은 창이 없다(Q-7)
     ctx.addHole(z0, hw[0], hw[1], hw[2], hw[3]);
-    P.place(ch.batch, slidingWindow(hw[1] - hw[0], hw[3] - hw[2], 0), (hw[0] + hw[1]) / 2, Y(hw[2]), z0);
+    P.place(ch.batch, slidingWindow(hw[1] - hw[0], hw[3] - hw[2], 1),   // 화장실 창은 전부 젖빛 유리(T5-84)
+      (hw[0] + hw[1]) / 2, Y(hw[2]), z0);
   }
   // 거울 간접조명: 이 방이 가까우면 점광 하나(월드 update 가 옮겨 붙인다)
   ctx.lampSpots.push({ roomId: r.id, pos: new THREE.Vector3(wc.light.x, Y(wc.light.y), wc.light.z), always: true });

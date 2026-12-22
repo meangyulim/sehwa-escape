@@ -23,7 +23,7 @@ const at0 = (p: P.Part, x: number, y: number, z: number): P.Part => ({ key: p.ke
 
 /** 방 안쪽 하단 띠(벽 안쪽 면에 얇게) */
 function band(rm: Rm, h: number, color: number, key = 'props', bottom?: number): void {
-  const t = 0.03;
+  const t = h < 0.1 ? 0.042 : 0.03;   // 걸레받이는 허리띠보다 앞으로(같은 면에 겹쳐 깜박였다, T5-84)
   const add = (w: number, d: number, x: number, z: number) => rm.b.add(key, at(paint(box(w, h, d), color, bottom), x, rm.base + h / 2, z));
   add(rm.w, t, rm.cx, rm.z0 + t / 2);
   // 문 쪽 벽(z1): 문 구멍은 비운다. 전에는 띠가 문 앞을 가슴 높이까지 막아 문 안쪽 아래가 벽처럼 보였다(T3-56)

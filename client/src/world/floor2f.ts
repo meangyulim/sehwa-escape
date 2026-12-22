@@ -105,6 +105,11 @@ export function woodInteriorWindow(w: number, h: number, frostKey: string, frost
 }
 
 // ───────────── 문짝(objects.ts 인스턴스 모양) ─────────────
+/** 교직원 휴게실 문: 같은 흰 문인데 세로 유리 안쪽에 천을 덧대 안이 보이지 않는다(12/23 선생님) */
+export function loungeDoorParts(): P.Part[] {
+  const cloth = [0, 1, 2].map((k) => pp('props', paint(at(box(0.038, 0.95, 0.012), 0.19 + k * 0.04, 1.425, 0), k % 2 ? 0xe9dfcc : 0xddd1ba, 0xc9bca2)));
+  return [...officeDoorParts().filter((p) => p.key !== 'glass'), pp('props', paint(at(box(0.12, 0.95, 0.004), 0.23, 1.425, 0), 0xd3c6ae)), ...cloth];
+}
 /** 2층 교무 구역 방 문: 흰 문 + 좁은 세로 유리 한 줄(손잡이 쪽) */
 export function officeDoorParts(): P.Part[] {
   const w = 0.98, h = 2.05, t = 0.04, Wc = 0xeceae4, Wd = 0xd4d1c8, g0 = 0.95, g1 = 1.9, ga = 0.17, gb = 0.29;

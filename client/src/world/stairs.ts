@@ -118,10 +118,10 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
 
   // 구덩이(아래 층 높이까지): 옆벽·뒷벽·앞벽 연장
   if (info.hasDown) {
-    const d = -pitTop;
-    for (const wx of [x0, x1]) b.add('wall', at(box(T, d, zS - zN), wx, FY - d / 2, (zN + zS) / 2));
-    b.add('wall', at(box(x1 - x0 + T, d, T), cx, FY - d / 2, zN));
-    b.add('wall', at(box(x1 - x0, d, T), cx, FY - d / 2, zE0));
+    const d = -pitTop - 0.01;   // 윗면을 바닥보다 1cm 낮게: 입구 바닥과 같은 높이로 겹쳐 띠가 우글거렸다(T5-84)
+    for (const wx of [x0, x1]) b.add('wall', at(box(T, d, zS - zN), wx, FY - 0.01 - d / 2, (zN + zS) / 2));
+    b.add('wall', at(box(x1 - x0 + T, d, T), cx, FY - 0.01 - d / 2, zN));
+    b.add('wall', at(box(x1 - x0, d, T), cx, FY - 0.01 - d / 2, zE0));
   }
 
   // ---- 계단 ----
@@ -143,7 +143,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     for (let i = 0; i < steps; i++) {
       const z = zE0 - treadD * (i + 0.5), top = rise * (i + 1);
       tread(at(box(wTread, top, treadD), xW, FY + top / 2, z));
-      b.add('props', at(paint(box(wTread, 0.02, 0.04), central ? NAVY : 0x4a5058), xW, FY + top + 0.005, z + treadD / 2 - 0.02));
+      b.add('props', at(paint(box(wTread, 0.02, 0.04), central ? NAVY : 0x4a5058), xW, FY + top + 0.005, z + treadD / 2 - 0.015));
     }
     if (ctx.floor.id === '5F') cheerRisers(ch, { xW, wTread, zE0, treadD, rise, steps, FY });                          // T5-38: 5→6층 앞판 응원 띠
     b.add(landKey, at(box(x1 - x0, 0.12, zE1 - zN), cx, FY + dy - 0.06, (zE1 + zN) / 2));                          // 위 층참(폭 전체)

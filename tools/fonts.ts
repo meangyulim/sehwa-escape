@@ -227,6 +227,8 @@ function uiText(): string {
       for (const m of readFileSync(join(ROOT, dir, f), 'utf8').matchAll(/['"`]([^'"`\n]*[가-힣][^'"`\n]*)['"`]/g)) s += m[1];
     }
   }
+  // 방 벽 인쇄물(T5-84): 캔버스에 Sehwa 서체로 그린다
+  for (const f of ['client/src/world/posters.ts', 'client/src/world/musicRoom.ts']) for (const m of readFileSync(join(ROOT, f), 'utf8').matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)) s += m[1];
   for (let c = 0x20; c < 0x7f; c++) s += String.fromCharCode(c);
   // 월드 캔버스 글자 중 Sehwa 서체로 그리는 것(교무실 입구 종이·글자, T5-17)
   s += '중앙교무실 학생 출입통제 -교무부- 11.17(화) ~ 12.15(화) 세하여자고등학교 분실물 제출함 시험 시간표 보건실 올바른 손 씻기 호수제 학생회 부스 신청 받아요 건의함';

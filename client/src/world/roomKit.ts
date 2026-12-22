@@ -7,13 +7,13 @@ import { BINDER_COLORS, BOOK_COLORS, BookBuf, NOVEL_COLORS } from '../art/books'
 import { mergeAll } from './util';
 import type { Rm } from './furn';
 
-const pp = (g: THREE.BufferGeometry, c: number, bottom?: number): P.Part => ({ key: 'props', g: paint(g, c, bottom) });
-const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, bottom?: number): P.Part => pp(at(box(w, h, d), x, y, z), c, bottom);
-const bxr = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, ry: number, rx = 0, rz = 0, bottom?: number): P.Part => pp(at(box(w, h, d), x, y, z, ry, rx, rz), c, bottom);
-const cy = (rt: number, rb: number, h: number, c: number, x: number, y: number, z: number, seg = 12, bottom?: number): P.Part => pp(at(cyl(rt, rb, h, seg), x, y, z), c, bottom);
-const metal = (g: THREE.BufferGeometry): P.Part => ({ key: 'metal', g });
+export const pp = (g: THREE.BufferGeometry, c: number, bottom?: number): P.Part => ({ key: 'props', g: paint(g, c, bottom) });
+export const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, bottom?: number): P.Part => pp(at(box(w, h, d), x, y, z), c, bottom);
+export const bxr = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, ry: number, rx = 0, rz = 0, bottom?: number): P.Part => pp(at(box(w, h, d), x, y, z, ry, rx, rz), c, bottom);
+export const cy = (rt: number, rb: number, h: number, c: number, x: number, y: number, z: number, seg = 12, bottom?: number): P.Part => pp(at(cyl(rt, rb, h, seg), x, y, z), c, bottom);
+export const metal = (g: THREE.BufferGeometry): P.Part => ({ key: 'metal', g });
 /** 두 점을 잇는 가는 막대 */
-function rod(a: readonly [number, number, number], b: readonly [number, number, number], r: number, c: number | null, seg = 6): P.Part {
+export function rod(a: readonly [number, number, number], b: readonly [number, number, number], r: number, c: number | null, seg = 6): P.Part {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), seg);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
   return c === null ? metal(g) : pp(g, c);

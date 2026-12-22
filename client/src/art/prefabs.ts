@@ -123,7 +123,7 @@ export function signFace(i: number, rows: number, side: 1 | -1): THREE.BufferGeo
 export function elevatorFront(ceil: number): Part[] {
   const OR = 0xe07a34, OR_D = 0xb85f26, ST = 0xc2c7cc, ST_D = 0x8e949a;
   const p: Part[] = [
-    P('props', at(paint(box(2.6, ceil, 0.03), OR, OR_D), 0, ceil / 2, 0.015)),
+    P('props', at(paint(box(2.6, ceil, 0.037), OR, OR_D), 0, ceil / 2, 0.0185)),
     P('props', at(paint(rbox(1.3, 0.1, 0.06, 0.01), OR_D), 0, 2.2, 0.04)),                        // 문틀 위
     P('props', at(paint(rbox(0.08, 2.2, 0.06, 0.01), OR_D), -0.61, 1.1, 0.04)),
     P('props', at(paint(rbox(0.08, 2.2, 0.06, 0.01), OR_D), 0.61, 1.1, 0.04)),
@@ -196,8 +196,8 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   p.push(P('props', at(paint(box(0.16, 0.004, 0.16), 0x4a4e54), (ix0 + ix1) / 2 - 0.4, 0.017, (iz0 + iz1) / 2 - 0.6)));
   // 천장: 흰 격자 텍스 + 원형 매입등(꺼짐)
   p.push(P('props', at(paint(box(W, 0.02, D), 0xeceae5), (ix0 + ix1) / 2, ceil - 0.01, (iz0 + iz1) / 2)));
-  for (let x = ix0 + 0.6; x < ix1 - 0.05; x += 0.6) p.push(P('props', at(paint(new THREE.PlaneGeometry(0.018, D).rotateX(Math.PI / 2), 0xbcb8b0), x, ceil - 0.021, (iz0 + iz1) / 2)));
-  for (let z = iz1 - 0.6; z > iz0 + 0.05; z -= 0.6) p.push(P('props', at(paint(new THREE.PlaneGeometry(W, 0.018).rotateX(Math.PI / 2), 0xbcb8b0), (ix0 + ix1) / 2, ceil - 0.021, z)));
+  for (let x = ix0 + 0.6; x < ix1 - 0.05; x += 0.6) p.push(P('props', at(paint(new THREE.PlaneGeometry(0.018, D).rotateX(Math.PI / 2), 0xbcb8b0), x, ceil - 0.024, (iz0 + iz1) / 2)));
+  for (let z = iz1 - 0.6; z > iz0 + 0.05; z -= 0.6) p.push(P('props', at(paint(new THREE.PlaneGeometry(W, 0.018).rotateX(Math.PI / 2), 0xbcb8b0), (ix0 + ix1) / 2, ceil - 0.025, z)));
   // 원형 매입등: 세면대 쪽 두 개만 켜 둔다(밤 당직용). 실내 점광은 이 둘 사이 바로 아래(r2: 등기구와 빛 위치가 어긋났다)
   for (const [fx, fz] of [[0.3, 0.3], [0.3, 0.7], [0.7, 0.3], [0.7, 0.7]] as const) {
     p.push(P('props', at(paint(cyl(0.1, 0.1, 0.012, 16), 0xd9d9d4), ix0 + W * fx, ceil - 0.028, iz0 + D * fz)));
@@ -236,6 +236,16 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   const nwall = (a: number, b: number, y0: number, y1: number) => p.push(P('props', at(paint(box(b - a, y1 - y0, 0.012), CREAM, CREAM_D), (a + b) / 2, (y0 + y1) / 2, iz0 + 0.006)));
   nwall(ix0, ix1, 0.02, hw[2]); nwall(ix0, ix1, hw[3], ceil - 0.02); nwall(ix0, hw[0], hw[2], hw[3]); nwall(hw[1], ix1, hw[2], hw[3]);
   p.push(P('props', at(paint(box(0.012, ceil - 0.04, iz1 - zp), CREAM, CREAM_D), ix0 + 0.006, ceil / 2, (zp + iz1) / 2)));
+  // 창 둘레 마감(T5-84): 타일 판과 창틀 사이 벽 구멍 속이 어둡게 들여다보이고 모서리가 어긋나 보였다 → 구멍 안쪽을 감싸는 흰 틀 + 타일 위 몰딩 + 창턱
+  {
+    const [wa, wb, ya, yb] = hw, zo = z0 + 0.045, zi = iz0 + 0.03, dz = zi - zo, zm = (zo + zi) / 2, xm = (wa + wb) / 2, WT = 0xf1f0ec, WD = 0xd6d4cd;
+    for (const s of [-1, 1]) p.push(P('props', at(paint(box(0.03, yb - ya + 0.04, dz), WT, WD), s > 0 ? wb + 0.003 : wa - 0.003, (ya + yb) / 2, zm)), P('props', at(paint(rbox(0.055, yb - ya + 0.13, 0.022, 0.006), WT, WD), s > 0 ? wb + 0.03 : wa - 0.03, (ya + yb) / 2, iz0 + 0.022)));
+    p.push(P('props', at(paint(box(wb - wa + 0.03, 0.03, dz), WT, WD), xm, yb + 0.003, zm)), P('props', at(paint(rbox(wb - wa + 0.13, 0.055, 0.022, 0.006), WT, WD), xm, yb + 0.03, iz0 + 0.0225)));
+    p.push(P('props', at(paint(rbox(wb - wa + 0.16, 0.032, dz + 0.07, 0.008), WT, WD), xm, ya - 0.004, zm + 0.035)), P('props', at(paint(rbox(wb - wa + 0.1, 0.05, 0.02, 0.006), WD), xm, ya - 0.045, iz0 + 0.022)));
+    // 창턱 위: 작은 화분과 방향제(칸 반대쪽)
+    p.push(P('props', at(paint(cyl(0.032, 0.026, 0.055, 14), 0xd98a6a, 0xb06a4c), wa + 0.5, ya + 0.04, zi + 0.012)), P('props', at(paint(cyl(0.022, 0.024, 0.07, 12), 0x9fc4d8, 0x7aa0b6), wa + 0.75, ya + 0.047, zi + 0.012)));
+    for (let k = 0; k < 7; k++) { const a = k * 0.9; p.push(P('props', at(paint(cyl(0.004, 0.009, 0.075 + (k % 3) * 0.012, 5), 0x5f9a5a, 0x3f7042), wa + 0.5 + Math.cos(a) * 0.014, ya + 0.095, zi + 0.012 + Math.sin(a) * 0.014, 0, Math.sin(a) * 0.4, -Math.cos(a) * 0.4))); }
+  }
 
   // 세면대: 흰 인조대리석 일체형 상판(타원 언더볼 3) + 그레이지 하부장 + 크롬 수전·물비누
   const cz0 = zp - 0.4, cz1 = cz0 - 3.1, cd = 0.55, ch = 0.82, ccz = (cz0 + cz1) / 2;
@@ -299,7 +309,7 @@ export function wcRoom(rect: { x0: number; x1: number; z0: number; z1: number },
   const sx0 = ix0 + 0.07, sd = 0.28, sy0 = 1.0, sh = 0.9;
   p.push(P('props', at(paint(box(0.02, sh, sw), 0x7a746b), sx0 + 0.01, sy0 + sh / 2, sz0 - sw / 2)));
   for (let k = 0; k <= 3; k++) p.push(P('props', at(paint(box(sd, 0.022, sw + 0.02), GREIGE), sx0 + sd / 2, sy0 + k * sh / 3, sz0 - sw / 2)));
-  for (let k = 0; k <= 2; k++) p.push(P('props', at(paint(box(sd, sh, 0.022), GREIGE, 0x9c958a), sx0 + sd / 2, sy0 + sh / 2, sz0 - k * sw / 2)));
+  for (let k = 0; k <= 2; k++) p.push(P('props', at(paint(box(sd - 0.008, sh - 0.01, 0.022), GREIGE, 0x9c958a), sx0 + sd / 2 - 0.004, sy0 + sh / 2, sz0 - k * sw / 2)));
   p.push(P('props', at(paint(rbox(0.16, 0.06, 0.2, 0.02), 0xf4f4f0), sx0 + 0.14, sy0 + sh / 3 + 0.04, sz0 - sw / 4)));          // 두루마리 휴지 묶음
   p.push(P('props', at(paint(rbox(0.12, 0.16, 0.08, 0.02), 0xe8a0b0, 0xc07888), sx0 + 0.12, sy0 + 2 * sh / 3 + 0.09, sz0 - 3 * sw / 4)));   // 누가 두고 간 화장품 파우치
 

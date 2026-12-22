@@ -57,9 +57,18 @@ export function inst(rm: Rm, parts: P.Part[], xfs: Xf[], cast = false): void {
 /** (fx,fz) 쪽을 보게 하는 Y 회전. 우리 가구의 '앞'은 부품 좌표의 -x 쪽 */
 export const face = (fx: number, fz: number): number => Math.atan2(fz, -fx);
 
+/** 남쪽 바깥 창 자리(floor.ts '교실 바깥 창'과 같은 식): 가운데 x 들과 폭 */
+export function southWindows(r: RoomLayout): { xs: number[]; ww: number } {
+  const w = r.rect.x1 - r.rect.x0;
+  if (w >= 8) return { xs: [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f), ww: 2.5 };
+  const n = Math.max(1, Math.floor(w / 3.2));
+  return { xs: Array.from({ length: n }, (_, i) => r.rect.x0 + (w * (i + 0.5)) / n), ww: Math.min(2.5, w / n - 0.9) };
+}
+
 /** 천장 조명 줄(꺼짐) + 스위치를 켜면 보이는 발광 막대 + 실내등 점광 후보. ceilH = 방 바닥에서 천장까지 */
 export function lights(rm: Rm, nx: number, nz: number, ceilH: number, spots = 1): void {
   const { ctx } = rm;
+  ctx.lampGrid.set(rm.r.id, [nx, nz]);   // roomLife 가 형광등 사이에 에어컨을 놓는다
   const tubes: THREE.BufferGeometry[] = [];
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = rm.x0 + (rm.w * (i + 0.5)) / nx, z = rm.z0 + (rm.d * (j + 0.5)) / nz;

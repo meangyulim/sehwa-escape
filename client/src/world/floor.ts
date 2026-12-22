@@ -15,6 +15,7 @@ import type { Chunk, FloorCtx, StateSetter } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR, CEIL_SHAFT, CEIL_MEZZ, DOOR_H, WIN_S, IWIN, NW } from './dims';
 import { buildClassroom, buildGenericRoom, buildWc, BOARD_DZ } from './rooms';
 import { buildDecoratedRoom, buildHoldRoom, buildSpecialRoom } from './special';
+import { roomLife } from './roomLife';
 import { buildShaft, makeStairInfo } from './stairs';
 import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
@@ -111,7 +112,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   const ctx: FloorCtx = {
     art, M, floor, FY, Y: (h) => FY + h, chunks, chunkAt, group,
     extraWalls: [], boxes: [], blobs: [], setters: new Map<string, StateSetter>(),
-    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampSpots: [], puzzleSpots: new Map(), padlocks: new Map(), clueBoards: new Map(), warmSpill: null, signs: [],
+    moonWindows: [], spill: [], northWin: [], exitGlows: [], lightMeshes: new Map(), lampGrid: new Map(), lampSpots: [], puzzleSpots: new Map(), padlocks: new Map(), clueBoards: new Map(), warmSpill: null, signs: [],
     stairGlow: [], faucetSpots: new Map(), doorLeaves: [], blindWins: new Map(), holes: new Map(),
     addHole(z, x0, x1, y0, y1, bleed) { const k = zKey(z); const l = this.holes.get(k) ?? []; l.push({ x0, x1, y0, y1, ...(bleed ? { bleed } : {}) }); this.holes.set(k, l); },
     stairs: [],
@@ -168,6 +169,8 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     else if (buildDecoratedRoom(ctx, ch, r)) { /* 방 id 전용 꾸밈(T3-46) */ }
     else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
     else yield* buildSpecialRoom(ctx, ch, r);
+    yield;
+    yield* roomLife(ctx, ch, r);   // T5-84: 에어컨·블라인드·걸레받이와 방별 빈자리 채우기
   }
   const mezz: MezzBuild[] = [];
   for (const r of ctx.mezzRooms) { yield; mezz.push(buildMezzRoom(ctx, r)); }
@@ -201,7 +204,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
       ch.batch.add('props', at(paint(rbox(T + 0.04, 0.08, 1.08, 0.01), PAL.frame), x, Y(DOOR_H) + 0.04, z));
       if (gap) {
         const H = hOf(ceilAt(x - 0.4, z), ceilAt(x + 0.4, z));
-        if (H - DOOR_H > 0.02) ch.batch.add('wall', at(box(T, H - DOOR_H, WORLD.DOOR_W), x, Y((DOOR_H + H) / 2), z));
+        if (H - DOOR_H > 0.02) ch.batch.add('wall', at(box(T, H - DOOR_H - 0.006, WORLD.DOOR_W), x, Y((DOOR_H + 0.006 + H) / 2), z));
       }
       ctx.doorLeaves.push({ id, x: x + inX * (T / 2 + 0.03), z, slide: inX > 0 ? -0.92 : 0.92, ry: inX > 0 ? Math.PI / 2 : -Math.PI / 2, ...(style ? { style } : {}) });
     };
@@ -229,7 +232,12 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   for (const c of chunks) {
     yield;
     const w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2;
-    c.batch.add(isDressedFloor(ctx) ? 'floorCorr2' : 'floorCorr', at(box(w, 0.1, 3 + T), cx, FY - 0.05, 0));   // 2~4층: 회갈색 윤 타일(T5-17·T5-36)
+    // 복도 바닥: 복도를 가로지르는 방(음악실·매점·행정실)이 있는 구간은 비우고, 방 문턱은 벽 가운데에서 만난다 — 같은 높이로 겹치면 두 바닥이 다퉈 우글거린다(T5-84)
+    const fk = isDressedFloor(ctx) ? 'floorCorr2' : 'floorCorr';   // 2~4층: 회갈색 윤 타일(T5-17·T5-36)
+    for (const [a, b] of subtractIv([[c.x0, c.x1]], mergeIntervals(floor.rooms.filter((r) => r.dy === undefined && r.rect.z0 < 1 && r.rect.z1 > -1).map((r) => [r.rect.x0, r.rect.x1] as Iv)))) {
+      c.batch.add(fk, at(box(b - a, 0.1, 3), (a + b) / 2, FY - 0.05, 0));
+      for (const s of [-1, 1]) for (const [p, q] of subtractIv([[a, b]], mergeIntervals(floor.rooms.filter((r) => r.dy === undefined && r.type !== 'wc' && Math.abs((s > 0 ? r.rect.z0 : r.rect.z1) - s * 1.5) < EPS).map((r) => [r.rect.x0, r.rect.x1] as Iv).concat(s < 0 ? floor.stairs.map((q) => [q.x0, q.x1] as Iv) : [])))) c.batch.add(fk, at(box(q - p, 0.1, T / 2), (p + q) / 2, FY - 0.05, s * (1.5 + T / 4)));
+    }
     c.batch.add('ceiling', at(box(w, 0.12, 3), cx, Y(CEIL_CORR) + 0.06, 0));
     for (let x = 2 + Math.ceil((c.x0 - 2) / 3.2) * 3.2; x < c.x1; x += 3.2) if (x > 1 && x < ext - 1) P.place(c.batch, P.fluorescent(1.25), x, Y(CEIL_CORR), 0);
   }
@@ -289,7 +297,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
       const di = r.doors.indexOf(d), id = `${r.id}-door${di + 1}`, z = wallZ + side * (T / 2 + 0.03);
       // T5-21: 중앙교무실 입구 = 가운데 두 칸이 좌우로 갈라지는 자동 미닫이(두 짝이 한 문 사물). 문 구멍·충돌·상태는 그대로
       if (entry && entry.idx === di) { for (const l of entryLeaves(d.pos.x)) ctx.doorLeaves.push({ id, z, style: 'entry', ...l }); return; }
-      const style = office2F ? 'office' as const : undefined;
+      const style = /^2f-lounge-/.test(r.id) ? 'lounge' as const : office2F ? 'office' as const : undefined;   // 휴게실은 문 유리도 가린다(12/23 선생님)
       ctx.doorLeaves.push({ id, x: d.pos.x, z, slide: (idx % 2 === 0 ? 1 : -1) * 0.92, ...(style ? { style } : {}) });
     });
     if (entry) {
@@ -448,7 +456,8 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     const out: [number, number, number, number][] = [];
     for (const h of ctx.holes.get(zKey(z)) ?? []) {
       const o = [Math.max(a, h.x0), Math.min(bnd, h.x1)] as const;
-      if (o[1] - o[0] > EPS) out.push([o[0] - a - (h.bleed && o[0] - a < EPS ? 0.03 : 0), o[1] - a + (h.bleed && bnd - o[1] < EPS ? 0.03 : 0), h.y0, h.y1]);
+      // 구멍을 창틀보다 6mm 크게: 창틀·창턱이 벽 구멍 안쪽 면과 같은 자리에 겹쳐 깜박이던 것(T5-84)
+      if (o[1] - o[0] > EPS) out.push([o[0] - a - (h.bleed && o[0] - a < EPS ? 0.03 : 0.006), o[1] - a + (h.bleed && bnd - o[1] < EPS ? 0.03 : 0.006), h.y0 > 0.01 ? h.y0 - 0.006 : h.y0, h.y1 + 0.006]);
     }
     return out;
   };
@@ -492,8 +501,8 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
       // 반층 방 문 구멍: 층참 높이(+dy)부터 뚫려 있다 — 그 아래는 막고, 문 위 보도 그만큼 올린다
       const mz = ctx.mezzRooms.find((q) => Math.abs(q.rect.z1 - z) < 0.02 && q.doors.some((d) => d.pos.x >= g0 - EPS && d.pos.x <= g1 + EPS));
       const sill = mz?.dy ?? 0;
-      const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4)), top = (g1 - g0 > 1.5 ? 2.3 : DOOR_H) + sill;
-      if (sill > 0) chunkAt(mid).batch.add('wall', at(box(g1 - g0, sill, T), mid, FY + sill / 2, z));
+      const H = hOf(ceilAt(mid, z - 0.4), ceilAt(mid, z + 0.4)), top = (g1 - g0 > 1.5 ? 2.3 : DOOR_H) + sill + 0.006;   // 문틀 윗면과 6mm 어긋나게(T5-84)
+      if (sill > 0) chunkAt(mid).batch.add('wall', at(box(g1 - g0, sill - 0.01, T), mid, FY + (sill - 0.01) / 2, z));
       if (H - top > 0.02) chunkAt(mid).batch.add('wall', at(box(g1 - g0, H - top, T), mid, FY + (top + H) / 2, z));
     }
   }

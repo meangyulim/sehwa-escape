@@ -280,9 +280,9 @@ export function paperCutter(): P.Part[] {
 export function binderCabinet(w = 1.5, seed = 0): P.Part[] {
   const H = 1.9, G = 0x9aa0a6, GD = 0x7c8288, cols = [0x3a5a8a, 0x8a3a3a, 0x3a7a5a, 0xc9a24a, 0x5a4a7a, 0xd8d4c8];
   const b = new BookBuf(seed * 7 + 3), p: P.Part[] = [
-    bx(0.02, H, w, GD, 0.19, H / 2, 0),
+    bx(0.02, H - 0.01, w - 0.01, GD, 0.186, H / 2, 0),   // 판끼리 같은 면에 겹치면 깜박인다(T5-84): 뒤판·윗판을 옆판보다 조금 작게
     bx(0.4, H, 0.03, G, 0, H / 2, -w / 2 + 0.015, GD), bx(0.4, H, 0.03, G, 0, H / 2, w / 2 - 0.015, GD),
-    bx(0.4, 0.03, w, G, 0, H - 0.015, 0),
+    bx(0.408, 0.03, w + 0.008, G, 0, H - 0.01, 0),
   ];
   for (let r = 0; r < 4; r++) {
     const y0 = 0.04 + r * 0.45;
@@ -297,9 +297,9 @@ export function binderCabinet(w = 1.5, seed = 0): P.Part[] {
 export function reagentCabinet(w = 1.3): P.Part[] {
   const H = 1.9, C = 0xdcdedb, CD = 0xb9bcb8;
   const p: P.Part[] = [
-    bx(0.02, H, w, CD, 0.19, H / 2, 0),
+    bx(0.02, H - 0.01, w - 0.01, CD, 0.186, H / 2, 0),
     bx(0.4, H, 0.03, C, 0, H / 2, -w / 2 + 0.015, CD), bx(0.4, H, 0.03, C, 0, H / 2, w / 2 - 0.015, CD),
-    bx(0.4, 0.04, w, C, 0, H - 0.02, 0), bx(0.4, 0.04, w, C, 0, 0.02, 0),
+    bx(0.408, 0.04, w + 0.008, C, 0, H - 0.015, 0), bx(0.392, 0.04, w - 0.01, C, 0, 0.02, 0),
     bx(0.01, 0.62, w - 0.06, C, -0.2, 0.34, 0, CD),                                          // 아래 문
     bx(0.012, 0.04, 0.012, 0x6b7078, -0.21, 0.5, w * 0.42), bx(0.012, 0.04, 0.012, 0x6b7078, -0.21, 0.5, -w * 0.42),
     part('glass', at(box(0.012, 1.18, w - 0.08), -0.2, 1.3, 0)),                             // 위 유리문
@@ -694,7 +694,7 @@ export function studyCarrel(): P.Part[] {
     bx(0.55, 0.03, 0.95, 0xd9c9a8, 0, 0.72, 0, 0xb8a888),
     bx(0.5, 0.7, 0.03, 0x8c8f94, 0, 0.35, -0.46), bx(0.5, 0.7, 0.03, 0x8c8f94, 0, 0.35, 0.46),
     bx(0.03, 0.42, 0.95, FAB, -0.26, 0.93, 0, 0x5f6c7b),
-    bx(0.5, 0.3, 0.025, FAB, 0, 0.88, -0.47), bx(0.5, 0.3, 0.025, FAB, 0, 0.88, 0.47),
+    bx(0.5, 0.3, 0.025, FAB, 0, 0.88, -0.466), bx(0.5, 0.3, 0.025, FAB, 0, 0.88, 0.466),
   ];
 }
 
@@ -749,7 +749,7 @@ export function banner(col: number): P.Part[] {
 export function trophyShelf(w = 1.6): P.Part[] {
   const p: P.Part[] = [
     bx(0.4, 1.8, 0.04, 0x8a6a4a, 0, 0.9, -w / 2 + 0.02), bx(0.4, 1.8, 0.04, 0x8a6a4a, 0, 0.9, w / 2 - 0.02),
-    bx(0.02, 1.8, w, 0x6e5238, 0.19, 0.9, 0), bx(0.4, 0.04, w, 0x8a6a4a, 0, 1.78, 0), bx(0.4, 0.5, w, 0x7a5c3a, 0, 0.25, 0),
+    bx(0.02, 1.79, w - 0.01, 0x6e5238, 0.186, 0.9, 0), bx(0.41, 0.04, w + 0.01, 0x8a6a4a, 0, 1.785, 0), bx(0.394, 0.5, w - 0.02, 0x7a5c3a, 0, 0.25, 0),
     part('glass', at(box(0.01, 1.2, w - 0.08), -0.2, 1.15, 0)),
   ];
   for (let t = 0; t < 3; t++) {

@@ -1,5 +1,6 @@
 // 특별실 꾸미기(SPACES 문서 대로): 교무실·실험실·음악실·도서관·컴퓨터실·방송실·매점·시청각실·자습실·에듀테크실·미술실·보건실·휴게실·창고·현관.
 // 교실·화장실·이름 없는 방은 rooms.ts. 모든 모양은 art 의 박스·원기둥 조합(새 화풍 없음), 반복 가구는 InstancedMesh(furn.inst).
+import { buildMusicRoom } from './musicRoom';
 import * as THREE from 'three';
 import { PAL } from '../art/palette';
 import { box, rbox, cyl, sphere, paint, at, textTexture, holedWall } from '../art/geo';
@@ -8,7 +9,7 @@ import type { RoomLayout } from '@sehwa/shared/types';
 import { WORLD } from '@sehwa/shared/constants';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
-import { blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, clueLamp, clueBoard, spot, makeRm, type Rm, type Xf } from './furn';
+import { southWindows, blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, clueLamp, clueBoard, spot, makeRm, type Rm, type Xf } from './furn';
 import { partitionGeom } from './partition';
 import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
@@ -20,9 +21,9 @@ import {
   leafyPlant, megaphone, paintCan, pennants, SANS, snackBox, headphones, heightScale, kickStool, labGlass, libraryShelf, medicineCabinet, newsDesk, partsOf, Pics, pleatCurtain, sinkCounter, softbox, stillLife, tripodCamera, wasteBox, wheelchair,
 } from './roomKit';
 import {
-  a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, microwave, miniFridge, mugTray,
+  a4Tower, anatomyModel, attendanceRack, binderCabinet, boxStack, paperBundle, coatStand, confTable, copier, doorLockSign, emotionPoster, keyHooks, miniFridge, mugTray,
   paperCutter, plasterBust, reagentCabinet, roundTableSet, safeBox, waterPurifier, wallTV, whiteboard, circuitDemo,
-  balloonBag, dialNote, dropperSign, pianoKeyTag, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
+  balloonBag, dialNote, dropperSign, coffeeMachine, cupTower, rolledBanners, simpleChair, tissueAndCups,
 } from './kit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
@@ -79,12 +80,6 @@ function buildOffice(rm: Rm): void {
 
 // ───────────── 신식 사무실 마감(T3-43, SPACES office '실제 모습'): 크림 콤비 블라인드 · 흰 벽 · 걸레받이 ─────────────
 /** 남쪽 바깥 창 자리 — floor.ts (2) 교실 바깥 창과 같은 계산(방 폭 8m 이상이면 3개 2.5m, 아니면 폭에 맞게) */
-function southWindows(r: RoomLayout): { xs: number[]; ww: number } {
-  const w = r.rect.x1 - r.rect.x0;
-  if (w >= 8) return { xs: [0.17, 0.5, 0.83].map((f) => r.rect.x0 + w * f), ww: 2.5 };
-  const n = Math.max(1, Math.floor(w / 3.2));
-  return { xs: Array.from({ length: n }, (_, i) => r.rect.x0 + (w * (i + 0.5)) / n), ww: Math.min(2.5, w / n - 0.9) };
-}
 /** 크림 콤비(줄무늬) 블라인드: 원점 = 윗 케이스 위 가운데, 아래로 drop 만큼 내려온다. 불투명 띠 6cm + 비치는 띠(시트지 한 장), +z = 창 쪽 */
 function combiBlind(w: number, drop: number): P.Part[] {
   const p: P.Part[] = [pp(at(box(w + 0.06, 0.08, 0.08), 0, -0.04, 0), 0xeee9de)];
@@ -269,7 +264,7 @@ function armchair(col: number, cush: number, w = 0.86): P.Part[] {
   ];
 }
 /** 낮은 탁자(길이 = z): 나무 틀 + 유리 상판 느낌 띠, 위에 찻잔 쟁반 */
-function lowTable(len: number, dep: number, col: number, colD: number, tea = true): P.Part[] {
+export function lowTable(len: number, dep: number, col: number, colD: number, tea = true): P.Part[] {
   const p: P.Part[] = [
     at0(pp(rbox(dep, 0.05, len, 0.015), col, colD), 0, 0.4, 0),
     at0(pp(rbox(dep - 0.12, 0.3, len - 0.14, 0.01), colD), 0, 0.2, 0),
@@ -490,7 +485,7 @@ function buildVice(rm: Rm): void {
 const SOFA = { seat: 0.42, depth: 0.74, back: 0.18, arm: 0.13 } as const;
 
 /** 2인 소파(앞 = -x, 길이 = z). 원점 = 좌석 가운데 바닥 */
-function sofa(len: number, col: number, cush: number): P.Part[] {
+export function sofa(len: number, col: number, cush: number): P.Part[] {
   const d = SOFA.depth, inner = len - 2 * SOFA.arm;
   const p: P.Part[] = [
     at0(pp(rbox(d, 0.26, len, 0.03), col, dark(col)), 0, 0.13, 0),                                       // 받침
@@ -653,90 +648,12 @@ function buildLab(rm: Rm): void {
     clueBoard(rm, 'p-b1-circuit', 'circuit', 1.62, rm.x0 + 0.034, 1.56, bz0, Math.PI / 2);
     spot(rm, `p-b1-circuit|${rm.r.id}|clue`, rm.x0 + 0.7, bz0, 2.6, [rm.x0 + 0.034, 2.02, bz0]);
   } else if (id.includes('bio')) {
-    for (const x of cols) for (const z of rows) {
-      blk(rm, 0.1, 0.28, 0.1, x - 0.1, 0.95, z + 0.3, 0x2a2e35); blk(rm, 0.12, 0.04, 0.16, x - 0.1, 0.95, z + 0.3, 0x2a2e35);   // 현미경 6대
-    }
+    // 현미경·배양 접시는 roomLife.labLife (T5-84)
     const hx = rm.cx, hz = rm.sgn > 0 ? rm.z1 - 0.55 : rm.z0 + 0.55;                                                    // 인체 모형: 문에서 보이는 가운데 통로 끝(T3-46b)
     P.place(rm.b, anatomyModel(), hx, rm.base, hz, face(0, -rm.sgn));
     solid(rm, hx, hz, 0.6, 0.6, 1.9);
   }
   lights(rm, Math.max(2, Math.floor(rm.w / 3)), 3, CEIL_CLASS, 2);
-}
-
-// ───────────── 음악실 ─────────────
-function buildMusic(rm: Rm): void {
-  const bz = rm.sgn > 0 ? rm.cz + 0.3 : rm.cz;
-  // 방음 패널(서·북쪽 벽): 나무 슬랫 + 하늘색 사각 무늬
-  for (let k = 0; k < Math.floor(rm.d / 1.2); k++) {
-    const z = rm.z0 + 0.6 + k * 1.2;
-    sq(rm, 0.05, 2.2, 1.1, rm.x0 + 0.03, 0.3, z, 0xb9895a);
-    sq(rm, 0.06, 0.4, 0.4, rm.x0 + 0.06, 0.9 + (k % 3) * 0.5, z, k % 2 ? 0x9fd0e8 : 0x7fb4d4);
-  }
-  // 그랜드피아노(퍼즐 대상): 검은 몸통 + 열린 뚜껑 + 다리 3 + 건반 + 의자
-  const px = rm.x0 + 3.4, pz = bz;
-  spot(rm, `p-4f-piano|${rm.r.id}`, px - 0.6, pz, 2.7, [px - 0.75, 0.95, pz]);
-  clueLamp(rm, 'p-4f-piano', px, 1.9, pz, 0.5, 3);   // T5-46
-  blk(rm, 1.4, 0.2, 2.1, px, 0.72, pz, 0x2c2f37, 0x15171a, 0, 'lacquer');   // T5-2a: 칠 재질 + 한 단 밝은 검정(순흑은 형태가 안 읽힌다)
-  rm.b.add('props', at(paint(box(1.3, 0.012, 2.0), 0x8a6a48), px, rm.base + 0.925, pz));   // 열린 몸통 안 나무 향판(밝은 면 하나로 '열린 그랜드피아노'가 읽힌다)
-  for (let k = 0; k < 7; k++) rm.b.add('metal', at(box(1.1, 0.004, 0.006), px + 0.05, rm.base + 0.935, pz - 0.6 + k * 0.2));   // 현
-  // 열린 뚜껑: 오른쪽(+x) 긴 변 경첩에서 43도로 들려 올라가고 지지대가 몸통 위에서 받친다(T3-37: 허공에 뜨지 않게)
-  const lidA = 0.75, lidL = 1.4, hx = px + 0.7, hy = rm.base + 0.92;
-  rm.b.add('lacquer', at(paint(box(lidL, 0.03, 1.9), 0x30343c, 0x1e2127), hx - (lidL / 2) * Math.cos(lidA), hy + (lidL / 2) * Math.sin(lidA) + 0.015, pz, 0, 0, -lidA));
-  // 뚜껑 윗면을 따라 긴 달빛 반사 띠(한 가지, T3-46d): 뚜껑과 같이 기울어진 얇은 발광 띠 둘
-  for (const [zo, len, wd] of [[-0.42, 1.25, 0.09], [0.3, 1.1, 0.05], [-0.93, 1.3, 0.02]] as const) {   // 띠 폭 키움 + 북쪽(문 쪽) 긴 모서리 세 번째 띠(T3-65 ③)
-    const ca = Math.cos(lidA), sa = Math.sin(lidA);
-    rm.b.add('moonGlow', at(box(len, 0.004, wd), hx - (lidL / 2) * ca + 0.017 * sa, hy + (lidL / 2) * sa + 0.015 + 0.017 * ca, pz + zo, 0, 0, -lidA));
-  }
-  // 몸통 옆면 광택(T5-2a r3): 문 쪽 시점에서는 몸통 옆면이 화면을 차지한다 → 네 면 윗모서리 가는 반사 선 + 가운데 넓고 옅은 반사 띠
-  for (const [w, d, ox, oz] of [[1.42, 0.004, 0, -1.052], [1.42, 0.004, 0, 1.052], [0.004, 2.12, -0.702, 0], [0.004, 2.12, 0.702, 0]] as const) {
-    rm.b.add('lidSheen', at(box(w, 0.01, d), px + ox, rm.base + 0.905, pz + oz));
-    rm.b.add('lidSheen', at(box(w * 0.82 || 0.004, 0.022, d * 0.82 || 0.004), px + ox * 1.001, rm.base + 0.79, pz + oz * 1.001));
-  }
-  // 뚜껑 안쪽 면(문 쪽 시점에서 보이는 면)에 비친 창의 달빛(T5-2a r3: 문에서는 뚜껑 윗면이 안 보여 가장자리 한 줄만 읽혔다).
-  // 넓고 옅은 띠 하나 + 가는 띠 하나, 뚜껑 끝으로 갈수록 끊기게 길이를 다르게
-  for (const [zo, len, wd, off] of [[-0.15, 1.15, 0.22, 0.0], [0.42, 0.9, 0.04, 0.12], [-0.62, 0.7, 0.025, 0.25]] as const) {
-    const ca = Math.cos(lidA), sa = Math.sin(lidA), c = lidL / 2 - off / 2;
-    rm.b.add('lidSheen', at(box(len, 0.003, wd), hx - c * ca - 0.017 * sa, hy + c * sa + 0.015 - 0.017 * ca, pz + zo, 0, 0, -lidA));
-  }
-  rm.b.add('props', at(paint(box(0.03, 0.62, 0.03), 0x3a3f47), px - 0.05, hy + 0.31, pz));
-  rm.b.add('props', at(paint(box(0.05, 0.05, 1.9), 0x2a2d33), hx, hy + 0.02, pz));
-  for (const [dx, dz] of [[-0.55, -0.9], [-0.55, 0.9], [0.5, 0]] as const) rm.b.add('lacquer', at(paint(cyl(0.04, 0.03, 0.72, 6), 0x2c2f37, 0x15171a), px + dx, rm.base + 0.36, pz + dz));
-  sq(rm, 0.22, 0.03, 1.1, px - 0.8, 0.75, pz, 0xf4f1e8);
-  for (let k = 0; k < 9; k++) sq(rm, 0.1, 0.03, 0.04, px - 0.84, 0.78, pz - 0.5 + k * 0.12, 0x15171a);
-  blk(rm, 0.4, 0.06, 0.8, px - 1.4, 0.45, pz, 0x15171a);
-  put(rm, pianoKeyTag(), px - 0.705, pz + 0.55, 0, 0.86);   // T5-63: 학생회 메모와 같은 건반 띠 종이(앞판, 건반 위)
-  for (const oz of [-0.34, 0.34]) for (const ox of [-0.14, 0.14]) rm.b.add('props', at(paint(cyl(0.025, 0.025, 0.45, 6), 0x15171a), px - 1.4 + ox, rm.base + 0.225, pz + oz));   // 의자 다리(T3-65: 허공에 뜨지 않게)
-  solid(rm, px, pz, 1.6, 2.2, 1.0);
-  // 업라이트 피아노(벽)
-  const uz = rm.sgn > 0 ? rm.z0 + 1.6 : rm.z1 - 1.6;
-  blk(rm, 0.6, 1.3, 1.6, rm.x0 + 0.5, 0, uz, 0x2a2018, 0x1a140e); solid(rm, rm.x0 + 0.5, uz, 0.6, 1.6, 1.3);
-  // 드럼 세트
-  const dx = rm.x1 - 2.0, dz = rm.sgn > 0 ? rm.z1 - 1.6 : rm.z0 + 1.6;
-  rm.b.add('props', at(paint(cyl(0.3, 0.3, 0.3, 14), 0xc4452f), dx, rm.base + 0.3, dz, 0, 0, Math.PI / 2));
-  for (const [ox, oz, r] of [[-0.1, -0.5, 0.17], [-0.1, 0.5, 0.17], [0.4, -0.2, 0.2], [0.4, 0.3, 0.22]] as const) {
-    rm.b.add('props', at(paint(cyl(r, r, 0.14, 12), 0xe8e4d8), dx + ox, rm.base + 0.8, dz + oz));
-    rm.b.add('metal', at(cyl(0.012, 0.012, 0.8, 5), dx + ox, rm.base + 0.4, dz + oz));   // 바닥까지 닿는 스탠드(T3-65)
-  }
-  for (const oz of [-0.9, 0.9]) {
-    rm.b.add('props', at(paint(cyl(0.2, 0.2, 0.01, 14), 0xd9b14a), dx - 0.3, rm.base + 1.3, dz + oz, 0, 0.2));
-    rm.b.add('metal', at(cyl(0.012, 0.012, 1.3, 5), dx - 0.3, rm.base + 0.65, dz + oz));
-  }
-  blk(rm, 0.4, 0.05, 0.4, dx + 0.9, 0.42, dz, 0x2a2e35);
-  rm.b.add('metal', at(cyl(0.02, 0.02, 0.42, 6), dx + 0.9, rm.base + 0.21, dz));   // 드럼 의자 기둥(T3-65)
-  rm.b.add('metal', at(cyl(0.18, 0.18, 0.02, 8), dx + 0.9, rm.base + 0.01, dz));
-  solid(rm, dx, dz, 2.0, 2.2, 1.0);
-  // 접이식 의자(활 모양 3줄) + 보면대
-  const chairs: { x: number; y: number; z: number; ry?: number }[] = [], stands: { x: number; y: number; z: number; ry?: number }[] = [];
-  for (let row = 0; row < 3; row++) for (let k = 0; k < 7; k++) {
-    const a = -0.9 + (k / 6) * 1.8, R = 3.4 + row * 1.0;
-    const x = rm.cx + 1.2 - Math.cos(a) * R * 0.6 + R * 0.6 - 0.2, z = bz + Math.sin(a) * R * 0.75;
-    if (z < rm.z0 + 0.6 || z > rm.z1 - 0.6 || x > rm.x1 - 0.6 || x < rm.x0 + 1) continue;
-    chairs.push({ x, y: rm.base, z, ry: face(-1, 0) });
-    if (row === 1) stands.push({ x: x - 0.7, y: rm.base, z, ry: face(1, 0) });
-  }
-  inst(rm, [at0(pp(rbox(0.4, 0.03, 0.4, 0.01), 0x2a2e35), 0, 0.45, 0), at0(pp(rbox(0.03, 0.4, 0.38, 0.01), 0x2a2e35), 0.18, 0.66, 0), at0(pp(cyl(0.01, 0.01, 0.44, 5), 0x8a9098), 0.15, 0.22, 0.17), at0(pp(cyl(0.01, 0.01, 0.44, 5), 0x8a9098), 0.15, 0.22, -0.17)], chairs);
-  inst(rm, [at0(pp(cyl(0.012, 0.012, 1.1, 5), 0x2a2e35), 0, 0.55, 0), at0(pp(box(0.02, 0.28, 0.46), 0x2a2e35), 0, 1.15, 0), at0(pp(box(0.006, 0.26, 0.19), 0xeeeadf, 0xd8d2c2), 0.014, 1.16, -0.1), at0(pp(box(0.006, 0.25, 0.19), 0xe6e1d4, 0xcfc8b6), 0.016, 1.155, 0.11)], stands);   // 펼친 악보 두 장(T5-2a: 흰 종이가 달빛을 받아 어두운 보면대 줄이 읽힌다)
-  lights(rm, Math.max(2, Math.floor(rm.w / 3.5)), 2, CEIL_CLASS, 2);
 }
 
 // ───────────── 도서관 ─────────────
@@ -827,7 +744,9 @@ function buildComputer(rm: Rm): void {
     at0(pp(box(0.03, 0.3, 0.5), 0x15181c), 0, MON_Y, 0),
     at0(pp(box(0.03, MON_Y - 0.15 + 0.03, 0.06), 0x2a2e35), -0.03, 0.02 + (MON_Y - 0.15 + 0.01) / 2, 0),
     at0(pp(box(0.16, 0.014, 0.2), 0x2a2e35), -0.03, 0.027, 0),
-    at0(pp(box(0.16, 0.012, 0.42), 0xe8e6e0), 0.28, 0.026, 0),
+    at0(pp(rbox(0.15, 0.014, 0.4, 0.004), 0xe8e6e0, 0xc4c1b8), 0.28, 0.026, -0.03), at0(pp(box(0.11, 0.002, 0.36), 0x9a9c9e), 0.28, 0.0342, -0.03),
+    at0(pp(rbox(0.19, 0.003, 0.17, 0.001), 0x3a4a5e), 0.28, 0.0215, 0.29), at0(pp(rbox(0.095, 0.026, 0.055, 0.012, 2), 0x2f343b), 0.28, 0.034, 0.29),   // 마우스 + 받침(T5-84)
+    at0(pp(rbox(0.4, 0.4, 0.18, 0.01), 0x2a2e35, 0x1a1d22), 0.0, -0.5, 0.33), at0(pp(box(0.004, 0.3, 0.12), 0x4a5058), 0.202, -0.5, 0.33),   // 책상 밑 본체
   ], monitors);
   inst(rm, meshChair(0x3a3f47), chairs);
   P.place(rm.b, P.blackboard(), rm.x0, rm.base, rm.cz);
@@ -907,7 +826,10 @@ function buildAv(rm: Rm): void {
     if (z > rm.z1 - 0.5 || z < rm.z0 + 0.5) continue;
     seats.push({ x: rm.x0 + 3.4 + r * 1.0, y: rm.base, z, ry: face(-1, 0) });
   }
-  inst(rm, [at0(pp(rbox(0.46, 0.08, 0.5, 0.02), 0xa8283a, 0x7a1c2a), 0, 0.46, 0), at0(pp(rbox(0.06, 0.62, 0.5, 0.02), 0xa8283a, 0x7a1c2a), 0.2, 0.78, 0), at0(pp(box(0.04, 0.46, 0.04), 0x2a2e35), 0, 0.23, 0)], seats);
+  // 극장 의자(T5-84): 도톰한 등받이·방석 + 나무 팔걸이 + 가운데 기둥
+  const R = 0xb02c40, RD = 0x741a28, seat: P.Part[] = [at0(pp(rbox(0.44, 0.13, 0.48, 0.045, 2), R, RD), -0.02, 0.44, 0), at0r(pp(rbox(0.13, 0.66, 0.5, 0.05, 2), R, RD), 0.21, 0.8, 0, 0, 0, -0.1), at0r(pp(rbox(0.05, 0.42, 0.36, 0.02, 2), 0xc23a4e, R), 0.135, 0.8, 0, 0, 0, -0.1), at0(pp(rbox(0.09, 0.4, 0.1, 0.02), 0x3a3d45, 0x23252b), 0.02, 0.2, 0), at0(pp(rbox(0.3, 0.025, 0.2, 0.01), 0x2a2d33), 0.02, 0.013, 0)];
+  for (const s of [-1, 1]) seat.push(at0(pp(rbox(0.4, 0.045, 0.06, 0.015), 0xa8784c, 0x7a5434), -0.02, 0.655, s * 0.275), at0(pp(rbox(0.36, 0.3, 0.035, 0.01), 0x7e2030, 0x541420), 0.0, 0.5, s * 0.275));
+  inst(rm, seat, seats);
   for (let r = 0; r < rows; r += 2) solid(rm, rm.x0 + 3.4 + r * 1.0 + 0.5, rm.cz, 1.5, 6.4, 0.8);
   // 교탁(왼쪽 = 복도 쪽 앞)
   const pz = rm.sgn > 0 ? rm.z0 + 1.0 : rm.z1 - 1.0;
@@ -1053,7 +975,7 @@ function buildEdutech(rm: Rm): void {
   inst(rm, tab(), tx); inst(rm, meshChair(0x2a2e35), cx);
   // 트랙 조명 · 원형 무드등(주황 링) · 노트북 충전함 · 화분
   for (let k = 0; k < 3; k++) sq(rm, rm.w - 2, 0.04, 0.05, rm.cx, CEIL_CLASS - 0.1, rm.z0 + (rm.d * (k + 0.5)) / 3, 0x15171a);
-  for (let k = 0; k < 4; k++) rm.b.add('warmGlow', at(new THREE.TorusGeometry(0.2, 0.025, 6, 20).rotateY(Math.PI / 2), rm.x0 + 0.03, rm.base + 1.9, rm.z0 + 1.4 + k * ((rm.d - 2.8) / 3)));
+  for (let k = 0; k < 4; k++) rm.b.add('warmGlow', at(new THREE.TorusGeometry(0.2, 0.025, 6, 20).rotateY(Math.PI / 2), rm.x0 + 0.03, rm.base + 2.38, rm.z0 + 1.4 + k * ((rm.d - 2.8) / 3)));
   blk(rm, 0.5, 1.1, 0.8, rm.x1 - 0.5, 0, rm.z1 - 0.7, 0xf3f3f1, 0xd9d9d6); solid(rm, rm.x1 - 0.5, rm.z1 - 0.7, 0.5, 0.8, 1.1);
   rm.b.add('props', at(paint(cyl(0.2, 0.15, 0.4, 8), 0xb9895a), rm.x1 - 0.5, rm.base + 0.2, rm.z0 + 0.7));
   rm.b.add('props', at(paint(sphere(0.35, 8, 6), 0x3a7a4a), rm.x1 - 0.5, rm.base + 0.8, rm.z0 + 0.7));
@@ -1402,28 +1324,6 @@ function buildInfoRoom(rm: Rm): void {
   solid(rm, tx, tz, 1.5, 1.0, 1.1); blob(rm, tx, tz, 2.2, 1.8);
   put(rm, wallTV(1.6), rm.x0, rm.cz, Math.PI);   // 서쪽 벽 대형 화면(대기 붉은 점)
   lights(rm, 3, 2, CEIL_CLASS, 1);
-}
-
-/** 교직원 휴게실(2f-lounge-m/f): 창 아래 소파(개어 둔 담요)·낮은 탁자·러그, 한쪽 벽에 정수기·전자레인지 올린 장·작은 냉장고, 반대쪽 구석 옷걸이. 여는 좌우 거울, 소파 색만 다르다 */
-function buildLoungeRoom(rm: Rm): void {
-  const male = rm.r.id === '2f-lounge-m', sg = male ? 1 : -1, S = rm.z1, ry = male ? 0 : Math.PI;
-  const wx = (off: number): number => (sg > 0 ? rm.x1 - off : rm.x0 + off);
-  const sofaCol = male ? 0x4e6070 : 0x7a5a64, sofaC = male ? 0x62788a : 0x94707c;
-  sq(rm, 2.6, 0.012, 1.8, rm.cx, 0, S - 1.4, male ? 0x4a5a4e : 0x7a6258); sq(rm, 2.45, 0.014, 1.65, rm.cx, 0, S - 1.4, male ? 0x6a7a6c : 0x9a8070);   // 러그
-  put(rm, sofa(1.9, sofaCol, sofaC), rm.cx, S - 0.45, face(0, -1));
-  solid(rm, rm.cx, S - 0.45, 1.9, 0.78, 0.85);
-  sq(rm, 0.5, 0.07, 0.38, rm.cx - 0.5, 0.41, S - 0.52, male ? 0xc8a878 : 0xa8c0b0); sq(rm, 0.5, 0.012, 0.05, rm.cx - 0.5, 0.48, S - 0.52, male ? 0x8a6a4a : 0x6a8a7a);   // 개어 둔 담요
-  put(rm, lowTable(1.0, 0.55, 0xb08a60, 0x8c6c4a), rm.cx, S - 1.75, Math.PI / 2);
-  solid(rm, rm.cx, S - 1.75, 1.0, 0.55, 0.45); blob(rm, rm.cx, S - 1.2, 2.6, 1.8);
-  // 가전 벽: 정수기(구석) · 낮은 장(전자레인지·포트·머그) · 작은 냉장고
-  put(rm, waterPurifier(), wx(0.24), S - 0.45, ry); solid(rm, wx(0.24), S - 0.45, 0.4, 0.36, 1.0);
-  blk(rm, 0.5, 0.85, 1.3, wx(0.3), 0, S - 1.55, 0xc9b79a, 0x9c8a6c); blk(rm, 0.54, 0.03, 1.34, wx(0.3), 0.85, S - 1.55, 0x6a5a4a);
-  solid(rm, wx(0.3), S - 1.55, 0.55, 1.3, 0.9);
-  put(rm, microwave(), wx(0.3), S - 1.2, ry, 0.88);
-  put(rm, mugTray(), wx(0.3), S - 1.95, ry, 0.88);
-  put(rm, miniFridge(), wx(0.3), S - 2.75, ry); solid(rm, wx(0.3), S - 2.75, 0.55, 0.55, 0.9);
-  put(rm, coatStand(male ? 0x3a4a5a : 0x8a4a5a), sg > 0 ? rm.x0 + 0.45 : rm.x1 - 0.45, 4.7); solid(rm, sg > 0 ? rm.x0 + 0.45 : rm.x1 - 0.45, 4.7, 0.4, 0.4, 1.0);
-  lights(rm, 1, 2, CEIL_CLASS, 1);
 }
 
 /** 교직원 회의실(2f-meeting, 북쪽 줄): 긴 회의 탁자(생수병 줄·자료 묶음) + 회색 사무 의자 8, 북쪽 벽 지우다 만 화이트보드, 동쪽 벽 TV */
@@ -1946,7 +1846,7 @@ function buildTeachData(rm: Rm): void {
 const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
   '2f-teach-data': buildTeachData,
   '3f-blank1': buildLockedBlank, '3f-blank2': buildLockedBlank, '3f-rights': buildRights, '4f-council': buildCouncil, '5f-career': buildCareer,
-  '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': buildLoungeRoom, '2f-lounge-f': buildLoungeRoom, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
+  '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': () => undefined, '2f-lounge-f': () => undefined /* 통째로 roomLife.ts 가 짓는다(T5-84) */, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
   '1f-meeting': buildMeeting1F, '1f-admin': buildAdmin, '1f-counsel': buildCounsel, '1f-print': buildPrint, '1f-sci-prep': buildSciPrep, '1f-data': buildData,
   ...B1_BUILDERS,   // 지하층(T3-46c): roomsB1.ts
 };
@@ -1980,12 +1880,11 @@ export function* buildSpecialRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): Gene
   ROOM_EXTRAS[r.id]?.(rm);
   return true;
 }
-const STEPPED: Partial<Record<RoomLayout['type'], (rm: Rm) => Generator<void, void, void>>> = { library: buildLibrary, art: buildArt, health: buildHealth };
+const STEPPED: Partial<Record<RoomLayout['type'], (rm: Rm) => Generator<void, void, void>>> = { library: buildLibrary, art: buildArt, health: buildHealth, music: buildMusicRoom };
 function buildTypeRoom(rm: Rm, r: RoomLayout): boolean {
   switch (r.type) {
     case 'office': buildOffice(rm); return true;
     case 'lab': buildLab(rm); return true;
-    case 'music': buildMusic(rm); return true;
     case 'computer': buildComputer(rm); return true;
     case 'broadcast': buildBroadcast(rm); return true;
     case 'av': buildAv(rm); return true;
