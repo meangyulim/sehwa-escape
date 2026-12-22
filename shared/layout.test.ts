@@ -190,8 +190,8 @@ describe('glass partition between 교무실 and 교감실 (T3-42)', () => {
   const f2 = layout.floors.find((f) => f.id === '2F')!;
   const main = getRoom(layout, '2f-main-office')!, vice = getRoom(layout, '2f-vice')!;
   const unit = WORLD.L / 10.4;   // 2F 방 폭 합(w) 10.4
-  it('교감실 is a narrow room (about 2/3 of before) with one corridor door, 교무실 took the width; others keep their x', () => {
-    expect(vice.rect.x1 - vice.rect.x0).toBeCloseTo(0.4 * unit, 3);
+  it('교감실 is a small room (3.5 m, T5-81) with one corridor door, 교무실 took the width; others keep their x', () => {
+    expect(vice.rect.x1 - vice.rect.x0).toBeCloseTo(0.28 * unit, 3);
     expect(vice.doors.filter((d) => Math.abs(d.pos.z - WORLD.CORRIDOR_HALF) < 1e-6)).toHaveLength(1);
     expect(main.rect.x1).toBeCloseTo(vice.rect.x0, 6);
     expect(getRoom(layout, '2f-lounge-m')!.rect.x0).toBeCloseTo(7.2 * unit, 3);   // 폭 합이 그대로라 뒤 방 위치는 변하지 않는다
