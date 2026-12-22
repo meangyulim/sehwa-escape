@@ -163,6 +163,7 @@ try {
     await sleep(1500);
     await shot('seat');
     console.log(size, 'seat act label:', await text(page, '.tc-btn.act, .tc-act'));
+    { const left = await page.evaluate(`document.querySelectorAll('.wp-tag.on').length`) as number; if (left) errors.push(`${size} wall tag still on screen while seated`); }   // T5-82
     await page.evaluate(`(() => { var pl = window.__sehwa.player; pl.yaw = Math.PI / 2; pl.pitch = 0; })()`);
     await sleep(500);
     await shot('calendar');

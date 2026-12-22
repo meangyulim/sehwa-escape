@@ -79,7 +79,7 @@ try {
     { id: 'p-1f-indicator', room: '1f-chem', clueRoom: '1f-chem', pitch: -0.08 },
     { id: 'p-b1-circuit', room: 'b1-physics', clueRoom: 'b1-physics', pitch: -0.1 },
     { id: 'p-b1-earth', room: 'b1-earth', pitch: -0.18 },
-    { id: 'p-1f-library', room: '1f-library', pitch: -0.15 },
+    { id: 'p-1f-library', room: '1f-library', clueRoom: '1f-library', pitch: -0.15 },
     { id: 'p-6f-cafe', room: '6f-study', pitch: -0.12 },
   ];
   let n = 1;
@@ -97,6 +97,8 @@ try {
         const p = standAt(R.f, R.r, cs, 1.5, true);
         await place(R.f, p.x, p.z, p.yaw); await sleep(2200); await look(p.yaw, -0.03); await sleep(900);
         row.clue = await hand(); row.clueShot = await shot(`${tag}-a-clue.png`);
+        // the clue is a picture (T5-74): the hand button opens it full size
+        await page.locator('.tc-act').click({ timeout: 3000 }).catch(() => 0); await sleep(1500); row.cluePaper = await shot(`${tag}-a2-card.png`); await closeAll();
       } else row.clue = 'no spot';
     }
     // puzzle prop
