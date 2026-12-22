@@ -1,6 +1,6 @@
 // 월드 모듈의 바깥 계약(CONTRACTS 1절). 다른 모듈은 이 타입만 본다.
 import type * as THREE from 'three';
-import type { FloorId, InteractableDef, ObjState, RoomType, Segment } from '@sehwa/shared/types';
+import type { ClueCard, FloorId, InteractableDef, ObjState, RoomType, Segment } from '@sehwa/shared/types';
 
 /** 월드에 놓인 사물 하나. def 는 shared 의 배치 정보, state 는 지금 화면에 보이는 상태 */
 export interface Interactable {
@@ -9,6 +9,9 @@ export interface Interactable {
   readonly position: THREE.Vector3;
   readonly state: ObjState;
 }
+
+/** 퍼즐·단서 소품 하나. (x, z)에서 r m 안에 서면 손 버튼이 뜬다. at = 물건 자체의 자리(h = 그 방 바닥에서 높이 m) — 꼬리표가 붙고, 이쪽을 봐야 고른다(T5-75: 서는 자리와 나눔) */
+export interface PuzzleSpot { x: number; z: number; r: number; at: { x: number; h: number; z: number } }
 
 export interface RoomInfo { id: string; name: string; type: RoomType | 'corridor' | 'stair' }
 
@@ -22,9 +25,9 @@ export interface World {
    *  이때 한 번에 짓는다(느리다 — 검은 화면·컷 중에 부를 것). 지금 층 ±1 밖의 층은 버린다(최대 3층) */
   setFloor(id: FloorId): void;
   /** 퍼즐 소품 앞 자리(T4-2-2). key = `퍼즐id|방id`, 단서 소품은 `…|clue`. 현재 층에 없으면 null(방 안 어디서나 열림으로 본다) */
-  puzzleSpot(key: string): { x: number; z: number; r: number; h?: number } | null;
-  /** 교무실 달력에 동그라미를 그린다. 현재 층에 달력이 없으면 false(층이 만들어진 뒤 다시 부른다) */
-  setCalendar(days: readonly number[]): boolean;
+  puzzleSpot(key: string): PuzzleSpot | null;
+  /** 단서 소품(달력·메모·노트·칠판)에 그 조의 단서 그림을 그린다(T5-74). 층이 아직 안 지어졌어도 지어질 때 적용된다. null = 단서 없는 기본 그림 */
+  setClueCard(id: string, card: ClueCard | null): void;
   /** 첫 퍼즐을 푼 조의 시작 교실: 사물함 번호 자물쇠와 단서 빛을 숨긴다(T5-15). 층이 아직 안 지어졌어도 지어질 때 적용된다 */
   setLockerSolved(roomId: string, solved: boolean): void;
   /** 푼 퍼즐 id 목록 전체(매번 통째로). 그 퍼즐의 물건·단서 소품 단서 빛을 끈다(T5-46). 층이 늦게 지어져도 지어질 때 적용된다 */

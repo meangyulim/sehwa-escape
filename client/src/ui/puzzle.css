@@ -5,7 +5,12 @@
 .pz-body.single, .nt-body.single { grid-template-columns: minmax(0, 1fr) }
 .pz-text h3, .nt-page h3 { margin: 0 0 6px; font: 800 24px/1.15 var(--serif) }
 .pz-prompt, .nt-text { margin: 0 0 8px; white-space: pre-line; word-break: keep-all }
-.pz-clue { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--margin); background: rgba(255, 200, 120, .22); word-break: keep-all }
+/* T5-74: 단서 그림 한 장(3D 소품과 같은 그림)과 세 번 틀린 뒤의 넣는 법 */
+.pz-card { display: block; max-width: 100%; height: auto; max-height: min(58vh, 470px); max-height: min(58dvh, 470px); margin: 2px auto 6px; border-radius: 2px; box-shadow: 0 2px 6px rgba(40, 30, 10, .35) }
+.pz-use { margin: 0; text-align: center; color: var(--ink-soft) }
+.pz-hint { margin: 0 0 8px; padding: 4px 10px; border-left: 3px solid var(--amber-deep); background: rgba(255, 200, 120, .22); word-break: keep-all }
+.pz-board { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto 4px; touch-action: manipulation; cursor: pointer }
+.pz-key.dye::before { content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 7px; border-radius: 50%; vertical-align: -2px; background: var(--dye); box-shadow: inset 0 0 0 1.5px rgba(42, 36, 24, .45) }
 .pz-feedback { margin: 0 0 6px; color: var(--stamp); font-weight: 700; animation: pz-shake .3s }
 @keyframes pz-shake { 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
 .pz-solved { margin: 0 0 6px; font: 800 26px/1.1 var(--serif); color: var(--stamp) }
@@ -54,8 +59,10 @@
   .paper.puzzle-sheet, .paper.note-sheet { width: min(66vw, 520px); left: calc(50% - 30px); padding: 8px 14px 10px; font-size: 16px; line-height: 1.28; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); transform: translate(-50%, 8px) rotate(-.4deg); overflow-y: auto }
   .paper.puzzle-sheet.open, .paper.note-sheet.open { transform: translate(-50%, 0) rotate(-.4deg) }
   .pz-text h3, .nt-page h3 { font-size: 18px; margin-bottom: 4px }
-  .pz-prompt, .pz-clue { margin-bottom: 6px }
-  .pz-clue { padding: 4px 8px }
+  .pz-prompt { margin-bottom: 6px }
+  .pz-hint { padding: 3px 8px; margin-bottom: 5px }
+  .pz-card { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); margin: 0 auto 4px }
+  .pz-board { max-width: 210px }
   .pz-pad { grid-template-columns: repeat(3, 50px); gap: 6px }
   .pz-pad .pz-key, .pz-opts .pz-key { min-height: 46px }
   .pz-key.small { font-size: 14px; padding: 0 8px }

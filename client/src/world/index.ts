@@ -2,7 +2,7 @@
 // 건물 형상은 shared/layout 결과에서만 만든다. 조명·재질·캐릭터는 art 모듈만 호출한다.
 import * as THREE from 'three';
 import { floorExtent, getFloor } from '@sehwa/shared/layout';
-import type { FloorId, Layout, ObjState, Segment } from '@sehwa/shared/types';
+import type { ClueCard, FloorId, Layout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { worldExterior } from './exteriorWorld';
 import { FloorWorld, LAMP, textures } from './floorWorld';
@@ -12,7 +12,7 @@ import { floorsToKeep, nextToPrefetch, prefetchBudget } from './floorCache';
 import { buildMezzShell, mezzFootprint } from './mezz';
 import type { Interactable, RoomInfo, World } from './types';
 
-export type { Interactable, RoomInfo, World } from './types';
+export type { Interactable, PuzzleSpot, RoomInfo, World } from './types';
 
 /** 층 → 막(ART 3-2절 컬러 스크립트): 1 = 5F~4F(두려움), 2 = 3F~2F(의심), 3 = 1F~B1(이해). 6F는 1막 */
 const ACT: Record<FloorId, 1 | 2 | 3> = { '6F': 1, '5F': 1, '4F': 1, '3F': 2, '2F': 2, '1F': 3, B1: 3 };
@@ -37,6 +37,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
   const floors = new Map<FloorId, FloorWorld>();
   const solvedRooms = new Set<string>();
   let solvedPuzzles: string[] = [];
+  const clueCards = new Map<string, ClueCard>();
   // 층을 (다시) 지을 때 그대로 입힐 지금 상태(T5-33: 미리 지은 층·버렸다 다시 지은 층도 문·불이 맞게)
   const objStates = new Map<string, ObjState>();
   let moonPatches: boolean | null = null;
@@ -54,6 +55,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     floors.set(id, fw);
     for (const rid of solvedRooms) fw.setLockerSolved(rid, true);
     fw.setPuzzlesSolved(solvedPuzzles);
+    for (const [id, card] of clueCards) fw.setClueCard(id, card);
     if (moonPatches !== null) fw.setMoonPatches(moonPatches);
     return fw;
   };
@@ -123,7 +125,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     },
     elevatorCalled(floorId) { elevatorLedCall(floorId); },
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
-    setCalendar(days) { return current?.setCalendar(days) ?? false; },
+    setClueCard(id, card) { if (card) clueCards.set(id, card); else clueCards.delete(id); for (const fw of floors.values()) fw.setClueCard(id, card); },
     setPuzzlesSolved(ids) { solvedPuzzles = [...ids]; for (const fw of floors.values()) fw.setPuzzlesSolved(solvedPuzzles); },
     setLockerSolved(roomId, solved) { if (solved) solvedRooms.add(roomId); else solvedRooms.delete(roomId); for (const fw of floors.values()) fw.setLockerSolved(roomId, solved); },
     getInteractables(): Interactable[] { return current?.interactables() ?? []; },

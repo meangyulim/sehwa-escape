@@ -195,7 +195,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
     root, net, welcome, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
-    hideStory: after => flow.hideStory(after), players: () => players, stateOf: id => states.get(id)!
+    hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!
   });
   // T4-3: the ending (B5 door, B6 checklist, B7 epilogue) is a 2D paper layer; the morning cut is the only 3D part after the end
   let seatPos: { x: number; z: number } | null = start.seat ? { x: start.seat.x, z: start.seat.z } : welcome.pos ? { x: welcome.pos.x, z: welcome.pos.z } : null;

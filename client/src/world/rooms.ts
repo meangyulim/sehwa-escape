@@ -102,10 +102,10 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   P.place(b, P.podium(), x0 + 0.98, FY, podZ, Math.PI);
   ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x0 + 0.98 - 0.33, FY, podZ - 0.58), new THREE.Vector3(x0 + 0.98 + 0.33, Y(1.05), podZ + 0.58)));
   ctx.blobs.push({ x: x0 + 0.98, z: podZ, sx: 1.0, sz: 1.5 });
-  if (hs[0]) ctx.puzzleSpots.set(`tag|${hs[0].id}`, { x: x0 + 0.98, z: podZ, r: 0 });   // 은신처 꼬리표는 교탁 위에(T5-11)
+  if (hs[0]) ctx.puzzleSpots.set(`tag|${hs[0].id}`, { x: x0 + 0.98, z: podZ, r: 0, at: { x: x0 + 0.98, h: 1.05, z: podZ } });   // 은신처 꼬리표는 교탁 위에(T5-11)
   // 뒷벽(동쪽): 사물함 2단×15칸, 게시판, 청소도구함(둘째 은신처)
   const lz = cz - 0.4;
-  ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.9, z: lz, r: 2.4 });          // 뒷벽 사물함 앞
+  ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.9, z: lz, r: 2.4, at: { x: x1 - 0.47, h: 0.9, z: lz } });          // 뒷벽 사물함 앞
   P.place(b, P.classLockers(15, 0.43), x1, FY, lz, Math.PI);
   // 시작 교실(3-1~3-6반): 첫 퍼즐 '사물함 자물쇠'의 칸에 번호 자물쇠 + 단서 빛(T5-12). 윗단, 가운데 다섯 칸 중 하나(방마다 다르게)
   if (START_ROOMS.has(r.id)) {
@@ -116,7 +116,7 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
     P.place(pb, P.comboPadlock(), x1 - (D + 0.016), Y(yl), lz - zl, Math.PI);
     const mesh = pb.build(ctx.M);
     ch.innerGroup.add(mesh);
-    ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.55, z: lz - zl, r: 2.4 });   // T5-45: 손 버튼·이름표는 자물쇠 달린 사물함 바로 앞(책상 위 아님)
+    ctx.puzzleSpots.set(`p-5f-locker|${r.id}`, { x: x1 - 0.95, z: lz - zl, r: 2.2, at: { x: x1 - 0.48, h: yl, z: lz - zl } });   // T5-45: 손 버튼·이름표는 자물쇠 달린 사물함 바로 앞(책상 위 아님)
     const lamp = { roomId: r.id, pos: new THREE.Vector3(x1 - 0.55, Y(0.98), lz - zl), always: true, warm: true, k: 0.45, range: 1.6 };   // 단서 빛(#FFC878)
     ctx.lampSpots.push(lamp);
     ctx.padlocks.set(r.id, { mesh, lamp });

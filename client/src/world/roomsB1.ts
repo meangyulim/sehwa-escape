@@ -121,7 +121,35 @@ function buildStore(rm: Rm): void {
   for (const x of [4.3, 6.2]) { put(rm, chestFreezer(), x, rm.z0 + 0.4, face(0, 1)); solid(rm, x, rm.z0 + 0.4, 1.55, 0.75, 0.9); }
   put(rm, checkoutCounter(2.4), 9.0, 4.4); solid(rm, 9.0, 4.4, 0.8, 2.5, 1.1);
   blob(rm, 9.0, 4.4, 1.6, 3.0);
+  snackRack(rm);
   lights(rm, 2, 2, CEIL_CLASS, 1);
+}
+/** 간식 자리(T5-75): '먹기' 손 버튼만 있고 물건이 없어 빈 벽 앞에서 먹었다 → 안쪽 벽 선반에 빵 봉지. 먹으면 그 봉지가 사라진다. 벽에 걸린 선반이라 발밑은 그대로 비어 있다 */
+function snackRack(rm: Rm): void {
+  const snacks = rm.ctx.floor.objects.filter((q) => q.roomId === rm.r.id && q.kind === 'snack');
+  if (!snacks.length) return;
+  const wall = snacks[0]!.pos.z > rm.cz ? rm.z1 : rm.z0, out = wall === rm.z1 ? -1 : 1, z = wall + out * 0.17;
+  const xs = snacks.map((q) => q.pos.x), a = Math.min(...xs) - 0.4, b = Math.max(...xs) + 0.4, w = b - a, cx = (a + b) / 2;
+  sq(rm, w, 0.03, 0.32, cx, 0.86, z, 0xc9a27a, 0xa88255);
+  sq(rm, w, 0.06, 0.02, cx, 0.87, z + out * 0.16, 0xb58c62);                                      // 앞턱
+  sq(rm, w, 0.62, 0.02, cx, 0.88, wall + out * 0.012, 0xe9dcc0, 0xcdbd9c);                          // 뒷판
+  sq(rm, w, 0.03, 0.24, cx, 1.48, wall + out * 0.13, 0xc9a27a, 0xa88255);                           // 윗선반
+  rm.b.add('wcGlow', at(box(w - 0.1, 0.014, 0.02), cx, rm.base + 1.47, wall + out * 0.22));          // 윗선반 밑 빛 띠
+  for (const e of [a, b]) sq(rm, 0.03, 0.66, 0.24, e, 0.86, wall + out * 0.13, 0xc9a27a, 0xa88255);
+  glowSpot(rm, cx, 1.4, wall + out * 0.6);
+  const loaf = P.mergeColored([
+    pp(at(sphere(0.1, 10, 7).scale(1.15, 0.62, 0.78), 0, 0.062, 0), 0xe0a659, 0xb9793a),
+    pp(at(sphere(0.055, 8, 6).scale(1.1, 0.5, 0.9), 0, 0.105, 0), 0xeab96e, 0xd09a50),
+    pp(at(box(0.25, 0.012, 0.17), 0, 0.006, 0), 0xf4efe0),
+    pp(at(box(0.09, 0.05, 0.004), 0, 0.05, out * 0.081), 0xc4452f),
+  ]);
+  for (const q of snacks) {
+    const m = new THREE.Mesh(loaf, rm.ctx.M.props);
+    m.position.set(q.pos.x, rm.base + 0.89, z); m.receiveShadow = true;
+    rm.ch.innerGroup.add(m);
+    rm.ctx.setters.set(q.id, (s) => { m.visible = s === 'present'; });
+    rm.ctx.puzzleSpots.set(`tag|${q.id}`, { x: q.pos.x, z, r: 0, at: { x: q.pos.x, h: 1.04, z } });
+  }
 }
 
 // ───────────── 소나무방(옛 자습실) ─────────────

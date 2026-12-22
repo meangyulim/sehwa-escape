@@ -54,6 +54,8 @@ export interface NightCtx {
   worldPrompt: ReturnType<typeof createWorldPrompt>;
   /** transition.hideStory: stop re-showing the prologue caption (after afterMs, 0 = now) */
   hideStory(afterMs?: number): void;
+  /** transition.teamBoard: write my team's duty numbers on its start classroom's board (T5-74) */
+  teamBoard(clue: string): void;
   players(): PlayerInfo[];
   stateOf(id: string): ObjState;
 }
@@ -212,14 +214,19 @@ export function createNight(c: NightCtx) {
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
-    pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key),
+    pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
     onOpen: () => { if (hintStep < 2) hintStep = 2; },
   });
   puzzle.load(welcome.memo);
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다
   for (let k = (welcome.teams || RULES.MAX_TEAMS) + 1; k <= RULES.MAX_TEAMS; k++) c.world.setLockerSolved(startRoomOf(k), true);
   let hadFlash: boolean | null = null;
-  const status = (st: Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0]) => {
+  type Status = Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0];
+  /** the last status of every team seen, and the team whose status is on screen */
+  const lastStatus = new Map<number, Status>();
+  let statusTeam = team();
+  const status = (st: Status) => {
+    lastStatus.set(st.team, st);
     memo.setStatus(st); puzzle.setStatus(st);
     if (st.team !== team()) return;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
@@ -231,7 +238,6 @@ export function createNight(c: NightCtx) {
     if (on !== hadFlash) { if (on && hadFlash === false) c.audio.sample('switch-on', undefined, { db: -4 }); hadFlash = on; c.art.setFlashlight(on); }
   };
   if (welcome.memo?.length) c.art.setFlashlight(false);     // 새 서버: 첫 퍼즐(사물함)을 풀어 손전등을 얻기 전까지 꺼져 있다
-  let calDays: number[] | null = null;
   net.on('teamStatus', ({ status: st }) => status(st));
   net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) status(t); });
   let ended = false, caughtAt = -9;
@@ -252,7 +258,8 @@ export function createNight(c: NightCtx) {
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
     if (caught) puzzle.closePuzzle();
     if (ended) puzzle.close();
-    if (calDays && c.world.setCalendar(calDays)) calDays = null;
+    if (team() !== statusTeam) { statusTeam = team(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
+    if (!ended) puzzle.update();
     if (clock - caughtAt < .5) return;
     caughtAt = clock;
     const names: string[] = [], snap = remote.snapshot;
@@ -336,7 +343,7 @@ export function createNight(c: NightCtx) {
       tension(false); tense = false; stepAt = null;
       caughtOffice();
       cocoa.setRelease(m.releaseAt);
-      if (m.clue) calDays = [...m.clue.matchAll(/(\d+)일/g)].map(x => Number(x[1]));     // 교무실 달력에 동그라미(대기석에서 읽힌다)
+      if (m.clue) puzzle.card('p-2f-keybox', { kind: 'calendar', days: [...m.clue.matchAll(/(\d+)일/g)].map(x => Number(x[1])) });     // 교무실 달력에 동그라미(대기석에서 읽힌다)
       return;
     }
     if (!active) return;
@@ -598,7 +605,7 @@ export function createNight(c: NightCtx) {
       c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
-        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`), pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
+        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
       });
       c.touch.sync(player.stamina, player.crouching, c.audio.volume, !!player.hiddenIn);
       c.touch.setThrow(throwState());

@@ -4,6 +4,7 @@ import type { RoomLayout } from '@sehwa/shared/types';
 import { box, rbox, paint, at } from '../art/geo';
 import type { Batch } from '../art/geo';
 import * as P from '../art/props';
+import { clueAspect, createClueBoard, type ClueKind } from '../art/clueArt';
 import type { Chunk, FloorCtx } from './ctx';
 import { T } from './dims';
 import { rng, hashStr, mergeAll } from './util';
@@ -85,6 +86,20 @@ export function glowPlane(rm: Rm, w: number, h: number, pos: THREE.Vector3, ry: 
   m.position.copy(pos); m.rotation.y = ry;
   rm.ch.innerGroup.add(m);
   return m;
+}
+
+/** 퍼즐·단서 소품의 손 버튼 자리(ctx.puzzleSpots): (x, z) r m 안에 서서 at(물건 자체, h = 방 바닥에서 높이)을 보면 뜨고, 꼬리표는 at 에 붙는다 */
+export function spot(rm: Rm, key: string, x: number, z: number, r: number, at3: readonly [x: number, h: number, z: number]): void {
+  rm.ctx.puzzleSpots.set(key, { x, z, r, at: { x: at3[0], h: at3[1], z: at3[2] } });
+}
+/** 단서 그림이 붙은 판 하나(T5-74). w = 폭(m), 높이는 그림 비율. 원점 = 판 가운데, 앞 = ry 0 일 때 +z. tilt = 뒤로 눕힘(rad, π/2 = 바닥에 눕힘) */
+export function clueBoard(rm: Rm, puzzle: string, kind: ClueKind, w: number, x: number, h: number, z: number, ry: number, tilt = 0): void {
+  const b = createClueBoard(kind);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / clueAspect(kind)), b.mat);
+  m.position.set(x, rm.base + h, z); m.rotation.set(-tilt, ry, 0, 'YXZ');
+  m.receiveShadow = true;
+  rm.ch.innerGroup.add(m);
+  if (kind !== 'dyes') rm.ctx.clueBoards.set(puzzle, b);   // 벽 참고표는 늘 같은 그림
 }
 
 /** 퍼즐 물건·단서 소품의 단서 빛(T5-46): 시작 교실 사물함 자물쇠와 같은 따뜻한 빛(#FFC878 k0.45~0.55). 새 점광 부품이 아니라 lampSpots 한 자리 —

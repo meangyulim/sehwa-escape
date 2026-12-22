@@ -5,6 +5,7 @@
 // the waiting screen stays until night begins and B0 plays from the own seat — same road for all of them.
 import * as THREE from 'three';
 import { RULES, WORLD } from '@sehwa/shared/constants';
+import { startRoomOf } from '@sehwa/shared/memo';
 import { CHASER_STATE } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, RoomLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
@@ -120,10 +121,19 @@ export function startFlow(c: FlowCtx) {
     };
   }
   function dropBoard() { board?.dispose(); board = null; }
-  function ensureBoard(s: { x: number; z: number }) {
+  let boardRoom = '';
+  function setBoard(room: RoomLayout | undefined, clue: string | undefined) {
+    dropBoard();
+    const fl = room && layout.floors.find(f => f.rooms.includes(room));
+    if (!room || !fl) return;
+    boardRoom = room.id;
+    board = createChalkBoard(c.scene, room, fl.y, c.myTeam, clue);
+  }
+  /** At night the board is my team's own start classroom, wherever I (re)joined - not the classroom nearest to me (T5-74, H-54). */
+  function ensureBoard(s: { x: number; z: number }, night = false) {
     if (board) return;
-    const room = startRoom(s.x, s.z);
-    if (room) board = createChalkBoard(c.scene, room, world.floorY, c.myTeam, intro?.clue ?? c.welcome.clue);
+    const own = night && c.myTeam() ? layout.floors.flatMap(f => f.rooms).find(r => r.id === startRoomOf(c.myTeam())) : undefined;
+    setBoard(own ?? startRoom(s.x, s.z), intro?.clue ?? c.welcome.clue);
   }
 
   // ---------- decide cut or skip ----------
@@ -257,7 +267,7 @@ export function startFlow(c: FlowCtx) {
       if (net.signal.aborted || phase === 'ended') return;
       const s = seat ?? undefined;
       const at = s ?? (c.welcome.pos ? { x: c.welcome.pos.x, z: c.welcome.pos.z } : undefined);
-      if (at) ensureBoard(at);
+      if (at) ensureBoard(at, true);
       board?.setMode('night');
       dropCover();
       caption.textContent = late ? '' : story;
@@ -312,6 +322,13 @@ export function startFlow(c: FlowCtx) {
       showStory = false;
       if (afterMs) setTimeout(() => { if (!net.signal.aborted) caption.textContent = ''; }, afterMs);
       else caption.textContent = '';
+    },
+    /** Night: the duty numbers of my (maybe new) team, asked for when I walk into its start classroom - the teacher may have moved me. */
+    teamBoard(clue: string) {
+      const id = startRoomOf(c.myTeam());
+      if (board && boardRoom === id) return board.setClue(clue);
+      setBoard(layout.floors.flatMap(f => f.rooms).find(r => r.id === id), clue);
+      board?.setMode('night');
     },
     /** The morning cut (T4-3): the start board, wiped clean. */
     boardMode(m: 'day' | 'night' | 'morning') { board?.setMode(m); },

@@ -1,14 +1,14 @@
 // 한 층의 실행 중 상태: 청크 가시성·세부 단계·달빛 그림자 범위·방 조명 프리셋·실내등 점광을 카메라 위치로 갱신한다.
 import * as THREE from 'three';
 import { WORLD } from '@sehwa/shared/constants';
-import type { FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
+import type { ClueCard, FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { buildDecals } from './decals';
 import { CEIL_CORR, VIS } from './dims';
 import { buildFloor, type FloorBuild, type FloorNeighbors } from './floor';
 import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
-import type { Interactable, RoomInfo } from './types';
+import type { Interactable, PuzzleSpot, RoomInfo } from './types';
 import { HOLD_NEXT_PRESET, HOLD_PRESET, isHoldRoom } from './hold';
 
 /** 실내등 점광 세기(STYLE 1절: #FFE2C0 1.5 / 6.5m / 감쇠 1.2). 화장실 거울등은 늘 켜져 있다 */
@@ -116,7 +116,7 @@ export class FloorWorld {
   get chunkCount(): number { return this.build.ctx.chunks.length; }
   interactables(): Interactable[] { return this.objects.list; }
   setObjectState(id: string, s: ObjState): void { this.objects.setState(id, s); }
-  puzzleSpot(key: string): { x: number; z: number; r: number; h?: number } | undefined { return this.build.ctx.puzzleSpots.get(key); }
+  puzzleSpot(key: string): PuzzleSpot | undefined { return this.build.ctx.puzzleSpots.get(key); }
   roomWindows(roomId: string): { x0: number; x1: number; y0: number; y1: number; z: number }[] {
     return this.build.ctx.moonWindows.filter((w) => w.room.id === roomId).map((w) => ({ x0: w.wx0, x1: w.wx1, y0: w.wy0, y1: w.wy1, z: w.wz }));
   }
@@ -132,7 +132,7 @@ export class FloorWorld {
   setPuzzlesSolved(ids: readonly string[]): void {
     for (const s of this.build.ctx.lampSpots) if (s.puzzle) { s.hidden = ids.includes(s.puzzle); if (s.glow) s.glow.visible = !s.hidden; }
   }
-  setCalendar(days: readonly number[]): boolean { const c = this.build.ctx.calendar; if (!c) return false; c.set(days); return true; }
+  setClueCard(id: string, card: ClueCard | null): void { this.build.ctx.clueBoards.get(id)?.set(card); }
 
   roomAt(x: number, z: number): RoomInfo {
     for (const s of this.floor.stairs) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return { id: 'stair', name: '계단', type: 'stair' };

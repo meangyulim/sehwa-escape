@@ -5,7 +5,9 @@
 import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
-import type { FloorId } from '@sehwa/shared/types';
+import type { ClueCard, FloorId } from '@sehwa/shared/types';
+import { CLUE_SIZE, clueAlt, drawCircuit, drawClue, whenHandReady, type ClueKind } from '../art/clueArt';
+import type { PuzzleSpot } from '../world/types';
 import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
 import { checkMark } from './check';
@@ -16,11 +18,13 @@ import { createPaperSheet, type PaperSheet } from './paperSheet';
 import { layout, type Message, type RoundNet } from './session';
 import './puzzle.css';
 
-const L = lines.ui.puzzle;
+const L = lines.ui.puzzle, LC = lines.ui.clue;
 const NOTES = notes as Record<string, { title: string; text: string }>;
 const CODE_MAX = 8;
 const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
 type Special = 'exit' | 'broadcast';
+type Look = 'dyes';
+const LOOKS: readonly Look[] = ['dyes'];
 const SP = L.special as { exit: Record<'title' | 'ready' | 'need' | 'open', string>; broadcast: Record<'title' | 'locked' | 'pick' | 'none', string>; floors: Record<FloorId, string> };
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -50,8 +54,12 @@ export interface PuzzleOpts {
   roomId: () => string;
   /** 내 위치 · 퍼즐 소품 앞 자리(world.puzzleSpot, T4-2-2): 자리가 등록된 소품은 그 앞(r m 안)에서만 열린다 */
   pos: () => { x: number; z: number };
-  spot: (key: string) => { x: number; z: number; r: number; h?: number } | null;
-  /** 내 시선 방향(yaw). 주면 소품 자리는 앞 시야 원뿔 안에 있을 때만 '여기'로 친다(T5-11). 안 주면 거리만 */
+  spot: (key: string) => PuzzleSpot | null;
+  /** 그 조의 단서 그림을 알게 됐다(조용한 물음의 답·단서 소품 조사) → 3D 소품에 그린다. null = 조가 바뀌어 지운다(T5-74) */
+  onCard?: (id: string, card: ClueCard | null) => void;
+  /** 그림 없는 단서(시작 교실 주번 번호)를 받았다 → 칠판에 적는다 */
+  onStartClue?: (clue: string) => void;
+  /** 내 시선 방향(yaw). 주면 소품은 앞 시야 원뿔 안에 있을 때만 '여기'로 친다(T5-11). 안 주면 거리만 */
   yaw?: () => number;
   /** server clock in ms */
   now: () => number;
@@ -60,8 +68,12 @@ export interface PuzzleOpts {
   signal: AbortSignal;
 }
 
-/** 소품 자리를 '보고 있다'고 치는 시선 원뿔(cos 60°)과, 이 거리 안이면 방향 무관(T5-11) */
-const FACE_COS = 0.5, FACE_NEAR = 0.5;
+/** 소품을 '보고 있다'고 치는 시선 원뿔(cos 60°)과, 이 거리 안이면 방향 무관(T5-11). 여럿이면 가장 똑바로 보는 것(T5-75) */
+const FACE_COS = 0.5, FACE_NEAR = 0.35;
+/** 조용한 물음(T5-74): 방에 들어선 뒤 답이 없으면 PEEK_MS 뒤 다시(서버가 아는 내 자리가 화면보다 조금 늦다), PEEK_TRIES 번 뒤로는 PEEK_SLOW_MS 마다(끊김·숨어 있음) */
+const PEEK_MS = 900, PEEK_TRIES = 3, PEEK_SLOW_MS = 6000;
+/** 시약장 색 단추 옆 색 점(비커와 같은 색) */
+const SWATCH: Record<string, string> = { 노랑: '#f2d24a', 초록: '#4ac26a', 파랑: '#3a78d8', 빨강: '#e0463c', 보라: '#8a58c8' };
 
 export function createPuzzle(o: PuzzleOpts) {
   const { root, net } = o;
@@ -79,6 +91,13 @@ export function createPuzzle(o: PuzzleOpts) {
   let view: 'puzzle' | 'reward' = 'puzzle';
   let reward: Message<'puzzleResult'>['reward'] | undefined;
   let feedback = '';
+  /** 세 번 틀린 조에게 서버가 준 넣는 법 한 줄(퍼즐 id → 글) */
+  const hints = new Map<string, string>();
+  /** 이 조의 단서 그림(퍼즐 id → 그림) */
+  const cards = new Map<string, ClueCard>();
+  /** 조용한 물음에 답을 받은 퍼즐(그림이 없는 것 포함) */
+  const asked = new Set<string>();
+  let cardTeam = 0, peekRoom = '', peekAt = 0, peekLeft = 0;
   let wait: SyncWait | null = null;
   let ticker = 0;
 
@@ -92,40 +111,63 @@ export function createPuzzle(o: PuzzleOpts) {
   });
 
   // ---------- 어디서 열 수 있나 ----------
-  const near = (spot: { x: number; z: number; r: number } | null) => {
-    if (!spot) return true;           // 자리가 등록되지 않은 소품 = 방 안 어디서나
+  /** 소품을 얼마나 똑바로 보고 있나(1 = 정면). 못 고르면 -1. 거리는 서는 자리(x, z, r), 방향은 물건 자체(at)로 잰다 */
+  const aim = (s: PuzzleSpot): number => {
     const p = o.pos();
-    const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
-    if (d > spot.r) return false;
-    if (!o.yaw || d < FACE_NEAR) return true;
-    return (dx * -Math.sin(o.yaw()) + dz * -Math.cos(o.yaw())) / d >= FACE_COS;
+    if (Math.hypot(s.x - p.x, s.z - p.z) > s.r) return -1;
+    const dx = s.at.x - p.x, dz = s.at.z - p.z, d = Math.hypot(dx, dz);
+    if (!o.yaw) return 1;
+    const c = (dx * -Math.sin(o.yaw()) + dz * -Math.cos(o.yaw())) / (d || 1);
+    return c >= FACE_COS ? c : d < FACE_NEAR ? 0 : -1;   // 코앞이면 등지고 있어도 되지만, 보고 있는 것이 늘 먼저
   };
   /** 동시 스위치 = 그 방의 전등 스위치 앞 */
-  const switchSpot = (room: string): { x: number; z: number; r: number; h?: number } | null => {
-    const sw = layout.floors.flatMap(f => f.objects).find(x => x.kind === 'lightSwitch' && x.roomId === room);
-    return sw ? { x: sw.pos.x, z: sw.pos.z, r: 2.4 } : null;
+  const switches = new Map(layout.floors.flatMap(f => f.objects).filter(x => x.kind === 'lightSwitch').map(x => [x.roomId, x.pos] as const));
+  const switchSpot = (room: string): PuzzleSpot | null => {
+    const p = switches.get(room);
+    return p ? { x: p.x, z: p.z, r: 2.4, at: { x: p.x, h: 1.25, z: p.z } } : null;
   };
-  function stepHere(): { step: MemoStep; atPuzzle: boolean; strong: boolean; locked?: boolean } | null {
+  /** look = 퍼즐이 아닌 벽 참고표(화학실 지시약 색 표): 서버에 묻지 않고 그림만 편다 */
+  interface Here { step?: MemoStep; look?: Look; atPuzzle: boolean; strong: boolean; locked?: boolean; at?: PuzzleSpot['at'] }
+  /** 손 버튼이 가리킬 것: 자리가 있는 소품 가운데 가장 똑바로 보는 것, 없으면 방 안 어디서나 열리는 것 */
+  function stepHere(): Here | null {
     const t = o.team();
     if (!t) return null;
     const here = o.roomId();
-    let clue: { step: MemoStep; strong: boolean } | null = null;
+    let best: Here | null = null, bestAim = -1, loose: Here | null = null;
+    const offer = (s: PuzzleSpot, h: Here) => { const a = aim(s); if (a > bestAim) { bestAim = a; best = { ...h, at: s.at }; } };
     for (const s of skel) {
       if (!s.kind || solved.has(s.id)) continue;
-      const r = stepRooms(s, t);
+      const r = stepRooms(s, t), inPuzzle = r.puzzle.includes(here);
+      if (!inPuzzle && r.clue !== here) continue;
       const ps = s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
       // T5-46 ④: 앞 단계가 안 끝난 물건은 소품 앞에서만 '아직 안 열린다. 먼저: …' 종이를 보여 준다(자리가 없는 방 안 어디서나형은 그대로 숨김)
-      if (s.requires?.some(q => !solved.has(q))) {
-        if (ps && r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: true, locked: true };
-        continue;
-      }
-      if (r.puzzle.includes(here) && near(ps)) return { step: s, atPuzzle: true, strong: !!ps };
+      const locked = !!s.requires?.some(q => !solved.has(q));
+      if (inPuzzle && ps) offer(ps, { step: s, atPuzzle: true, strong: true, ...(locked ? { locked: true } : {}) });
+      else if (inPuzzle && !locked) loose ??= { step: s, atPuzzle: true, strong: false };
+      if (locked || r.clue !== here) continue;
       const cs = o.spot(`${s.id}|${here}|clue`);
-      if (!cs && r.puzzle.includes(here)) continue;   // T5-19: clue and puzzle in one room with no clue prop (the board shows it itself) = no hand button away from the puzzle spot
-      if (!clue && r.clue === here && near(cs)) clue = { step: s, strong: !!cs };
+      if (cs) offer(cs, { step: s, atPuzzle: false, strong: true });
+      else if (!inPuzzle) loose ??= { step: s, atPuzzle: false, strong: false };   // T5-19: 같은 방인데 단서 소품 자리가 없으면(시작 교실 칠판은 그 자체로 읽힌다) 손 버튼 없음
     }
-    return clue ? { step: clue.step, atPuzzle: false, strong: clue.strong } : null;
+    for (const k of LOOKS) { const s = o.spot(`look|${here}|${k}`); if (s) offer(s, { look: k, atPuzzle: false, strong: true }); }
+    return best ?? loose;
   }
+  /** 매 프레임: 조가 바뀌었으면 옛 조의 종이·답·도움말·그림을 거두고, 단서 방에 들어서면 조용히 그 조의 단서 그림을 물어 3D 소품에 그린다(T5-74). 종이는 펴지 않는다 */
+  function peek() {
+    const t = o.team(), here = o.roomId(), now = performance.now();
+    if (t !== cardTeam) {
+      if (cardTeam) { sheet.close(); cur = null; drafts.clear(); feedback = ''; wait = null; }
+      for (const id of cards.keys()) o.onCard?.(id, null);
+      cards.clear(); hints.clear(); asked.clear(); cardTeam = t; peekRoom = '';
+    }
+    if (!t) return;
+    if (here !== peekRoom) { peekRoom = here; peekLeft = PEEK_TRIES; peekAt = now; }
+    if (now < peekAt) return;
+    peekAt = now + (--peekLeft > 0 ? PEEK_MS : PEEK_SLOW_MS);
+    for (const s of skel) if ((s.kind === 'code' || s.kind === 'sequence') && !asked.has(s.id) && stepRooms(s, t).clue === here) net.send({ t: 'puzzleOpen', id: s.id, peek: true });
+  }
+  function gotCard(id: string, card: ClueCard | undefined) { if (card && !cards.has(id)) { cards.set(id, card); o.onCard?.(id, card); } }
+
   /** 현관(조가 아직 안 나감)·방송실 안이면 그 특수 손 버튼(방 안 어디서나 — 가리키는 사물이 없을 때만) */
   function specialHere(): Special | null {
     if (!o.team() || (status && status.escapedRank !== null)) return null;
@@ -148,30 +190,45 @@ export function createPuzzle(o: PuzzleOpts) {
     sheet.el.replaceChildren(body);
     if (view === 'reward') return renderReward(body, step);
     const text = h('div', 'pz-text');
+    if (!atPuzzle && !cur.locked && msg.card) {   // 단서 소품 앞: 소품과 같은 그림 한 장. 넣는 법·답은 글로 적지 않는다(T5-74)
+      text.append(h('h3', undefined, step.clueName ?? step.title ?? ''), clueFigure(msg.card.kind, msg.card, clueAlt(msg.card)), h('p', 'pz-use', fill(LC.use, { title: step.title ?? '' })));
+      body.append(text); body.classList.add('single', 'clue');
+      return;
+    }
     text.append(h('h3', undefined, step.title ?? ''), h('p', 'pz-prompt', msg.prompt));
-    if (msg.clue) text.append(h('p', 'pz-clue', msg.clue));
+    const hint = hints.get(step.id);
+    if (atPuzzle && hint) text.append(h('p', 'pz-hint', hint));
     if (feedback) text.append(h('p', 'pz-feedback', feedback));
     const input = h('div', 'pz-input');
     body.append(text, input);
     if (!atPuzzle) { input.hidden = true; body.classList.add('single'); return; }
-    if (step.kind === 'code') renderCode(text, input, step.id);
+    if (step.kind === 'code') renderCode(text, input, step.id, msg.len);
     else if (step.kind === 'sequence' && msg.options) renderSequence(text, input, step.id, msg.options);
     else if (step.kind === 'quiz' && msg.quiz) renderQuiz(text, input, step.id, msg.quiz);
     else if (step.kind === 'sync') renderSync(text, input, step);
     else { input.hidden = true; body.classList.add('single'); }
   }
 
+  function clueFigure(kind: ClueKind, card: ClueCard | null, alt: string): HTMLElement {
+    const cv = h('canvas', `pz-card ${kind}`);
+    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', alt);
+    [cv.width, cv.height] = CLUE_SIZE[kind];
+    const paint = () => drawClue(cv, kind, card);
+    paint(); whenHandReady(paint);
+    return cv;
+  }
+
   const submit = (id: string, answer: string | string[] | number[]) => { feedback = ''; net.send({ t: 'puzzleTry', id, answer }); };
 
-  function renderCode(text: HTMLElement, input: HTMLElement, id: string) {
+  function renderCode(text: HTMLElement, input: HTMLElement, id: string, len = 0) {
     const d = draft(id);
     const shown = h('div', 'pz-code');
     const paint = () => {
-      shown.replaceChildren(...(d.code ? [...d.code] : ['', '', '', '']).map(c => h('span', c ? 'on' : '', c)));
-      go.disabled = !d.code;
+      shown.replaceChildren(...Array.from({ length: Math.max(len || (d.code ? 0 : 4), d.code.length) }, (_, i) => d.code[i] ?? '').map(c => h('span', c ? 'on' : '', c)));
+      go.disabled = len ? d.code.length < len : !d.code;
     };
     const pad = h('div', 'pz-pad');
-    const add = (c: string) => { if (d.code.length < CODE_MAX) d.code += c; paint(); };
+    const add = (c: string) => { if (d.code.length < (len || CODE_MAX)) d.code += c; paint(); };
     for (const c of '123456789') pad.append(button('', c, () => add(c)));
     const go = button('go', L.submit, () => submit(id, d.code));
     pad.append(button('small', L.erase, () => { d.code = d.code.slice(0, -1); paint(); }), button('', '0', () => add('0')), go);
@@ -183,15 +240,37 @@ export function createPuzzle(o: PuzzleOpts) {
   function renderSequence(text: HTMLElement, input: HTMLElement, id: string, options: string[]) {
     const d = draft(id);
     const slots = h('div', 'pz-seq');
-    const paint = () => { slots.replaceChildren(...d.seq.map(s => h('span', 'on', s))); if (!d.seq.length) slots.append(h('span')); go.disabled = !d.seq.length; };
+    // 회로판(T5-74): 글로 풀던 회로를 그림으로. 누른 스위치가 닫히고, 이어지면 전구에 불이 든다. 그림의 스위치를 눌러도 된다
+    const board = options.every(op => /^S\d$/.test(op)) ? h('canvas', 'pz-board') : null;
+    let spots: { id: string; x: number; y: number }[] = [];
+    const paintBoard = () => {
+      if (!board) return;
+      const g = board.getContext('2d')!;
+      g.clearRect(0, 0, board.width, board.height);
+      spots = drawCircuit(g, 16, 10, board.width - 32, board.height - 20, { ink: '#2a2418', labels: true, closed: new Set(d.seq), live: '#c98a1e' });
+    };
+    if (board) {
+      board.width = 600; board.height = 380;
+      board.addEventListener('pointerdown', e => {
+        const b = board.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * board.width, y = (e.clientY - b.top) / b.height * board.height;
+        const hit = spots.map(s => ({ s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, c) => a.d - c.d)[0];
+        if (hit && hit.d < 80 && d.seq.length < CODE_MAX) { d.seq.push(hit.s.id); paint(); }
+      });
+    }
+    const paint = () => { paintBoard(); slots.replaceChildren(...d.seq.map(s => h('span', 'on', s))); if (!d.seq.length) slots.append(h('span')); go.disabled = !d.seq.length; };
     const grid = h('div', 'pz-opts');
-    for (const op of options) grid.append(button('opt', op, () => { d.seq.push(op); paint(); }));
+    for (const op of options) {
+      const b = button('opt', op, () => { d.seq.push(op); paint(); });
+      if (SWATCH[op]) { b.classList.add('dye'); b.style.setProperty('--dye', SWATCH[op]!); }
+      grid.append(b);
+    }
     const go = button('go', L.submit, () => submit(id, [...d.seq]));
     const bar = h('div', 'pz-bar');
     bar.append(button('small', L.erase, () => { d.seq.pop(); paint(); }), go);
+    if (board) text.append(board);
     text.append(slots);
     input.append(grid, bar);
-    paint();
+    paint(); if (board) whenHandReady(paintBoard);
   }
 
   function renderQuiz(text: HTMLElement, input: HTMLElement, id: string, quiz: NonNullable<Message<'puzzle'>['quiz']>) {
@@ -326,6 +405,9 @@ export function createPuzzle(o: PuzzleOpts) {
   net.on('puzzle', m => {
     const step = skel.find(s => s.id === m.id);
     if (!step) return;
+    gotCard(m.id, m.card);
+    if (m.hint) hints.set(m.id, m.hint);
+    if (m.peek) { asked.add(m.id); if (m.clue) o.onStartClue?.(m.clue); return; }
     cur = { step, msg: m, atPuzzle: openingAt }; special = null;
     view = 'puzzle'; feedback = '';
     noteSheet.close();
@@ -342,6 +424,7 @@ export function createPuzzle(o: PuzzleOpts) {
     const d = draft(m.id);
     d.code = ''; d.seq = []; d.picks = []; d.page = 0;
     feedback = L.wrong;
+    if (m.hint) hints.set(m.id, m.hint);
     if (sheet.isOpen) render();
   });
   const onSync = (m: SyncWait) => {
@@ -365,18 +448,21 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
     label(p: Prompt | null, hidden: boolean): string | null {
       const s = stepHere();
-      if (s) return claims(p, hidden, s.strong) ? (s.atPuzzle ? s.step.title : s.step.clueName ?? s.step.title) ?? null : null;
+      if (s) return claims(p, hidden, s.strong) ? (s.look ? LC.look[s.look] : s.atPuzzle ? s.step!.title : s.step!.clueName ?? s.step!.title) ?? null : null;
       const k = specialHere();
       return k && claims(p, hidden, false) ? SP[k].title : null;
     },
     /** 조사 버튼이 퍼즐을 가리킬 때 그 소품 자리(꼬리표를 거기 붙인다, T5-55). 자리가 없으면 null */
-    labelSpot(p: Prompt | null, hidden: boolean): { x: number; z: number; h?: number } | null {
+    labelSpot(p: Prompt | null, hidden: boolean): PuzzleSpot['at'] | null {
       const s = stepHere();
-      if (!s || !claims(p, hidden, s.strong)) return null;
-      const here = o.roomId();
-      const sp = s.step.kind === 'sync' ? switchSpot(here) : o.spot(s.atPuzzle ? `${s.step.id}|${here}` : `${s.step.id}|${here}|clue`);
-      return sp ? { x: sp.x, z: sp.z, h: sp.h } : null;
+      if (s) return claims(p, hidden, s.strong) ? s.at ?? null : null;
+      const k = specialHere();
+      return k && claims(p, hidden, false) ? o.spot(`${k}|${o.roomId()}`)?.at ?? null : null;
     },
+    /** 매 프레임: 새로 들어선 방의 단서 그림 물어보기 */
+    update: peek,
+    /** 다른 길로 알게 된 단서 그림(잡힌 학생의 대기석 달력) */
+    card: gotCard,
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();
@@ -387,14 +473,22 @@ export function createPuzzle(o: PuzzleOpts) {
         return true;
       }
       if (!claims(p, hidden, s.strong)) return false;
+      if (s.look) {
+        cur = null; special = null; noteSheet.close();
+        const body = h('div', 'pz-body single clue'), text = h('div', 'pz-text');
+        text.append(h('h3', undefined, LC.look[s.look]), clueFigure(s.look, null, LC.alt[s.look]));
+        body.append(text); sheet.el.setAttribute('aria-label', LC.look[s.look]); sheet.el.replaceChildren(body); sheet.open();
+        return true;
+      }
+      const step = s.step!;
       if (s.locked) {
-        const first = skel.find(q => s.step.requires?.includes(q.id) && !solved.has(q.id));
-        cur = { step: s.step, msg: { t: 'puzzle', id: s.step.id, prompt: fill(L.needFirst, { goal: first?.goal ?? '' }) }, locked: true }; special = null;
+        const first = skel.find(q => step.requires?.includes(q.id) && !solved.has(q.id));
+        cur = { step, msg: { t: 'puzzle', id: step.id, prompt: fill(L.needFirst, { goal: first?.goal ?? '' }) }, locked: true }; special = null;
         view = 'puzzle'; feedback = ''; noteSheet.close(); render(); sheet.open();
         return true;
       }
       openingAt = s.atPuzzle; special = null;
-      net.send({ t: 'puzzleOpen', id: s.step.id });
+      net.send({ t: 'puzzleOpen', id: step.id });
       return true;
     },
     /** 쪽지 뷰어(할 일 메모의 '쪽지 n/7') */

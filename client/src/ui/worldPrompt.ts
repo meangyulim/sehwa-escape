@@ -26,7 +26,7 @@ export interface WorldPromptCtx {
   /** where the puzzle's own prop is (T5-55): when a puzzle claims the button the tag sits there, not on the nearest object */
   labelAt?: { x: number; z: number; h?: number } | null;
   /** furniture-top anchor for objects whose hit position is not the furniture itself (classroom podium hide spot, T5-11) */
-  anchor?(id: string): { x: number; z: number } | null;
+  anchor?(id: string): { x: number; h: number; z: number } | null;
   /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
   holdingChalk?: boolean;
   /** hidden inside furniture / puzzle window open / caught: show nothing */
@@ -46,12 +46,15 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   const v = new THREE.Vector3();
   /** screen position (px) of an object's anchor, or null when behind the camera / off screen */
   function project(ctx: WorldPromptCtx, o: InteractableDef): { x: number; y: number; faint: boolean } | null {
-    return projectAt(ctx, ctx.anchor?.(o.id) ?? o.pos, HEIGHT[o.kind], o.pos);
+    const a = ctx.anchor?.(o.id);
+    return projectAt(ctx, a ?? o.pos, a?.h ?? HEIGHT[o.kind], o.pos);
   }
-  function projectAt(ctx: WorldPromptCtx, a: { x: number; z: number }, h: number, target: { x: number; z: number }): { x: number; y: number; faint: boolean } | null {
+  /** keep: the thing is taller than the view (a calendar seen from 1 m) - hold the tag at the screen's edge instead of dropping it (T5-75) */
+  function projectAt(ctx: WorldPromptCtx, a: { x: number; z: number }, h: number, target: { x: number; z: number }, keep = false): { x: number; y: number; faint: boolean } | null {
     const gy = ctx.groundAt(a.x, a.z, camera.position.y - 1.4);
     v.set(a.x, gy + h, a.z).project(camera);
-    if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+    if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || (!keep && Math.abs(v.y) > 1)) return null;
+    if (keep) v.y = Math.min(.72, Math.max(-.6, v.y));
     // stop the ray 0.25 m short of the object so its own door panel / wall never hides it
     const dx = target.x - ctx.pos.x, dz = target.z - ctx.pos.z, len = Math.hypot(dx, dz) || 1, k = Math.max(0, len - .25) / len;
     const faint = segmentsBlock(sightWalls(ctx.floor, ctx.stateOf), ctx.pos, { x: ctx.pos.x + dx * k, z: ctx.pos.z + dz * k });
@@ -63,7 +66,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     if (ctx.suppressed) { tag.classList.remove('on'); dots.forEach(d => { d.style.display = 'none'; }); return; }
     const p = ctx.prompt;
     const ln = ctx.label ? ctx.labelAt ?? null : null;
-    const at = ln ? projectAt(ctx, ln, ln.h ?? 0.9, ln) : p ? project(ctx, p.def) : null;
+    const at = ln ? projectAt(ctx, ln, ln.h ?? 0.9, ln, true) : p ? project(ctx, p.def) : null;
     if ((p || ln) && at) {
       const sig = ctx.label ? `L:${ctx.label}` : p!.key;
       if (sig !== shownKey) {
