@@ -88,6 +88,11 @@ try {
     await sleep(500);
     await shot('locker-reward');
     console.log(size, 'reward:', (await text(page, '.pz-reward')).replace(/\n/g, ' / '), '| lead:', await text(page, '.pz-lead'));
+    // T5-78: 보상 손전등이 정말 켜졌나(카메라가 장면 밖이면 빛이 없다)
+    await sleep(1200);
+    const flash = await page.evaluate(`(() => { var s = window.__sehwa.world.root; while (s.parent) s = s.parent; var v = 0; s.traverse(function (o) { if (o.isSpotLight) v = o.intensity; }); return v; })()`) as number;
+    if (!(flash > 1)) throw new Error('손전등이 켜지지 않았다: 세기 ' + flash);
+    console.log(size, 'flashlight intensity:', flash.toFixed(1));
     // 3. 겹침·내려감
     const report = await page.evaluate(`(() => {
       var r = function (q) { var e = document.querySelector(q); return e && e.getBoundingClientRect(); };

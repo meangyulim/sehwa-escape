@@ -59,6 +59,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       <div class="paper tape hint" role="status"></div></div>`);
   root.prepend(canvas);
   const art = createArt(renderer, scene, camera);
+  scene.add(camera);     // the flashlight hangs on the camera: a camera outside the scene lights nothing (T5-78 - the first puzzle's reward never shone in the real game, only in the dev scenes)
   const perf = createPerf(root, renderer, signal);
   quality.onChange(t => { if (t === 'low') perf.slow(); });     // T5-55: GPU note + ?perf readout
   net.on('snap', () => perf.snap(performance.now()));
