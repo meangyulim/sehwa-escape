@@ -8,7 +8,7 @@ import { worldExterior } from './exteriorWorld';
 import { FloorWorld, LAMP, textures } from './floorWorld';
 import { elevatorLedCall, elevatorLedUpdate } from './elevatorLed';
 import { buildFloor, buildFloorSteps, groundHoles, type FloorBuild } from './floor';
-import { floorsToKeep, nextToPrefetch, prefetchBudget } from './floorCache';
+import { PREFETCH_MS, floorsToKeep, nextToPrefetch, prefetchBudget } from './floorCache';
 import { buildMezzShell, mezzFootprint } from './mezz';
 import type { Interactable, RoomInfo, World } from './types';
 
@@ -71,8 +71,12 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     else build = buildFloor(art, getFloor(layout, id), nbOf(id));
     return finish(id, build);
   };
+  let restUntil = 0;
   const pump = (budgetMs: number, prefer: 'up' | 'down' | null): void => {
     const t0 = performance.now();
+    const calm = budgetMs <= PREFETCH_MS.idle;
+    if (calm && t0 < restUntil) return;
+    try {
     while (performance.now() - t0 < budgetMs) {
       const id = nextToPrefetch(currentId, ORDER, have, (q) => floors.has(q), prefer);
       if (!id) return;
@@ -84,6 +88,7 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
       const fw = finish(id, r.value);
       art.compileObject(fw.group).catch(() => undefined);   // 셰이더는 병렬로 미리(처음 그릴 때 멈추지 않게)
     }
+    } finally { const cost = performance.now() - t0; if (calm && cost > budgetMs) restUntil = t0 + cost + Math.min(160, cost * 2.5); }   // T5-77: 느린 기기에서 방 하나가 오래 걸렸으면 몇 프레임 쉬었다 짓는다(층에 막 온 뒤의 끊김)
   };
   const evict = (): void => {
     const keepIds = floorsToKeep(currentId, ORDER, have);

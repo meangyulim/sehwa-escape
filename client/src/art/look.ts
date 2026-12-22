@@ -1,10 +1,10 @@
-// 그래픽 2차 시안(T5-77, 승인 전): 주소에 ?look=2 를 붙였을 때만 켜진다. 학생 화면은 그대로다.
+// 그래픽 2차(T5-77, 12/22 선생님 승인). 주소에 ?look=1 을 붙이면 예전 화면(비교용).
 //  ① 공간 음영: 벽·가구 가까이의 바닥·천장·벽 모서리가 어두워진다. 층마다 벽·가구 자리를 위에서 본 흐린 지도 한 장(uAoMap)에서 읽는다(광원 추가 없음)
 //  ② 바닥 반사: 창·유도등이 바닥에 비친다. 거울 렌더 없이 식으로 — 반사 광선이 창 면에 닿는 자리가 창 안이면 하늘빛
 //  ③ 밤 색: 환경광의 남색을 덜고(나무·벽·철이 제 색으로 갈린다) 달빛은 또렷하게  ④ 천장 텍스 무늬  ⑤ 손전등 빛줄기·달빛 먼지
 import * as THREE from 'three';
 
-export const LOOK2 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === '2';
+export const LOOK2 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') !== '1';
 
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
 const WINS = 6, SIGNS = 2;
@@ -56,6 +56,9 @@ export const LOOK_PARS = /* glsl */ `
 /** lights_fragment_end 뒤: 간접광(전부)과 직접광(일부)에 공간 음영을 곱한다. 이 층 높이의 면만 */
 export const LOOK_SHADE = (floor: boolean): string => /* glsl */ `
   {
+    // 코앞에서 손전등을 받은 면이 하얗게 타지 않게: 받는 빛이 무릎값을 넘으면 눌러 담는다(색은 그대로)
+    vec3 dIr = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02)); float dM = max(dIr.r, max(dIr.g, dIr.b));
+    if (dM > 0.8) reflectedLight.directDiffuse *= (0.8 + (dM - 0.8) * 0.3) / dM;
     float hF = vSW.y - uFloorY;
     if (hF > -0.2 && hF < 3.2) {
       vec2 auv = (vSW.xz - uAoRect.xy) * uAoRect.zw;
@@ -109,12 +112,18 @@ export const CEIL_TILES = /* glsl */ `
   float pin = step(0.9, sh_hash2(floor(sp.xz / 0.016))) * (1.0 - smoothstep(2.0, 7.0, distance(cameraPosition, sp)));
   float pat = mix(0.42, 1.0, smoothstep(0.002, 0.016, ce)) * (1.0 - 0.16 * pin) * (0.97 + 0.05 * sh_hash2(floor(sp.xz / 0.6)));`;
 
-type P = { hemiSky: THREE.Color; hemiGround: THREE.Color; fillColor: THREE.Color; fogColor: THREE.Color; liftColor: THREE.Color; moonColor: THREE.Color } & Record<string, unknown>;
-const SKY = new THREE.Color('#6c7ea8'), GROUND = new THREE.Color('#454350'), FILL = new THREE.Color('#565a70'), LIFT = new THREE.Color('#22305a');
+type P = { patchColor: THREE.Color; hemiSky: THREE.Color; hemiGround: THREE.Color; fillColor: THREE.Color; fogColor: THREE.Color; liftColor: THREE.Color; moonColor: THREE.Color } & Record<string, unknown>;
+const SKY = new THREE.Color('#6c7ea8'), GROUND = new THREE.Color('#454350'), FILL = new THREE.Color('#565a70'), LIFT = new THREE.Color('#22305a'), PATCH = new THREE.Color('#c9d8ea');
 /** 밤 프리셋을 시안 색으로. 낮·노을·아침·불 켠 방·교무실은 그대로 */
 export function lookNight(p: P, warm: boolean): void {
   if (!LOOK2 || warm) return;
+  p.fogColor.multiplyScalar(0.62); p.patchColor.lerp(PATCH, 0.65);   // 갈색 바닥 위의 푸른 가산 빛이 보라로 뜨지 않게
   p.hemiSky.lerp(SKY, 0.5); p.hemiGround.lerp(GROUND, 0.62); p.fillColor.lerp(FILL, 0.5); p.liftColor.copy(LIFT);
   const m = (k: string, v: number) => { p[k] = (p[k] as number) * v; };
-  m('hemiInt', 0.82); m('low_hemiInt', 0.78); m('fillHigh', 0.7); m('moonInt', 1.3); m('desatK', 0.45); m('shaftK', 2.6); m('lift', 0.9); m('flashInt', 2.3); m('exposure', 1.06);
+  m('hemiInt', 0.82); m('low_hemiInt', 0.68); m('fillHigh', 0.7); m('moonInt', 1.3); m('desatK', 0.45); m('shaftK', 2.6); m('lift', 0.9); m('flashInt', 1.0); m('exposure', 1.06);
+}
+/** 낮·아침: 색은 그대로, 조금 더 환하게(밤과의 대비, ART_SIGNATURE 2-1절) */
+export function lookDay(p: Record<string, unknown>): void {
+  if (!LOOK2) return;
+  p.exposure = (p.exposure as number) * 1.1; p.hemiInt = (p.hemiInt as number) * 1.06; p.low_hemiInt = (p.low_hemiInt as number) * 1.06;
 }

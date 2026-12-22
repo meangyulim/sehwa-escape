@@ -201,7 +201,7 @@ export class FloorWorld {
     if (on) { this.curChunk = -1; this.roomType = ''; this.packX = -1e9; if (LOOK2) this.lookFloor(); }
   }
 
-  // ---- 그래픽 시안(look=2) ----
+  // ---- 그래픽 2차(T5-77): 공간 음영 지도 · 바닥에 비칠 창과 유도등 ----
   private ao: ReturnType<typeof buildAoMap> | null = null;
   private lookAt = 0;
   /** 이 층의 벽·가구 지도를 셰이더에 건다 */

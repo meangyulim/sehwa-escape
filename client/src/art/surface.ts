@@ -36,7 +36,24 @@ export const SURFACE_UNIFORMS = {
   uLampK: { value: 0 },
   uLampOff: { value: 0 },
   uLightDir: { value: new THREE.Vector3(-0.36, -0.52, -0.78).normalize() },
+  /** 얼룩 무늬 한 장(아래 noiseTexture) */
+  uNoiseTex: { value: noiseTexture() as THREE.Texture },
 };
+
+/** 표면 얼룩·결의 원천(T5-77). 예전에는 화소마다 해시 수십 번(얼룩 3겹 + 거칠기 + 무늬)을 계산했다 → 반복 무늬 한 장을 읽는다: 태블릿 GPU 부담이 크게 줄고, 밉맵 덕에 먼 바닥이 자글거리지 않는다.
+ *  64칸 값 잡음, 칸마다 4화소, 이음매 없이 반복 */
+function noiseTexture(): THREE.DataTexture {
+  const C = 64, S = 256, k = S / C, v = new Float32Array(C * C), d = new Uint8Array(S * S);
+  let s = 20261222; for (let i = 0; i < v.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; v[i] = s / 4294967296; }
+  const at = (x: number, y: number) => v[((y + C) % C) * C + ((x + C) % C)]!;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const fx = x / k, fy = y / k, i = Math.floor(fx), j = Math.floor(fy); let u = fx - i, w = fy - j; u = u * u * (3 - 2 * u); w = w * w * (3 - 2 * w);
+    d[y * S + x] = Math.round(255 * ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w));
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
 
 /** 하늘 구 uniform(창밖 하늘, lookdev/exterior.ts sky). 조명 리그가 프리셋으로 매 프레임 쓴다.
  *  uSun = 해(빛이 오는 쪽) 방향, uSunC = 해 쪽 하늘 번짐 색, uStars·uMoonVis·uCity = 별·달·도시 불빛 세기 */
@@ -53,15 +70,9 @@ export const SKY_UNIFORMS = {
 export const NIGHT_DESAT = 0.3;
 
 const NOISE = /* glsl */ `
-float sh_hash(vec3 p){ p = fract(p*0.3183099+vec3(.1,.2,.3)); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float sh_hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-float sh_noise(vec3 x){
-  vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(sh_hash(i+vec3(0,0,0)),sh_hash(i+vec3(1,0,0)),f.x),
-                 mix(sh_hash(i+vec3(0,1,0)),sh_hash(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(sh_hash(i+vec3(0,0,1)),sh_hash(i+vec3(1,0,1)),f.x),
-                 mix(sh_hash(i+vec3(0,1,1)),sh_hash(i+vec3(1,1,1)),f.x),f.y),f.z);
-}
+uniform sampler2D uNoiseTex;
+float sh_noise(vec3 x){ return texture2D(uNoiseTex, (x.xz + x.y * vec2(0.37, 0.71)) / 64.0).r; }
 float sh_fbm(vec3 p){ return 0.55*sh_noise(p) + 0.3*sh_noise(p*2.03+7.1) + 0.15*sh_noise(p*4.07+3.3); }
 `;
 
@@ -91,7 +102,7 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     float grainP = sh_noise(vec3(u*55.0, sp.y*1.2, 0.0));
     float pat = mix(0.7, 1.0, seamP) * (0.9 + 0.14*grainP) * (0.95 + 0.1*sh_hash2(vec2(floor(u/0.3), 1.0)));`,
   grain: 'float pat = 0.92 + 0.12*sh_noise(vec3((sp.x+sp.z)*40.0, sp.y*2.0, 0.0));',
-  tiles: CEIL_TILES,   // 천장 텍스(시안 look=2)
+  tiles: CEIL_TILES,   // 천장 텍스(T5-77)
   // 붉은 벽돌 바깥벽: 0.075m 줄, 0.21m 장, 반장씩 엇갈림 + 장마다 색 차이 + 밝은 줄눈 (벽 방향과 무관하게 x+z)
   brick: `
     float ub = sp.x + sp.z; float rb = floor(sp.y/0.075);

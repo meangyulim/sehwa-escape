@@ -3,7 +3,7 @@
 // 같은 건물·같은 재질에 프리셋만 바꾼다. 광원 수는 시간대와 무관하게 고정(셰이더 재컴파일 없음): 끌 때는 세기 0.
 import * as THREE from 'three';
 import presetsJson from './lightPresets.json';
-import { LOOK2, lookNight } from './look';
+import { LOOK2, lookDay, lookNight } from './look';
 import type { Tier } from './quality';
 import { SURFACE_UNIFORMS, SKY_UNIFORMS } from './surface';
 
@@ -41,6 +41,7 @@ export function getPreset(type: string, act: Act = 2, tod: string = 'night'): Pr
   if (tod !== 'night') keys.push(tod, `${tod}_${type}`);
   const p = resolve(keys);
   if (LOOK2 && tod === 'night') lookNight(p, type === 'holdOffice' || type === 'holdNext' || type === 'wc');
+  else if (tod === 'day' || tod === 'morning') lookDay(p as unknown as Record<string, unknown>);
   return p;
 }
 
@@ -161,7 +162,7 @@ export class LightRig {
     this.flash.position.set(0.18, -0.25, 0.1);
     this.flash.target.position.set(0, -0.6, -4);
     camera.add(this.flash, this.flash.target);
-    if (LOOK2) { camera.add(this.beam = flashBeam()); this.flash.angle = 0.46; this.flash.penumbra = 0.85; this.flash.decay = 1.35; this.flash.distance = 22; this.flash.target.position.set(0, -0.35, -4); }
+    if (LOOK2) { camera.add(this.beam = flashBeam()); this.flash.angle = 0.5; this.flash.penumbra = 1; this.flash.decay = 0.75; this.flash.distance = 24; this.flash.target.position.set(0, -0.35, -4); }
 
     this.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
     scene.fog = this.fog;
@@ -392,7 +393,7 @@ export class LightRig {
     this.fog.color.copy(p.fogColor); this.fog.near = p.fogNear; this.fog.far = p.fogFar;
     (this.scene.background as THREE.Color).copy(p.fogColor);
     this.flash.intensity = p.flashInt * this.flashGain;
-    if (this.beam) { const k = this.flash.intensity / 10; this.beam.visible = k > 0.02; (this.beam.material as THREE.ShaderMaterial).uniforms.uK!.value = k; }
+    if (this.beam) { const k = this.flash.intensity / 4.4; this.beam.visible = k > 0.02; (this.beam.material as THREE.ShaderMaterial).uniforms.uK!.value = k; }
     SURFACE_UNIFORMS.uNightK.value = p.desatK;
     SURFACE_UNIFORMS.uDay.value = p.extDay;
     SURFACE_UNIFORMS.uLampK.value = p.lampK * 2.4;
@@ -420,7 +421,7 @@ export class LightRig {
   }
 }
 
-/** 손전등 빛줄기(시안 look=2): 카메라 오른쪽 아래에서 앞으로 퍼지는 옅은 원뿔. 결이 천천히 흐른다 */
+/** 손전등 빛줄기(T5-77): 카메라 오른쪽 아래에서 앞으로 퍼지는 옅은 원뿔. 결이 천천히 흐른다 */
 function flashBeam(): THREE.Mesh {
   const L = 6.5, g = new THREE.CylinderGeometry(0.03, L * 0.42, L, 24, 1, true).translate(0, -L / 2, 0).rotateX(Math.PI / 2);
   const m = new THREE.ShaderMaterial({
