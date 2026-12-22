@@ -110,7 +110,7 @@ try {
     room.place(pb, { f: HOLD.floor, x: pa.x + 0.7, z: pa.z + 0.5, yaw: 0 }, 'spawn', Date.now());
     room.place(pc, { f: HOLD.floor, x: pa.x - 0.7, z: pa.z + 0.5, yaw: 0 }, 'spawn', Date.now());
     room.place(pd, { f: HOLD.floor, x: pa.x, z: pa.z + 1.0, yaw: 0 }, 'spawn', Date.now());   // other team
-    await sleep(1800);
+    for (let k = 0; k < 16; k++) { await sleep(500); if (((await handInfo(S2)) as any)?.on && ((await handInfo(S3)) as any)?.on) break; }   // four clients on one PC: the floor may still be loading
     const hb = await handInfo(S2), hc = await handInfo(S3), hd = await handInfo(S4);
     report.rescueHand = { B: hb, C: hc, D_otherTeam: hd, aState: pa.state };
     sayRow('hand', report.rescueHand);
