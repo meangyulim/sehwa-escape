@@ -73,7 +73,7 @@ export function podium(): Part[] {
 export function blackboard(): Part[] {
   const fr = 0xb9bcc0;
   return [
-    P('board', at(box(0.02, 1.2, 4.0), 0.012, 1.5, 0)),
+    P('board', at(box(0.02, 1.2, 4.04), 0.012, 1.5, 0)),   // 옆 틀 안쪽(±2.02)까지 — 4.0 이면 2cm 틈으로 벽이 보였다(T5-73)
     P('props', at(paint(rbox(0.04, 0.04, 4.08, 0.01), fr), 0.02, 2.12, 0)),
     P('props', at(paint(rbox(0.04, 0.04, 4.08, 0.01), fr), 0.02, 0.88, 0)),
     P('props', at(paint(rbox(0.04, 1.24, 0.04, 0.01), fr), 0.02, 1.5, 2.04)),

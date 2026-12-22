@@ -16,7 +16,7 @@ import { rng, hashStr, mergeAll } from './util';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
 /** 교실 칠판 중심의 z 오프셋(앞벽 가운데 기준). 전자칠판(LAYOUT.SMARTBOARD_DZ)과 틀이 겹치지 않게 */
-export const BOARD_DZ = -0.25;
+export const BOARD_DZ = LAYOUT.BOARD_DZ;
 /** 첫 퍼즐 '@start' = 조마다 5층 3-N반(shared/memo startRoomOf) */
 const START_ROOMS = new Set(Array.from({ length: RULES.MAX_TEAMS }, (_, i) => startRoomOf(i + 1)));
 const DESK_LO = new THREE.Color(PAL.desk).multiplyScalar(0.74).getHex();
@@ -183,13 +183,6 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.0 * 0.95, 1.2 * 0.95), bm);
   plane.position.set(x0 + 0.025, Y(1.5), bz); plane.rotation.y = Math.PI / 2;
   ch.hi.add(plane);
-  if (START_ROOMS.has(r.id)) {   // T5-63 (H-47 ④): 칠판 오른쪽 아래 구석에 분필 자물쇠 그림 — 사물함 번호가 이 구석에 있다는 표시(번호는 그리지 않는다)
-    const X = x0 + 0.028, lz0 = bz - 1.62, ly = Y(1.2), C = 0xdedcd2;
-    const seg = (w: number, h: number, y: number, z: number): void => { b.add('props', at(paint(box(0.004, h, w), C), X, y, z)); };
-    seg(0.12, 0.01, ly - 0.045, lz0); seg(0.12, 0.01, ly + 0.045, lz0); seg(0.01, 0.1, ly, lz0 - 0.06); seg(0.01, 0.1, ly, lz0 + 0.06);   // 몸통
-    seg(0.01, 0.06, ly + 0.08, lz0 - 0.035); seg(0.01, 0.06, ly + 0.08, lz0 + 0.035); seg(0.08, 0.01, ly + 0.11, lz0);                   // 고리
-    seg(0.01, 0.03, ly - 0.005, lz0); seg(0.022, 0.01, ly + 0.012, lz0);                                                               // 열쇠 구멍
-  }
   // 분필(칠판 받침, 줍기 전)
   const chalk = ctx.floor.objects.find((o) => o.id === `${r.id}-chalk`);
   if (chalk) {

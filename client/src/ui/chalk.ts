@@ -6,6 +6,7 @@
 // and a chalk-text plane sits just in front of it.
 import * as THREE from 'three';
 import type { RoomLayout } from '@sehwa/shared/types';
+import { LAYOUT } from '@sehwa/shared/constants';
 import lines from '../../../data/lines.json';
 import { PAL } from '../art/palette';
 
@@ -31,13 +32,13 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const cz = (room.rect.z0 + room.rect.z1) / 2;
+  const bz = (room.rect.z0 + room.rect.z1) / 2 + LAYOUT.BOARD_DZ;   // the board is not at the wall's middle (T5-73: the writing hung 25 cm outside the frame)
   // Lit like the world's chalk (a faint self-glow so it still reads in the dark), not a flat white.
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(BOARD_W, BOARD_H),
     new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 1, depthWrite: false, emissive: 0xc8d0dc, emissiveMap: map, emissiveIntensity: 0.34 }));
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(3.96, 1.16), new THREE.MeshStandardMaterial({ color: PAL.board, roughness: 0.95 }));
-  for (const m of [back, mesh]) { m.rotation.y = Math.PI / 2; m.position.set(room.rect.x0 + (m === back ? BACK_DX : TEXT_DX), floorY + BOARD_Y, cz); }   // face +x (into the room)
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(4.04, 1.2), new THREE.MeshStandardMaterial({ color: PAL.board, roughness: 0.95 }));
+  for (const m of [back, mesh]) { m.rotation.y = Math.PI / 2; m.position.set(room.rect.x0 + (m === back ? BACK_DX : TEXT_DX), floorY + BOARD_Y, bz); }   // face +x (into the room)
   mesh.renderOrder = 2;
   scene.add(back, mesh);
 
@@ -52,6 +53,14 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
     g.textAlign = align; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(244,241,230,.28)'; g.fillText(text, x + 1.5, y + 1.5);
     g.fillStyle = CHALK; g.fillText(text, x, y);
+  }
+  /** T5-63 (H-47): a small chalk padlock right after the corner numbers - they belong to the locker. Drawn here, not in the world: this plate covers the world's board. */
+  function padlock(x: number, y: number) {
+    g.strokeStyle = CHALK; g.fillStyle = CHALK; g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeRect(x, y - 6, 40, 30);
+    g.beginPath(); g.moveTo(x + 9, y - 6); g.lineTo(x + 9, y - 14); g.arc(x + 20, y - 14, 11, Math.PI, 0); g.lineTo(x + 31, y - 6); g.stroke();
+    g.beginPath(); g.arc(x + 20, y + 6, 3.5, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(x + 20, y + 8); g.lineTo(x + 20, y + 15); g.stroke();
   }
   /** [first line, second line] when the route is wider than the board at full size, else null */
   function routeBreak(route: string): [string, string] | null {
@@ -87,7 +96,7 @@ export function createChalkBoard(scene: THREE.Scene, room: RoomLayout, floorY: n
       write(lines.startBoard.spare, W / 2, two ? 196 : 190, two ? 40 : 44);
     }
     // Bottom left corner as the students see it (looking west, texture right = -z = the viewer's right).
-    if (corner) write(corner, MARGIN_X, 250, 54, 'left');
+    if (corner) { write(corner, MARGIN_X, 250, 54, 'left'); padlock(MARGIN_X + g.measureText(corner).width + 22, 248); }
     map.needsUpdate = true;
   }
   draw();
