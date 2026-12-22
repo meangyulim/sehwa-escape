@@ -74,16 +74,21 @@ try {
     const nums = String(pickVariant(PUZZLES.find(p => p.id === 'p-5f-locker')!, who.code, who.team)!.answer);
     console.log(size, 'answer on the board:', nums);
     // 2. 틀린 답 → 맞는 답
-    const type = async (digits: string) => { for (const c of digits) await page.locator('.pz-pad .pz-key', { hasText: new RegExp(`^${c}$`) }).click(); };
+    const type = async (digits: string) => {   // 숫자 바퀴 자물쇠(T5-79): 바퀴 아래쪽을 눌러 한 칸씩
+      for (let i = 0; i < 4; i++) {
+        const wheel = page.locator('.dv-wheel').nth(i), n = (Number(digits[i]) - Number(await wheel.getAttribute('aria-valuenow')) + 10) % 10, b = (await wheel.locator('rect').last().boundingBox())!;
+        for (let k = 0; k < n; k++) await page.mouse.click(b.x + b.width / 2, b.y + b.height * 0.8);
+      }
+    };
     await type('0000');
-    await page.locator('.pz-key.go').click();
+    await page.locator('.dv-go').click();
     await sleep(900);
     await shot('locker-wrong');
     console.log(size, 'feedback:', await text(page, '.pz-feedback'));
     await type(nums);
     await shot('locker-typed');
     await sleep(900);
-    await page.locator('.pz-key.go').click();
+    await page.locator('.dv-go').click();
     await page.waitForSelector('.pz-solved', { timeout: 5000 });
     await sleep(500);
     await shot('locker-reward');
@@ -117,13 +122,14 @@ try {
     const fake = async (name: string, msg: object) => { await page.evaluate(`window.__sehwa.night.puzzle.debugOpen(${JSON.stringify({ t: 'puzzle', ...msg })})`); await sleep(400); await shot(name); await page.keyboard.press('Escape'); await sleep(250); };
     await fake('sequence', { id: 'p-4f-piano', prompt: '피아노 건반 네 개에 스티커가 붙어 있다.', hint: '줄과 칸을 번갈아 한 음씩 올라간다.', options: ['도', '레', '미', '솔'] });
     await page.evaluate(`window.__sehwa.night.puzzle.debugOpen({ t: 'puzzle', id: 'p-4f-piano', prompt: '건반', options: ['도', '레', '미', '솔'] })`);
-    await page.locator('.pz-opts .pz-key').nth(2).click();
-    await page.locator('.pz-opts .pz-key').nth(0).click();
+    await page.locator('.dv-white').nth(2).click();
+    await page.locator('.dv-white').nth(0).click();
     await sleep(300);
     await shot('sequence-picked');
     await page.keyboard.press('Escape');
     await fake('quiz', { id: 'p-2f-pc', prompt: '화면: 보안 질문 3개에 답하면 번호판이 켜집니다.', quiz: [{ q: '지구에서 가장 가까운 별은?', choices: ['태양', '시리우스', '북극성', '알파 센타우리'] }, { q: '물의 끓는점(1기압)은?', choices: ['50도', '80도', '100도', '120도'] }, { q: '빛의 삼원색이 아닌 것은?', choices: ['빨강', '초록', '파랑', '노랑'] }] });
     await page.evaluate(`window.__sehwa.night.puzzle.syncWait({ puzzle: 'p-3f-switch', room: '2-3', until: Date.now() + 2500 })`);
+    await fake('quiz-rock', { id: 'p-b1-earth', prompt: "표본 상자의 디지털 자물쇠: '세 문제를 맞히면 열립니다.'", quiz: [{ q: '화강암처럼 마그마가 땅속 깊은 곳에서 천천히 식은 암석은?', choices: ['현무암', '화강암', '석회암', '편마암'] }, { q: '둘째', choices: ['가', '나'] }, { q: '셋째', choices: ['가', '나'] }] });
     await fake('sync', { id: 'p-3f-switch', prompt: "전등 스위치 옆에 쪽지: '2-3과 1-5에서 동시에 켜면 방화문 잠금이 풀림'." });
     // 6. 동시 스위치를 실제 서버 로직으로: 친구(같은 조)를 하나 더 만들어 다른 방 스위치를 누르게 한다
     const a = switchOf('2-3'), b = switchOf('1-5');
@@ -140,8 +146,8 @@ try {
     await page.waitForSelector('.puzzle-sheet.open', { timeout: 8000 });
     await sleep(300);
     await shot('sync-open');
-    await page.locator('.pz-key.press').waitFor({ timeout: 8000 }).catch(async () => { console.log(size, 'NO press key; sheet says:', (await text(page, '.puzzle-sheet')).replace(/\n/g, ' / ')); throw new Error('sync press key missing'); });
-    await page.locator('.pz-key.press').click();
+    await page.locator('.dv-rocker').waitFor({ timeout: 8000 }).catch(async () => { console.log(size, 'NO press key; sheet says:', (await text(page, '.puzzle-sheet')).replace(/\n/g, ' / ')); throw new Error('sync press key missing'); });
+    await page.locator('.dv-rocker').click();
     await sleep(700);
     await shot('sync-wait');
     console.log(size, 'sync wait text:', await text(page, '.pz-wait'));
