@@ -167,7 +167,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     else if (isHoldRoom(r.id)) yield* buildHoldRoom(ctx, ch, r);
     else if (buildDecoratedRoom(ctx, ch, r)) { /* 방 id 전용 꾸밈(T3-46) */ }
     else if (r.type === 'room' || r.type === 'locked') buildGenericRoom(ctx, ch, r);
-    else buildSpecialRoom(ctx, ch, r);
+    else yield* buildSpecialRoom(ctx, ch, r);
   }
   const mezz: MezzBuild[] = [];
   for (const r of ctx.mezzRooms) { yield; mezz.push(buildMezzRoom(ctx, r)); }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PAL } from '../art/palette';
 import { box, rbox, cyl, sphere, paint, at } from '../art/geo';
 import * as P from '../art/props';
+import { BOOK_COLORS, BookBuf } from '../art/books';
 
 const pp = (g: THREE.BufferGeometry, c: number, bottom?: number): P.Part => ({ key: 'props', g: paint(g, c, bottom) });
 const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, bottom?: number): P.Part => pp(at(box(w, h, d), x, y, z), c, bottom);
@@ -119,20 +120,11 @@ export function plush(kind: number): P.Part[] {
   for (const s of [-1, 1]) p.push(pp(at(kind % 2 ? sphere(0.026, 6, 5) : new THREE.ConeGeometry(0.024, 0.07, 6), 0, 0.245, s * 0.045), d!), pp(at(sphere(0.028, 6, 5), 0.05, 0.03, s * 0.07), d!));
   return p;
 }
-/** 꽂아 둔 책·바인더 한 무리(원점 = 바닥 가운데, 책등 = +x, 길이 z): 두께·높이가 제각각이고 끝 한 권은 기댄다 */
+/** 꽂아 둔 책·바인더 한 무리(원점 = 바닥 가운데, 책등 = +x, 길이 z) */
 export function bookRow(len: number, seed: number, hMax = 0.3): P.Part[] {
-  const C = [0xe9e4d6, 0x4c6f9c, 0xc6584a, 0xe2b64a, 0x6b9a68, 0x30343c, 0xd9d4c8, 0x8a6fa8, 0xd98a5a, 0xf2efe8];
-  const p: P.Part[] = [];
-  let z = -len / 2, k = seed;
-  const r = () => { k = (k * 73 + 41) % 997; return k / 997; };
-  while (z < len / 2 - 0.05) {
-    const t = 0.018 + r() * 0.036, h = hMax * (0.72 + r() * 0.28), d = 0.17 + r() * 0.05, c = C[Math.floor(r() * C.length)]!;
-    p.push(bx(d, h, t - 0.002, c, -0.11 + d / 2, h / 2, z + t / 2));
-    if (t > 0.034) p.push(bx(0.002, h * 0.26, t * 0.62, 0xf6f3ea, d - 0.109, h * 0.66, z + t / 2));   // 책등 이름표
-    z += t;
-  }
-  p.push(bxr(0.18, hMax * 0.8, 0.024, C[seed % C.length]!, -0.02, hMax * 0.385, z + 0.05, 0, -0.28));
-  return p;
+  const b = new BookBuf(seed + 1);
+  b.row({ x: 0.09, y: 0, z: len / 2, fx: 1, fz: 0, len }, { h: hMax * 1.04, d: 0.2, t: [0.016, 0.052], colors: BOOK_COLORS, band: 0.7, label: 0.1 });
+  return [{ key: 'props', g: b.geo() }];
 }
 /** 책상 위 살림 여섯 벌(책상 부품 좌표). 모니터·키보드·전화를 피한 자리(z 0.45~0.65, 앞 가장자리) */
 export function deskKit(n: number): P.Part[] {

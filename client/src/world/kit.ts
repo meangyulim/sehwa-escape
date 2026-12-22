@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { box, rbox, cyl, sphere, paint, at } from '../art/geo';
 import type * as P from '../art/props';
+import { BookBuf } from '../art/books';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
 const pp = (g: THREE.BufferGeometry, c: number, bottom?: number): P.Part => part('props', paint(g, c, bottom));
@@ -278,7 +279,7 @@ export function paperCutter(): P.Part[] {
 /** 열린 철제 바인더 캐비닛(앞 = -x, 폭 z = w, 높이 1.9): 회색 틀 + 4단에 해마다 색이 다른 바인더 줄(등 색 띠) */
 export function binderCabinet(w = 1.5, seed = 0): P.Part[] {
   const H = 1.9, G = 0x9aa0a6, GD = 0x7c8288, cols = [0x3a5a8a, 0x8a3a3a, 0x3a7a5a, 0xc9a24a, 0x5a4a7a, 0xd8d4c8];
-  const p: P.Part[] = [
+  const b = new BookBuf(seed * 7 + 3), p: P.Part[] = [
     bx(0.02, H, w, GD, 0.19, H / 2, 0),
     bx(0.4, H, 0.03, G, 0, H / 2, -w / 2 + 0.015, GD), bx(0.4, H, 0.03, G, 0, H / 2, w / 2 - 0.015, GD),
     bx(0.4, 0.03, w, G, 0, H - 0.015, 0),
@@ -286,13 +287,9 @@ export function binderCabinet(w = 1.5, seed = 0): P.Part[] {
   for (let r = 0; r < 4; r++) {
     const y0 = 0.04 + r * 0.45;
     p.push(bx(0.38, 0.025, w - 0.06, G, 0, y0, 0));
-    const n = 5, sw = (w - 0.14) / n;
-    for (let c = 0; c < n; c++) {
-      const col = cols[(seed + r * 2 + c * 3 + (r % 2)) % cols.length]!;
-      p.push(bx(0.3, 0.34, sw - 0.012, col, -0.02, y0 + 0.19, -w / 2 + 0.07 + sw * (c + 0.5)));
-      p.push(bx(0.006, 0.12, sw * 0.5, 0xf3f1ea, -0.173, y0 + 0.2, -w / 2 + 0.07 + sw * (c + 0.5)));      // 등 라벨(빈 흰 띠)
-    }
+    b.row({ x: -0.155, y: y0 + 0.0125, z: -w / 2 + 0.035, fx: -1, fz: 0, len: (w - 0.07) * ((seed + r) % 4 === 3 ? 0.78 : 1) }, { h: 0.37, d: 0.28, t: [0.052, 0.08], colors: [cols[(seed + r * 2) % 6]!, cols[(seed + r * 2 + 3) % 6]!, cols[(seed + r) % 6]!], gap: 0.025, binder: true });
   }
+  p.push({ key: 'props', g: b.geo() });
   return p;
 }
 

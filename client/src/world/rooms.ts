@@ -13,6 +13,8 @@ import { registerDoorHide, registerDoorRig, registerStallDoor } from '../art/sta
 import type { Chunk, FloorCtx } from './ctx';
 import { T, CEIL_CLASS, CEIL_CORR } from './dims';
 import { rng, hashStr, mergeAll } from './util';
+import { BOOK_COLORS, BookBuf } from '../art/books';
+import { backpack, drawerBooks, notebooks, pencilCase, seatCushion, tumbler } from './roomKit';
 
 const part = (key: string, g: THREE.BufferGeometry): P.Part => ({ key, g });
 /** 교실 칠판 중심의 z 오프셋(앞벽 가운데 기준). 전자칠판(LAYOUT.SMARTBOARD_DZ)과 틀이 겹치지 않게 */
@@ -174,10 +176,11 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
     const kind = pick(5);
     if (kind === 0) P.place(b, P.workbook(), s.desk.x, FY + 0.73, s.desk.z, rnd() * 6);
     else if (kind === 1) P.place(b, P.bottle(), s.desk.x - 0.1, FY + 0.73, s.desk.z + 0.18);
-    else if (kind === 2) P.place(b, P.bag(bagCols[pick(bagCols.length)]!), s.desk.x + 0.04, Y(0.895), s.desk.z + 0.08, (rnd() - 0.5) * 0.6);
+    else if (kind === 2) P.place(b, backpack(bagCols[pick(bagCols.length)]!), s.desk.x + 0.04, FY + 0.731, s.desk.z + 0.08, (rnd() - 0.5) * 0.6);
     else if (kind === 3) P.place(b, P.gymJacket(), s.chair.x, FY, s.chair.z);
     else P.place(b, P.workbook(), s.desk.x, FY + 0.73, s.desk.z, rnd() * 6);
   }
+  deskLife(b, FY, seats, hashStr(r.id));
 
   // 칠판 글씨(가까이서만 보이는 평면 한 장)
   const bm = getBoardMats()[hashStr(r.id) % 3]!;
@@ -193,6 +196,25 @@ export function buildClassroom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): void {
     ch.hi.add(cm);
     ctx.setters.set(chalk.id, (s) => { cm.visible = s === 'present'; });
   }
+}
+
+/** 책상마다 남은 생활(T5-80): 서랍 속 교과서, 위에 필통·텀블러·공책·책 더미, 의자 방석. 가방은 여기서 늘리지 않는다('가방이 그대로 있는 반' 단서와 헷갈리지 않게) */
+function deskLife(b: Batch, FY: number, seats: ReturnType<typeof classroomSeats>, seed: number): void {
+  const rnd = rng(seed + 71), one = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!, books = new BookBuf(seed);
+  const SOFT = [0xe8a8b4, 0x9ab8d8, 0xb4c89a, 0xe8d08c, 0xc4b0dc, 0x4a5668, 0xf0ece0] as const;
+  for (const s of seats) {
+    const { x, z } = s.desk;
+    if (rnd() < 0.8) drawerBooks(books, x + 0.09, FY + 0.577, z + (rnd() - 0.5) * 0.2, 2 + Math.floor(rnd() * 3));
+    if (rnd() < 0.2) P.place(b, seatCushion(one(SOFT)), s.chair.x - 0.01, FY + 0.442, s.chair.z);
+    const k = rnd();
+    if (k > 0.5) continue;
+    const dx = (rnd() - 0.5) * 0.12, dz = (rnd() < 0.5 ? -1 : 1) * (0.12 + rnd() * 0.1), a = (rnd() - 0.5) * 0.7;
+    if (k < 0.14) P.place(b, pencilCase(one(SOFT)), x + dx, FY + 0.731, z + dz, a + Math.PI / 2 * Math.floor(rnd() * 2));
+    else if (k < 0.24) P.place(b, tumbler(one(SOFT)), x - 0.12, FY + 0.731, z + Math.sign(dz) * 0.24, a);
+    else if (k < 0.37) P.place(b, notebooks(one(SOFT), one(SOFT)), x + dx, FY + 0.731, z + dz * 0.7, a);
+    else books.pile(x + dx, FY + 0.731, z + dz, 1 + Math.floor(rnd() * 4), BOOK_COLORS, 0.19, 0.26);
+  }
+  b.add('props', books.geo());
 }
 
 /** 책상·의자 InstancedMesh(상세 hi / 저폴리 lo). 의자는 장식(T5-54, 사물 아님) */
