@@ -9,7 +9,7 @@ import { startClue } from './variant';
 import { pickQuiz, pickVariant } from './puzzles';
 import { keyLineOrder, memoSkeleton, memoView } from '@sehwa/shared/memo';
 import { Hub } from './hub';
-import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, type Room, type Session } from './room';
+import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, seatYaw, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
 class FakeConn {
@@ -934,6 +934,16 @@ describe('hold seats & hide capacity (T3-4 data)', () => {
     chaserAt(t.room, c!.id); ticks(1);
     expect(player(t.room, c!.id).seat).toBe(0);
     for (let i = 1; i <= 30; i++) for (const s of HOLD_SEATS) expect(Math.hypot(releaseSpot(i).x - s.x, releaseSpot(i).z - s.z)).toBeGreaterThan(SRV.ANCHOR_R + 0.5);
+  });
+  it('a caught player looks at the calendar on the pier beside the glass door from every seat (T5-82)', () => {
+    const p = HOLD.partition!;
+    for (const q of HOLD_SEATS) {
+      const yaw = seatYaw(q.x, q.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = p.x - q.x, dz = p.doorZ + 1.3 - q.z;
+      expect((fx * dx + fz * dz) / Math.hypot(dx, dz)).toBeGreaterThan(0.999);
+    }
+    const { t, ss: [a] } = started(1);
+    chaserAt(t.room, a!.id); ticks(1);
+    expect(a!.c.last('correct')?.yaw).toBeCloseTo(seatYaw(HOLD_SEATS[0]!.x, HOLD_SEATS[0]!.z), 1);
   });
   it('a spot with capacity 2 takes two, the third gets ui.hideFull', () => {
     const fl = FLOORS.get(SRV.NIGHT_FLOOR)!;

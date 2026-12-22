@@ -113,6 +113,12 @@ export const HOLD = holdRoom();
 /** 대기석(T3-4, BuildingDef.holdSeats): 잡힌 사람은 이 순서대로 빈자리에 앉는다 */
 export const HOLD_SEATS = holdSeats(LAYOUT, BUILDING);
 
+/** 앉자마자 보는 쪽: 유리 칸막이 문 옆 기둥에 걸린 큰 달력(열쇠함 단서, P-25). 칸막이가 없으면 방의 복도 쪽 벽 */
+export function seatYaw(x: number, z: number): number {
+  const p = HOLD.partition, ax = p ? p.x : (HOLD.rect.x0 + HOLD.rect.x1) / 2, az = p ? p.doorZ + 1.3 : HOLD.rect.z0;
+  return Math.atan2(-(ax - x), -(az - z));
+}
+
 /** 대기 방 안 자리. 같은 i 는 같은 자리 */
 export function holdSpot(i: number): Spot {
   const r = HOLD.rect, c = roomCenter(HOLD), m = SRV.HOLD_MARGIN, k = SRV.HOLD_SPREAD;
@@ -1159,7 +1165,7 @@ export class Room {
     const i = HOLD_SEATS.findIndex((_, k) => !used.has(k));
     p.seat = i >= 0 ? i : null;
     const seat = i >= 0 ? HOLD_SEATS[i]! : null;
-    return seat ? { f: HOLD.floor, x: r2(seat.x), z: r2(seat.z), yaw: 0 } : holdSpot(p.id);
+    return seat ? { f: HOLD.floor, x: r2(seat.x), z: r2(seat.z), yaw: r2(seatYaw(seat.x, seat.z)) } : holdSpot(p.id);
   }
 
   /** 풀려남(구출 by=구출자 / 스스로 by=null): 대기 방 문 앞 + RESCUE_GRACE_S 무적 */
