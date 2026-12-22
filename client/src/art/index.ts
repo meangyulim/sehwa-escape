@@ -88,7 +88,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     setFloorY(y) { SURFACE_UNIFORMS.uFloorY.value = y; },
     setTier(t) { quality.set(t); },
     resize(w, h) {
-      renderer.setPixelRatio(pixelRatio(quality.tier, w, h));
+      renderer.setPixelRatio(pixelRatio(quality.tier, w, h) * quality.scale);
       renderer.setSize(w, h);
       camera.aspect = w / h; camera.updateProjectionMatrix();
       post.setSize(w, h);
@@ -96,6 +96,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     setFlashlight(on) { rig.flashOn = on; },
     frame(dt, time) {
       rig.update(dt);
+      rig.shadowTick(chars);
       // 창 너머 하늘빛 판(계단실 층참 창 등): 밤 달빛 → 낮 흰 하늘
       materials.moonGlow.color.copy(rig.effective.winGlow).multiplyScalar(rig.effective.winGlowK);
       materials.skyWin.color.copy(materials.moonGlow.color);
@@ -127,6 +128,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       if (!renderer.getContext().isContextLost()) post.render(rig.current, 0);   // 남은 것(그림자 깊이·화면 출력 셰이더 2개)은 여기서 짧게 만든다
     },
   };
+  quality.onScale(() => api.resize(window.innerWidth, window.innerHeight));
   quality.onChange((t) => {
     rig.setTier(t); post.setTier(t);
     for (const c of chars) tierChar(c, t);

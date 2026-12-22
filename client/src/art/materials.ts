@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PAL } from './palette';
 import { applySurface, SURFACE_UNIFORMS, type SurfaceOpts } from './surface';
 import { paperAtlas } from './paper';
+import { LOOK2 } from './look';
 
 /** 타일 텍스처를 다 받았거나 실패했을 때(T3-21d). map 이 생기면 셰이더가 바뀌므로 미리 컴파일은 이것을 기다린 뒤에 한다 */
 export let texturesReady: Promise<void> = Promise.resolve();
@@ -98,7 +99,7 @@ export function createMaterials() {
     carpet: std(PAL.carpet, 0.97, { pattern: 'none', noise: 0.12, noiseScale: 3.2, contact: 0 }),
     /** 교감실 흰 벽(T3-43). 무늬·결은 wall 과 같다 */
     wallWhite: std(PAL.wallWhite, 0.92, { pattern: 'paint', noise: 0.05, noiseScale: 0.9, contact: 0.4 }),
-    ceiling: std(PAL.ceiling, 0.95, { pattern: 'paint', noise: 0.05, contact: 0 }),
+    ceiling: std(PAL.ceiling, 0.95, { pattern: LOOK2 ? 'tiles' : 'paint', noise: 0.05, contact: 0 }),
     /** 붉은 벽돌 바깥벽(계단실·화장실 돌출부, 별관). 복도 창 너머 가까운 층 */
     brick: std(PAL.brick, 0.9, { pattern: 'brick', noise: 0.08, noiseScale: 1.5, contact: 0 }),
     board: std(PAL.board, 0.95, { noise: 0.14, noiseScale: 2.2, contact: 0 }),

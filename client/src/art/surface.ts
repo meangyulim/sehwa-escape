@@ -2,8 +2,9 @@
 // MeshStandardMaterial에 월드 좌표 기반 미세 변화(얼룩·결·러프니스), 바닥 접지 어둠, 밤 채도 감소, 림라이트를 주입한다.
 // 텍스처(tex-*.webp)가 생기면 map으로 곱해지고, 이 주입은 그대로 위에 얹힌다.
 import * as THREE from 'three';
+import { CEIL_TILES, LOOK2, LOOK_FN, LOOK_PARS, LOOK_SHADE, LOOK_UNIFORMS } from './look';
 
-export type Pattern = 'none' | 'planks' | 'terrazzo' | 'panel' | 'paint' | 'grain' | 'brick';
+export type Pattern = 'none' | 'planks' | 'terrazzo' | 'panel' | 'paint' | 'grain' | 'brick' | 'tiles';
 
 export interface SurfaceOpts {
   pattern?: Pattern;
@@ -90,6 +91,7 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     float grainP = sh_noise(vec3(u*55.0, sp.y*1.2, 0.0));
     float pat = mix(0.7, 1.0, seamP) * (0.9 + 0.14*grainP) * (0.95 + 0.1*sh_hash2(vec2(floor(u/0.3), 1.0)));`,
   grain: 'float pat = 0.92 + 0.12*sh_noise(vec3((sp.x+sp.z)*40.0, sp.y*2.0, 0.0));',
+  tiles: CEIL_TILES,   // 천장 텍스(시안 look=2)
   // 붉은 벽돌 바깥벽: 0.075m 줄, 0.21m 장, 반장씩 엇갈림 + 장마다 색 차이 + 밝은 줄눈 (벽 방향과 무관하게 x+z)
   brick: `
     float ub = sp.x + sp.z; float rb = floor(sp.y/0.075);
@@ -118,7 +120,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
   };
   mat.userData.surface = u;
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, SURFACE_UNIFORMS);
+    Object.assign(sh.uniforms, u, SURFACE_UNIFORMS, LOOK2 ? LOOK_UNIFORMS : {});
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSW;\nvarying vec3 vSN;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -133,7 +135,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
         varying vec3 vSW; varying vec3 vSN;
         uniform float uNoise, uNoiseScale, uRough, uContact, uDesat, uRimStr, uRimPow, uFloorY, uPatMix, uLightCap, uNightK, uDay, uDayFill;
         uniform vec3 uRimColor, uTintNight, uTintDay;
-        ${NOISE}`)
+        ${NOISE}${LOOK2 ? LOOK_PARS + LOOK_FN : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 sp = vSW;
         ${PATTERN_GLSL[pattern]}
@@ -154,7 +156,7 @@ export function applySurface(mat: THREE.MeshStandardMaterial, o: SurfaceOpts = {
           float k = mI > uLightCap ? uLightCap / mI : 1.0;
           reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k;
         }
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayFill * uDay;`)
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayFill * uDay;${LOOK2 ? LOOK_SHADE(pattern === 'planks' || pattern === 'terrazzo') : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), uRimPow);
         totalEmissiveRadiance += uRimColor * rimF * uRimStr * mix(0.35, 1.0, uNightK);   // 낮에는 달빛 림을 거의 끈다`);

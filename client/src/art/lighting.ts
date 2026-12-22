@@ -3,6 +3,7 @@
 // 같은 건물·같은 재질에 프리셋만 바꾼다. 광원 수는 시간대와 무관하게 고정(셰이더 재컴파일 없음): 끌 때는 세기 0.
 import * as THREE from 'three';
 import presetsJson from './lightPresets.json';
+import { LOOK2, lookNight } from './look';
 import type { Tier } from './quality';
 import { SURFACE_UNIFORMS, SKY_UNIFORMS } from './surface';
 
@@ -38,7 +39,9 @@ function resolve(keys: string[]): Preset {
 export function getPreset(type: string, act: Act = 2, tod: string = 'night'): Preset {
   const keys = ['default', `act${act}`, type];
   if (tod !== 'night') keys.push(tod, `${tod}_${type}`);
-  return resolve(keys);
+  const p = resolve(keys);
+  if (LOOK2 && tod === 'night') lookNight(p, type === 'holdOffice' || type === 'holdNext' || type === 'wc');
+  return p;
 }
 
 function copyPreset(p: Preset): Preset {
@@ -103,6 +106,7 @@ export class LightRig {
   /** 손전등을 가졌는가(T4-2-2). false 면 밤 프리셋의 손전등 세기가 0.4초쯤에 걸쳐 0 으로, true 면 되돌아온다. 기본 true */
   flashOn = true;
   private flashGain = 1;
+  private beam: THREE.Mesh | null = null;
   readonly fog: THREE.Fog;
   /** 밤 달빛 방향(고정, CPU로 투영한 바닥 데칼용). 시간대별 실제 방향은 lightDir */
   readonly moonDir = new THREE.Vector3(-0.36, -0.52, -0.78).normalize();
@@ -145,6 +149,7 @@ export class LightRig {
 
     this.moon = new THREE.DirectionalLight(p.moonColor, p.moonInt);
     this.moon.shadow.mapSize.set(1024, 1024);
+    this.moon.shadow.autoUpdate = false;       // T5-76: 건물은 멈춰 있다 → 그림자 지도는 shadowTick 이 필요할 때만 다시 그린다
     this.moon.shadow.bias = -0.0008;
     this.moon.shadow.normalBias = 0.02;
     this.moon.shadow.radius = 1.4;
@@ -156,6 +161,7 @@ export class LightRig {
     this.flash.position.set(0.18, -0.25, 0.1);
     this.flash.target.position.set(0, -0.6, -4);
     camera.add(this.flash, this.flash.target);
+    if (LOOK2) { camera.add(this.beam = flashBeam()); this.flash.angle = 0.46; this.flash.penumbra = 0.85; this.flash.decay = 1.35; this.flash.distance = 22; this.flash.target.position.set(0, -0.35, -4); }
 
     this.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
     scene.fog = this.fog;
@@ -215,6 +221,18 @@ export class LightRig {
     this.moon.shadow.needsUpdate = true;
   }
 
+  private shadowAge = 0;
+  private readonly shadowPad = new THREE.Box3();
+  /** 매 프레임: 그림자 범위 안에 사람이 있으면 두 프레임마다, 아니면 0.4초마다만(문짝·가구 상세가 바뀐 것) 그림자 지도를 다시 그린다. 범위·해 방향이 바뀌면 fitShadow 가 바로 */
+  shadowTick(chars: readonly { root: THREE.Object3D }[]): void {
+    const box = this.shadowBox;
+    if (this.tier !== 'high' || !box) return;
+    this.shadowAge++;
+    const near = this.shadowPad.copy(box).expandByScalar(1);
+    if (this.shadowAge >= 24 || (this.shadowAge >= 2 && chars.some((c) => c.root.visible && c.root.parent && near.containsPoint(c.root.position)))) this.moon.shadow.needsUpdate = true;
+    if (this.moon.shadow.needsUpdate) this.shadowAge = 0;
+  }
+
   /** 아침 먼지가 떠다닐 영역(보통 지금 교실) */
   setDustArea(box: THREE.Box3): void {
     const s = box.getSize(new THREE.Vector3());
@@ -251,6 +269,7 @@ export class LightRig {
     const high = t === 'high';
     this.renderer.shadowMap.enabled = high;
     this.moon.castShadow = high;
+    this.moon.shadow.needsUpdate = true;
     this.moon.visible = high;
     this.apply(this.current);
     this.scene.traverse((o) => {
@@ -373,6 +392,7 @@ export class LightRig {
     this.fog.color.copy(p.fogColor); this.fog.near = p.fogNear; this.fog.far = p.fogFar;
     (this.scene.background as THREE.Color).copy(p.fogColor);
     this.flash.intensity = p.flashInt * this.flashGain;
+    if (this.beam) { const k = this.flash.intensity / 10; this.beam.visible = k > 0.02; (this.beam.material as THREE.ShaderMaterial).uniforms.uK!.value = k; }
     SURFACE_UNIFORMS.uNightK.value = p.desatK;
     SURFACE_UNIFORMS.uDay.value = p.extDay;
     SURFACE_UNIFORMS.uLampK.value = p.lampK * 2.4;
@@ -398,4 +418,17 @@ export class LightRig {
     this.dustMat.opacity = 0.55 * p.dust * (high ? 1 : 0.7);
     this.dustMat.color.copy(p.patchColor);
   }
+}
+
+/** 손전등 빛줄기(시안 look=2): 카메라 오른쪽 아래에서 앞으로 퍼지는 옅은 원뿔. 결이 천천히 흐른다 */
+function flashBeam(): THREE.Mesh {
+  const L = 6.5, g = new THREE.CylinderGeometry(0.03, L * 0.42, L, 24, 1, true).translate(0, -L / 2, 0).rotateX(Math.PI / 2);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uK: { value: 0 } },
+    vertexShader: 'varying float vD; varying vec3 vN; varying vec3 vP; void main(){ vD = -position.z / 6.5; vN = normalize(normalMatrix * normal); vec4 q = modelViewMatrix * vec4(position, 1.0); vP = q.xyz; gl_Position = projectionMatrix * q; }',
+    fragmentShader: 'uniform float uK; varying float vD; varying vec3 vN; varying vec3 vP; void main(){ float d = clamp(vD, 0.0, 1.0); float e = clamp(abs(dot(normalize(vN), normalize(vP))), 0.0, 1.0); float a = e * e * smoothstep(0.02, 0.14, d) * (1.0 - d) * (1.0 - d); gl_FragColor = vec4(vec3(0.72, 0.8, 1.0) * a * uK * 0.09, 1.0); }',
+  });
+  const b = new THREE.Mesh(g, m);
+  b.position.set(0.18, -0.25, 0.1); b.lookAt(-0.18, 0.35 - 0.25, 4.1); b.rotation.set(-0.085, 0.044, 0); b.frustumCulled = false; b.renderOrder = 5;
+  return b;
 }

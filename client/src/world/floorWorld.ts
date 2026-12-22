@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { WORLD } from '@sehwa/shared/constants';
 import type { ClueCard, FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
+import { LOOK2, LOOK_UNIFORMS, buildAoMap, type Rect2 } from '../art/look';
 import { buildDecals } from './decals';
-import { CEIL_CORR, VIS } from './dims';
+import { CEIL_CORR, NW, T, VIS } from './dims';
 import { buildFloor, type FloorBuild, type FloorNeighbors } from './floor';
 import { stairGroundRel, stairLinkRel } from './stairs';
 import { buildObjects } from './objects';
@@ -75,6 +76,24 @@ export class FloorWorld {
       const r = floor.rooms.find((q) => q.id === o.roomId);
       if (r) this.litSpots.push({ roomId: r.id, pos: new THREE.Vector3((r.rect.x0 + r.rect.x1) / 2, ctx.baseY(r.id) + 2.35, (r.rect.z0 + r.rect.z1) / 2) });
     }
+  }
+
+  /** 멈춰 있는 건물의 위치 행렬은 한 번만 계산한다(T5-76: 숨은 위·아래 층까지 1,400개를 매 프레임 다시 계산해 느린 기기에서 프레임 시간의 12~18%를 썼다).
+   *  움직이는 것 = 복도 끝 차폐판과 userData.moves(은신처 문짝)뿐이고, 자리가 달라졌을 때만 다시 계산한다. 부모(월드 루트)에 붙인 뒤에 부른다 */
+  freeze(): void {
+    const movers: THREE.Object3D[] = [...this.caps];
+    this.group.traverse((o) => { if (o.userData.moves) movers.push(o); });
+    this.group.updateMatrixWorld(true);
+    this.group.traverse((o) => { o.matrixAutoUpdate = false; });
+    for (const m of movers) m.matrixAutoUpdate = true;
+    const last = movers.map(() => NaN), all = THREE.Object3D.prototype.updateMatrixWorld, g = this.group;
+    const seen = new THREE.Matrix4().copy(g.parent?.matrixWorld ?? new THREE.Matrix4());
+    g.updateMatrixWorld = function (force?: boolean) {
+      // 부모는 매 프레임 '바뀌었다'(force)고 알려 온다(matrixAutoUpdate) → 정말 달라졌을 때만 전부 다시
+      if (force && g.parent && !g.parent.matrixWorld.equals(seen)) { seen.copy(g.parent.matrixWorld); all.call(g, true); return; }
+      if (!g.visible) return;
+      movers.forEach((m, i) => { const s = m.position.x + m.rotation.y * 1000; if (s !== last[i]) { last[i] = s; m.updateMatrixWorld(false); } });
+    };
   }
 
   /** 전등 켬/끔 전환(T3-63): 방마다 0.15s(켤 때 깜빡임 한 번), 끌 때 0.1s. 형광등 판·복도 빛샘을 맞춘다 */
@@ -179,7 +198,32 @@ export class FloorWorld {
   /** 층이 보일 때/숨길 때 */
   setActive(on: boolean): void {
     this.group.visible = on;
-    if (on) { this.curChunk = -1; this.roomType = ''; this.packX = -1e9; }
+    if (on) { this.curChunk = -1; this.roomType = ''; this.packX = -1e9; if (LOOK2) this.lookFloor(); }
+  }
+
+  // ---- 그래픽 시안(look=2) ----
+  private ao: ReturnType<typeof buildAoMap> | null = null;
+  private lookAt = 0;
+  /** 이 층의 벽·가구 지도를 셰이더에 건다 */
+  private lookFloor(): void {
+    if (!this.ao) {
+      const walls: Rect2[] = this.floor.walls.map((w) => ({ x0: Math.min(w.a.x, w.b.x) - T / 2, x1: Math.max(w.a.x, w.b.x) + T / 2, z0: Math.min(w.a.z, w.b.z) - T / 2, z1: Math.max(w.a.z, w.b.z) + T / 2, k: 1 }));
+      const FY = this.floor.y, things: Rect2[] = [];
+      for (const b of this.boxes) { const lo = b.min.y - FY, hi = b.max.y - FY; if (lo < 0.35 && hi > 0.2 && b.max.x - b.min.x < 12) things.push({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, k: Math.min(1, 0.55 + hi * 0.3) }); }
+      const xs = this.floor.rooms.flatMap((r) => [r.rect.x0, r.rect.x1]), zs = this.floor.rooms.flatMap((r) => [r.rect.z0, r.rect.z1]);
+      this.ao = buildAoMap(walls, things, { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, z0: Math.min(...zs, -2) - 1, z1: Math.max(...zs) + 1 });
+    }
+    LOOK_UNIFORMS.uAoMap.value = this.ao.map; LOOK_UNIFORMS.uAoRect.value.copy(this.ao.rect);
+  }
+  /** 바닥에 비칠 창 여섯과 유도등 둘: 지금 방의 남쪽 창, 복도면 가까운 북쪽 창 */
+  private lookNear(cam: THREE.Vector3, roomId: string): void {
+    const c = this.build.ctx, FY = this.floor.y, own = c.moonWindows.filter((w) => w.room.id === roomId);
+    const wins = own.length ? own.map((w) => [w.wx0, w.wx1, w.wy0, w.wy1] as const) : roomId === 'corridor' ? c.northWin.map(([a, b]) => [a, b, FY + NW.y0, FY + NW.y1] as const) : [];
+    const near = [...wins].sort((a, b) => Math.abs((a[0] + a[1]) / 2 - cam.x) - Math.abs((b[0] + b[1]) / 2 - cam.x)).slice(0, 6);
+    LOOK_UNIFORMS.uWinZ.value = own.length ? own[0]!.wz : -WORLD.CORRIDOR_HALF;
+    LOOK_UNIFORMS.uWin.value.forEach((v, i) => { const w = near[i]; if (w) v.set(w[0], w[1], w[2], w[3]); else v.set(1, 0, 0, 0); });
+    const signs = roomId === 'corridor' ? [...c.exitGlows].sort((a, b) => a.distanceToSquared(cam) - b.distanceToSquared(cam)) : [];
+    LOOK_UNIFORMS.uSign.value.forEach((v, i) => { const s = signs[i]; if (s) v.set(s.x, s.y, s.z, 1); else v.set(0, 0, 0, 0); });
   }
 
   update(dt: number, time: number, cam: THREE.Vector3): void {
@@ -251,6 +295,7 @@ export class FloorWorld {
 
     // 방 조명 프리셋(방이 바뀔 때만)
     const here = this.roomAt(cam.x, cam.z);
+    if (LOOK2 && time - this.lookAt > 0.15) { this.lookAt = time; this.lookNear(cam, here.id); }
     // 대기 방(중앙교무실)은 방 종류(office)가 아니라 전용 프리셋: 건물에서 가장 밝고 따뜻한 방(T3-5)
     //   유리 칸막이로 이어진 방(교감실, T3-43)은 그 빛이 유리 너머로 드는 holdNext
     const holdNext = !!hold && (hold.partition?.to === here.id || this.floor.rooms.some((r) => r.id === here.id && r.partition?.to === hold.id));
