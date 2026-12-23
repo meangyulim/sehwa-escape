@@ -40,3 +40,6 @@
 - `$CODEX_HOME/generated_images/`에 나온 PNG를 목록의 크기로 변환해 `client/public/img/`에 지정한 파일명으로 저장한다. 텍스처는 변환된 WebP를 2×2로 붙여 양쪽 반복 경계를 확인한다.
 - 결과(H-22, 12/13) 내장 `image_gen`으로 참고 사진 없이 밤 학교 그림을 생성해 `client/public/img/title.webp`(1920×1080, 246,054바이트)로 변환하고 교사·학생 입장 화면에 적용했다.
 - 파생(T3-25, 12/13 art-director): `client/public/apple-touch-icon.png`(180) · `icon-192.png` · `icon-512.png` = title.webp의 불 켜진 창 부분(250,380~950,1080)에 같은 그림의 달을 옮겨 붙여 256색으로 줄임(새로 생성하지 않음).
+
+## T5-102 '한 명 더' 그림일기 (12/23, GPT 이미지)
+`client/public/img/story/d1~d8.webp`(880×660, 한 장 35~58KB) + `mug.webp`(720×540). 처음 볼 때만 내려받는다. 원본 PNG 와 요청문은 저장소 밖(`tools/out/story/diary/`, `prompt2~4.md`). 규칙: 같은 손의 연필 + 옅은 수채, 바탕은 흰 스케치북, 초승달은 노란 초승달 머리핀, 글자 없음, 실제 인물의 얼굴 없음(d8 의 교무부장님은 뒷모습).
