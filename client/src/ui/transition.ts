@@ -141,13 +141,13 @@ export function startFlow(c: FlowCtx) {
   function decide() {
     if (cutting || cutOver || done || !intro || phase !== 'intro') return;
     const elapsed = performance.now() - c.firstSeen + (intro.ts - intro.at);
-    if (elapsed > lateMs) { cutOver = true; return; }       // no cut: the waiting screen stays
+    if (elapsed > lateMs) { cutOver = true; const h = cover?.querySelector('h2'); if (h) h.textContent = ui.ready.night; return; }       // no cut: the waiting screen stays and says the night is about to begin
     const s = seat ?? (c.welcome.pos ? { x: c.welcome.pos.x, z: c.welcome.pos.z } : null);
     geo = s ? prepare(s) : null;
     if (!s || !geo) { cutOver = true; return; }
     t0 = performance.now() - elapsed;
     cutting = true;
-    stopScore = dayCut(elapsed / 1000);
+    stopScore = dayCut(elapsed / 1000, intro.at);
     ensureBoard(s);
     board?.setMode('day');
     art.setAct(1, true);

@@ -1,18 +1,15 @@
-// The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). Built when the class starts, never while waiting
-// (GDD 3-1: the waiting screen is 2D and draws nothing). lobby.ts hands over here with what it already saw.
-import * as THREE from 'three';
+// The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). The heavy half (renderer, world, characters, shaders) is
+// built by prepare.ts while the class waits (T5-85); this puts the class on it. The waiting screen is 2D and draws nothing (GDD 3-1).
+// lobby.ts hands over here with what it already saw.
 import { DIFFICULTY, type Difficulty } from '@sehwa/shared/constants';
-import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
-import { actOf, createArt, quality } from '../art';
+import { actOf, quality } from '../art';
 import { MIN_FRAME_MS } from '../art/quality';
 import { createPerf } from './perf';
-import { GameAudio } from '../audio/gameAudio';
 import { createAmbience } from '../audio/ambience';
-import { actMusic } from '../audio/scenes';
-import { createWorld } from '../world';
+import { awayMusic, nightFloor } from '../audio/scenes';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
 import { colors, label, layout, ui, type RoundNet, type Message, type Phase } from './session';
@@ -23,9 +20,10 @@ import { createWorldPrompt } from './worldPrompt';
 import { createFinale } from './finale';
 import { createAfterEscape } from './afterEscape';
 import { createMorning } from './morning';
-import { RemoteView, type Snapshot } from './remote';
+import type { Snapshot } from './remote';
+import { START_FLOOR, type Prepared } from './prepare';
 
-const START_FLOOR: FloorId = '5F';
+export { prepareGame } from './prepare';
 
 export interface GameStart {
   demo?: ReturnType<typeof fakeNet>;
@@ -43,14 +41,12 @@ export interface GameStart {
   difficulty?: Difficulty;
 }
 
-export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart) {
+export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart, ready: Prepared) {
   const { signal } = net;
   const demo = start.demo;
   let players = start.players;
   const team = () => players.find(p => p.id === welcome.you)?.team ?? 0;
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(68,1,.04,180);
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const { scene, camera, renderer, art, world, audio, remote } = ready;
   const canvas = renderer.domElement;
   root.classList.add('lobby','dismissed');     // dismissed = HUD hidden until the night opens
   root.insertAdjacentHTML('beforeend', `<div class="tag team"><b></b></div>
@@ -58,19 +54,12 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     <div class="hud-lines"><div class="speech" role="status"></div>
       <div class="paper tape hint" role="status"></div></div>`);
   root.prepend(canvas);
-  const art = createArt(renderer, scene, camera);
-  scene.add(camera);     // the flashlight hangs on the camera: a camera outside the scene lights nothing (T5-78 - the first puzzle's reward never shone in the real game, only in the dev scenes)
   const perf = createPerf(root, renderer, signal);
   quality.onChange(t => { if (t === 'low') perf.slow(); });     // T5-55: GPU note + ?perf readout
   net.on('snap', () => perf.snap(performance.now()));
   // The class is on the 5th floor from the first second (the cut is in the start classroom).
   const spawn = welcome.pos && welcome.pos.f === START_FLOOR ? welcome.pos
     : { f: START_FLOOR, ...firstClassroomCenter(), yaw: Math.PI / 2 };
-  const world = createWorld(layout, art, spawn.f);
-  scene.add(world.root);
-  art.setFloorY(world.floorY);
-  art.setAct(actOf(spawn.f),true);   // act 1 (5F) before the day preset, or the cut starts in act-2 colors
-  art.setTimeOfDay('day',true);
   function resize() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -168,7 +157,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); },
     beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
     onLocked: def => audio.sample('door-locked', { x:def.pos.x, z:def.pos.z }),
-    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); actMusic(actOf(id)); ambience.reset(); }
+    onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); nightFloor(actOf(id)); ambience.reset(); }
   });
   player.setTerrain(world);
   player.hideView.attach();
@@ -177,8 +166,6 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const tune = DIFFICULTY[start.difficulty ?? welcome.difficulty ?? 'normal'];
   player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
 
-  const audio = new GameAudio();
-  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y,(x,z,nearY) => world.groundAt(x,z,nearY));
   let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
   net.on('chaserHint', m => { chaserFloor = m.floor; });
   const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
@@ -210,10 +197,10 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const after = createAfterEscape({ root, net, me: welcome.you, players: () => players, states: () => states, version: () => sync.version });
   const iAmOut = () => players.find(p => p.id === welcome.you)?.state === 'escaped';
   // a tab that (re)loads after my team got out has no B5: the roster says so and no door scene started
-  const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); after.start(); } }, 1500); };
+  const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); after.start(); awayMusic(); } }, 1500); };
   net.on('roster', checkOut);
   const finale = createFinale({
-    root, net, audio, me: welcome.you, team, players: () => players, signal, afterDoor: () => after.start(),
+    root, net, audio, me: welcome.you, team, players: () => players, signal, afterDoor: () => { after.start(); awayMusic(); },
     notesMax: new Set((welcome.memo ?? []).map(s => s.note).filter(Boolean)).size || 7,
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
@@ -231,7 +218,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   setTimeout(warmed,10000);
 
   let sampleFrom = 0;
-  let prev = performance.now(), time = 0, preset = '', ambienceAcc = 0;
+  let prev = performance.now(), time = 0, preset = '', ambienceAcc = 0, frames = 0;
   function frame(now:number) {
     if (signal.aborted) return;
     requestAnimationFrame(frame);
@@ -249,7 +236,10 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
     time += dt;
-    if (flow.cutting) flow.tick(dt,now);
+    if (flow.cutting) {
+      flow.tick(dt,now);
+      if ((frames = (frames + 1) % 6) === 0) remote.prebuild(players, welcome.you);     // whoever got a team only at 'start' (T5-85): one body at a time, before the night shows them all
+    }
     // real net: remote players and the chaser drawn NET.INTERP_MS behind the server, blended between snaps
     const smooth = net.live?.getInterpolated(now) ?? null;
     const eye = flow.cutting ? camera.position : { x:player.pos.x, z:player.pos.z };

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { floorExtent, getFloor } from '@sehwa/shared/layout';
 import type { ClueCard, FloorId, Layout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
+import { drain } from '../art/geo';
 import { worldExterior } from './exteriorWorld';
 import { FloorWorld, LAMP, textures } from './floorWorld';
 import { elevatorLedCall, elevatorLedUpdate } from './elevatorLed';
@@ -20,15 +21,23 @@ const ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 /** 계단에서 오르내림을 볼 때 쓰는 눈높이 어림(m): 발밑 면을 고르는 기준일 뿐이라 정확할 필요 없다 */
 const EYE = 1.5;
 
+/** 한 번에 짓는다(관전·개발 화면). 게임은 대기 화면에서 createWorldSteps 로 나눠 짓는다(T5-85) */
 export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'): World {
+  return drain(createWorldSteps(layout, art, startFloor));
+}
+
+/** createWorld 를 잘게 나눈 것(T5-85): 창밖 풍경·별동 껍데기·시작 층의 방 하나하나마다 yield. 대기 화면이 멈추지 않게 조금씩 부른다 */
+export function* createWorldSteps(layout: Layout, art: Art, startFloor: FloorId = '3F'): Generator<void, World, void> {
   const root = new THREE.Group(); root.name = 'world';
   // 창밖 풍경은 한 번만(층 높이와 무관한 지면 기준)
   const extent = Math.max(...layout.floors.map((f) => floorExtent(f)));
-  root.add(worldExterior(getFloor(layout, startFloor).y, art.rig.moonDir, extent, groundHoles(layout.floors)));
+  root.add(yield* worldExterior(getFloor(layout, startFloor).y, art.rig.moonDir, extent, groundHoles(layout.floors)));
+  yield;
   // 본관 북쪽 별도 건물(급식실·강당) 바깥 껍데기: 복도 북쪽 창으로 보이는 큰 흰 벽
   const fp = mezzFootprint(layout);
   const shell = buildMezzShell(layout, art);
   if (shell) root.add(shell);
+  yield;
   const floorOf = (id: FloorId | undefined) => (id ? layout.floors.find((f) => f.id === id) ?? null : null);
   // 실내등 점광 하나(그림자 없음). 개수를 고정해 두고 세기만 바꾼다
   const lamp = new THREE.PointLight(LAMP.color, 0, LAMP.range, LAMP.decay);
@@ -72,9 +81,9 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     return finish(id, build);
   };
   let restUntil = 0;
-  const pump = (budgetMs: number, prefer: 'up' | 'down' | null): void => {
+  const pump = (budgetMs: number, prefer: 'up' | 'down' | null, waiting = false): void => {
     const t0 = performance.now();
-    const calm = budgetMs <= PREFETCH_MS.idle;
+    const calm = !waiting && budgetMs <= PREFETCH_MS.idle;
     if (calm && t0 < restUntil) return;
     try {
     while (performance.now() - t0 < budgetMs) {
@@ -129,6 +138,10 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
       const rel = inStair ? current.groundAt(camera.x, camera.z, camera.y - EYE) - current.floorY : 0;
       pump(prefetchBudget(inStair), rel > 0.3 ? 'up' : rel < -0.3 ? 'down' : null);
     },
+    prebuild(budgetMs) {
+      pump(budgetMs, 'down', true);
+      return !nextToPrefetch(currentId, ORDER, have, (q) => floors.has(q), 'down');
+    },
     elevatorCalled(floorId) { elevatorLedCall(floorId); },
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
     setClueCard(id, card) { if (card) clueCards.set(id, card); else clueCards.delete(id); for (const fw of floors.values()) fw.setClueCard(id, card); },
@@ -150,6 +163,16 @@ export function createWorld(layout: Layout, art: Art, startFloor: FloorId = '3F'
     setMoonPatches(on) { moonPatches = on; for (const fw of floors.values()) fw.setMoonPatches(on); },
     debug() { return { visibleChunks: current?.visibleChunks ?? 0, chunks: current?.chunkCount ?? 0 }; },
   };
+  // 시작 층: 방 하나씩 짓고(buildFloorSteps) 마지막에 세운다
+  const it = buildFloorSteps(art, getFloor(layout, startFloor), nbOf(startFloor));
+  for (;;) {
+    const r = it.next();
+    yield;
+    if (!r.done) continue;
+    finish(startFloor, r.value);
+    break;
+  }
+  yield;
   world.setFloor(startFloor);
   return world;
 }

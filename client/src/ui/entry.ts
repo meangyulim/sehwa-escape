@@ -97,6 +97,9 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   if (!teacher) engine.startOff();   // T5-70: students turn the sound on themselves (the sound button says so in words)
   mountSoundButton();
   wireButtonSounds();
+  // the title tune, right after the page itself (never before the title picture: it is not part of the first load)
+  const tune = () => { setTimeout(() => { void engine.warmUp(); }, 250); };
+  if (document.readyState === 'complete') tune(); else addEventListener('load', tune, { once: true });
   return root;
 }
 
@@ -123,11 +126,10 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const teacher = mode === 'teacher';
   const fake = query.get('fake') === '1';
   const root = mountStage(teacher, query);
-  // T5-16: the waiting music starts on the first touch / key on the login screen (browsers cannot make a sound before an input).
-  // The engine plays it only when this device may hear it (muted student / teacher speaker off = nothing); the lobby keeps the same
-  // declaration, so moving on to the waiting screen neither cuts it nor restarts it.
-  const startMusic = () => { waitMusic(true); for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) removeEventListener(ev, startMusic, true); };
-  for (const ev of ['pointerdown', 'touchend', 'keydown'] as const) addEventListener(ev, startMusic, { capture: true, passive: true });
+  // The title tune is declared from the start; the engine plays it as soon as this device may be heard (the sound button, T5-70) — at once,
+  // because its file is fetched and decoded ahead (T5-85: it used to load only after the press and then wait for its turn on a 40 s cycle).
+  // The lobby keeps the same declaration, so moving on to the waiting screen neither cuts it nor restarts it.
+  waitMusic(true);
 
   const choice = (name: string, values: string[], texts: string[], initial: string) =>
     values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span><em>${texts[i]}</em></span></label>`).join('');
@@ -154,6 +156,12 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
         <span id="server-hint" role="alert"></span>
       </details>
     </form></div></div>`;
+  // T5-85: fetch the waiting screen and the 3D code while the name is being typed, once the title picture is in (on a busy school network it took
+  // 2~3 s after joining). Code only: nothing is built or drawn before the waiting screen.
+  if (!teacher) {
+    const ahead = () => { setTimeout(() => { void import('./lobby').then(() => import('./game')).catch(() => undefined); }, 600); };
+    if (document.readyState === 'complete') ahead(); else addEventListener('load', ahead, { once: true });
+  }
   const form = root.querySelector('form')!;
   const readServer = setupServer(form);
   const button = form.querySelector('button')!;

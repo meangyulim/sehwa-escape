@@ -31,6 +31,8 @@ export function roundNet(net: Net, signal: AbortSignal): RoundNet {
     },
   };
 }
+/** one player alone, the server runs in this tab (?mode=solo) */
+export const solo = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mode') === 'solo';
 export const ui = lines.ui;
 export const layout = buildLayout(building as BuildingDef);
 export const floor = layout.floors.find(f => f.id === '3F')!;

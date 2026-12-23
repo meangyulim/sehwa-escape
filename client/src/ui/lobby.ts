@@ -1,24 +1,30 @@
-// Student waiting screen (GDD 3-1, P-26): 2D only, no 3D canvas, no render loop. Team cards -> the teacher presses start -> game.ts.
-// Only the hand-over at the bottom is load-bearing for the start flow: when the class starts, call startGame(root, net, welcome, {...}).
+// Student waiting screen (GDD 3-1, P-26): 2D only, no 3D on screen, no render loop. Team cards -> the teacher presses start -> game.ts.
+// T5-85: while this is up the 3D is built behind it in small slices (prepare.ts) and the server is told (C load), so 'start' is instant.
+// Only the hand-over at the bottom is load-bearing for the start flow: when the class starts, call startGame(root, net, welcome, {...}, ready).
 import type { fakeNet } from './fakeNet';
 import type { GameStart } from './game';
 import { full, label, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
 import { createStyleToggles } from './styleUi';
+import { engine } from '../audio/engine';
 import { waitMusic } from '../audio/scenes';
 
 export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
   const { signal } = net;
   let players = welcome.players, phase = welcome.phase, teams = welcome.teams, note = '', noteTimer = 0;
+  let built = 0, starting = 0, entering = false, failed = false;     // T5-85: 3D built 0..1, devices the class still waits for after 'start', the class started, no 3D here
   let difficulty = welcome.difficulty;   // T3-28: the latest S setup wins; the game reads its stamina values
+  engine.setClock(() => net.live?.serverTime() ?? null);     // T5-85: the class's music follows the server clock, so thirty devices play one tune
+  engine.setCrowd(players.length);
   const count = () => net.live?.count ?? demo?.count ?? teams;
   const mine = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const cover = document.createElement('div');
   cover.className = 'wait2d';
-  cover.innerHTML = '<header><h2></h2><span class="count"></span></header><p class="wait-note" role="status"></p><div></div><div class="sty"></div>';
+  cover.innerHTML = '<header><h2></h2><div class="who"><span class="count"></span><span class="ready"><i></i><b></b></span></div></header><p class="wait-note" role="status"></p><div></div><div class="sty"></div>';
   root.replaceChildren(cover);
   const title = cover.querySelector('h2')!;
   const people = cover.querySelector<HTMLElement>('.count')!;
+  const readyEl = cover.querySelector<HTMLElement>('.ready')!;
   const noteEl = cover.querySelector<HTMLElement>('.wait-note')!;
   const board = cover.querySelector<HTMLElement>('.wait-note + div')!;
   const styleHost = cover.querySelector<HTMLElement>('.sty')!;
@@ -27,13 +33,35 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   function say(text: string) {
     note = text; noteEl.textContent = text;
     clearTimeout(noteTimer);
-    noteTimer = window.setTimeout(() => { note = ''; noteEl.textContent = ''; }, 2600);
+    noteTimer = window.setTimeout(() => { note = ''; render(); }, 2600);
+  }
+  function headline(): string {
+    if (failed) return ui.ready.fail;
+    if (phase === 'ended') return ui.phase.ended;
+    if (entering) return ui.ready.enter;
+    if (starting) return ui.ready.soon;
+    return mine() ? ui.waitStart : ui.pickTeam;
+  }
+  function renderReady() {
+    const done = built >= 1;
+    readyEl.classList.toggle('done', done);
+    readyEl.style.setProperty('--p', String(built));
+    readyEl.lastElementChild!.textContent = done ? ui.ready.done : ui.ready.busy.replace('{p}', String(Math.floor(built * 100)));
+  }
+  // The title tune: on while waiting, off once when that ends. Not on every redraw — this screen keeps hearing the roster after the hand-over,
+  // and used to stop the day's and the night's music with every change in it (T5-85).
+  let tune: boolean | null = null;
+  function music() {
+    const on = phase === 'lobby';
+    if (on !== tune) { tune = on; waitMusic(on); }
   }
   function render() {
-    waitMusic(phase === 'lobby');     // SOUND.md: wait music only for the earphone copy (the class speaker is the teacher screen)
-    title.textContent = phase === 'ended' ? ui.phase.ended : mine() ? ui.waitStart : ui.pickTeam;
+    music();
+    if (started && !cover.isConnected) return;     // the game took over: this screen is gone, only its ears are left
+    title.textContent = headline();
+    readyEl.hidden = failed;
     people.textContent = label(ui.connected, players.length);
-    noteEl.textContent = note;
+    noteEl.textContent = note || (starting && !entering ? label(ui.ready.wait, starting) : '');
     toggles.render(players.find(p => p.id === welcome.you)?.style ?? 0, phase === 'lobby');
     renderBoard(board, {
       count: count(), players, mine: mine(),
@@ -44,27 +72,50 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
       },
     });
   }
+  let started = false;
   render();
-  net.on('roster', m => { players = m.players; render(); });
+  renderReady();
+  net.on('roster', m => { players = m.players; engine.setCrowd(players.length); render(); });
   net.on('setup', m => { teams = m.teams; difficulty = m.difficulty ?? difficulty; render(); });
   net.on('error', m => { if (m.code === 'full') say(ui.teamFull); });
 
+  // ---------- build the 3D behind this screen (T5-85) ----------
+  const report = (pct: number) => { if (phase === 'lobby') net.send({ t: 'load', pct }); };
+  report(0);
+  const loading = import('./game');
+  const noScreen = (e: unknown) => {     // no WebGL, or the code did not arrive: say so at once, and do not keep the class waiting for this device
+    if (signal.aborted || failed) return;
+    console.error(e);
+    failed = true; report(100); render();
+  };
+  const prep = loading.then(game => game.prepareGame({
+    signal, onFail: noScreen, roster: () => ({ players, me: welcome.you }),
+    onProgress: p => {
+      const was = built;
+      built = p;
+      renderReady();
+      if (p >= 1 && was < 1) report(100);
+    },
+  }));
+  prep.catch(noScreen);
+  net.on('starting', m => { starting = m.left; render(); });
+
   // ---------- hand-over: the class started ----------
-  const loading = import('./game');                 // fetch the 3D code while waiting; build nothing yet
-  let seat: Message<'correct'> | undefined, intro: Message<'intro'> | undefined, story = '', started = false;
+  let seat: Message<'correct'> | undefined, intro: Message<'intro'> | undefined, story = '';
   net.on('correct', m => { if (m.why === 'spawn') seat = m; });
   net.on('intro', m => { intro = m; });
   net.on('announce', m => { if (m.kind === 'story') story = m.text; });
   async function begin() {
     if (started || phase === 'lobby' || phase === 'ended') return;
-    started = true;
+    started = entering = true;
+    render();
     const firstSeen = performance.now();
-    const game = await loading;
+    const game = await loading, ready = await (await prep).finish();     // already built for whoever waited; the rest finish here, the bar still moving
     if (signal.aborted) return;
     const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty };
-    game.startGame(root, net, welcome, start);
+    game.startGame(root, net, welcome, start, ready);
   }
-  net.on('phase', m => { phase = m.phase; render(); void begin(); });
+  net.on('phase', m => { phase = m.phase; render(); begin().catch(noScreen); });
   net.on('end', () => { phase = 'ended'; render(); });
-  void begin();
+  begin().catch(noScreen);
 }

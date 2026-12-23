@@ -47,5 +47,5 @@ export function createMediaChannel(nav: NavLike, makeAudio: () => AudioElLike): 
   };
 }
 
-/** saved device setting -> on/off. Old values ('speaker', 'earphone') and anything unknown mean on. */
-export function normalizeMode(v: unknown): 'on' | 'off' { return v === 'off' ? 'off' : 'on'; }
+/** saved device setting -> on / effects only / off. Old values ('speaker', 'earphone') and anything unknown mean on. */
+export function normalizeMode(v: unknown): 'on' | 'fx' | 'off' { return v === 'off' || v === 'fx' ? v : 'on'; }

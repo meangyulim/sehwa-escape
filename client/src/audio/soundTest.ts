@@ -1,5 +1,6 @@
 // ?mode=sound : the sound test page (T3-22 H-24b). Every file and every scene cue can be heard one at a time, on the real engine
-// (same limiter, same modes). Developer tool: labels are file/scene ids, not game text.
+// (same limiter, same modes). The list on top is for the teacher (T5-85): which piece plays where, one tap each. Below it is a developer
+// tool: labels are file/scene ids, not game text.
 import { engine, type Mode } from './engine';
 import { SAMPLES, SAMPLE_NAMES, type SampleName } from './manifest';
 import { GameAudio, HUM_SECONDS } from './gameAudio';
@@ -17,6 +18,19 @@ button small{display:block;font-size:10px;color:#ffc878}
 .meta{font-size:12px;color:#c9c3b3}
 #log{position:fixed;right:8px;bottom:8px;background:#0008;padding:6px 10px;border-radius:8px;font:12px/1.4 ui-monospace,monospace}
 `;
+/** the pieces in the order a round plays them; the names are the composer's own (docs/LICENSES.md) */
+const PIECES: [SampleName, string, string][] = [
+  ['bgm-title', '첫 화면·대기실', 'Tale on the Late (Main Theme)'],
+  ['bgm-day', '낮 한 컷 (해가 지며 잦아듦)', 'Friends, 2018'],
+  ['bgm-night1', '밤 1막 — 두려움', 'Ambiant Wait'],
+  ['bgm-night2', '밤 2막 — 의심 (대기실 곡의 선율이 돌아옴)', 'Is everything of this is true ?'],
+  ['bgm-night3', '밤 3막 — 이해', "Rosa's Theme"],
+  ['bgm-last5', '마지막 5분', 'Get Ready'],
+  ['bgm-chase', '쫓길 때', 'Run ! Because !'],
+  ['bgm-office', '교무실 코코아', 'Tea with Granma'],
+  ['bgm-away', '먼저 탈출한 뒤 돌아보는 학교', 'The road we use to travel when we were kids'],
+  ['bgm-ending', '에필로그와 아침 (낮의 선율이 돌아옴)', 'Friends, 2068'],
+];
 const ga = new GameAudio();
 const q = new URLSearchParams(location.search);
 
@@ -72,8 +86,23 @@ export function soundTest() {
   };
   setInterval(tick, 400); tick();
 
+  const list = section(root, '게임 음악 — 눌러서 들어 보기 (다시 누르면 멈춤)');
+  list.style.flexDirection = 'column'; list.style.alignItems = 'stretch';
+  for (const [name, where, piece] of PIECES) {
+    const b = btn('', () => {
+      const on = !b.classList.contains('on');
+      list.querySelectorAll('button').forEach(q => q.classList.remove('on'));
+      b.classList.toggle('on', on);
+      engine.setLoop('music-test', on ? { name, once: !SAMPLES[name].loop, fade: .1 } : null);
+    });
+    b.style.textAlign = 'left'; b.style.padding = '8px 14px';
+    b.innerHTML = `<b></b><br><span style="font-size:12px;opacity:.75"></span>`;
+    b.querySelector('b')!.textContent = where; b.querySelector('span')!.textContent = `${piece} — Komiku`;
+    list.append(b);
+  }
+
   const dev = section(root, 'device');
-  for (const m of ['on', 'off'] as Mode[]) dev.append(btn(m, () => engine.setMode(m)));
+  for (const m of ['on', 'fx', 'off'] as Mode[]) dev.append(btn(m, () => engine.setMode(m)));
   dev.append(btn('role: student', () => engine.setRole('student')), btn('role: teacher', () => engine.setRole('teacher')),
     btn('teacher speaker on/off', () => engine.setTeacherOn(!engine.teacherOn)),
     btn('load all', () => void engine.preload()), btn('stop all', () => { scenes.stopAllScenes(); }));
@@ -81,14 +110,16 @@ export function soundTest() {
 
   const sc = section(root, 'scenes');
   sc.append(
-    btn('wait music (cycle)', b => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); scenes.waitMusic(on); }),
-    btn('day cut 20s', () => { scenes.dayCut(0); }),
-    btn('night open', () => scenes.nightOpen(false)),
-    btn('act 2 music', () => { scenes.actMusic(2); }), btn('act 3 music', () => { scenes.actMusic(3); }),
-    btn('tension on', () => scenes.tension(true)), btn('tension off', () => scenes.tension(false)),
+    btn('waiting', b => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); scenes.waitMusic(on); }),
+    btn('day cut 20s', () => { scenes.dayCut(0, Date.now()); }),
+    btn('night (alone)', () => scenes.nightOpen({ late: false, solo: true, now: Date.now(), endsAt: Date.now() + 27 * 60_000 })),
+    btn('act 2', () => scenes.nightFloor(2)), btn('act 3', () => scenes.nightFloor(3)),
+    btn('last 5 min', () => scenes.nightClock(Date.now(), Date.now() + 5 * 60_000 - 1)),
+    btn('chaser 14 m', () => scenes.danger(false, false, 14)), btn('6 m', () => scenes.danger(false, false, 6)),
+    btn('chased', () => scenes.danger(false, true, 6)), btn('lost me', () => scenes.danger(false, false, 20)), btn('hidden', () => scenes.danger(true, false, 8)),
     btn('caught (office)', () => scenes.caughtOffice()), btn('freed', () => scenes.leaveOffice()),
     btn('5-min chime', () => scenes.broadcastChime()), btn('lure broadcast', () => scenes.broadcastChime(true)),
-    btn('escaped', () => scenes.escaped()), btn('results (3 checks)', () => scenes.results(3)),
+    btn('escaped', () => scenes.escaped()), btn('looking back', () => scenes.awayMusic()), btn('results (3 checks)', () => scenes.results(3)), btn('epilogue', () => scenes.endingMusic(Date.now())),
     btn(`chaser hum (${HUM_SECONDS}s)`, () => ga.play('chaserHum')),
   );
   const near = section(root, 'chaser shoes by distance (listener at 0,0 facing -z; steps at 3 / 10 / 20 m, left and right)');
@@ -116,7 +147,7 @@ export function soundTest() {
   }
   // dim a button that is not audible on the current device setting, with the reason underneath
   const mark = () => root.querySelectorAll<HTMLButtonElement>('button[data-n]').forEach(b => {
-    const why = engine.whyMuted(SAMPLES[b.dataset.n as SampleName].ch);
+    const why = engine.whyMuted(b.dataset.n as SampleName);
     b.classList.toggle('dim', !!why);
     let small = b.querySelector('small');
     if (why) { if (!small) small = b.appendChild(document.createElement('small')); small.textContent = why; } else small?.remove();

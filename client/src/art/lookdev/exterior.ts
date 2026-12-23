@@ -8,7 +8,7 @@
 //   낮 색은 SPACES 외부 그대로(인조잔디 녹색, 크림색 중학교, 짙은 회색 타워 + 청동 띠), 먼 것일수록 하늘 안개색에 가깝게.
 import * as THREE from 'three';
 import { PAL } from '../palette';
-import { Batch, box, rbox, cyl, sphere, paint, at } from '../geo';
+import { Batch, box, rbox, cyl, sphere, paint, at, drain } from '../geo';
 import { dayNightBasic } from '../materials';
 import { SURFACE_UNIFORMS, SKY_UNIFORMS } from '../surface';
 
@@ -23,7 +23,9 @@ const hz = (c: number, k: number) => new THREE.Color(c).lerp(HAZE, k).getHex();
  *  뚫고 들어왔다(1F 생물실 천장 모서리 검은 삼각형). 그 나무만 뺀다.
  *  holes = 땅판(y −0.02)에서 뺄 사각형: 1F 계단 구덩이(땅판이 덮어 B1로 내려가는 계단이 평평한 어두운 바닥으로 보였다)·B1 채광정 */
 export interface ExteriorCut { keepOut?: { x1: number; z: number }; holes?: { x0: number; x1: number; z0: number; z1: number }[] }
-export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut = {}): THREE.Group {
+export function exterior(FY: number, moonDir?: THREE.Vector3, cut: ExteriorCut = {}): THREE.Group { return drain(exteriorSteps(FY, moonDir, cut)); }
+/** 풍경을 구역마다 나눠 짓는다(T5-85: 대기 화면에서 조금씩) */
+export function* exteriorSteps(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut = {}): Generator<void, THREE.Group, void> {
   const { keepOut } = cut;
   const g = new THREE.Group(); g.name = 'exterior';
   const skyMesh = sky(FY);
@@ -65,6 +67,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     add(at(box(0.12, 2.44, 0.12), gx, 1.22, fcz - 3.66), 0x8a96a0, undefined, 0xf2f2ee); add(at(box(0.12, 2.44, 0.12), gx, 1.22, fcz + 3.66), 0x8a96a0, undefined, 0xf2f2ee);
     add(at(box(0.12, 0.12, 7.44), gx, 2.44, fcz), 0x8a96a0, undefined, 0xf2f2ee);
   }
+  yield;
   // 가장자리 펜스: 기둥 + 가로대
   const fence = (x0: number, z0: number, x1: number, z1: number, h: number) => {
     const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3));
@@ -83,6 +86,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
   for (let i = 0; i < 4; i++) add(at(box(40, 0.5, 1.2), fcx, 0.25 + i * 0.5, F.z1 + 4 + i * 1.2), new THREE.Color(0x1c3a30).multiplyScalar(1 - i * 0.12).getHex(), undefined, hz(new THREE.Color(0x3f8a62).multiplyScalar(1 - i * 0.08).getHex(), 0.1));
   for (let i = 0; i <= 5; i++) add(at(box(0.15, 4.4, 0.15), fcx - 20 + i * 8, 2.2, F.z1 + 9.2), 0x1a2226, undefined, 0x8a9096);
   add(at(box(41, 0.08, 5.4), fcx, 4.25, F.z1 + 6.6, -0.12, 0, 0), 0x202a30, undefined, 0xb8bcbe);
+  yield;
   // 운동장 너머 층(r2: 윗변이 칼같이 잘린 납작한 띠) → 높낮이가 들쭉날쭉한 나무 실루엣 두 겹 + 먼 저층 주택가(불 켜진 창 몇 개)
   for (let i = 0; i < 34; i++) {
     const x = -50 + i * 4.6 + rnd() * 2.5, z = F.z1 + 12 + rnd() * 5, tall = rnd();
@@ -99,6 +103,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
       add(at(bl, x, 3 + R * 0.8, z), col, undefined, colD);
     }
   }
+  yield;
   // 동남쪽(운동장 동쪽 너머)도 비워 두면 빈 땅이 지평선까지 납작한 띠로 보인다 → 같은 저층 주택가를 부채꼴로 이어 붙인다
   const town: [number, number][] = [];
   for (let i = 0; i < 16; i++) town.push([-70 + i * 12 + rnd() * 5, 112 + rnd() * 18]);
@@ -108,6 +113,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     if (keepOut && x - 1.1 * R < keepOut.x1 && z - R < keepOut.z) continue;   // rnd 호출 순서는 그대로(다른 나무 자리 유지)
     add(at(cyl(0.2, 0.25, 3, 5), x, 1.5, z), 0x0e0b0a, undefined, 0x4a3a2c); add(at(bl, x, 3 + R * 0.8, z), 0x0b1713, undefined, hz(0x3e6a38, 0.15));
   }
+  yield;
   const TOWN_D = [0xd8cdb8, 0xc9bca6, 0xe0d8c8, 0xb8a890, 0xcfc6b6];
   for (const [x, z] of town) {
     const w = 8 + rnd() * 8, h = 7 + rnd() * 9, d = 8 + rnd() * 4;
@@ -117,6 +123,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     add(at(box(w + 0.6, 0.4, d + 0.6), x, h + 0.2, z), 0x10151e, undefined, hz(0x8a8070, far));
     for (let k = 0; k < 4; k++) if (rnd() < 0.45) add(at(box(1.1, 0.9, 0.1), x - w / 2 + 1 + rnd() * (w - 2), 1.6 + Math.floor(rnd() * (h / 2.8)) * 2.8, z - d / 2 - 0.05), rnd() < 0.7 ? 0x8a6a3c : 0x5c6a80, undefined, hz(0x5a6878, far));
   }
+  yield;
   // 소나무 (학교 앞 화단, 둥글게 다듬은)
   for (let i = 0; i < 9; i++) {
     const x = 6 + i * 7.5 + (i % 2) * 2, z = 13 + (i % 3) * 1.5;
@@ -128,6 +135,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
   // 건너편 붉은 벽돌 별동
   add(at(box(12, 16, 40), -14, 8, 28), new THREE.Color(PAL.brick).multiplyScalar(0.12).getHex(), undefined, 0xa85a44);
 
+  yield;
   // ==================== 북쪽: 주차장 + 도로 + 건너편 중학교 + 아파트 ====================
   // 건물 바로 앞 주차장(PLANNING P-10): 아스팔트 + 흰 주차선 + 세워 둔 차 몇 대(어두운 실루엣) + 가장자리 둥근 소나무(가까운 층)
   add(at(new THREE.PlaneGeometry(160, 6).rotateX(-Math.PI / 2), 30, 0.005, -11), 0x10141b, undefined, 0x55585c);
@@ -146,6 +154,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     for (let k = 0; k < 3; k++) { const bl = sphere(1.5 - k * 0.32, 8, 6); bl.scale(1.35, 0.55, 1.35); add(at(bl, x + (k - 1) * 0.25, 2.3 + k * 0.95, z), 0x0b1713, undefined, 0x2f5a36); }
   }
 
+  yield;
   const RZ = { s: -14, n: -30 };
   add(at(new THREE.PlaneGeometry(500, RZ.s - RZ.n).rotateX(-Math.PI / 2), 35, 0.0, (RZ.s + RZ.n) / 2), 0x0c1016, undefined, 0x4a4d52);
   add(at(new THREE.PlaneGeometry(500, 4).rotateX(-Math.PI / 2), 35, 0.08, RZ.s + 2), 0x161b23, undefined, 0xa49e94);          // 보도
@@ -159,6 +168,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     lampHeads.push(new THREE.Vector3(x, 7.9, RZ.s - 0.9));
     add(at(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), x, 0.015, RZ.s - 3), 0x1b222c, 0x1b222c, 0x4a4d52);
   }
+  yield;
   // 건너편 중학교: 4~5층 낮은 크림색 건물, 층마다 큰 유리창 띠, 앞 펜스. 밤이라 크림색이 회청색으로 가라앉는다
   const MS = { x0: -46, x1: 22, z: -60, d: 16, floors: 5, fh: 3.4 };
   const msH = MS.floors * MS.fh;
@@ -174,6 +184,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     for (let x = MS.x0 + 1.9; x < MS.x1 - 2.8; x += 1.8) if (rnd() < 0.07) litMS.push(new THREE.Matrix4().makeScale(1.62, 1.8, 1).setPosition(x, y, MS.z + 0.12));   // 창살 칸 안에만(r2: 끝 칸이 기둥과 어긋났다)
   }
   fence(MS.x0 - 4, MS.z + 6, MS.x1 + 4, MS.z + 6, 2.2);
+  yield;
   // 학교 사이 나무 몇 그루
   //   r2: 검은 구 덩어리 → 줄기 + 크기·명도가 다른 잎 덩어리 세 겹(위가 달빛에 조금 밝다)
   for (let i = 0; i < 8; i++) {
@@ -182,7 +193,9 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     for (let k = 0; k < 3; k++) { const bl = sphere(2.0 - k * 0.45 + rnd() * 0.3, 9, 7); bl.scale(1.15, 0.75, 1.1); add(at(bl, x + (rnd() - 0.5) * 0.8, 3.0 + k * 1.25, z + (rnd() - 0.5) * 0.6), new THREE.Color(0x0c1814).lerp(new THREE.Color(0x1e2e34), k * 0.3).getHex(), 0x08100d, new THREE.Color(0x3c6c3a).lerp(new THREE.Color(0x5a8a4a), k * 0.3).getHex(), 0x2c4a2a); }
   }
 
+  yield;
   const stat = b.build({ x: dayNightBasic('vc') });
+  yield;
   const statDay = bd.build({ x: new THREE.MeshBasicMaterial({ vertexColors: true }) });
   {   // 같은 순서로 합쳤으므로 정점이 1:1로 맞는다: 낮 색만 떼어 colorDay로 붙인다
     const gN = (stat.children[0] as THREE.Mesh).geometry, gD = (statDay.children[0] as THREE.Mesh).geometry;
@@ -192,6 +205,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
   for (const c of stat.children) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = false; }
   g.add(stat);
 
+  yield;
   // ---- 재건축 고층 아파트 (도로 건너편, 중학교 뒤와 옆) ----
   interface Tw { x: number; z: number; w: number; d: number; h: number; k: number }
   const towers: Tw[] = [];
@@ -231,6 +245,7 @@ export function exterior(FY: number, _moonDir?: THREE.Vector3, cut: ExteriorCut 
     }
   }
   bands.count = bi;
+  yield;
   // 불 켜진 창: 학교 쪽(남쪽) 면에 점점이. 전구색과 흰 LED가 섞인다. 중학교 창은 대부분 꺼져 있고 몇 칸만
   const winM: THREE.Matrix4[] = [], winC: THREE.Color[] = [], winD: THREE.Color[] = [];
   const warm = new THREE.Color(PAL.warm), cool = new THREE.Color(0xd8e4ff);

@@ -3,7 +3,9 @@ import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, label, members, teamName, ui, type Message, type RoundNet } from './session';
 import { renderBoard } from './teamBoard';
-import { broadcastChime, dayCut, nightOpen, pauseSound, results, stopAllScenes, waitMusic } from '../audio/scenes';
+import { engine } from '../audio/engine';
+import { broadcastChime, dayCut, endingMusic, nightClock, nightOpen, pauseSound, results, stopAllScenes, waitMusic } from '../audio/scenes';
+import { epilogueAfterMs } from './sheetTime';
 import { qrSvg } from './qr';
 import { teacherMap } from './teacherMap';
 import { previewOverview } from './teacherPreview';
@@ -24,6 +26,9 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   let players = welcome.players;
   let { phase, endsAt } = welcome;
   let board: TeamStatus[] = [];
+  const serverNow = () => net.live?.serverTime() ?? Date.now();
+  engine.setClock(() => net.live?.serverTime() ?? null);
+  let left = 0;     // T5-85: start was pressed and this many devices are still building the 3D (S starting)
   let count = welcome.teams, mode = welcome.mode ?? 'shared', difficulty = welcome.difficulty ?? 'normal';
   const teams = () => Array.from({ length: count }, (_, i) => i+1);
   root.innerHTML = `<div class="desk">
@@ -32,7 +37,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     </header>
     <div class="desk-sheets">
     <section class="paper tape two lobbyboard" hidden>
-      <h2><span class="attendance"></span><span class="unassigned"></span><span role="alert"></span></h2>
+      <h2><span class="attendance"></span><span class="loading"></span><span class="unassigned"></span><span role="alert"></span></h2>
       <aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div><small>${ui.joinQr.hint}</small></aside>
       <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend>${[4,5,6].map(n => `<button type="button" class="key" data-teams="${n}">${label(ui.teamName,n)}</button>`).join('')}</fieldset>
       <fieldset class="mode"><legend>${ui.mode}</legend>${(['shared','separate'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset>
@@ -50,7 +55,12 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     </section></div><dialog class="paper"></dialog></div>`;
   const get = <E extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<E>(selector)!;
   const [start,pause,end] = Array.from(root.querySelectorAll('header button')) as [HTMLButtonElement,HTMLButtonElement,HTMLButtonElement];
-  start.onclick = () => net.send({ t:'admin', cmd:phase === 'ended' ? 'new' : 'start' });
+  let pressed = -Infinity;
+  start.onclick = () => {
+    if (left && performance.now() - pressed < 1200) return;     // the second tap of a double tap is not 'do not wait for them' (T5-85)
+    pressed = performance.now();
+    net.send({ t:'admin', cmd:phase === 'ended' ? 'new' : 'start' });
+  };
   pause.onclick = () => net.send({ t:'admin', cmd:phase === 'paused' ? 'resume' : 'pause' });
   end.onclick = () => net.send({ t:'admin', cmd:'end' });
   const dialog = get<HTMLDialogElement>('dialog');
@@ -78,11 +88,15 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     }
     dialog.showModal();
   }
+  let tune: boolean | null = null;     // the title tune is on while waiting; switched once, not on every redraw
   function render() {
     pauseSound(phase === 'paused');
-    waitMusic(phase === 'lobby');     // the class speaker plays the waiting music (SOUND.md); the sound button turns it on
+    if ((phase === 'lobby') !== tune) { tune = phase === 'lobby'; waitMusic(tune); }     // the class speaker plays the waiting music (SOUND.md); the sound button turns it on
     get('strong').textContent = phase === 'intro' ? ui.day : ui.phase[phase];
-    start.textContent = phase === 'ended' ? ui.newRound : ui.start;
+    // T5-85: after 'start' the server waits a little for devices still building; pressing again starts at once
+    start.textContent = phase === 'ended' ? ui.newRound : phase === 'lobby' && left ? label(ui.ready.force, left) : ui.start;
+    const busy = players.filter(p => p.load !== undefined).length;
+    get('.loading').textContent = phase !== 'lobby' || !players.length ? '' : busy ? label(ui.ready.devices, busy) : ui.ready.all;
     start.disabled = phase !== 'lobby' && phase !== 'ended';
     pause.disabled = phase !== 'playing' && phase !== 'paused';
     pause.textContent = phase === 'paused' ? ui.resume : ui.pause;
@@ -135,7 +149,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     }
   }
   function tick() {
-    if (endsAt !== null && phase === 'playing') get('time').textContent = clock((endsAt-Date.now())/1000);
+    if (endsAt !== null && phase === 'playing') { get('time').textContent = clock((endsAt-Date.now())/1000); nightClock(serverNow(), endsAt); }
     else if (phase === 'ended') get('time').textContent = '–:–';
   }
   get('time').textContent = clock(duration);
@@ -155,19 +169,25 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     net.on('snap', m => ensureMap().update(previewOverview(m, phase)));
   }
   net.on('roster', m => { players = m.players; map?.draw(); render(); });
+  net.on('starting', m => { left = m.left; render(); });
   net.on('phase', m => {
     if (phase === 'lobby' && m.phase !== 'lobby') ensureMap();
-    if (m.phase === 'playing' && (phase === 'intro' || phase === 'lobby')) nightOpen(false);
-    phase = m.phase; endsAt = m.endsAt; tick(); render();
+    if (m.phase === 'playing' && (phase === 'intro' || phase === 'lobby')) nightOpen({ late: false, solo: false, now: serverNow(), endsAt: m.endsAt });
+    phase = m.phase; endsAt = m.endsAt; left = 0; tick(); render();
   });
   net.on('board', m => { board = m.teams; render(); });
   net.on('error', m => { get('[role=alert]').textContent = ui[m.code]; });
   // class speaker: the day cut's bell and air, the five-minute chime, then the result sheet's pen (SOUND.md; no music at the end)
   let stopCut = () => {};
-  net.on('intro', m => { stopCut(); stopCut = dayCut((m.ts - m.at) / 1000); });
+  net.on('intro', m => { stopCut(); stopCut = dayCut((m.ts - m.at) / 1000, m.at); });
   net.on('announce', m => { if (m.kind === 'timeWarn') broadcastChime(); });
   net.signal.addEventListener('abort', () => { stopCut(); stopAllScenes(); }, { once:true });
-  net.on('end', m => { board = m.teams; phase = 'ended'; results(m.teams.filter(t => t.escapedRank !== null).length); clearInterval(timer); tick(); render(); });
+  net.on('end', m => { board = m.teams; phase = 'ended'; results(m.teams.filter(t => t.escapedRank !== null).length); clearInterval(timer); tick(); render();
+    // the students' epilogue begins about now + the sheet: the class speaker joins its tune
+    const since = serverNow() + epilogueAfterMs(players.length), wait = setTimeout(() => endingMusic(since), epilogueAfterMs(players.length));
+    net.signal.addEventListener('abort', () => clearTimeout(wait), { once: true });
+  });
+  if ((phase === 'playing' || phase === 'paused') && endsAt !== null) nightOpen({ late: true, solo: false, now: serverNow(), endsAt });     // the desk was reopened in the middle of a night
   tick();
   render();
 }

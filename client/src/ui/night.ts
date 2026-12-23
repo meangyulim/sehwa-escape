@@ -18,13 +18,13 @@ import { HideOpenFx, SpotDoors } from '../chaser/hideOpen';
 import { chaseStartDue } from './chaseLine';
 import { hideProfile } from '../player/hideView';
 import { surfaceAt } from '../audio/surface';
-import { broadcastChime, caughtOffice, escaped, leaveOffice, nightOpen, results, tension } from '../audio/scenes';
+import { broadcastChime, caughtOffice, danger, dangerOver, escaped, leaveOffice, nightClock, nightOpen, results } from '../audio/scenes';
 import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import { pickRescueTarget } from './rescue';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
-import { clock as formatTime, duration, label as fillN, layout, ui, type Message, type RoundNet } from './session';
+import { clock as formatTime, duration, label as fillN, layout, solo, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
 import { ChalkFlights } from './chalkFlight';
@@ -106,7 +106,7 @@ export function createNight(c: NightCtx) {
   let held = false, throwSentAt = 0, lastInteractAt = -99;
   let chalkHint: 'idle' | 'pending' | 'shown' | 'done' = 'idle', chalkHintEnd = 0;
   // own footsteps (SOUND.md): one step per stride, none while crouching, hidden or in the air; tension music while hiding or chased
-  let stepAt: { x: number; z: number } | null = null, stepAcc = 0, tense = false, wasCrouch = false, escapedHeard = false;
+  let stepAt: { x: number; z: number } | null = null, stepAcc = 0, wasCrouch = false, escapedHeard = false;
 
   const serverNow = () => offset === null ? Date.now() + skew : performance.now() + offset + skew;
   const team = () => c.players().find(p => p.id === me)?.team ?? 0;
@@ -340,7 +340,7 @@ export function createNight(c: NightCtx) {
       standPending = false;
       heart.stop(); player.hideLocked = false;
       if (hideFx.opening || clock - foundAt < 1) { speak(m.line); foundAt = clock; } else hideFx.clear();
-      tension(false); tense = false; stepAt = null;
+      stepAt = null;
       caughtOffice();
       cocoa.setRelease(m.releaseAt);
       if (m.clue) puzzle.card('p-2f-keybox', { kind: 'calendar', days: [...m.clue.matchAll(/(\d+)일/g)].map(x => Number(x[1])) });     // 교무실 달력에 동그라미(대기석에서 읽힌다)
@@ -362,13 +362,13 @@ export function createNight(c: NightCtx) {
       puzzle.close();
       cocoa.hide();
       leaveOffice();
-      c.audio.sample(m.by !== null ? 'key' : 'mug');     // freed by a teammate = key; stood up alone after the full wait = the empty mug
+      c.audio.sample(m.by !== null ? 'freed' : 'mug');     // freed by a teammate = the little rising strings; stood up alone after the full wait = the empty mug
       if (active && m.by !== null) speak(lines.rescueTalk[0]?.rescued ?? '');
       return;
     }
     if (!active || m.by === null) return;
     const info = c.players().find(p => p.id === m.id);
-    if (m.by === me) { speak(lines.rescueTalk[0]?.rescuer ?? ''); c.audio.sample('key'); }
+    if (m.by === me) { speak(lines.rescueTalk[0]?.rescuer ?? ''); c.audio.sample('freed'); }
     else if (info && info.team === team()) {
       notify(noticeParts(lines.rescued[0] ?? '', { by: nameOf(m.by), name: info.name }));
     }
@@ -377,7 +377,7 @@ export function createNight(c: NightCtx) {
   net.on('spared', m => {
     if (m.id !== me) return;
     spareUntil = m.until;
-    hideFx.cancel(); heart.stop(); tension(false); tense = false; stepAt = null;
+    hideFx.cancel(); heart.stop(); dangerOver(); stepAt = null;
     player.stepOut();
     if (active) speak(m.line);
   });
@@ -395,7 +395,9 @@ export function createNight(c: NightCtx) {
     if (m.kind === 'timeWarn') broadcastChime();
     else if (m.kind === 'broadcast' && (!m.floor || m.floor === player.floorId)) broadcastChime(true);
   });
-  net.on('puzzleResult', m => { if (m.ok) c.audio.sample('key'); });     // a wrong answer is the drum at the object (server noise puzzleFail); the right sound never teaches the answer
+  // right: a key piece rings as metal (its tune is the team's, memo.ts), anything else is the short rising strings; both after the device's own opening sound.
+  // A wrong answer is the drum at the object (server noise puzzleFail); the right sound never teaches the answer
+  net.on('puzzleResult', m => { if (m.ok) c.audio.sample(m.reward?.key ? 'key' : 'solve', undefined, { delay: .45 }); });
   net.on('teamStatus', ({ status }) => {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
     escapedHeard = true; escaped();
@@ -538,7 +540,7 @@ export function createNight(c: NightCtx) {
       const s = spawn ?? (welcome.pos ? { ...welcome.pos } : null);
       if (s) place(s);
       c.hint.textContent = '';
-      nightOpen(late);
+      nightOpen({ late, solo, now: serverNow(), endsAt });
       // B0 keeps the screen black while the prologue is read; a late joiner just opens from black with one line (lines.lateJoin).
       const black = late ? LATE_BLACK_MS : FEEL.NIGHT_FADE_MS;
       openedAt = (black + 600) / 1000;
@@ -558,7 +560,7 @@ export function createNight(c: NightCtx) {
       if (serverTs !== null) offset = serverTs + NET.INTERP_MS - now;
       if (endsAt !== null) {
         const seconds = Math.max(0, Math.ceil((endsAt - serverNow()) / 1000));
-        if (seconds !== lastSecond) timer.textContent = formatTime(seconds);
+        if (seconds !== lastSecond) { timer.textContent = formatTime(seconds); nightClock(serverNow(), endsAt); }
         lastSecond = seconds;
       }
       doors.update(serverNow());
@@ -623,8 +625,7 @@ export function createNight(c: NightCtx) {
       const depth = heart.update(dt, mode, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       edge.set(chasedMe && !player.hideLocked);
       edge.depth(depth);
-      const tenseNow = !!player.hiddenIn || (!!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me);
-      if (tenseNow !== tense) { tense = tenseNow; tension(tense); }
+      danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       ownSteps();
       crouchCloth();
       chaserLinesStep();

@@ -1,5 +1,6 @@
 // Sound control on every screen (SOUND.md "교실에서 누가 무엇을 듣나"): a 44px button beside the fullscreen one.
-//   student: on <-> off (one mix; whatever the device is connected to plays it), kept on this device
+//   student: off -> on -> effects only (no music) -> off (one mix; whatever the device is connected to plays it), kept on this device.
+//            T5-85: also on the login screen, beside the fullscreen button: the title tune starts the moment it is pressed
 //   teacher: classroom speaker on / off (optional extra: every device already plays everything; off by default)
 // Also here: the paper sound for every button marked data-sfx="paper" (one delegated listener, no per-screen wiring).
 import { engine, type Mode } from '../audio/engine';
@@ -7,10 +8,11 @@ import { ui } from './session';
 
 const ICON = {
   on: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  fx: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.2 10.2a3 3 0 0 1 0 3.6"/>',
   off: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
 } as const;
 const svg = (body: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const sound = ui.sound as { on: string; off: string; teacherOn: string; teacherOff: string; hint: string; ask: string };
+const sound = ui.sound as { on: string; fx: string; off: string; fxHint: string; teacherOn: string; teacherOff: string; hint: string; ask: string };
 
 const css = `
 .snd-btn { position:fixed; z-index:60; top:max(8px,env(safe-area-inset-top)); left:calc(50% + 40px);
@@ -37,8 +39,14 @@ const css = `
 @media (hover:hover) { .snd-btn:hover { opacity:.95 } }
 .snd-btn:active { opacity:1; transform:translateY(2px) }
 .snd-btn:focus-visible { outline:3px solid #ffc878; outline-offset:2px; opacity:1 }
-/* The entry screen has the labelled fullscreen button in the middle: the sound control waits until the lobby. */
-:root:has(.entry) .snd-btn { display:none }
+/* The entry screen has the labelled fullscreen button in the middle (about 128px wide): the sound control sits right of it, narrow screens stack it below. */
+:root:has(.entry) .snd-btn:not(.teacher) { left:calc(50% + 74px) }
+:root:has(.entry) .snd-btn.teacher { display:none }
+:root:has(.entry) .snd-hint { left:calc(50% + 74px); max-width:min(300px,calc(50vw - 84px)) }
+@media (max-width:440px) { :root:has(.entry) .snd-btn:not(.teacher), :root:has(.entry) .snd-hint { left:auto; right:12px } }
+/* while it asks, one word; once it answered, a small mark that the music is off */
+.snd-btn.fx { gap:2px }
+.snd-btn.fx b { font:700 17px/1 system-ui,sans-serif; text-decoration:line-through 2px }
 @media (prefers-reduced-motion:reduce) { .snd-btn { transition:none } .snd-btn.ask { animation:none } }
 `;
 
@@ -60,7 +68,7 @@ export function mountSoundButton(): void {
     hint.textContent = text; hint.classList.add('show');
     clearTimeout(hintTimer); hintTimer = window.setTimeout(() => hint.classList.remove('show'), 5000);
   };
-  const next: Record<Mode, Mode> = { on: 'off', off: 'on' };
+  const next: Record<Mode, Mode> = { off: 'on', on: 'fx', fx: 'off' };
   function sync() {
     let icon: keyof typeof ICON, text: string, off: boolean;
     if (engine.role === 'teacher') {
@@ -68,8 +76,9 @@ export function mountSoundButton(): void {
     } else { icon = engine.mode; off = icon === 'off'; text = sound[icon]; }
     const teacher = engine.role === 'teacher';
     const ask = !teacher && off;
-    button.innerHTML = svg(ICON[icon]) + (ask ? `<span>${sound.ask}</span>` : '');
+    button.innerHTML = svg(ICON[icon]) + (ask ? `<span>${sound.ask}</span>` : icon === 'fx' ? '<b aria-hidden="true">♪</b>' : '');
     button.classList.toggle('ask', ask);
+    button.classList.toggle('fx', icon === 'fx');
     button.classList.toggle('off', off && !ask);
     button.classList.toggle('teacher', teacher);
     button.classList.toggle('on', teacher && !off);
@@ -88,7 +97,7 @@ export function mountSoundButton(): void {
     if (engine.role === 'teacher') engine.playSoon('bell', { level: .6 });
     else {
       engine.playSoon('paper', { length: .3, delay: .05 });
-      showHint(sound.hint);
+      showHint(engine.mode === 'fx' ? sound.fxHint : sound.hint);
     }
   };
 }

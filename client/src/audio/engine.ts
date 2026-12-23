@@ -1,11 +1,13 @@
 // One shared WebAudio engine for the whole client (SOUND.md "믹싱"): a single AudioContext, the sample cache, the voice limit,
 // who-hears-what by device role/mode, and the looped music/air that scenes only *declare* (setLoop) and the engine keeps true.
-// Files are never part of the first load: preload() runs after the first input. A missing or late file is silent (callers may
-// fall back to a synth), and never delays a scene clock.
+// Files are never part of the first load. T5-85: files are fetched and decoded without waiting for an input (an OfflineAudioContext can
+// decode before the browser allows sound), so the title tune starts the moment the sound button is pressed. A muted device only fetches
+// what that press must answer with. A missing or late file is silent (callers may fall back to a synth), and never delays a scene clock.
 import { createMediaChannel, normalizeMode, type MediaChannel } from './mediaChannel';
-import { SAMPLES, SAMPLE_NAMES, dbToGain, type Bus, type Channel, type SampleName } from './manifest';
+import { SAMPLES, SAMPLE_NAMES, dbToGain, isMusic, type Bus, type Channel, type SampleName } from './manifest';
 
-export type Mode = 'on' | 'off';
+/** on = everything, fx = no music (steps and effects only), off = silent */
+export type Mode = 'on' | 'fx' | 'off';
 export type Role = 'student' | 'teacher';
 interface Stored { mode: Mode; volume: number; teacher: boolean }
 
@@ -13,8 +15,20 @@ const KEY = 'sehwa.sound';
 const MAX_VOICES = 12, P0_SLOTS = 2;
 /** Tablet speakers are small: everything is lifted a little before the limiter, while the samples are mastered at -22 dBFS RMS. */
 const MAKEUP = 1.7;
-/** one mix for every student device: common music/air sit 5 dB lower (30 devices share one room; earphone users just turn the device volume up) */
+/** one mix for every student device: the common air sits 5 dB lower (30 devices share one room; earphone users just turn the device volume up) */
 const COMMON_TRIM_DB = -5;
+/** music gets quieter with the number of devices in the room (they play it in step, so they add up); alone it is at full level */
+export const crowdTrim = (n: number): number => (n <= 2 ? 0 : n <= 6 ? -2 : n <= 12 ? -4 : -6);
+/** decoded music is kept at the files' own rate: a 2 minute piece is 17 MB instead of 26 */
+const MUSIC_RATE = 32000;
+/** decoded pieces kept at once (the one playing, the one before, the next) */
+const MUSIC_KEEP = 3;
+/** samples an mp3 decoder may leave in front (LAME encoder delay + decoder delay); browsers that trim them report the exact length */
+const MP3_FRONT = 1105;
+/** what the first press of the sound button must answer with at once */
+const FIRST: readonly SampleName[] = ['bgm-title', 'paper'];
+/** straight up to 0.75, then bending to 0.94 */
+const CEILING = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, a = Math.abs(x); return a <= .75 ? x : Math.sign(x) * (.75 + .25 * Math.tanh((a - .75) / .25)); });
 const load = (): Stored => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>;
@@ -50,17 +64,15 @@ export interface LoopSpec {
   /** linear level */
   level?: number;
   fade?: number;
-  /** cycle: align to the wall clock so every device is at the same place (modulo the file length). */
-  sync?: boolean;
-  /** play `on` seconds then rest `off` seconds on the wall clock (sync only) */
-  cycle?: { on: number; off: number };
+  /** every device at the same place of the piece: true = from the shared clock, a number = the server time (ms) its first note belongs to */
+  sync?: boolean | number;
   /** play exactly once (music one-shots), not looped */
   once?: boolean;
   /** play only from this point of the file (seconds) and stop after `length` */
   offset?: number;
   length?: number;
 }
-interface LoopRun { spec: LoopSpec; src: AudioBufferSourceNode | null; gain: GainNode | null; timer: number }
+interface LoopRun { spec: LoopSpec; src: AudioBufferSourceNode | null; gain: GainNode | null; timer: number; t0: number; pos: number }
 
 class Engine {
   ctx: AudioContext | null = null;
@@ -68,7 +80,12 @@ class Engine {
   role: Role = 'student';
   private stored = load();
   private buses = {} as Record<Bus, GainNode>;
+  /** scene level of music and air (hiding, the chaser near) → the short dip under a bell or a drum (music, air and the chase tune) → master */
   private duckNode: GainNode | null = null;
+  private dipNode: GainNode | null = null;
+  private clock: () => number | null = () => null;
+  private crowd = 1;
+  private musicUse: SampleName[] = [];
   private buffers = new Map<SampleName, AudioBuffer>();
   private loading = new Map<SampleName, Promise<void>>();
   private actives = new Set<Active>();
@@ -106,6 +123,14 @@ class Engine {
   startOff(): void { if (this.stored.mode !== 'off') { this.stored.mode = 'off'; this.changed(); } }
   setVolume(v: number): void { this.stored.volume = Math.min(1, Math.max(0, v)); this.save(); this.applyMaster(); }
   setTeacherOn(on: boolean): void { this.stored.teacher = on; this.save(); this.changed(); }
+  /** the server clock (ms) once the connection knows it: music that is in step follows it */
+  setClock(fn: () => number | null): void { this.clock = fn; this.resync(); }
+  /** how many devices share the room (the class roster) */
+  setCrowd(n: number): void { if (crowdTrim(n) !== crowdTrim(this.crowd)) { this.crowd = n; this.relevel(); } else this.crowd = n; }
+  /** may this file be heard here right now (channel by role, and no music while the button says effects only) */
+  private audible(name: SampleName): boolean {
+    return this.allows(SAMPLES[name].ch) && !(isMusic(name) && this.role === 'student' && this.stored.mode === 'fx');
+  }
   /** is this device allowed to make a sound of this channel right now */
   allows(ch: Channel): boolean {
     if (this.role === 'teacher') return this.stored.teacher && ch !== 'personal';
@@ -114,17 +139,21 @@ class Engine {
   /** 30 devices share one room: the common music and air sit lower (SOUND.md). Bells/chimes stay. */
   private trim(name: SampleName): number {
     const d = SAMPLES[name];
-    return this.role === 'student' && d.ch === 'common' && d.bus !== 'sfx' ? COMMON_TRIM_DB : 0;
+    if (this.role !== 'student' || d.bus === 'sfx') return 0;
+    if (isMusic(name)) return crowdTrim(this.crowd);
+    return d.ch === 'common' ? COMMON_TRIM_DB : 0;
   }
   /** why a file of this channel cannot be heard on this device right now (null = audible); short dev token for the sound test */
-  whyMuted(ch: Channel): string | null {
+  whyMuted(name: SampleName): string | null {
+    const ch = SAMPLES[name].ch;
+    if (this.role === 'student' && this.stored.mode === 'fx' && isMusic(name)) return 'music off';
     if (this.role === 'teacher') return !this.stored.teacher ? 'speaker off' : ch === 'personal' ? 'personal: student only' : null;
     return this.stored.mode === 'off' ? 'muted' : null;
   }
   /** play now, or load the file first and play when it arrives (for clicks on a not-yet-loaded file) */
   playSoon(name: SampleName, o: PlayOpts = {}): void {
     if (this.buffers.has(name)) { this.play(name, o); return; }
-    if (!this.ctx || !this.allows(o.ch ?? SAMPLES[name].ch)) return;
+    if (!this.allows(o.ch ?? SAMPLES[name].ch)) return;
     void this.fetch(name).then(() => { this.play(name, o); });
   }
   /** the whole device is silent (muted student, teacher speaker off) */
@@ -134,6 +163,7 @@ class Engine {
   private changed() {
     this.applyMedia();
     this.applyMaster();
+    for (const spec of this.wanted.values()) if (this.audible(spec.name)) void this.fetch(spec.name);     // first the scene that is on now
     this.reconcile();
     this.relevel();
     void this.preload();
@@ -156,7 +186,7 @@ class Engine {
   private wake(): void {
     const ctx = this.ctx;
     if (!ctx || !this.unlocked || document.hidden) return;
-    if (ctx.state !== 'running') void ctx.resume().then(() => { this.reconcile(); }, () => { /* the next input retries */ });
+    if (ctx.state !== 'running') void ctx.resume().then(() => { this.reconcile(); this.resync(); }, () => { /* the next input retries */ });     // the context stood still meanwhile: back in step
     this.applyMedia();
   }
   unlock(): AudioContext | null {
@@ -173,12 +203,15 @@ class Engine {
       lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .2;
       this.master = ctx.createGain(); this.master.gain.value = this.silent || this.paused ? 0 : this.stored.volume;
       const makeup = ctx.createGain(); makeup.gain.value = MAKEUP;
-      this.master.connect(makeup); makeup.connect(lim); lim.connect(ctx.destination);
-      this.duckNode = ctx.createGain();
-      this.duckNode.connect(this.master);
+      // the limiter lets the first milliseconds of a hit through (and lifts everything about 5 dB): a soft ceiling after it, so nothing ever clips
+      const clip = ctx.createWaveShaper(); clip.curve = CEILING;
+      this.master.connect(makeup); makeup.connect(lim); lim.connect(clip); clip.connect(ctx.destination);
+      this.dipNode = ctx.createGain(); this.dipNode.connect(this.master);
+      this.duckNode = ctx.createGain(); this.duckNode.connect(this.dipNode);
       this.buses.sfx = ctx.createGain(); this.buses.sfx.connect(this.master);
       this.buses.music = ctx.createGain(); this.buses.music.connect(this.duckNode);
       this.buses.amb = ctx.createGain(); this.buses.amb.connect(this.duckNode);
+      this.buses.chase = ctx.createGain(); this.buses.chase.connect(this.dipNode);
       const n = ctx.sampleRate;
       this.noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
@@ -204,25 +237,58 @@ class Engine {
   has(name: SampleName): boolean { return this.buffers.has(name); }
   buffer(name: SampleName): AudioBuffer | undefined { return this.buffers.get(name); }
   duration(name: SampleName): number { return this.buffers.get(name)?.duration ?? SAMPLES[name].sec; }
-  /** fetch + decode (once). Never rejects: a missing file only stays silent. */
+  /** fetch + decode (once), with or without a running context. Never rejects: a missing file only stays silent. */
   fetch(name: SampleName): Promise<void> {
-    const ctx = this.ctx;
-    if (!ctx || this.buffers.has(name)) return Promise.resolve();
+    if (this.buffers.has(name)) return Promise.resolve();
     let p = this.loading.get(name);
     if (!p) {
       p = fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`)
         .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-        .then(b => ctx.decodeAudioData(b))
-        .then(buf => { this.buffers.set(name, buf); this.reconcile(); })
-        .catch(() => { this.loading.delete(name); });
+        .then(b => this.decode(name, b))
+        .then(buf => { this.buffers.set(name, buf); if (isMusic(name)) this.keepMusic(name); this.reconcile(); })
+        .catch(() => { this.loading.delete(name); this.dropStale(name); });
       this.loading.set(name, p);
     }
     return p;
   }
-  /** After the first input: the cut's files first, then the rest of what this device may ever play (not on a muted device). */
+  /** Decode off the audio context: allowed before the first input, and music can stay at its own sample rate. */
+  private decode(name: SampleName, bytes: ArrayBuffer): Promise<AudioBuffer> {
+    const with_ = (c: BaseAudioContext, b: ArrayBuffer) => new Promise<AudioBuffer>((res, rej) => {
+      const p = c.decodeAudioData(b, res, rej) as Promise<AudioBuffer> | undefined;     // old Safari: callbacks only
+      p?.then(res, rej);
+    });
+    const OC = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    const live = this.ctx;
+    if (!OC) return live ? with_(live, bytes) : Promise.reject(new Error('no decoder'));
+    const copy = live ? bytes.slice(0) : null;     // decoding takes the bytes away: keep some for the second try
+    for (const rate of [isMusic(name) ? MUSIC_RATE : live?.sampleRate ?? 48000, 44100]) {     // an old Safari may refuse the lower rate
+      let oc: OfflineAudioContext;
+      try { oc = new OC(1, 1, rate); } catch { continue; }
+      return with_(oc, bytes).catch((e: unknown) => (live && copy ? with_(live, copy) : Promise.reject(e instanceof Error ? e : new Error('decode'))));
+    }
+    return live ? with_(live, bytes) : Promise.reject(new Error('no decoder'));
+  }
+  /** at most MUSIC_KEEP decoded pieces: the longest unused one goes (its file stays in the browser cache). The chase tune is short and must
+   *  start at once, so it stays. */
+  private keepMusic(name: SampleName): void {
+    if (SAMPLES[name].bus === 'chase') return;
+    this.musicUse = [...this.musicUse.filter(n => n !== name), name];
+    const busy = new Set<SampleName>([...this.wanted.values(), ...[...this.running.values()].map(r => r.spec)].map(s => s.name));
+    for (const n of [...this.musicUse]) {
+      if (this.musicUse.length <= MUSIC_KEEP) break;
+      if (busy.has(n) || n === name) continue;
+      this.musicUse = this.musicUse.filter(q => q !== n);
+      this.buffers.delete(n); this.loading.delete(n);
+    }
+  }
+  /** Before any input, and on a muted device: only what the first press of the sound button must answer with (T5-85). */
+  async warmUp(): Promise<void> { await Promise.all(FIRST.map(n => this.fetch(n))); }
+  /** Fetch a piece the next scene will need (nothing on a device that could not play it). */
+  soon(...names: SampleName[]): void { for (const n of names) if (this.audible(n)) void this.fetch(n); }
+  /** Once the device sounds: the cut's files first, then the rest of the effects it may ever play. Music comes with its scene (setLoop, soon). */
   async preload(names: readonly SampleName[] = SAMPLE_NAMES): Promise<void> {
-    if (!this.ctx || this.silent) return;
-    const ok = names.filter(n => this.allows(SAMPLES[n].ch));
+    if (this.silent) return;
+    const ok = names.filter(n => this.audible(n) && !isMusic(n));
     const first = ok.filter(n => SAMPLES[n].early), rest = ok.filter(n => !SAMPLES[n].early);
     await Promise.all(first.map(n => this.fetch(n)));
     for (const n of rest) await this.fetch(n);
@@ -269,7 +335,7 @@ class Engine {
     this.actives.add(act);
     src.onended = () => { this.actives.delete(act); src.disconnect(); };
     this.stats.played++;
-    if (def.pri === 0) this.duckFor(.08, .7);
+    if (def.dip) this.duckFor(.05, .6);
     return { stop: (f = .03) => act.stop(f) };
   }
 
@@ -285,15 +351,16 @@ class Engine {
     return false;
   }
 
-  /** P0 on: music and air go 6 dB lower for 80 ms and come back in 0.7 s (SOUND.md mixing 3) */
+  /** a bell, a drum or a jingle on: music and air go 6 dB lower for a moment (SOUND.md mixing 3). The shoes do not dip the music — it would
+   *  pump with every step; the music thins out with her distance instead (scenes.ts danger) */
   duckFor(attack: number, release: number) {
-    const ctx = this.ctx, d = this.duckNode;
+    const ctx = this.ctx, d = this.dipNode;
     if (!ctx || !d) return;
     const t = ctx.currentTime;
     d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(d.gain.value, t);
     d.gain.linearRampToValueAtTime(.5, t + attack); d.gain.linearRampToValueAtTime(1, t + attack + release);
   }
-  /** hold the music/air low for a scene (hiding, chase) and release it */
+  /** hold the music/air at this level for a scene (hiding, chase, the chaser near) */
   duckTo(level: number, seconds = 1) {
     const ctx = this.ctx, d = this.duckNode;
     if (!ctx || !d) return;
@@ -302,15 +369,25 @@ class Engine {
   stopAll(fade = .05) { for (const a of [...this.actives]) a.stop(fade); }
 
   // ---------- declared loops ----------
-  /** Declare that this loop should be sounding (until clearLoop). The engine starts it when it is audible and the file is here. */
+  /** Declare that this loop should be sounding (until clearLoop). The engine starts it when it is audible and the file is here.
+   *  Another piece on the same key: the old one plays on until the new file is ready, then they cross over `fade` seconds. */
   setLoop(key: string, spec: LoopSpec | null): void {
-    if (spec === null) { this.wanted.delete(key); this.halt(key, .6); return; }
+    if (spec === null) { this.clearLoop(key); return; }
     const old = this.wanted.get(key);
     this.wanted.set(key, spec);
-    if (old && old.name === spec.name && this.running.has(key)) { this.level(key, spec); return; }
-    this.halt(key, spec.fade ?? .4);
-    void this.fetch(spec.name);
+    const run = this.running.get(key);
+    if (old && old.name === spec.name && run?.spec.name === spec.name) {
+      const moved = run.spec.sync !== spec.sync;
+      this.level(key, spec);
+      if (moved) this.resync();
+      return;
+    }
+    if (this.audible(spec.name)) void this.fetch(spec.name);
     this.reconcile();
+  }
+  /** the file could not be fetched: whatever still plays in its place stops */
+  private dropStale(name: SampleName): void {
+    for (const [key, r] of [...this.running]) if (this.wanted.get(key)?.name === name && r.spec.name !== name) this.halt(key, .6);
   }
   clearLoop(key: string, fade = .6) { this.wanted.delete(key); this.halt(key, fade); }
   clearAllLoops(fade = .6) { for (const k of [...this.wanted.keys()]) this.clearLoop(k, fade); }
@@ -340,55 +417,75 @@ class Engine {
   private reconcile() {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    for (const [key, spec] of this.wanted) {
-      const def = SAMPLES[spec.name], audible = this.allows(def.ch) && this.buffers.has(spec.name);
+    for (const [key, spec] of [...this.wanted]) {
+      const allowed = this.audible(spec.name), here = this.buffers.has(spec.name);
       const r = this.running.get(key);
-      if (audible && !r) this.start(key, spec);
-      else if (!audible && r) this.halt(key, .1);
+      if (r && !allowed) { this.halt(key, .1); continue; }
+      if (!allowed || !here || r?.spec.name === spec.name) continue;     // nothing to do yet, or already on
+      if (r) this.halt(key, spec.fade ?? 1.2);
+      this.start(key, spec);
     }
     for (const key of [...this.running.keys()]) if (!this.wanted.has(key)) this.halt(key, .3);
   }
   /** a mode change re-levels loops that are already sounding (trim) */
   private relevel() { for (const [key, r] of this.running) if (r.gain && r.src) this.level(key, r.spec); }
-  /** Seamless loop window. mp3 decoders prepend encoder delay, so the decoded buffer is longer than the manifest length (`sec`);
-   *  the extra samples sit at the FRONT, so loop from (duration - sec) to the end. Works the same on iOS (WebAudio loopStart/loopEnd). */
+  /** Seamless loop window [start, end] inside the decoded buffer.
+   *  Music files (`lead`) carry 0.1 s of the loop's end in front and of its start behind, so the seam is exact whatever a decoder leaves in
+   *  front. The older air loops have no lead: a decoder that keeps the mp3 delay makes them longer than `sec` at the FRONT. */
   loopPoints(name: SampleName): { start: number; end: number } {
-    const buf = this.buffers.get(name), def = SAMPLES[name];
+    const buf = this.buffers.get(name), def: { sec: number; lead?: number } = SAMPLES[name];
     if (!buf) return { start: 0, end: 0 };
+    if (def.lead) {
+      const start = def.lead + (buf.duration - def.sec - def.lead * 2 > .03 ? MP3_FRONT / MUSIC_RATE : 0);
+      return { start, end: start + def.sec };
+    }
     const pad = buf.duration - def.sec;
     const start = pad > 0 && pad < .1 ? pad : 0;
     return { start, end: buf.duration };
   }
+  /** where in the piece (seconds; below 0 = not yet) a declared loop should be right now */
+  private place(spec: LoopSpec, len: number): number {
+    if (spec.sync === undefined || spec.sync === false) return spec.offset ?? 0;
+    const origin = spec.sync === true ? 0 : spec.sync, s = ((this.clock() ?? Date.now()) - origin) / 1000;
+    return s < 0 && s > -30 ? s : ((s % len) + len) % len;
+  }
   private start(key: string, spec: LoopSpec) {
     const ctx = this.ctx!, def = SAMPLES[spec.name], buf = this.buffers.get(spec.name)!;
-    const run: LoopRun = { spec, src: null, gain: null, timer: 0 };
+    const lp = this.loopPoints(spec.name), len = lp.end - lp.start;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !spec.once && !!def.loop && !spec.length;
+    if (src.loop) { src.loopStart = lp.start; src.loopEnd = lp.end; }
+    const pos = this.place(spec, len), t = ctx.currentTime + Math.max(0, -pos), at = Math.max(0, pos);
+    const g = ctx.createGain(), peak = dbToGain(def.db + this.trim(spec.name)) * (spec.level ?? 1);
+    const play = Math.min(spec.length ?? Infinity, src.loop ? Infinity : len - at);
+    if (play <= .05) { this.wanted.delete(key); return; }     // a one-time piece that is already over
+    const fade = Math.min(spec.fade ?? 1.2, play / 2);
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + fade);
+    src.connect(g); g.connect(this.buses[def.bus]);
+    const run: LoopRun = { spec, src, gain: g, timer: 0, t0: t, pos: at };
     this.running.set(key, run);
-    const begin = (offset: number, remaining: number) => {
-      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !spec.once && !!def.loop && !spec.length;
-      if (src.loop) { const lp = this.loopPoints(spec.name); src.loopStart = lp.start; src.loopEnd = lp.end; }
-      const g = ctx.createGain(), peak = dbToGain(def.db + this.trim(spec.name)) * (spec.level ?? 1), fade = spec.fade ?? 1.2, t = ctx.currentTime;
-      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(fade, remaining / 2));
-      src.connect(g); g.connect(this.buses[def.bus]);
-      const len = Math.min(remaining, spec.length ?? Infinity, spec.once ? buf.duration - offset : Infinity);
-      if (Number.isFinite(len)) {
-        const tail = Math.min(spec.once || spec.length ? 1.5 : 1.2, len / 2);
-        g.gain.setValueAtTime(peak, t + len - tail); g.gain.linearRampToValueAtTime(0, t + len);
-        src.start(t, offset, len);
-        run.timer = window.setTimeout(() => { if (this.running.get(key) === run && spec.once) { this.running.delete(key); this.wanted.delete(key); } }, len * 1000 + 100);
-      } else src.start(t, offset);
-      run.src = src; run.gain = g;
-    };
-    const dur = buf.duration;
-    if (spec.sync && spec.cycle) {
-      const { on, off } = spec.cycle, period = on + off;
-      const step = () => {
-        if (this.running.get(key) !== run) return;
-        const wall = (Date.now() / 1000) % period;
-        if (wall < on) { begin(wall % dur, on - wall); run.timer = window.setTimeout(step, (period - wall) * 1000 + 30); }
-        else run.timer = window.setTimeout(step, (period - wall) * 1000 + 30);
-      };
-      step();
-    } else begin(spec.offset ?? (spec.sync ? (Date.now() / 1000) % dur : 0), Infinity);
+    if (isMusic(spec.name)) this.keepMusic(spec.name);
+    if (!Number.isFinite(play)) { src.start(t, lp.start + at); return; }
+    const tail = Math.min(1.5, play / 2);
+    g.gain.setValueAtTime(peak, t + play - tail); g.gain.linearRampToValueAtTime(0, t + play);
+    src.start(t, lp.start + at, play);
+    run.timer = window.setTimeout(() => { if (this.running.get(key) === run) { this.running.delete(key); this.wanted.delete(key); } }, (t - ctx.currentTime + play) * 1000 + 100);
+  }
+  /** The shared clock was corrected, or this device slept: a piece that is out of step by more than a blink starts again at the right place. */
+  private resync(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    for (const [key, r] of [...this.running]) {
+      if (!r.spec.sync || !r.src) continue;
+      const lp = this.loopPoints(r.spec.name), len = lp.end - lp.start, want = this.place(r.spec, len);
+      if (want < 0) continue;
+      const have = (r.pos + Math.max(0, ctx.currentTime - r.t0)) % len, d = Math.abs(have - want);
+      if (Math.min(d, len - d) < .09) continue;
+      const spec = r.spec;
+      this.halt(key, .3);
+      this.start(key, { ...spec, fade: .3 });
+      const again = this.running.get(key);
+      if (again) again.spec = spec;
+    }
   }
 }
 

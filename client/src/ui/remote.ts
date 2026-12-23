@@ -173,6 +173,31 @@ export class RemoteView {
     return { ...p, x: o.sx, z: o.sz, yaw: Math.atan2(o.z - o.sz, o.x - o.sx), pose: o.phase === 'offer' ? 'offer' : o.low ? 'openLow' : 'open' };
   }
 
+  private make(info: PlayerInfo): void {
+    const old = this.others.get(info.id);
+    if (old) { this.scene.remove(old.ch.root); if (old.spark) this.scene.remove(old.spark); }
+    const ch = this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(info.id) });
+    ch.root.visible = false;
+    this.others.set(info.id, { ch, team: info.team, style: info.style, x: NaN, z: NaN, seen: false, sat: false, acc: 0, wipe: null, spark: null });
+    this.scene.add(ch.root);
+  }
+  /** T5-85: build the bodies of the class ahead, hidden, `max` at a time. All 29 in the first night frame froze slow tablets for over a second.
+   *  Returns true when everyone who has a team is there. */
+  prebuild(players: readonly PlayerInfo[], self: number, max = 1): boolean {
+    for (const p of players) {
+      if (p.id === self || p.team < 1 || this.others.get(p.id)?.team === p.team) continue;
+      if (max-- <= 0) return false;
+      this.make(p);
+    }
+    return true;
+  }
+  /** T5-85: a hidden student with this hair, so the student shaders are compiled and the shared shapes exist before anyone is seen */
+  warmStudent(hair: 0 | 1 | 2): void {
+    const ch = this.art.createCharacter('student', { team: 1, style: 0, gym: false, hair, hoodie: 0 });
+    ch.root.visible = false; ch.root.position.y = -1000;
+    this.scene.add(ch.root);
+  }
+
   /** Server said the chaser bows (chaserSay dayBow): fold hands for a while. */
   bow(seconds: number): void { this.bowLeft = seconds; }
 
@@ -191,18 +216,19 @@ export class RemoteView {
     for (const r of this.others.values()) r.seen = false;
     this.clock += dt;
     const me = v.spectator ? undefined : players.find(p => p.id === v.self);
+    let miss: PlayerInfo | null = null, missDist = Infinity;
     if (cur) {
       for (const [id, x, z, yaw, state, posture] of cur.p) {
         if (id === v.self) continue;
         const info = players.find(p => p.id === id);
         if (!info) continue;
-        let r = this.others.get(id);
-        if (!r || r.team !== info.team) {
-          if (r) { this.scene.remove(r.ch.root); if (r.spark) this.scene.remove(r.spark); }
-          r = { ch: this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(id) }), team: info.team, style: info.style, x, z, seen: true, sat: false, acc: 0, wipe: null, spark: null };
-          this.others.set(id, r);
-          this.scene.add(r.ch.root);
-        } else if (r.style !== info.style) {
+        const r = this.others.get(id);
+        if (!r || r.team !== info.team) {     // not built yet (T5-85): the nearest one now, the rest in the next frames
+          const d = Math.hypot(v.x - x, v.z - z);
+          if (d < missDist) { missDist = d; miss = info; }
+          continue;
+        }
+        if (r.style !== info.style) {
           r.style = info.style;
           r.ch.setStyle(info.style & STYLE_MASK);
           r.ch.setGym((info.style & STYLE_GYM) !== 0);
@@ -251,6 +277,7 @@ export class RemoteView {
         this.sparkle(r, id, info, state, x, z, v, me);
       }
     }
+    if (miss) this.make(miss);
     for (const r of this.others.values()) if (!r.seen) { r.ch.root.visible = false; if (r.spark) r.spark.visible = false; }
 
     const c = cur?.c ?? null;

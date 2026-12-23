@@ -8,7 +8,9 @@
 import { STYLE_SCORED, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
 import type { GameAudio } from '../audio/gameAudio';
+import { endingMusic } from '../audio/scenes';
 import { checkMark, penSound } from './check';
+import { SHEET, epilogueAfterMs } from './sheetTime';
 import { ui, label, type RoundNet } from './session';
 import './finale.css';
 
@@ -17,7 +19,6 @@ const E = lines.ending;
 const titled = (n: number, total: number) => E.checklistTitle.replace(/\d+\s*\/\s*\d+/, `${n}/${total}`);
 /** 'cocoaMark' is not in data/lines.json yet (asked of the 총괄): until then only the ✓ is drawn */
 const COCOA = (E as { cocoaMark?: string }).cocoaMark ?? '';
-const STEP_MS = 330;            // between two ✓ on the result sheet
 const B5_STEP_MS = 800;         // between two ✓ at the door (fewer names, calmer)
 const MORNING_MIN_NOTES = 3;    // STORY 4-1: buns on the desks from this many notes
 const bg = `${import.meta.env.BASE_URL}img/ending.webp`;
@@ -55,6 +56,8 @@ export function createFinale(o: FinaleOpts) {
   let teams: TeamStatus[] = [];
   let layer: HTMLElement | null = null;
   let escapedShown = false, resultsShown = false, doorUntil = 0;
+  let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
+  const clock = () => net.live?.serverTime() ?? Date.now();
   const timers = new Set<number>();
   const later = (ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.delete(id); if (!o.signal.aborted) fn(); }, ms); timers.add(id); };
   o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); document.body.classList.remove('ending'); }, { once: true });
@@ -79,6 +82,7 @@ export function createFinale(o: FinaleOpts) {
     teams = m.teams;
     if (resultsShown) return;
     resultsShown = true;
+    endedAt = clock();
     later(Math.max(0, doorUntil - performance.now()), () => sheet(m.teams));
   });
 
@@ -188,15 +192,16 @@ export function createFinale(o: FinaleOpts) {
     for (const b of blocks) for (let i = 0; i < b.count; i++) queue.push(() => b.check(i));
     let k = 0;
     const next = () => {
-      if (k < queue.length) { queue[k++]!(); title.textContent = titled(k, total); penSound(audio); later(STEP_MS, next); return; }
-      later(900, () => { lastBox.append(checkMark(true)); title.textContent = titled(total, total); penSound(audio); });
-      later(900 + 4200, epilogue);
+      if (k < queue.length) { queue[k++]!(); title.textContent = titled(k, total); penSound(audio); later(SHEET.stepMs, next); return; }
+      later(SHEET.lastMs, () => { lastBox.append(checkMark(true)); title.textContent = titled(total, total); penSound(audio); });
+      later(SHEET.lastMs + SHEET.holdMs, () => epilogue(queue.length));
     };
-    later(1400, next);
+    later(SHEET.firstMs, next);
   }
 
   // ---------- B7: epilogue, then the morning ----------
-  function epilogue() {
+  function epilogue(names = 0) {
+    endingMusic(endedAt ? endedAt + epilogueAfterMs(names) : clock());
     const l = open();
     l.classList.add('epilogue');
     // the school from outside: the corridor lights go off one by one (the picture dims), she takes her bag, then the office window goes dark

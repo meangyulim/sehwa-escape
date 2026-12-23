@@ -46,6 +46,7 @@ export function renderBoard(host: HTMLElement, o: BoardOptions) {
       el.textContent = p.name;
       if (el instanceof HTMLButtonElement) { el.type = 'button'; el.onclick = () => o.pickPlayer!(p.id); }
       if (p.id === 0) el.className = 'me';
+      if (p.load !== undefined) el.classList.add('busy');     // still building the 3D (T5-85)
       names.append(el);
     }
     // Empty seats up to the capacity: the card reads as a roster with room left, not as an empty box.

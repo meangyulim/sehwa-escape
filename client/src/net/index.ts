@@ -46,7 +46,7 @@ export interface GameNet {
    *  now = local performance.now() time (requestAnimationFrame's timestamp works). null before the first snap. */
   getInterpolated(now?: number): Interpolated | null;
   /** Estimated server clock in ms (same clock as endsAt, intro.at/nightAt, caught.releaseAt) at local time now. Learned from snap.ts and,
-   *  while waiting or in the day cut where snaps may be absent, from intro.ts (T3-20). null before either arrives. */
+   *  while waiting or in the day cut where snaps may be absent, from welcome.ts (T5-85) and intro.ts (T3-20). null before any arrives. */
   serverTime(now?: number): number | null;
   /** Team count of the room (welcome.teams, then S setup while waiting — T3-20). RULES.MAX_TEAMS until welcome. */
   readonly count: number;
@@ -129,7 +129,7 @@ export function createNet(deps: NetDeps): GameNet {
         welcomed = true; tries = 0; teams = m.teams; difficulty = m.difficulty ?? 'normal';
         waitingClass = false;
         if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
-        snaps.length = 0; offset = null;
+        snaps.length = 0; offset = m.ts !== undefined ? m.ts - deps.now() : null;     // the first guess of the server clock (T5-85); snaps and intro make it exact
         if (hello) hello = { t: 'hello', name: hello.name, role: m.role, token: m.token };
         save({ role: m.role, token: m.token, ...(hello?.name ? { name: hello.name } : {}) });
         if (room !== null && room !== m.room) watchWant = null;   // new game (admin new): the old target is gone

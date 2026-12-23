@@ -12,8 +12,10 @@ import type { SocketLike } from '../net';
 
 /** The one player's name (no nickname form in solo). */
 export const SOLO_NAME = '나';
-/** How long the waiting screen shows before the host presses start (intro path only). */
+/** How long the waiting screen shows at least before the host presses start (intro path only). */
 export const SOLO_LOBBY_MS = 2500;
+/** T5-85: the host then waits for this one device to finish building the 3D (C load), up to this long. */
+export const SOLO_READY_MS = 90_000;
 const PIN = 'solo';
 
 export interface SoloOptions {
@@ -26,6 +28,8 @@ export interface SoloOptions {
   intro: boolean;
   /** team count shown on the waiting screen (default 4; ?teams=6 for the 6-card layout) */
   teams: number;
+  /** T5-85: this tab builds the 3D while it waits and says so (C load): do not press start before it has begun to (SOLO_READY_MS at most) */
+  waitLoad?: boolean;
 }
 
 /** ?chaser=0 &floor=2F &difficulty=easy|normal|hard (default easy) &intro=0 &teams=4..6 */
@@ -94,8 +98,14 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
   const timers: unknown[] = [];
   const noChaser = () => { if (!opts.chaser) room.chasers.clear(); };
   if (opts.intro && !opts.floor) {
-    // Waiting screen → teacher start → day cut → night, all on the real clock.
-    timers.push(clock.later(() => { say(teacher, { t: 'admin', cmd: 'start' }); noChaser(); }, SOLO_LOBBY_MS));
+    // Waiting screen → teacher start → day cut → night, all on the real clock. The start is pressed once this device has announced that it is
+    // building (a slow page may take longer than SOLO_LOBBY_MS just to get here); the Room then holds it until the device is ready.
+    room.readyWaitMs = SOLO_READY_MS;
+    const press = (left: number) => {
+      if (opts.waitLoad && left > 0 && (room.players.get(pid)?.load ?? null) === null) { timers.push(clock.later(() => press(left - 100), 100)); return; }
+      say(teacher, { t: 'admin', cmd: 'start' });
+    };
+    timers.push(clock.later(() => press(SOLO_READY_MS), SOLO_LOBBY_MS));
   } else {
     // Skip the day cut: start now and move the night's 0 s to now, so the first tick begins the night (Room fields are public).
     say(teacher, { t: 'admin', cmd: 'start' });
@@ -106,7 +116,8 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
     const p = room.players.get(pid);
     if (opts.floor && p) room.place(p, stairFront(opts.floor), 'spawn', now);
   }
-  timers.push(clock.every(() => hub.tick((now = clock.now())), 1000 / NET.TICK_HZ));
+  // no chaser asked for: she is made when the class starts, which may be later than the press (above)
+  timers.push(clock.every(() => { if (!opts.chaser && room.chasers.size) noChaser(); hub.tick((now = clock.now())); }, 1000 / NET.TICK_HZ));
 
   function socket(): SocketLike {
     let sess: Session | null = null;

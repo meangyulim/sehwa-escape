@@ -157,6 +157,9 @@ export function createMemo(o: MemoOpts) {
     prevDone = new Map(v.rows.map(r => [r.line, r.done]));
     const gotNote = !first && prevNotes >= 0 && v.notes.n > prevNotes;
     prevNotes = v.notes.n;
+    // T5-85: a key piece is the whole team's moment (every teammate hears it, whoever solved it); a found note answers with two soft strings
+    if (view && v.head.keys > view.head.keys) audio.sample('piece', undefined, { delay: .5 });
+    else if (gotNote) audio.sample('found', undefined, { delay: .15 });
     view = v;
     renderSheet(v, fresh);
     if (gotNote && shown) {

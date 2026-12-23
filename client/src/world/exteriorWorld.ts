@@ -4,15 +4,17 @@
 import * as THREE from 'three';
 import { Batch, box, rbox, cyl, sphere, paint, at } from '../art/geo';
 import { dayNightBasic } from '../art/materials';
-import { exterior } from '../art/lookdev/exterior';
+import { exteriorSteps } from '../art/lookdev/exterior';
 import { WORLD } from '@sehwa/shared/constants';
 
 const HAZE = new THREE.Color(0xc9d3dc);
 /** 낮 색: 먼 정도 k(0~1)만큼 하늘 안개색으로 (exterior.ts 와 같은 규칙) */
 const hz = (c: number, k: number) => new THREE.Color(c).lerp(HAZE, k).getHex();
 
-export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number, groundHoles: { x0: number; x1: number; z0: number; z1: number }[] = []): THREE.Group {
-  const g = exterior(FY, moonDir, { keepOut: { x1: extent + 0.5, z: WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH + 0.6 }, holes: groundHoles });
+/** 나눠 짓는다(T5-85): 대기 화면이 멈추지 않게 구역마다 yield */
+export function* worldExterior(FY: number, moonDir: THREE.Vector3, extent: number, groundHoles: { x0: number; x1: number; z0: number; z1: number }[] = []): Generator<void, THREE.Group, void> {
+  const g = yield* exteriorSteps(FY, moonDir, { keepOut: { x1: extent + 0.5, z: WORLD.CORRIDOR_HALF + WORLD.SOUTH_DEPTH + 0.6 }, holes: groundHoles });
+  yield;
   // 하늘 구는 건물 가운데에 둔다(기준 장면은 x=35)
   const sky = g.children[0];
   if (sky) sky.position.set(extent / 2, FY, 5);
@@ -34,6 +36,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     col.needsUpdate = true; if (colD) colD.needsUpdate = true;
   });
 
+  yield;
   // 본관 북쪽 별도 건물(급식실·강당, x 0~31 · z -27.5~-7.5)과 세하여중 체육관(동쪽 북측) 자리: 기준 장면의 주차장 차·가로수·가로등이
   // 건물 안에 비쳐 보이므로 치운다. 작은 물체(꼭짓점이 모두 이 구역 안)는 땅 밑으로 내리고, 가로로 긴 바닥판(도로·보도)은 그대로 둔다.
   const GYM = { x0: extent + 4, x1: extent + 42, z0: -27, z1: -7 };
@@ -69,6 +72,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     if (any) pos.needsUpdate = true;
   });
 
+  yield;
   let s = 29;
   const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
   const b = new Batch(), bd = new Batch();
@@ -111,6 +115,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     add(at(box(w + 0.6, 0.4, d + 0.6), x, h + 0.2, z), 0x10151e, undefined, hz(0x8a8070, 0.35));
   }
 
+  yield;
   // ---- 북쪽: 주차장 동쪽 이음(주차선·차·가로수). 체육관 자리(GYM)는 비운다 ----
   const PX1 = GYM.x0 - 3;
   add(at(new THREE.PlaneGeometry(PX1 - 100, 6).rotateX(-Math.PI / 2), (100 + PX1) / 2, 0.005, -11), 0x10141b, undefined, 0x55585c);
@@ -136,6 +141,7 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
     for (let k = 0; k < 2; k++) { const bl = sphere(R - k * 0.6, 8, 6); bl.scale(1.15, 0.9, 1.1); add(at(bl, tx + (k - 0.5) * 0.4, H + R * 0.5 + k * 1.3, z), new THREE.Color(0x0b1713).lerp(new THREE.Color(0x1a2a2c), k * 0.4).getHex(), 0x08100d, hz(new THREE.Color(0x3c6c3a).lerp(new THREE.Color(0x5a8a4a), k * 0.4).getHex(), 0.12), 0x2c4a2a); }
   }
 
+  yield;
   // ==================== 세하여중 (T3-26, SPACES 대지·외부): 본관 동쪽 끝 너머 ====================
   // 덩어리 + 층 창 띠 + 창살 + 밤에 몇 칸 불빛만. 간판 글자·로고 없음. 본관(붉은 벽돌)과 구별되게 바랜 크림색 콘크리트 + 회색 지붕 체육관.
   const LIT_W = 0x9a7440, LIT_C = 0x6a7890;                 // 당직실 전구색 / 복도 LED (exterior.ts 아파트 창과 같은 결)
@@ -182,7 +188,9 @@ export function worldExterior(FY: number, moonDir: THREE.Vector3, extent: number
   }
   add(box(4, 3, 0.1).translate(GYM.x0 + 7, 1.5, GYM.z1 + 0.06), 0x15171b, undefined, 0x7a7c80);   // 출입 셔터
 
+  yield;
   const stat = b.build({ x: dayNightBasic('vc') });
+  yield;
   const statDay = bd.build({ x: new THREE.MeshBasicMaterial({ vertexColors: true }) });
   {   // 같은 순서로 합쳤으므로 정점이 1:1로 맞는다: 낮 색만 떼어 colorDay로 붙인다
     const gN = (stat.children[0] as THREE.Mesh).geometry, gD = (statDay.children[0] as THREE.Mesh).geometry;

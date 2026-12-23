@@ -139,7 +139,7 @@ function keypad(c: DeviceCtx): Device {
   const set = (s: string): void => { code = s; c.mem.s = s; draw(s); };
   const press = (k: string): void => {
     if (busy) return;
-    c.audio.sample('xylo', undefined, { db: -12, rate: k === 'C' ? 0.7 : 1.35 });
+    c.audio.sample('beep', undefined, { rate: k === 'C' ? 0.75 : 1 });
     if (k === 'C') { set(''); return; }
     if (code.length >= 4) return;
     set(code + k);
@@ -156,10 +156,10 @@ function keypad(c: DeviceCtx): Device {
     el,
     wrong() {
       busy = true; red.setAttribute('fill', '#ff4a3c'); draw('Erro', '#ff6a55'); shake(svg, 4);
-      c.audio.sample('door-locked', undefined, { db: -8, rate: 1.9 });
+      c.audio.sample('beep-no');
       setTimeout(() => { red.setAttribute('fill', '#5a1512'); set(''); busy = false; }, 800);
     },
-    open() { busy = true; green.setAttribute('fill', '#5dff86'); draw('oPEn'); c.audio.sample('ding', undefined, { db: -10 }); return 850; },
+    open() { busy = true; green.setAttribute('fill', '#5dff86'); draw('oPEn'); c.audio.sample('beep-ok'); return 850; },
   };
 }
 
@@ -186,7 +186,7 @@ function cards(c: DeviceCtx): Device {
     svg.append(tap(g, `${n}00`, () => {
       const before = picked.length;
       picked = toggleCard(picked, k, 3); c.mem.s = picked;
-      if (picked.length !== before) c.audio.sample(picked.length > before ? 'paper' : 'slide', undefined, { db: -6, rate: 1.25 });
+      if (picked.length !== before) c.audio.sample(picked.length > before ? 'card-pick' : 'card-put', undefined, { rate: .95 + Math.random() * .12 });
       paint();
     }));
     tabs.set(k, { g, badge });
@@ -257,7 +257,7 @@ function safe(c: DeviceCtx): Device {
       s = freshSafe(); c.mem.s = s; last = 0; dial.style.transition = 'transform .5s'; paint();
       setTimeout(() => { dial.style.transition = ''; }, 520);
     },
-    open() { c.audio.sample('locker-open'); spokes.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(180deg)' }], { duration: 600, fill: 'forwards', easing: 'ease-out' }); return 800; },
+    open() { c.audio.sample('safe-open'); spokes.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(180deg)' }], { duration: 600, fill: 'forwards', easing: 'ease-out' }); return 800; },
   };
 }
 
@@ -307,7 +307,7 @@ function tubes(c: DeviceCtx): Device {
     S('path', { d: `M${x - 22} ${TOP} V${BOT - 20} a22 20 0 0 0 44 0 V${TOP}`, fill: `url(#${id}g)`, stroke: '#7d8a99', 'stroke-width': 4 }), path(`M${x - 27} ${TOP} h54`, '#7d8a99', 6)), `${i + 1}`, () => {
     if (busy || !t[i]) return;
     t = t.map((q, k) => (k === i ? null : q)); c.mem.s = t;   // 눌러서 쏟아 버린다
-    c.audio.sample('wipe', undefined, { db: -10, rate: 1.4 }); paint();
+    c.audio.sample('drop', undefined, { rate: .62 }); c.audio.sample('drop', undefined, { rate: .5, delay: .09 }); paint();     // glug: poured out
   }));
   svg.append(...glass, rect(150, 210, 260, 18, 5, `url(#${id}r)`, { stroke: '#5c401d', 'stroke-width': 2, 'pointer-events': 'none' }), rect(150, 210, 260, 5, 0, 'rgba(255,255,255,.25)', { 'pointer-events': 'none' }));
   const drop = S('path', { d: 'M0 -9 C7 2 8 7 0 11 C-8 7 -7 2 0 -9 z', opacity: 0, 'pointer-events': 'none' });
@@ -323,7 +323,7 @@ function tubes(c: DeviceCtx): Device {
       const tx = TX[r.at]!;
       drop.setAttribute('fill', DYE[name] ?? '#888');
       drop.animate([{ transform: `translate(${x}px, 44px)`, opacity: 1 }, { transform: `translate(${tx}px, ${TOP - 34}px)`, opacity: 1, offset: 0.55 }, { transform: `translate(${tx}px, ${TOP + 70}px)`, opacity: 1 }], { duration: 380, easing: 'ease-in' });
-      setTimeout(() => { c.audio.sample('xylo', undefined, { db: -8, rate: [0.84, 0.94, 1.06, 1.19, 1.33][i % 5] }); paint(); }, 340);
+      setTimeout(() => { c.audio.sample('drop', undefined, { rate: [0.84, 0.94, 1.06, 1.19, 1.33][i % 5] }); paint(); }, 340);
       if (!t.includes(null)) { busy = true; setTimeout(() => { busy = false; c.submit(t as string[]); }, 1050); }   // 셋이 다 차면 시약장이 스스로 확인한다
     }));
   });

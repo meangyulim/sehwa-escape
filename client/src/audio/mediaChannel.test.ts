@@ -36,5 +36,6 @@ describe('media channel (iOS silent switch)', () => {
   it('old saved modes (speaker/earphone) and unknown values become on; off stays off', () => {
     expect(['speaker', 'earphone', 'on', undefined, 7].map(normalizeMode)).toEqual(['on', 'on', 'on', 'on', 'on']);
     expect(normalizeMode('off')).toBe('off');
+    expect(normalizeMode('fx')).toBe('fx');     // T5-85: effects only, no music
   });
 });

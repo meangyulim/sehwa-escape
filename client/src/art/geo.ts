@@ -102,14 +102,16 @@ function normalize(g: THREE.BufferGeometry, withColor: boolean): THREE.BufferGeo
 }
 
 /** 재질 키별로 모았다가 한 메시로 합친다(드로콜 절약). */
+/** 나눠 짓는 함수(제너레이터)를 한 번에 끝까지 */
+export function drain<T>(it: Generator<void, T, void>): T { for (;;) { const r = it.next(); if (r.done) return r.value; } }
+
 export class Batch {
   private parts = new Map<string, THREE.BufferGeometry[]>();
   add(key: string, g: THREE.BufferGeometry): THREE.BufferGeometry { (this.parts.get(key) ?? this.parts.set(key, []).get(key)!).push(g); return g; }
   /** 같은 모양을 여러 행렬로 복제해 추가 */
   addMany(key: string, g: THREE.BufferGeometry, mats: THREE.Matrix4[]): void { for (const m of mats) this.add(key, cloneGeo(g).applyMatrix4(m)); }
   build(mats: Record<string, THREE.Material>, opts: { cast?: string[]; noReceive?: string[] } = {}): THREE.Group {
-    const it = this.buildSteps(mats, opts);
-    for (;;) { const r = it.next(); if (r.done) return r.value; }
+    return drain(this.buildSteps(mats, opts));
   }
   /** build 를 재질 하나씩 나눠서(층 미리 짓기: 한 프레임에 하나) */
   * buildSteps(mats: Record<string, THREE.Material>, opts: { cast?: string[]; noReceive?: string[] } = {}): Generator<void, THREE.Group, void> {
