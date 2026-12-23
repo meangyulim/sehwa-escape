@@ -641,6 +641,7 @@ export function createNight(c: NightCtx) {
       c.hint.style.opacity = claim ? '0' : '';     // T5-55: at the puzzle prop the bottom note would cover it
       c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
+        guides: puzzle.guide(),
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
         prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
       });

@@ -104,7 +104,7 @@ function sign([px, py, pw, ph]: Px, w: number, x: number, y: number, z: number, 
 interface Plan { dx: number; ep: { x0: number; x1: number }; isl: number[]; zs: number[]; za: number; zf: number; cols: number[]; shelfX1: number }
 
 /** 교무실 전체. keyBox·brassKey = 퍼즐 소품(special.ts). 물건이 많은 방이라 한 걸음에 몇 ms 씩 나눠 짓는다(층 미리 짓기 중 화면이 멈추지 않게, T5-76) */
-export function* buildHoldOffice(room: Rm, puzzle: { keyBox: () => P.Part[]; brassKey: () => P.Part[] }): Generator<void, void, void> {
+export function* buildHoldOffice(room: Rm, puzzle: { keyBox: () => P.Part[]; brassKey: () => P.Part[]; keySign: (rm: Rm, x: number, y: number, z: number) => void }): Generator<void, void, void> {
   const rm: Rm = { ...room, b: new Batch() };
   const seats = holdSeatsIn(rm.r);
   const dx = entryDoor(rm.r)?.x ?? rm.x1 - 5.7;
@@ -129,8 +129,8 @@ export function* buildHoldOffice(room: Rm, puzzle: { keyBox: () => P.Part[]; bra
   // ---- 퍼즐: 열쇠함(서쪽 벽) · 달력(유리 칸막이 옆 막힌 기둥, 아래 탕비 선반) ----
   const kz0 = rm.cz - 1.5;
   P.place(rm.b, puzzle.keyBox(), rm.x0 + 0.04, rm.base, kz0);
-  P.place(rm.b, puzzle.brassKey(), rm.x0 + 0.02, rm.base + 2.12, kz0);
-  spot(rm, `p-2f-keybox|${rm.r.id}`, rm.x0 + 0.8, kz0, 2.2, [rm.x0 + 0.16, 2.0, kz0]);
+  P.place(rm.b, puzzle.brassKey(), rm.x0 + 0.02, rm.base + 2.24, kz0 + 0.82); puzzle.keySign(rm, rm.x0 + 0.03, 2.24, kz0);
+  spot(rm, `p-2f-keybox|${rm.r.id}`, rm.x0 + 0.8, kz0, 2.2, [rm.x0 + 0.16, 2.42, kz0]);
   clueLamp(rm, 'p-2f-keybox', rm.x0 + 0.7, 1.6, kz0);
   teaCorner(rm, puzzle.brassKey);
   yield;

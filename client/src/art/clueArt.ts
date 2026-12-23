@@ -77,6 +77,11 @@ function calendar(g: G, w: number, h: number, days: readonly number[]): void {
     g.beginPath(); g.ellipse(p.x, p.y, 45, 39, -0.15, 0.3, Math.PI * 2 + 0.55); g.stroke();
     key(g, p.x + 16, p.y + 60, 27, RED);
   }
+  // 30일 뒤 빈칸에 붉은 손글씨(T5-101): 무엇의 번호이고 어떻게 잇는지. 날짜(답)는 적지 않는다
+  const nx = mx + cw * 2 + 14, ny = top + ch * 4;
+  key(g, nx + 16, ny + ch * 0.32, 24, RED);
+  text(g, T.calNote[0]!, nx + 60, ny + ch * 0.32, hand(40), RED, 'left', cw * 5 - 80);
+  text(g, T.calNote[1]!, nx + 60, ny + ch * 0.72, hand(40), RED, 'left', cw * 5 - 80);
 }
 
 // ---- 학생회 메모(오선) ----

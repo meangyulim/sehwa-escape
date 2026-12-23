@@ -135,3 +135,4 @@
   .pz-choices .pz-key { font-size: 14px; padding: 6px 10px }
 }
 @media (orientation: portrait) and (pointer: coarse) { .paper.puzzle-sheet, .paper.note-sheet { display: none } }
+.pz-use, .pz-prompt { word-break: keep-all }

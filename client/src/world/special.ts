@@ -513,11 +513,30 @@ function brassKey(s = 1.4): P.Part[] {
     pp(at(box(0.012, 0.022 * s, 0.014 * s), 0.012, -0.016 * s, 0.045 * s), B),
   ];
 }
+/** 교무실 열쇠함(T5-101): 전에는 점이 찍힌 회색 판이라 열쇠함으로 읽히지 않았다. 흰 철제 장 + 짙은 안판에 색 꼬리표 달린 열쇠 스물 + 유리문 + 불 켜진 번호판. 앞 = +x */
 function keyBox(): P.Part[] {
-  const p: P.Part[] = [pp(rbox(0.12, 0.9, 1.1, 0.015), 0x8a8f96, 0x6b7078)];
-  p[0]!.g = at(p[0]!.g, 0.06, 1.55, 0);
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) p.push(at0(pp(cyl(0.012, 0.012, 0.03, 6).rotateZ(Math.PI / 2), c === 2 && r === 1 ? 0xf2c94c : 0xc9ced4), 0.125, 1.28 + r * 0.2, -0.4 + c * 0.16));
+  const F = 0xe9ebee, FD = 0xb9bec5, tags = [0xd84a3a, 0x3a78c8, 0xf0b92e, 0x3f9a5a, 0xf1ede2];
+  const bar = (h: number, w: number, y: number, z: number): P.Part => pp(at(box(0.05, h, w), 0.125, y, z), F, FD);
+  const p: P.Part[] = [pp(at(rbox(0.1, 0.94, 1.3, 0.012), 0.05, 1.55, 0), F, FD), pp(at(box(0.012, 0.82, 0.86), 0.106, 1.55, 0.15), 0x24344e, 0x1b283d),
+    bar(0.06, 1.3, 1.99, 0), bar(0.06, 1.3, 1.11, 0), bar(0.94, 0.06, 1.55, 0.62), bar(0.94, 0.08, 1.55, -0.32), bar(0.94, 0.05, 1.55, -0.625),
+    { key: 'glass', g: at(box(0.006, 0.82, 0.86), 0.142, 1.55, 0.15) }];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+    const y = 1.86 - r * 0.2, z = 0.47 - c * 0.16;
+    p.push(at0(pp(cyl(0.008, 0.008, 0.024, 6).rotateZ(Math.PI / 2), 0xc9ced4), 0.12, y, z));
+    if ((r * 5 + c) % 7 === 3) continue;                                                                                   // 빈 고리
+    p.push(pp(at(new THREE.TorusGeometry(0.014, 0.003, 5, 12).rotateY(Math.PI / 2), 0.126, y - 0.014, z), 0xd8dce0), pp(at(box(0.004, 0.062, 0.011), 0.126, y - 0.056, z), 0xc9a23a, 0x9a7a2a), pp(at(box(0.004, 0.012, 0.022), 0.126, y - 0.08, z + 0.006), 0xc9a23a),
+      pp(at(box(0.005, 0.044, 0.034), 0.131, y - 0.046, z - 0.036), tags[(r * 2 + c) % 5]!));
+  }
+  p.push(pp(at(rbox(0.05, 0.4, 0.24, 0.01), 0.12, 1.55, -0.475), 0x2a313c, 0x1c222b), { key: 'exitGlow', g: at(box(0.004, 0.07, 0.17), 0.147, 1.69, -0.475) });   // 번호판과 켜진 숫자 창
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) p.push(pp(at(box(0.012, 0.042, 0.048), 0.149, 1.61 - r * 0.056, -0.415 - c * 0.06), 0xe6e4dc, 0xbdbab0));
   return p;
+}
+/** 열쇠함 위 파란 이름판(25m 떨어진 입구 쪽에서도 글자로 읽힌다) */
+function keySign(rm: Rm, x: number, y: number, z: number): void {
+  wallPlane(rm, cvMat('keybox-sign', 512, 128, (g, w, h) => {
+    g.fillStyle = '#1f4f8f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f4f2ea'; g.lineWidth = 6; g.strokeRect(9, 9, w - 18, h - 18);
+    g.fillStyle = '#efece2'; g.font = "800 84px 'Sehwa Sans', 'Malgun Gothic', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('열쇠함', w / 2, h / 2 + 5);
+  }, 0.06), 1.3, 0.325, x, y, z, Math.PI / 2);
 }
 
 // ───────────── 실험실 ─────────────
@@ -1843,7 +1862,7 @@ export function buildDecoratedRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): boo
 }
 
 /** 중앙교무실(대기 방): 여러 걸음으로 나눠 짓는다 */
-export const buildHoldRoom = (ctx: FloorCtx, ch: Chunk, r: RoomLayout): Generator<void, void, void> => buildHoldOffice(makeRm(ctx, ch, r), { keyBox, brassKey });
+export const buildHoldRoom = (ctx: FloorCtx, ch: Chunk, r: RoomLayout): Generator<void, void, void> => buildHoldOffice(makeRm(ctx, ch, r), { keyBox, brassKey, keySign });
 
 /** 특별실이면 꾸미고 true. 그 밖(교실·화장실·일반 방·엘리베이터·잠긴 방)은 false */
 export function* buildSpecialRoom(ctx: FloorCtx, ch: Chunk, r: RoomLayout): Generator<void, boolean, void> {

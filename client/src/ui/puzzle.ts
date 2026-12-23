@@ -77,6 +77,9 @@ const FACE_COS = 0.5, FACE_NEAR = 0.35;
 /** 조용한 물음(T5-74): 방에 들어선 뒤 답이 없으면 PEEK_MS 뒤 다시(서버가 아는 내 자리가 화면보다 조금 늦다), PEEK_TRIES 번 뒤로는 PEEK_SLOW_MS 마다(끊김·숨어 있음) */
 const PEEK_MS = 900, PEEK_TRIES = 3, PEEK_SLOW_MS = 6000;
 
+/** 멀리서도 보이는 방 안 이름표(T5-101): 지금 할 일의 단서와 물건이 이 방 어디 있는지. n = 순서(①②, 하나뿐이면 0), now = 지금 갈 곳, done = 이미 본 단서 */
+export interface GuideMark { text: string; at: PuzzleSpot['at']; n: number; now: boolean; done: boolean }
+
 export function createPuzzle(o: PuzzleOpts) {
   const { root, net } = o;
   let skel: MemoStep[] = [];
@@ -102,6 +105,8 @@ export function createPuzzle(o: PuzzleOpts) {
   const hints = new Map<string, string>();
   /** 이 조의 단서 그림(퍼즐 id → 그림) */
   const cards = new Map<string, ClueCard>();
+  /** 단서를 눈으로 본 퍼즐(종이를 폈거나 대기석에서 달력을 봤다): 이름표가 다음 순서로 넘어간다 */
+  const read = new Set<string>();
   /** 조용한 물음에 답을 받은 퍼즐(그림이 없는 것 포함) */
   const asked = new Set<string>();
   let cardTeam = 0, peekRoom = '', peekAt = 0, peekLeft = 0;
@@ -167,7 +172,7 @@ export function createPuzzle(o: PuzzleOpts) {
     if (t !== cardTeam) {
       if (cardTeam) { sheet.close(); cur = null; dev = null; drafts.clear(); mems.clear(); pressed.clear(); feedback = ''; wait = null; }
       for (const id of cards.keys()) o.onCard?.(id, null);
-      cards.clear(); hints.clear(); asked.clear(); cardTeam = t; peekRoom = '';
+      cards.clear(); hints.clear(); asked.clear(); read.clear(); cardTeam = t; peekRoom = '';
     }
     if (!t) return;
     if (here !== peekRoom) { peekRoom = here; peekLeft = PEEK_TRIES; peekAt = now; }
@@ -184,7 +189,10 @@ export function createPuzzle(o: PuzzleOpts) {
     return here === EXIT_ROOM ? 'exit' : here === BROADCAST_ROOM ? 'broadcast' : null;
   }
   /** 조사 버튼이 퍼즐을 가리키는가: 소품 자리가 있는 퍼즐은 문·은신처·분필·간식만 빼고 가져가고(스위치 앞에서도 이긴다), 방 안 어디서나 열리는 퍼즐은 가리키는 사물이 없을 때만 */
-  const claims = (p: Prompt | null, hidden: boolean, strong: boolean) => !hidden && (!p || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
+  const facing = (x: number, z: number): number => { const p = o.pos(), dx = x - p.x, dz = z - p.z; return o.yaw ? (dx * -Math.sin(o.yaw()) + dz * -Math.cos(o.yaw())) / (Math.hypot(dx, dz) || 1) : 0; };
+  /** 문 옆에 붙은 소품(교무실 달력, T5-101): 소품을 문보다 뚜렷이 똑바로 보고 있으면 소품이 이긴다 */
+  const pastDoor = (p: Prompt, at?: PuzzleSpot['at']): boolean => p.def.kind === 'door' && !!at && facing(at.x, at.z) > Math.max(.8, facing(p.def.pos.x, p.def.pos.z) + .03);
+  const claims = (p: Prompt | null, hidden: boolean, strong: boolean, at?: PuzzleSpot['at']) => !hidden && (!p || (strong && pastDoor(p, at)) || (strong && p.def.kind !== 'door' && p.def.kind !== 'hideSpot' && p.def.kind !== 'chalk' && p.def.kind !== 'snack'));
 
   // ---------- 종이 그리기 ----------
   function render() {
@@ -204,7 +212,7 @@ export function createPuzzle(o: PuzzleOpts) {
     if (atPuzzle && (make || step.kind === 'sync')) return renderDevice(body, step, msg, make);
     const text = h('div', 'pz-text');
     if (!atPuzzle && !cur.locked && msg.card) {   // 단서 소품 앞: 소품과 같은 그림 한 장. 넣는 법·답은 글로 적지 않는다(T5-74)
-      text.append(h('h3', undefined, step.clueName ?? step.title ?? ''), clueFigure(msg.card.kind, msg.card, clueAlt(msg.card)), h('p', 'pz-use', fill(LC.use, { title: step.title ?? '' })));
+      text.append(h('h3', undefined, step.clueName ?? step.title ?? ''), clueFigure(msg.card.kind, msg.card, clueAlt(msg.card)), h('p', 'pz-use', (LC.how as Record<string, string>)[step.id] ?? fill(LC.use, { title: step.title ?? '' })));
       body.append(text); body.classList.add('single', 'clue');
       return;
     }
@@ -430,6 +438,7 @@ export function createPuzzle(o: PuzzleOpts) {
     if (m.peek) { asked.add(m.id); if (m.clue) o.onStartClue?.(m.clue); return; }
     if (opening) return;
     dev = null;
+    if (!openingAt && m.card) read.add(m.id);
     cur = { step, msg: m, atPuzzle: openingAt }; special = null;
     view = 'puzzle'; feedback = '';
     noteSheet.close();
@@ -481,21 +490,36 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 조사 버튼 글자: 퍼즐을 열 수 있으면 그 이름, 아니면 null */
     label(p: Prompt | null, hidden: boolean): string | null {
       const s = stepHere();
-      if (s) return claims(p, hidden, s.strong) ? (s.look ? LC.look[s.look] : s.atPuzzle ? s.step!.title : s.step!.clueName ?? s.step!.title) ?? null : null;
+      if (s) return claims(p, hidden, s.strong, s.at) ? (s.look ? LC.look[s.look] : s.atPuzzle ? s.step!.title : s.step!.clueName ?? s.step!.title) ?? null : null;
       const k = specialHere();
       return k && claims(p, hidden, false) ? SP[k].title : null;
     },
     /** 조사 버튼이 퍼즐을 가리킬 때 그 소품 자리(꼬리표를 거기 붙인다, T5-55). 자리가 없으면 null */
     labelSpot(p: Prompt | null, hidden: boolean): PuzzleSpot['at'] | null {
       const s = stepHere();
-      if (s) return claims(p, hidden, s.strong) ? s.at ?? null : null;
+      if (s) return claims(p, hidden, s.strong, s.at) ? s.at ?? null : null;
       const k = specialHere();
       return k && claims(p, hidden, false) ? o.spot(`${k}|${o.roomId()}`)?.at ?? null : null;
     },
     /** 매 프레임: 새로 들어선 방의 단서 그림 물어보기 */
     update: peek,
     /** 다른 길로 알게 된 단서 그림(잡힌 학생의 대기석 달력) */
-    card: gotCard,
+    card(id: string, card: ClueCard | undefined) { gotCard(id, card); if (card) read.add(id); },
+    /** 지금 이 방에서 풀 수 있는 것의 자리들(T5-101, 12/23 선생님: "열쇠함 여는 방법과 열쇠함 위치를 알 방법이 없네"). 메모에 없는 줄(도서관·카페)은 스스로 찾게 뺀다 */
+    guide(): GuideMark[] {
+      const t = o.team(), here = o.roomId(), out: GuideMark[] = [];
+      if (!t || sheet.isOpen || noteSheet.isOpen) return out;
+      for (const s of skel) {
+        if (!s.kind || s.line === 'extra' || solved.has(s.id) || s.requires?.some(q => !solved.has(q))) continue;
+        const r = stepRooms(s, t);
+        const cs = r.clue === here ? o.spot(`${s.id}|${here}|clue`) : null;
+        const ps = !r.puzzle.includes(here) ? null : s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
+        const seen = read.has(s.id), two = !!cs && !!ps;
+        if (cs) out.push({ text: s.clueName ?? s.title ?? '', at: cs.at, n: two ? 1 : 0, now: !seen, done: seen });
+        if (ps) out.push({ text: s.title ?? '', at: ps.at, n: two ? 2 : 0, now: !cs || seen, done: false });
+      }
+      return out;
+    },
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();
@@ -505,7 +529,7 @@ export function createPuzzle(o: PuzzleOpts) {
         cur = null; special = k; view = 'puzzle'; feedback = ''; noteSheet.close(); render(); sheet.open();
         return true;
       }
-      if (!claims(p, hidden, s.strong)) return false;
+      if (!claims(p, hidden, s.strong, s.at)) return false;
       if (s.look) {
         cur = null; special = null; noteSheet.close();
         const body = h('div', 'pz-body single clue'), text = h('div', 'pz-text');

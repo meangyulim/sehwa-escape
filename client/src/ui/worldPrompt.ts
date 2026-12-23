@@ -13,7 +13,7 @@ const HEIGHT: Record<InteractableKind, number> = {
   door: 1.0, lightSwitch: 1.3, hideSpot: 1.2, faucet: 1.0, chalk: 1.0, snack: 0.95, elevatorCall: 1.2,
 };
 const HAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 013 0V10m0-1.5a1.5 1.5 0 013 0V11m0-1a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1.5a5 5 0 01-4-2L4.5 14a1.6 1.6 0 012.5-2L9 14"/></svg>';
-const MAX_DOTS = 3;
+const MAX_DOTS = 3, MAX_GUIDES = 4;
 
 export interface WorldPromptCtx {
   floor: FloorLayout;
@@ -29,6 +29,8 @@ export interface WorldPromptCtx {
   anchor?(id: string): { x: number; h: number; z: number } | null;
   /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
   holdingChalk?: boolean;
+  /** names of the things to do in this room, readable from its far end (T5-101): off screen they wait at the edge with an arrow */
+  guides?: readonly { text: string; at: { x: number; z: number; h: number }; n: number; now: boolean; done: boolean }[];
   /** hidden inside furniture / puzzle window open / caught: show nothing */
   suppressed: boolean;
 }
@@ -39,6 +41,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   layer.append(tag);
   const dots: HTMLElement[] = [];
   for (let i = 0; i < MAX_DOTS; i++) { const d = document.createElement('div'); d.className = 'wp-dot'; d.style.display = 'none'; dots.push(d); layer.append(d); }
+  const guides = Array.from({ length: MAX_GUIDES }, () => { const e = document.createElement('div'); e.className = 'wp-guide'; layer.append(e); return { e, sig: '', w: 0, h: 0 }; });
   root.append(layer);
   const fire = (e: Event): void => { e.preventDefault(); e.stopPropagation(); onTap(); };
   tag.addEventListener('pointerdown', fire);
@@ -61,6 +64,32 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     return { x: (v.x * .5 + .5) * innerWidth, y: (-v.y * .5 + .5) * innerHeight, faint };
   }
 
+  /** T5-101. The near tag takes over at the thing itself (same words), so the guide with that text steps aside */
+  function guideStep(ctx: WorldPromptCtx): void {
+    const list = (ctx.guides ?? []).filter(g => g.text && g.text !== ctx.label).slice(0, MAX_GUIDES), edge = { l: 0, r: 0 };
+    guides.forEach((slot, i) => {
+      const g = list[i];
+      slot.e.classList.toggle('on', !!g);
+      if (!g) return;
+      v.set(g.at.x, ctx.groundAt(g.at.x, g.at.z, camera.position.y - 1.4) + g.at.h, g.at.z).applyMatrix4(camera.matrixWorldInverse);
+      const front = v.z < -.1, right = v.x >= 0;
+      v.applyMatrix4(camera.projectionMatrix);
+      const inView = front && Math.abs(v.x) < .88, side = inView ? '' : right ? 'r' : 'l';
+      const sig = `${g.text}|${g.n}|${g.now}|${g.done}|${side}`;
+      if (sig !== slot.sig) {
+        slot.sig = sig;
+        slot.e.className = `wp-guide on${g.now ? ' now' : ''}${g.done ? ' done' : ''}${side ? ` ${side}` : ''}`;
+        const mark = document.createElement('i'), name = document.createElement('span');
+        mark.textContent = g.done ? '✓' : g.n ? String(g.n) : ''; name.textContent = g.text;
+        slot.e.replaceChildren(...(g.done || g.n ? [mark] : []), name);
+        slot.w = slot.e.offsetWidth; slot.h = slot.e.offsetHeight;
+      }
+      const x = inView ? (v.x * .5 + .5) * innerWidth - slot.w / 2 : right ? innerWidth - slot.w - 14 : 14;
+      const y = inView ? (-Math.min(.5, Math.max(-.35, v.y)) * .5 + .5) * innerHeight - slot.h - 6 : innerHeight * .3 + edge[right ? 'r' : 'l']++ * (slot.h + 8);
+      slot.e.style.transform = `translate(${Math.round(Math.min(innerWidth - slot.w - 10, Math.max(10, x)))}px,${Math.round(y)}px)`;
+    });
+  }
+
   let shownKey = '';
   /** the tag's size and the hint note's top edge, read only when they can have changed: reading layout every frame cost 14% of a slow device's time (T5-76) */
   let sizedKey = '', tagW = 0, tagH = 0, hintTop = Infinity, hintAt = 0;
@@ -72,9 +101,10 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   }
   addEventListener('resize', () => { sizedKey = ''; });
   /** nothing to touch: caught, wiping, cut scenes. Without this the last tag stayed on screen in the waiting room (T5-82) */
-  function hide(): void { tag.classList.remove('on'); for (const d of dots) d.style.display = 'none'; }
+  function hide(): void { tag.classList.remove('on'); for (const d of dots) d.style.display = 'none'; for (const g of guides) { g.e.classList.remove('on'); g.sig = ''; } }
   function update(ctx: WorldPromptCtx): void {
     if (ctx.suppressed) { hide(); return; }
+    guideStep(ctx);
     const p = ctx.prompt;
     const ln = ctx.label ? ctx.labelAt ?? null : null;
     const at = ln ? projectAt(ctx, ln, ln.h ?? 0.9, ln, true) : p ? project(ctx, p.def) : null;
