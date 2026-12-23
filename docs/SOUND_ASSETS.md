@@ -177,3 +177,40 @@ Chrome의 Web Audio로 디코딩한 7개 모두 `manifest.ts`의 길이보다 52
 | 심장 한 박 | [Kevinflo · 91257](https://freesound.org/people/Kevinflo/sounds/91257/) | CC0 | [`91257_727342-hq.mp3`](https://cdn.freesound.org/previews/91/91257_727342-hq.mp3) · 450,262 B | 통 뚜껑과 큰북의 속 빈 울림이 길게 남아 두 번째 쿵이 북을 치는 소리처럼 들린다. |
 | 은신처 걸쇠 | [timonunderwater · 532787](https://freesound.org/people/timonunderwater/sounds/532787/) | CC0 | [`532787_4682347-hq.mp3`](https://cdn.freesound.org/previews/532/532787_4682347-hq.mp3) · 223,447 B | 학교 문이 묵직하게 부딪히고 경첩이 높게 삐걱거려 작은 칸 문을 여는 장면에 과하다. |
 | 은신처 걸쇠 | [SholeColtis · 683414](https://freesound.org/people/SholeColtis/sounds/683414/) | CC0 | [`683414_14670263-hq.mp3`](https://cdn.freesound.org/previews/683/683414_14670263-hq.mp3) · 146,880 B | 앞부분은 바람 같은 저음에 걸쇠가 묻히고 뒤쪽은 짧고 높은 끼익 소리가 두 번 튄다. |
+
+<a id="t5-85"></a>
+## T5-85 음악 10곡과 짧은 소리 11개 (12/23)
+
+**음악** — 모두 작곡가 **Komiku**(Loyalty Freak Music)가 archive.org에 직접 올린 앨범이고, 항목마다 `licenseurl`이 CC0 1.0임을 항목 정보(metadata)로 확인했다. 표기 의무는 없지만 남긴다. 받은 후보 79곡(221MB)과 OpenGameArt 후보 30여 곡은 저장소 밖 `C:\Users\LIM\sehwa-sound-src\t585\`에 있다(앨범 BUILD YOUR OWN AUDIO ADVENTURE는 CC-BY 3.0이라 뺐다).
+고른 방법: 귀로 듣지 못하므로 음높이 그림·빠르기·조성·타악기 비율·음량 곡선을 재서 장면마다 한 곡씩. 만든 방법: 마디 길이로 정확히 자르고, 끝 화음의 여운을 다음 바퀴 앞에 겹치고, 모노 32 kHz 64 kbps·−21 LUFS(봉우리가 높은 세 곡은 −22~−26)로 맞추고, 반복 곡은 앞뒤에 0.1초씩 이어 붙였다.
+
+| 게임 파일 | 곡 | 앨범(archive.org, CC0) | 쓴 구간 | 길이(초) | B |
+|---|---|---|---|---:|---:|
+| `bgm-title.mp3` | Tale on the Late (Main Theme) | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 처음부터 44마디(분당 140박), 끝의 정적은 한 박 단위로 맞춤 | 75.4286 | 605,709 |
+| `bgm-day.mp3` | Friends, 2018 | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 앞 18.6초(7마디), 11초부터 잦아듦, 반복 없음 | 18.6 | 149,517 |
+| `bgm-night1.mp3` | Ambiant Wait | [The Binge Watchers](https://archive.org/details/Komiku-the_binge_watchers) | 첫 음부터 28바퀴(한 바퀴 3.624초), 끝 여운은 앞에 겹침 | 101.481 | 814,221 |
+| `bgm-night2.mp3` | Is everything of this is true ? | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 전체 68마디(분당 120박) | 136 | 1,090,413 |
+| `bgm-night3.mp3` | Rosa's Theme | [Helice Awesome Dance Adventure !!](https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure) | 전체 32마디(분당 100박) | 76.8 | 616,653 |
+| `bgm-last5.mp3` | Get Ready | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 전체 75초(분당 120박) | 75 | 602,253 |
+| `bgm-chase.mp3` | Run ! Because ! | [Komiku Animal Summer Music Camp](https://archive.org/details/komiku-animal-summer-music-camp) | 전체 24마디(분당 160박) | 36 | 290,349 |
+| `bgm-office.mp3` | Tea with Granma | [Poupi's incredible adventures !](https://archive.org/details/Komiku-Poupis_incredible_adventures) | 전체 28마디(분당 85박) | 79.0588 | 634,797 |
+| `bgm-away.mp3` | The road we use to travel when we were kids | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 전체 76마디(분당 130박) | 140.308 | 1,124,685 |
+| `bgm-ending.mp3` | Friends, 2068 | [Tale On The Late](https://archive.org/details/Komiku-TaleOnTheLate) | 전체 28마디(분당 90박) | 74.6667 | 599,661 |
+
+**짧은 소리** — Kenney(kenney.nl)가 OpenGameArt에 직접 올린 꾸러미 셋([85 Short music jingles](https://opengameart.org/content/85-short-music-jingles) · [54 Casino sound effects](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) · [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects), 모두 CC0, 꾸러미 안 license.txt 확인)에서 고르고, 전자음과 물방울은 직접 만들었다. 모노 24 kHz 64 kbps, 소리 나는 구간 RMS −22 dBFS.
+
+| 게임 파일 | 원본 | 길이(초) | B |
+|---|---|---:|---:|
+| `solve.mp3` | Kenney 85 Short music jingles · jingles_PIZZA02 | 0.858 | 7,533 |
+| `found.mp3` | Kenney 85 Short music jingles · jingles_PIZZA16 | 0.418 | 4,077 |
+| `freed.mp3` | Kenney 85 Short music jingles · jingles_PIZZA10 | 0.748 | 6,765 |
+| `piece.mp3` | Kenney 85 Short music jingles · jingles_PIZZA02 + 16 (이어 붙임) | 1.178 | 10,221 |
+| `card-pick.mp3` | Kenney 54 Casino sound effects · card-slide-4 | 0.221 | 2,541 |
+| `card-put.mp3` | Kenney 54 Casino sound effects · card-place-1 | 0.178 | 2,157 |
+| `safe-open.mp3` | Kenney 50 RPG sound effects · metalLatch + doorOpen_1 | 1.011 | 8,877 |
+| `beep.mp3` | 직접 만듦 (사인 합성) | 0.085 | 1,389 |
+| `beep-ok.mp3` | 직접 만듦 (사인 합성) | 0.31 | 3,117 |
+| `beep-no.mp3` | 직접 만듦 (사인 합성) | 0.345 | 3,501 |
+| `drop.mp3` | 직접 만듦 (사인 합성) | 0.24 | 2,541 |
+
+**물러난 파일** — `wait`·`night`·`home`(H-24a)은 새 음악으로 바꾸며 게임에서 뺐다(저장소 밖 `t585\retired\`).

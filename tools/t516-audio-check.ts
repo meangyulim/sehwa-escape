@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the check reads the engine's debug handle (window.__sound) */
-// T5-16: sound unlock check. Entry screen first tap -> AudioContext running + wait music; solo (auto-join, no entry) first drag; tab hidden / back.
+// Sound start check (T5-16, rewritten for T5-85). The page is silent until its sound button is pressed (T5-70); the title tune is fetched and
+// decoded before that, so it plays the moment the button is pressed — on the login screen, in the waiting room, and after the tab was hidden.
 //   npx tsx tools/t516-audio-check.ts [chrome|webkit|all]   (dev server 5173 must be running)
 import { chromium, webkit, type BrowserType, type Page } from 'playwright';
 
@@ -7,49 +8,53 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const which = process.argv[2] ?? 'all';
 let failed = 0;
 const ok = (name: string, cond: boolean, extra = '') => { console.log(cond ? 'PASS' : 'FAIL', name, extra); if (!cond) failed++; };
-const snap = (p: Page) => p.evaluate(() => { const e = (window as any).__sound; return { state: e.ctx?.state ?? 'none', loops: [...e.running.keys()], wanted: [...e.wanted.keys()] }; });
+const snap = (p: Page) => p.evaluate(() => { const e = (window as any).__sound; return { state: e.ctx?.state ?? 'none', mode: e.mode, loops: [...e.running].map(([k, r]: any) => `${k}:${r.spec.name}`), files: [...e.buffers.keys()].filter((n: string) => n.startsWith('bgm')) }; });
+/** press the button and wait until the title tune is running; ms from the press */
+async function press(p: Page): Promise<number> {
+  await p.evaluate(() => { addEventListener('pointerdown', () => { (window as any).__t ??= performance.now(); }, { capture: true }); });
+  await p.locator('.snd-btn').tap();
+  await p.waitForFunction(() => { const e = (window as any).__sound; if (e.ctx?.state !== 'running' || e.running.get('music')?.spec.name !== 'bgm-title') return false; (window as any).__u ??= performance.now(); return true; }, null, { timeout: 8000, polling: 20 }).catch(() => undefined);
+  return p.evaluate(() => Math.round(((window as any).__u ?? Infinity) - (window as any).__t));
+}
 
 async function run(label: string, type: BrowserType, opts: object) {
   let browser;
   try { browser = await type.launch(opts); } catch (e) { console.log('SKIP', label, String(e).split('\n')[0]); return; }
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: label !== 'webkit-desktop' });
-  // 1) login screen: nothing before the first touch, music right after it
+  // 1) login screen
   const page = await ctx.newPage();
   await page.goto('http://localhost:5173/?mode=lobby', { waitUntil: 'load' });
   await page.waitForSelector('input[name=nickname]');
-  await sleep(500);
+  if (!(await page.evaluate(() => 'AudioContext' in window || 'webkitAudioContext' in window))) { console.log('SKIP', label, 'this browser build has no Web Audio (check on a real iPad)'); await browser.close(); return; }
+  await page.waitForFunction(() => (window as any).__sound.has('bgm-title'), null, { timeout: 15000 }).catch(() => undefined);
   const before = await snap(page);
-  ok(`${label}: quiet before first input`, before.state === 'none' || before.loops.length === 0, JSON.stringify(before));
+  ok(`${label}: login screen is silent, the title tune is already decoded`, before.loops.length === 0 && before.mode === 'off' && before.files.includes('bgm-title'), JSON.stringify(before));
   await page.locator('input[name=nickname]').tap();
-  await sleep(2500);
-  const after = await snap(page);
-  ok(`${label}: login first tap -> running + wait music`, after.state === 'running' && after.loops.includes('music'), JSON.stringify(after));
-  // hidden then back
-  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
   await sleep(400);
+  ok(`${label}: another tap does not turn it on`, (await snap(page)).loops.length === 0);
+  const ms = await press(page);
+  ok(`${label}: button -> title tune within 0.6 s`, ms < 600, `${ms} ms`);
+  // hidden then back
+  const hide = (v: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await hide(true); await sleep(400);
   const hid = await snap(page);
-  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await sleep(1200);
+  await hide(false); await sleep(1200);
   const back = await snap(page);
-  ok(`${label}: tab hidden then back -> running again`, hid.state !== 'running' && back.state === 'running' && back.loops.includes('music'), `${hid.state} -> ${JSON.stringify(back)}`);
-  // muted device: no music
-  await page.evaluate(() => { (window as any).__sound.setMode('off'); });
-  await sleep(500);
-  ok(`${label}: muted -> no loop`, (await snap(page)).loops.length === 0);
+  ok(`${label}: tab hidden then back -> running again`, hid.state !== 'running' && back.state === 'running' && back.loops.includes('music:bgm-title'), `${hid.state} -> ${JSON.stringify(back)}`);
+  // the button's round: on -> effects only -> off
+  await page.locator('.snd-btn').tap(); await sleep(400);
+  const fx = await snap(page);
+  ok(`${label}: second press -> effects only`, fx.mode === 'fx' && fx.loops.length === 0, JSON.stringify(fx.loops));
+  await page.locator('.snd-btn').tap(); await sleep(400);
+  ok(`${label}: third press -> off`, (await snap(page)).mode === 'off');
   await page.close();
 
-  // 2) auto-join (solo, no login screen): the first input is a joystick drag on the left half
+  // 2) solo goes straight to the waiting room (2.5 s): the button works there too
   const p2 = await ctx.newPage();
-  await p2.evaluate(() => localStorage.removeItem('sehwa-sound')).catch(() => {});
   await p2.goto('http://localhost:5173/?mode=solo&chaser=0&debug=1', { waitUntil: 'load' });
   await p2.waitForSelector('.wait2d', { timeout: 30000 });
-  await p2.evaluate(() => { (window as any).__sound.setMode('on'); });
-  const idle = await snap(p2);
-  ok(`${label}: auto-join, no input yet -> context not running`, idle.state !== 'running', JSON.stringify(idle));
-  await p2.touchscreen.tap(200, 200);     // the solo host starts the class after 2.5 s (SOLO_LOBBY_MS): look before that
-  await sleep(1200);
-  const first = await snap(p2);
-  ok(`${label}: auto-join first touch -> running + wait music`, first.state === 'running' && first.loops.includes('music'), JSON.stringify(first));
+  const ms2 = await press(p2);
+  ok(`${label}: waiting room, button -> title tune`, ms2 < 2500, `${ms2} ms (pressed at once, the file may still be on its way)`);
   await browser.close();
 }
 
