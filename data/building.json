@@ -55,11 +55,11 @@
         {"id":"1f-wc-staff","name":"교직원 화장실","type":"wc","x":0.97}
       ] },
     { "id": "2F", "name": "2층", "south": [
-        {"id":"2f-chair","name":"이사장실","type":"locked","w":0.7,"verified":false},
+        {"id":"2f-chair","name":"이사장실","type":"locked","w":0.35,"verified":false},
         {"id":"2f-principal","name":"교장실","type":"office","w":0.7},
         {"id":"2f-g2-office","name":"2학년부 교무실","type":"office","w":1.2},
         {"id":"2f-computer","name":"컴퓨터실습실","type":"computer","w":1.3},
-        {"id":"2f-info","name":"교육정보실","type":"room","w":0.7},
+        {"id":"2f-info","name":"교육정보실","type":"room","w":1.05},
         {"id":"2f-main-office","name":"교무실","type":"office","w":2.32,"partition":{"to":"2f-vice","v":0.1},"wideDoor":{"door":2,"widthM":1.6}},
         {"id":"2f-vice","name":"교감실","type":"office","w":0.28},
         {"id":"2f-lounge-m","name":"휴게실(남)","type":"room","w":0.5},

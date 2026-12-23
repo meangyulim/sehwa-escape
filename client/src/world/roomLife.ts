@@ -171,7 +171,7 @@ const LIFE: Record<string, (rm: Rm) => void | Generator<void, void, void>> = {
     const dx = x(0.5), dz = z(4.35) - 0.35; put(rm, [pp(at(rbox(0.56, 0.03, 1.1, 0.01), 0, 0.72, 0), 0xd2b083, 0xa88a5e), ...[-0.5, 0.5].map((s) => bx(0.5, 0.7, 0.03, 0xb99668, 0, 0.35, s))], dx, dz, F.w); solid(rm, dx, dz, 0.56, 1.1, 0.75); put(rm, K.openLaptop(), dx - 0.02, dz, F.w, 0.737); inst(rm, simpleChair(0x6a7a8a), [{ x: dx + 0.55, y: rm.base, z: dz, ry: F.e }]);
   },
   '2f-info': (rm) => {
-    const { x, z } = at2(rm), w = new Wall(rm); for (const u of [3.3, 4.4, 5.5]) { put(rm, chargeCart(0x8fa3b4, u < 5), x(u), rm.z0 + 0.32, F.n); solid(rm, x(u), rm.z0 + 0.32, 0.86, 0.54, 0.95); }
+    const { x, z } = at2(rm), w = new Wall(rm); for (const u of [5.45, 6.55, 7.65]) { put(rm, chargeCart(0x8fa3b4, u < 7), x(u), rm.z0 + 0.32, F.n); solid(rm, x(u), rm.z0 + 0.32, 0.86, 0.54, 0.95); }
     put(rm, serverRack(), rm.x1 - 0.45, z(6.75), F.e); solid(rm, rm.x1 - 0.45, z(6.75), 0.8, 0.66, 1.6); put(rm, blkCab(0.5, 0.72, 1.2, 0xd4dade), rm.x0 + 0.3, z(6.55), F.w); solid(rm, rm.x0 + 0.3, z(6.55), 0.5, 1.2, 0.75); put(rm, K.printer3d(), rm.x0 + 0.3, z(6.3), F.w, 0.74); put(rm, K.roverBot(), rm.x0 + 0.3, z(6.85), F.w + 0.3, 0.74);
     w.put('coding', 0.68, rm.x0 + 0.03, 1.66, z(2.6), Math.PI / 2); w.put('future', 0.68, rm.x0 + 0.03, 1.66, z(3.6), Math.PI / 2); w.done();
   },

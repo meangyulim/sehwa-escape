@@ -1309,10 +1309,11 @@ function laptop(): P.Part[] {
     at0r(pp(box(0.01, 0.2, 0.32), 0x15181c), -0.05, 0.83, 0, 0, 0, -0.2),
   ];
 }
-/** 교육정보실(2f-info) = 컴퓨터실: 노트북이 놓인 책상 4개씩 모둠(2×2 섬) 4곳, 가운데 교사 컴퓨터 책상. 문 앞 1.5m 비움 */
+/** 교육정보실(2f-info) = 컴퓨터실: 노트북이 놓인 책상 4개씩 모둠(2×2 섬) 5곳, 가운데 교사 컴퓨터 책상. 문 앞 1.5m 비움.
+ *  T5-100: 방 폭 8.8 → 13.1m(12/23 선생님: "거기 사이즈 작아"), 모둠 사이 통로 0.7 → 1.7m 이상 */
 function buildInfoRoom(rm: Rm): void {
   const desks: Xf[] = [], chairs: Xf[] = [];
-  for (const cxx of [rm.cx - 2.55, rm.cx + 2.55]) for (const czz of [4.4, 6.8]) {
+  for (const [cxx, czz] of [[rm.cx - 4.2, 4.1], [rm.cx - 4.2, 7.1], [rm.cx + 4.2, 4.1], [rm.cx + 4.2, 7.1], [rm.cx, 7.1]] as const) {
     for (const dz of [-0.36, 0.36]) for (const s of [-1, 1]) {
       const ry = s < 0 ? Math.PI : 0;
       desks.push({ x: cxx + s * 0.25, y: rm.base, z: czz + dz, ry });
@@ -1322,11 +1323,12 @@ function buildInfoRoom(rm: Rm): void {
   }
   inst(rm, [...P.desk(), ...laptop()], desks); inst(rm, P.chair(), chairs);
   // 가운데 교사 컴퓨터 책상(앉는 쪽 = 남쪽, 모둠 쪽을 본다 → 책상 부품 앞이 북쪽)
-  const tx = rm.cx, tz = rm.cz;
+  const tx = rm.cx, tz = 4.6;
   inst(rm, deskUnit(true, 0), [{ x: tx, y: rm.base, z: tz, ry: face(0, -1) }]);
   solid(rm, tx, tz, 1.5, 1.0, 1.1); blob(rm, tx, tz, 2.2, 1.8);
   put(rm, wallTV(1.6), rm.x0, rm.cz, Math.PI);   // 서쪽 벽 대형 화면(대기 붉은 점)
-  lights(rm, 3, 2, CEIL_CLASS, 1);
+  put(rm, whiteboard(2.4, 1.0, 'erased'), rm.x1, 4.9, face(-1, 0));
+  lights(rm, 4, 2, CEIL_CLASS, 1);
 }
 
 /** 교직원 회의실(2f-meeting, 북쪽 줄): 긴 회의 탁자(생수병 줄·자료 묶음) + 회색 사무 의자 8, 북쪽 벽 지우다 만 화이트보드, 동쪽 벽 TV */
