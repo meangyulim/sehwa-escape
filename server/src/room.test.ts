@@ -1749,6 +1749,53 @@ describe('first five minutes: code puzzle, team rewards, teamStatus, exit (T4-1a
   });
 });
 
+describe('three key pieces: she comes running (T5-96)', () => {
+  function threeKeys() {
+    const t = teacher(), a = student(t.code, 'a'), b = student(t.code, 'b'), c = student(t.code, 'c');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+    begin(t.s); chaserAway(t.room); ticks(1);
+    const at = getRoom(LAYOUT, '1f-chem')!, m = roomCenter(at);
+    t.room.place(player(t.room, a.id), { f: at.floor, x: m.x, z: m.z, yaw: 0 }, 'spawn', now);
+    t.room.prog(1).solved.push('p-5f-locker'); t.room.prog(1).keys.push('A', 'B');
+    const q = PUZZLES.find((p) => p.id === 'p-1f-indicator')!;
+    send(a.s, { t: 'puzzleTry', id: q.id, answer: pickVariant(q, t.code, 1)!.answer });
+    return { t, a, b, c };
+  }
+  const rushOf = (c: { of(t: 'announce'): { kind: string; text: string; floor?: string }[] }) => c.of('announce').filter((m) => m.kind === 'rush');
+  it('only that team hears it, once, with the floor she is on; after RUSH_WAIT_S she heads for their floor', () => {
+    const { t, a, b, c } = threeKeys();
+    expect(a.c.last('puzzleResult')).toMatchObject({ ok: true, reward: { key: 'C' } });
+    expect(rushOf(a.c)).toHaveLength(1); expect(rushOf(b.c)).toHaveLength(1); expect(rushOf(c.c)).toHaveLength(0);
+    expect(rushOf(a.c)[0]!.text).not.toContain('{'); expect(rushOf(a.c)[0]!.floor).toBe(t.room.chasers.get(0)!.floor);
+    ticks(CHASER.RUSH_WAIT_S * 10 - 2);
+    expect(t.room.chasers.get(0)!.lure).toBeNull();
+    ticks(4);
+    const s = t.room.chasers.get(0)!;
+    expect(s.mode).toBe('SUSPECT'); expect(s.lure).toMatchObject({ until: null }); expect(s.tasks[0]).toMatchObject({ k: 'go', fast: true });
+    expect(s.lure!.floor).toBe(player(t.room, a.id).f);
+    const m2 = roomCenter(getRoom(LAYOUT, '3-1')!), at0 = s.suspectAt!.pos.x;
+    t.room.place(player(t.room, a.id), { f: '5F', x: m2.x, z: m2.z, yaw: 0 }, 'spawn', now); ticks(30);
+    expect(t.room.chasers.get(0)!.suspectAt?.pos.x ?? at0).toBe(at0);          // 따라다니지 않는다: 처음 그 자리로만
+    t.room.prog(1).keys.push('BONUS'); ticks(5);
+    expect(rushOf(a.c)).toHaveLength(1);
+  });
+  it('a broadcast turns her away', () => {
+    const { t, b } = threeKeys();
+    ticks(CHASER.RUSH_WAIT_S * 10 + 2);
+    const studio = getRoom(LAYOUT, '1f-broadcast')!, m = roomCenter(studio);
+    t.room.place(player(t.room, b.id), { f: studio.floor, x: m.x, z: m.z, yaw: 0 }, 'spawn', now);
+    giveItem(t.room, b.id, 'broadcastKey');
+    send(b.s, { t: 'broadcast', floor: '6F' }); ticks(45);
+    expect(t.room.chasers.get(0)!.lure?.floor).toBe('6F');
+  });
+  it('nobody free to run to: she is not told where they hide', () => {
+    const { t, a, b } = threeKeys();
+    for (const x of [a, b]) player(t.room, x.id).state = 'hidden';
+    ticks(CHASER.RUSH_WAIT_S * 10 + 5);
+    expect(t.room.chasers.get(0)!.lure).toBeNull();
+  });
+});
+
 describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
   const byId = (id: string) => PUZZLES.find((q) => q.id === id)!;
   const PIANO = byId('p-4f-piano'), PC = byId('p-2f-pc'), SWITCH = byId('p-3f-switch');

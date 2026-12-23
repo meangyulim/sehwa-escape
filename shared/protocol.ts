@@ -140,7 +140,7 @@ export type S2C =
   | { t: 'syncWait'; puzzle: string; room: string; until: number }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)
-  | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story'; text: string; floor?: FloorId }
+  | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story' | 'rush'; text: string; floor?: FloorId }   // rush(T5-96): 열쇠 셋이 모인 조원에게만, floor = 교무부장님이 지금 있는 층
   | { t: 'end'; teams: TeamStatus[] }
   | { t: 'obj'; id: string; state: ObjState }                                      // 사물 상태 변화 (방 전체)
   | { t: 'objs'; s: [string, ObjState][] }                                         // 배치 때와 다른 사물 상태 전부 (welcome 직후·재접속 시 1회)

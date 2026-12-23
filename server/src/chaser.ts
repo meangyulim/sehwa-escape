@@ -77,6 +77,7 @@ export interface ChaserInput {
   calls?: readonly PathPoint[];   // 이번 틱에 보조 순찰자가 학생을 보고 부른 지점(같은 세계). main 만
   avoid?: FloorId;           // 층 고르기에서 뺄 층. main: 밤 첫 OPENING_S 동안 밤 시작 층 / helper: 교무부장님이 있는 층
   hold?: { floor: FloorId; x0: number; x1: number } | null;   // 잡힌 학생이 앉아 있는 대기 방(교무실)의 층과 복도 방향 구간. 앉은 학생이 없으면 비운다(T5-93)
+  rush?: readonly PathPoint[];   // 열쇠 셋을 막 모은 조의 free 학생 자리(T5-96). 받아들이면 가장 가까운 자리로 한 번 뛰어가고 state.rushAt = 지금. main 만
   hid?: readonly number[];   // 지난 틱 뒤로 새로 숨은 플레이어 id(T3-69). 숨는 걸 봤는지는 두뇌가 정한다
 }
 export type ChaserEvent =
@@ -112,6 +113,7 @@ export interface ChaserState {
   leaving: FloorId | null;                               // 떠나는 층: 그 층을 떠날 때까지 먼 학생은 새로 쫓지 않는다. 가까이서 마주친 학생은 쫓는다(meets, T5-90)
   arrived: boolean;                                      // 지금 층에 계단으로 옮겨 왔다(판 시작 층은 false). ARRIVE_LOOK_S 동안 좌우를 둘러본다
   leaveN: number;                                        // 이 층을 떠나는 길에 마주쳐 쫓은 횟수(LEAVE_CHASES 까지). 층을 옮기면 0
+  rushAt: number;                                        // 달려오기(T5-96): 마지막으로 뛰기 시작한 시각(t)
   suspectAt: PathPoint | null;
   searchLeft: number | null;                             // null = 아직 놓친 지점에 도착 전
   traces: Record<string, { roomId: string; floor: FloorId; until: number }>;
@@ -143,7 +145,7 @@ export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode:
   return {
     t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
     target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
-    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, leaveN: 0, arrived: false, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
+    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, leaveN: 0, arrived: false, rushAt: -1e9, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
     sw: null, swAt: -1e9, swN: 0,
   };
 }
@@ -604,6 +606,23 @@ function startLure(s: ChaserState, layout: Layout, floor: FloorId, ev: ChaserEve
   s.leaving = null;   // 떠나던 층으로 불려도 그 층 학생을 다시 본다(T3-10 ③)
 }
 
+/** 열쇠 셋이 모인 조에게 달려간다(T5-96): 지금 가장 가까운 학생 자리로 한 번. 쫓는 중·멈칫·은신처나 문을 여는 중에는 하던 일부터(서버가 RUSH_S 동안 다시 준다).
+ *  가는 길은 방송 유인과 같다: 눈에 띈 학생은 쫓고, 다 가면 둘러본 뒤 그 층을 순찰한다 */
+function stepRush(s: ChaserState, inp: ChaserInput, ev: ChaserEvent[]): void {
+  if (!inp.rush?.length || s.mode === 'CHASE' || s.spot || s.open || s.door || (s.lure && s.lure.until === null)) return;   // 방송에 불려 가는 중이면 방송이 이긴다
+  let best: PathPoint | null = null, bestD = Infinity;
+  for (const c of inp.rush) {
+    const d = dist(s.pos, c.pos) + Math.abs(FLOOR_INDEX[c.floor] - FLOOR_INDEX[s.floor]) * WORLD.L;
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  if (!best) return;
+  if (s.mode !== 'SUSPECT') ev.push({ t: 'say', key: 'suspect' });
+  s.rushAt = s.t;
+  s.mode = 'SUSPECT'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.lastSeen = null; s.suspectAt = best;
+  s.tasks = [go(best, true), { k: 'arrive' }, { k: 'look', left: CHASER.SUSPECT_LOOK_S }];
+  s.lure = { floor: best.floor, until: null }; s.leaving = null;
+}
+
 /** 보조 순찰자가 부른 지점 중 가장 가까운 곳(같은 층 우선, 다른 층은 층 차이로 멀게). 무적 학생 곁은 뺀다(T5-56) */
 function nearestCall(s: ChaserState, inp: ChaserInput): PathPoint | null {
   let best: PathPoint | null = null, bestD = Infinity;
@@ -955,6 +974,8 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
 
   // 방송은 잡은 뒤 멈춤 중에도 받아 두고(멈춤이 끝나면 간다), 낮·보조 순찰자는 듣지 않는다
   if (inp.broadcast !== undefined && s.mode !== 'DAY' && s.role === 'main') startLure(s, inp.layout, inp.broadcast, ev);
+
+  if (s.mode !== 'DAY' && s.role === 'main' && s.pauseS <= EPS) stepRush(s, inp, ev);
 
   // 0) 잡은 뒤 멈춤: CATCH_PAUSE_S 동안 그 자리에 서 있는다(옆 학생 시야·소리로 덮어쓰지 않음)
   if (s.pauseS > EPS) {

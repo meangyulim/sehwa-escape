@@ -15,7 +15,7 @@ import type { FloorId, PuzzleDef, RoomLayout, Segment, Vec2 } from '@sehwa/share
 import { memoSkeleton } from '@sehwa/shared/memo';
 import { chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, QUIZ, SPECIALS, START_ROOMS } from './data';
-import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
+import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, keyCount, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
@@ -95,6 +95,8 @@ const MEMO = memoSkeleton(PUZZLES);
 const HOLD_PUZZLE: PuzzleDef | undefined = PUZZLES.find((q) => q.kind === 'code' && q.roomId === BUILDING.holdRoomId);
 /** announce escape 글자(최소형, T4-1a). 연출 글자는 T4-3 이 lines.json 에 두면 그쪽으로 옮긴다 */
 const ESCAPE_TEXT = '{team}조가 중앙현관을 열었다!';
+/** 열쇠 셋이 모였을 때 그 조에게만(T5-96) */
+const RUSH_TEXT = typeof LINES.rush === 'string' ? LINES.rush : '';
 const STYLE_LINES = (LINES.style ?? {}) as Partial<Record<string, unknown>>;
 /** 멋 부린 학생을 잡을 때 대사(T4-7): lines.style.spotNight[0 틴트·1 후드·2 귀걸이] — 켠 항목 중 하나. 없으면 '' */
 function spotLine(style: number, r: number): string {
@@ -223,6 +225,7 @@ export class Room {
   /** '조|퍼즐 id' → 보낸 동시 스위치 기다림(S syncWait, T4-1b). 마감이 지나면 틱에서 취소 한 번, 풀리면 취소 없이 지움 */
   private readonly syncWaits = new Map<string, SyncWait>();
   private lures = new Map<number, FloorId>();
+  private rushes = new Map<number, { team: number; wait: number; left: number }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
   /** 잡힘·풀려남 뒤의 roster·board 는 다음 틱들로 미뤄 한 틱에 방 전체 방송이 몰리지 않게 한다(틱 ≤5ms) */
@@ -538,6 +541,7 @@ export class Room {
     this.broadcastUsed.set(p.team, used + 1);
     this.boardDue = true;   // 남은 횟수(TeamStatus.broadcastsLeft)는 다음 틱 board 로
     this.lures.set(wk, floor);
+    this.rushes.delete(wk);   // 달려오던 교무부장님도 방송으로 돌린다(T5-96)
     const line = BROADCAST_LINES[Math.floor(Math.random() * BROADCAST_LINES.length)] ?? '';
     const msg = JSON.stringify({ t: 'announce', kind: 'broadcast', text: line.replaceAll('{floor}', floorName(floor)), floor } satisfies S2C);
     const to: Session[] = [...this.teachers];
@@ -674,13 +678,32 @@ export class Room {
   /** 조가 풀었다(조 공동 보상, T4-0 ⑦⑧): 진행·점수 → 푼 본인(sync 는 함께 누른 학생도) puzzleResult(보상 종이 + lead) → 조원 모두 teamStatus → 열쇠면 바로 board(아니면 다음 틱) */
   private solve(p: Player, q: PuzzleDef, partners: readonly Player[] = []): void {
     const team = p.team, r = q.reward;
+    const had = keyCount(this.prog(team).keys);
     this.progress.set(team, applySolve(this.prog(team), q));
+    if (had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN) this.startRush(p);
     this.addScore(team, puzzleScore(q));
     this.syncs.delete(`${team}|${q.id}`); this.syncWaits.delete(`${team}|${q.id}`);
     const reward = { ...(r.key ? { key: r.key } : {}), ...(r.item ? { item: r.item } : {}), ...(r.noteId ? { note: r.noteId } : {}), ...(q.lead ? { lead: q.lead } : {}) };
     for (const x of [p, ...partners]) this.send(x.sess, { t: 'puzzleResult', id: q.id, ok: true, reward });
     this.toTeam(team, { t: 'teamStatus', status: this.statusOf(team) });
     if (r.key) this.toAll({ t: 'board', teams: this.teamStatus() }); else this.boardDue = true;
+  }
+
+  /** 열쇠 셋이 모였다(T5-96): 조마다 한 번, 그 세계의 교무부장님이 RUSH_WAIT_S 뒤 그 조에게 달려온다. 알림은 그 조에게만(지금 있는 층까지) */
+  private startRush(p: Player): void {
+    const wk = this.worldKey(p), c = this.chasers.get(wk);
+    if (!c || c.mode === 'DAY') return;
+    this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: CHASER.RUSH_S });
+    this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
+  }
+  /** 이번 틱에 교무부장님이 달려갈 자리: 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
+  private rushAims(wk: number, players: readonly ChaserPlayer[], dt: number): PathPoint[] | undefined {
+    const r = this.rushes.get(wk);
+    if (!r) return undefined;
+    if (r.wait > 0) { r.wait -= dt; return undefined; }
+    r.left -= dt;
+    if (r.left <= 0) { this.rushes.delete(wk); return undefined; }
+    return players.filter((q) => q.state === 'free' && !q.immune && this.players.get(q.id)?.team === r.team).map((q) => ({ floor: q.floor, pos: q.pos }));
   }
 
   /** 현관(GDD 4절 '승리', 최소형): 밤·free·현관 방 안, 조 열쇠 조각 RULES.KEYS_TO_WIN 개 이상, 조원 과반이 현관 방 안(모수 = 끊기지 않은 조원 — 잡힌 조원 포함,
@@ -978,7 +1001,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.calls.clear(); this.hides.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -1125,10 +1148,12 @@ export class Room {
         layout: LAYOUT, players, dt, speedMul, objs: w.states,
         noises: this.noises.filter((n) => n.world === wk),
         broadcast: lures.get(wk), calls: calls.get(wk), hid: hides.get(wk),
+        rush: this.rushAims(wk, players, dt),
         hold: players.some((q) => q.state === 'caught') ? { floor: HOLD.floor, x0: HOLD.rect.x0, x1: HOLD.rect.x1 } : null,
         avoid: this.elapsed(now) * RULES.GAME_MIN * 60 < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined,
       });
       this.chasers.set(wk, r.state);
+      if (r.state.rushAt === r.state.t) this.rushes.delete(wk);   // 뛰기 시작했다(한 번)
       for (const e of r.events) {
         if (e.t === 'obj') {
           const o = OBJECTS.get(e.id);

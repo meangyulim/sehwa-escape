@@ -407,9 +407,18 @@ export function createNight(c: NightCtx) {
     if (!ci || Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) > CHASER.SIGHT) return;
     speak(m.line);
   });
+  /** 열쇠 셋이 모였다(T5-96): 화면 가장자리가 붉게 두근거리는 동안(RUSH_WAIT_S + 2초) 먼저 움직일 틈이 있다. 북 두 번 */
+  const rushEdge = document.createElement('div'); rushEdge.className = 'nt-rush'; rushEdge.setAttribute('aria-hidden', 'true'); rushEdge.append(Object.assign(document.createElement('b'), { textContent: (ui as { rushShout: string }).rushShout })); rescue.before(rushEdge);
+  let rushTimer = 0;
+  function rushAlert() {
+    clearTimeout(rushTimer); rushEdge.classList.add('on');
+    rushTimer = window.setTimeout(() => rushEdge.classList.remove('on'), (CHASER.RUSH_WAIT_S + 2) * 1000);
+    c.audio.sample('drum', undefined, { delay: 1.1 }); c.audio.sample('drum', undefined, { delay: 1.7 });
+  }
   net.on('announce', m => {
     if (!active || m.kind === 'story') return;
-    notify(m.text, 2);
+    notify(m.text, m.kind === 'rush' ? 3 : 2);
+    if (m.kind === 'rush') rushAlert();
     // B4 five-minute chime = common (class speaker / earphone). A lure broadcast rings only on the devices of the floor it names.
     if (m.kind === 'timeWarn') broadcastChime();
     else if (m.kind === 'broadcast' && (!m.floor || m.floor === player.floorId)) broadcastChime(true);

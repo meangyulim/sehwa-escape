@@ -129,6 +129,14 @@
 /* Keep the chasing vignette above the scene but below the HUD. */
 .stage.lobby { position:absolute; overflow:hidden }
 .night :is(.tc,.nt-rescue) { z-index:26 }
+/* three key pieces: she comes running (T5-96) */
+.nt-rush { position:absolute; inset:0; z-index:90; pointer-events:none; opacity:0; transition:opacity .4s }
+.nt-rush.on { opacity:1 }
+.nt-rush::before { content:''; position:absolute; inset:0; box-shadow:inset 0 0 min(30vh,210px) rgba(190,28,20,.95) }
+.nt-rush.on::before { animation:nt-rush .75s ease-in-out infinite alternate }
+.nt-rush b { position:absolute; left:50%; top:max(58px,13vh); transform:translateX(-50%) rotate(-1.5deg); padding:2px 20px 5px; white-space:nowrap; font:var(--hand-bold) clamp(27px,5vh,44px)/1.2 var(--hand); color:#fff; background:#a81d16; box-shadow:0 3px 14px rgba(0,0,0,.45) }
+@keyframes nt-rush { from { opacity:.35 } to { opacity:1 } }
+@media (prefers-reduced-motion:reduce) { .nt-rush.on::before { animation:none; opacity:.7 } }
 .lobby :is(.team,.hud-lines,.caption,.fade,.night-clock) { position:absolute; z-index:30; pointer-events:none; transition:opacity .25s }
 .lobby .team { top:max(16px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); min-width:96px }
 .night .team { filter:brightness(.8) }
