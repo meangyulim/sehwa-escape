@@ -108,7 +108,9 @@ export interface ChaserState {
   floorSince: number;                                    // 지금 층에 온(머무는 시간을 새로 센) 시각
   lastOn: Partial<Record<FloorId, number>>;              // 층별 마지막으로 떠난 시각(없으면 0 = 판 시작)
   humAt: number;                                         // DAY: 다음 dayHum 시각
-  leaving: FloorId | null;                               // 추격·수색을 끊고(+EXTRA) 떠나는 층: 그 층을 떠날 때까지 새로 쫓지 않는다
+  leaving: FloorId | null;                               // 떠나는 층: 그 층을 떠날 때까지 먼 학생은 새로 쫓지 않는다. 가까이서 마주친 학생은 쫓는다(meets, T5-90)
+  arrived: boolean;                                      // 지금 층에 계단으로 옮겨 왔다(판 시작 층은 false). ARRIVE_LOOK_S 동안 좌우를 둘러본다
+  leaveN: number;                                        // 이 층을 떠나는 길에 마주쳐 쫓은 횟수(LEAVE_CHASES 까지). 층을 옮기면 0
   suspectAt: PathPoint | null;
   searchLeft: number | null;                             // null = 아직 놓친 지점에 도착 전
   traces: Record<string, { roomId: string; floor: FloorId; until: number }>;
@@ -140,7 +142,7 @@ export function createChaser(floor: FloorId, pos: Vec2, seed = 1, yaw = 0, mode:
   return {
     t: 0, rng: seed | 0, role, mode, floor, pos: { ...pos }, yaw, tasks: [], door: null,
     target: null, chaseS: 0, lastSeen: null, lostAt: -1e9, lure: null, suspectAt: null, searchLeft: null, traces: {}, ignore: {}, own: [], ownStuck: [], stuckS: 0, pauseS: 0,
-    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
+    sayAt: -1e9, floorSince: 0, lastOn: {}, humAt: 0, leaving: null, leaveN: 0, arrived: false, lvl: 0, tune, spot: null, seenAt: {}, open: null, dingStay: false,
     sw: null, swAt: -1e9, swN: 0,
   };
 }
@@ -286,10 +288,16 @@ function windowPeekWalls(fl: FloorLayout): Segment[] {
   return out;
 }
 
+/** 막 도착해 둘러볼 때의 시야 반각 */
+const ARRIVE_FOV = (110 * Math.PI) / 180;
 function inFov(s: ChaserState, p: Vec2): boolean {
   const dx = p.x - s.pos.x, dz = p.z - s.pos.z;
-  if (Math.hypot(dx, dz) < EPS) return true;
-  return Math.abs(wrap(Math.atan2(dz, dx) - s.yaw)) <= (s.tune.FOV_DEG * Math.PI) / 360;
+  const d = Math.hypot(dx, dz);
+  if (d < EPS) return true;
+  const off = Math.abs(wrap(Math.atan2(dz, dx) - s.yaw));
+  if (off <= (s.tune.FOV_DEG * Math.PI) / 360) return true;
+  // 계단으로 막 온 층: 좌우를 둘러본다. 계단을 나와 한쪽으로 돌며 바로 옆 학생을 지나치지 않게(T5-90)
+  return s.arrived && s.t - s.floorSince <= CHASER.ARRIVE_LOOK_S && d <= CHASER.ARRIVE_LOOK_R && off <= ARRIVE_FOV;
 }
 
 /** 시야·잡기용 교무부장님 몸(층·자리·발 높이 힌트) */
@@ -309,6 +317,9 @@ function sees(s: ChaserState, p: ChaserPlayer, v: View): boolean {
   if (p.crouch) return false;
   return !segmentsBlock(v.idx.peek.get(v.fl.id) ?? v.fl.walls, s.pos, p.pos) && !segmentsBlock(v.panels, s.pos, p.pos);   // 닫힌·잠긴 문짝은 창 구간 안이어도 가린다
 }
+
+/** 층을 떠나는 길에 마주쳤나(T5-90): 가까이 보인 학생은 두고 가지 않는다. 먼 학생까지 쫓으면 붐비는 층에 눌러앉으므로 거리와 횟수를 둔다 */
+const meets = (s: ChaserState, p: ChaserPlayer): boolean => { const d = dist(s.pos, p.pos); return d <= CHASER.LEAVE_TOUCH_R || (s.leaveN < CHASER.LEAVE_CHASES && d <= CHASER.LEAVE_SEE_R); };
 
 /** 지금 교무부장님 눈에 이 플레이어가 보이는가(숨은 사람은 보이지 않는다, T3-69). 시뮬 봇·도구용 */
 export function chaserSees(layout: Layout, s: ChaserState, p: ChaserPlayer, objs: ReadonlyMap<string, ObjState> = EMPTY): boolean {
@@ -647,6 +658,7 @@ function floorTurn(s: ChaserState, inp: ChaserInput): void {
   if (!q) return;
   // 떠나기로 했으면 이 층을 떠날 때까지 새로 쫓지 않는다(T3-10 ③: 순찰·확인 중 만료여도 — 아니면 가는 길에 마주친 학생마다 hop 이 취소돼 혼잡 층에 눌러앉는다)
   s.leaving = s.floor;
+  if (s.mode === 'CHASE' && s.target !== null) s.ignore[s.target] = s.t + CHASER.GIVE_UP_IGNORE_S;   // 시간이 다 돼 끊은 추격은 20초 포기와 같다: 떠나는 길에 그 학생을 다시 쫓지 않는다(T5-90)
   if (busy || s.mode === 'SUSPECT') enterPatrol(s);
   s.door = null;
   // 떠나기 전에 이 층에서 직접 열어 둔 문(가까운 순)을 닫는다 — 영구 개방 방지
@@ -895,7 +907,7 @@ export function stepChaser(prev: ChaserState, inp: ChaserInput): ChaserStep {
   const s = r.state;
   if (s.floor !== prev.floor) {   // 층을 옮겼다 → 머무는 시간을 새로 센다
     if (prev.leaving === prev.floor || s.t - prev.floorSince >= VISIT_S - EPS) s.lastOn[prev.floor] = s.t;
-    s.floorSince = s.t; s.leaving = null; s.dingStay = false;
+    s.floorSince = s.t; s.leaving = null; s.leaveN = 0; s.arrived = true; s.dingStay = false;
   }
   if (s.mode !== 'CHASE' && !s.spot) { s.swN = 0; s.sw = null; }   // 추격이 끝났다(수색·순찰·확인) → 표적 바꾸기 횟수를 새로(T5-42). 들킨 순간 멈칫 중은 같은 추격
   return r;
@@ -998,7 +1010,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   if (!opening && !seen) {
     let bestD = Infinity;
     for (const p of vis) {
-      if (s.leaving === s.floor && p.floor === s.floor) continue;   // 떠나는 층 학생은 두고 간다. 계단실에서 가는 층 쪽(층 라벨이 다른) 학생은 본다(T5-31)
+      if (s.leaving === s.floor && p.floor === s.floor && !meets(s, p)) continue;   // 떠나는 층의 먼 학생은 두고 간다. 눈앞에서 마주친 학생(T5-90)과 계단실에서 가는 층 쪽(층 라벨이 다른) 학생(T5-31)은 본다
       const d = dist(s.pos, p.pos);
       if (d < bestD) { seen = p; bestD = d; }
     }
@@ -1006,6 +1018,9 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
 
   if (opening) { /* 본 은신처로 가는 중·여는 중 */ }
   else if (seen) {
+    if (s.leaving === s.floor && seen.floor === s.floor) {   // 떠나는 길에 마주쳤다: 이 추격에 +EXTRA 만큼 시간을 주고, 끝나면 floorTurn 이 바로 다시 떠난다
+      s.leaving = null; s.leaveN++; s.floorSince = Math.max(s.floorSince, s.t - CHASER.FLOOR_STAY_S);
+    }
     dropOpen(s, ev);   // 수색 중 열던 곳은 그만두고 눈앞 학생을 쫓는다
     if (s.mode !== 'CHASE') ev.push({ t: 'say', key: 'chaseStart' });
     if (seen.id !== s.target) s.chaseS = 0;

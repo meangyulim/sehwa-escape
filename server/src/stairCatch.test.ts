@@ -167,3 +167,27 @@ describe('T5-31 stairs.ts', () => {
     expect(trackLevel(layout, both.f, 0, both.f, { x: gb.cx, z: 0 })).toBe(0);          // 복도
   });
 });
+
+describe('층을 떠나는 길의 계단 앞 (T5-90)', () => {
+  it('모든 계단: 막 내려와 계단 앞·입구에 선 학생을 지나치지 않고 잡는다', () => {
+    const passed: string[] = [];
+    let cases = 0;
+    for (const a of layout.floors) for (const b of layout.floors) {
+      if (Math.abs(FLOOR_INDEX[a.id] - FLOOR_INDEX[b.id]) !== 1) continue;
+      a.stairs.forEach((st, i) => {
+        const g = stairGeom(st), front = g.sg < 0 ? st.z1 : st.z0, away = g.cx > 60 ? -1 : 1;
+        if (!b.stairs.some((r) => Math.abs(stairGeom(r).cx - g.cx) < 0.01 && stairGeom(r).sg === g.sg)) return;
+        if (!chaserSees(layout, createChaser(a.id, { x: g.cx + away * 9, z: 0 }, 1, away > 0 ? Math.PI : 0), { id: 1, floor: a.id, pos: { x: g.cx, z: 0 }, state: 'free' })) return;   // 복도로 이어지지 않는 별동 계단
+        for (const pos of [{ x: g.cx, z: 0 }, { x: g.cx, z: front + g.sg * 0.6 }]) {
+          let s: ChaserState = { ...createChaser(a.id, { x: g.cx + away * 9, z: 0 }, 5, 0), leaving: a.id, tasks: [{ k: 'go', to: { floor: b.id, pos: { x: g.cx + away * 14, z: 0 } }, fast: false, path: null, hop: true }] };
+          const pl: ChaserPlayer[] = [{ id: 1, floor: a.id, pos, lvl: 0, state: 'free' }, { id: 2, floor: b.id, pos: { x: g.cx + away * 40, z: 0 }, lvl: 0, state: 'hidden' }];
+          let got = false;
+          for (let k = 0; k < 200 && !got; k++) { const r = stepChaser(s, { layout, players: pl, dt: DT }); s = r.state; got = r.events.some((e) => e.t === 'caught' && e.id === 1); }
+          cases++; if (!got) passed.push(`${a.id}->${b.id} #${i} z${pos.z.toFixed(1)}`);
+        }
+      });
+    }
+    expect(cases).toBeGreaterThan(30);
+    expect(passed).toEqual([]);
+  });
+});

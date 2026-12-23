@@ -1024,15 +1024,49 @@ describe('chaser — 3단계 리뷰(T3-10)', () => {
     for (const id of ['1f-admin-door1', '1f-admin-door2']) expect(opens.filter((x) => x === id).length).toBeLessThanOrEqual(1);
     expect(r.s.own.filter((id) => id.startsWith('1f-admin'))).toEqual([]);
   });
-  it('③ 순찰 중 체류가 끝나 떠나기로 하면(leaving) 가는 길에 본 학생 때문에 hop 을 취소하지 않는다', () => {
-    const pl: ChaserPlayer[] = [{ id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
-    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), floorSince: -CHASER.FLOOR_STAY_S - 1 };
-    const r = step1(s0, { players: pl });
+  /** 체류가 끝나 5층으로 떠나는 길(복도 40 에서 출발) */
+  const leavingNow = () => {
+    const far: ChaserPlayer = { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' };
+    const r = step1({ ...createChaser(F, { x: 40, z: 0 }, 1, 0), floorSince: -CHASER.FLOOR_STAY_S - 1 }, { players: [far] });
     expect(r.state.leaving).toBe(F);
     expect(r.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
-    const r2 = step1(r.state, { players: [...pl, P(1, 44, 0)] });   // 눈앞 4m
-    expect(r2.state.mode).toBe('PATROL');
-    expect(r2.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+    return { s: { ...r.state, yaw: 0 }, far };
+  };
+  it('③ 떠나는 길(leaving)에 멀리 보인 학생 때문에 hop 을 취소하지 않는다', () => {
+    const { s, far } = leavingNow();
+    const r = step1(s, { players: [far, P(1, 40 + CHASER.LEAVE_SEE_R + 1, 0)] });
+    expect(r.state.mode).toBe('PATROL');
+    expect(r.state.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+  });
+  it('떠나는 길이라도 가까이서 마주친 학생은 쫓아가 잡고, 그다음 다시 떠난다 (T5-90)', () => {
+    const { s, far } = leavingNow(), pl = [far, P(1, 44, 0)];
+    const r = step1(s, { players: pl });
+    expect(r.state.mode).toBe('CHASE');
+    expect(r.events).toContainEqual({ t: 'say', key: 'chaseStart' });
+    const c = run(r.state, 60, { players: pl });
+    expect(c.events.some((q) => q.e.t === 'caught' && q.e.id === 1)).toBe(true);
+    const after = run(c.s, 60, { players: [far] });
+    expect(after.s.leaving ?? after.s.floor).toBe(F);
+    expect(after.s.tasks.some((q) => q.k === 'go' && q.hop)).toBe(true);
+  });
+  it('마주쳐 쫓는 것은 한 번 떠나는 동안 LEAVE_CHASES 번까지, 스칠 만큼 가까우면 언제나 (T5-90)', () => {
+    const { s, far } = leavingNow(), used = { ...s, leaveN: CHASER.LEAVE_CHASES };
+    expect(step1(used, { players: [far, P(1, 44, 0)] }).state.mode).toBe('PATROL');
+    expect(step1(used, { players: [far, P(1, 40 + CHASER.LEAVE_TOUCH_R - 0.3, 0)] }).state.mode).toBe('CHASE');
+  });
+  it('시간이 다 돼 끊은 추격의 학생은 떠나는 길에 다시 쫓지 않는다 (T5-90)', () => {
+    const far: ChaserPlayer = { id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }, pl = [far, P(1, 44, 0)];
+    const s0 = { ...createChaser(F, { x: 40, z: 0 }, 1, 0), mode: 'CHASE' as const, target: 1, chaseS: 3, floorSince: -CHASER.FLOOR_STAY_S - CHASER.FLOOR_STAY_EXTRA_S - 1 };
+    const r = step1(s0, { players: pl });
+    expect(r.state.leaving).toBe(F);
+    expect(step1({ ...r.state, yaw: 0 }, { players: pl }).state.mode).toBe('PATROL');
+  });
+  it('계단으로 막 온 층에서는 바로 옆 학생도 알아보고, 잠시 뒤에는 앞만 본다 (T5-90)', () => {
+    const p = P(1, 40, 0), at = (o: Partial<ChaserState>) => chaserSees(layout, { ...createChaser(F, { x: 43, z: 0 }, 1, Math.PI / 2), t: 50, ...o }, p);   // 3m 옆(90도)
+    expect(at({ arrived: true, floorSince: 48 })).toBe(true);
+    expect(at({ arrived: true, floorSince: 50 - CHASER.ARRIVE_LOOK_S - 1 })).toBe(false);
+    expect(at({ arrived: false, floorSince: 48 })).toBe(false);                                     // 판을 시작한 층
+    expect(chaserSees(layout, { ...createChaser(F, { x: 40 + CHASER.ARRIVE_LOOK_R + 1, z: 0 }, 1, Math.PI / 2), t: 50, arrived: true, floorSince: 48 }, p)).toBe(false);
   });
   it('③ 떠나던 층으로 방송 유인을 받으면 leaving 을 지운다', () => {
     const pl: ChaserPlayer[] = [{ id: 2, floor: '5F', pos: { x: 60, z: 0 }, state: 'hidden' }];
