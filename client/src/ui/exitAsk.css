@@ -1,0 +1,15 @@
+/* 현관에서의 물음(T5-102): 게임 화면은 그대로 보이고 아래쪽만 어두워진다. 등불 색은 대답 단추 하나에만 */
+.xa { position: absolute; inset: 0; z-index: 36; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; box-sizing: border-box; padding: 20px max(6vw, 20px) max(34px, calc(env(safe-area-inset-bottom) + 22px)); opacity: 0; transition: opacity .7s; background: linear-gradient(180deg, rgba(5, 9, 18, .1) 20%, rgba(5, 9, 18, .9) 78%) }
+.xa.on { opacity: 1 }
+.xa .nb-key { width: min(46vw, 380px); filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .6)) }
+.xa p { min-height: 2.8em; margin: 0; max-width: 34em; text-align: center; font: 600 clamp(19px, 2.5vw, 30px)/1.4 var(--serif); color: var(--paper-2); word-break: keep-all; text-shadow: 0 2px 10px rgba(0, 0, 0, .8) }
+.xa p.chaser { color: #ffd592; font-weight: 700 }
+.xa-act { display: flex; align-items: center; gap: 18px; min-height: 64px }
+.xa-act.sent { opacity: .4; pointer-events: none }
+.xa-yes, .xa-no { min-height: 48px; border: 0; cursor: pointer; touch-action: manipulation; font-family: var(--sans) }
+.xa-yes { min-height: 62px; padding: 0 34px; border-radius: 8px; font-size: 24px; font-weight: 800; color: #2a1c06; background: #ffc878; box-shadow: 0 5px 0 #b57f2c, 0 0 40px rgba(255, 200, 120, .5) }
+.xa-yes:active { transform: translateY(4px); box-shadow: 0 1px 0 #b57f2c, 0 0 40px rgba(255, 200, 120, .5) }
+.xa-no { padding: 0 12px; background: none; color: #cfd6e4; font-size: 16px; text-decoration: underline; text-underline-offset: 4px }
+.xa-yes:focus-visible, .xa-no:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+@media (max-height: 460px) { .xa { gap: 6px; padding-bottom: 16px } .xa .nb-key { width: 230px } .xa p { font-size: 18px } .xa-yes { min-height: 52px; font-size: 20px } }
+@media (prefers-reduced-motion: reduce) { .xa { transition: none } }

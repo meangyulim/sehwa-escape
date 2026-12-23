@@ -1,5 +1,5 @@
 {
-  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다. lead(선택)는 풀었을 때 보상 종이 맨 아래에 뜨는 '다음 갈 곳' 한 줄이다(GDD 7절, P-25). 방 이름으로 말하고 층은 꼭 필요할 때만. startRooms는 조 번호 순서(1조 = 3-1 … 6조 = 3-6, GDD 6절). p-5f-locker의 clue는 시작 때 낮 20초 컷(그 조 5층 3-N반) 칠판 구석에 같은 글자로 보인다(P-26, 서버가 시작 신호 intro.clue로 보냄). goal·memoLine은 '할 일 메모'(GDD 8절, Q-12)용이다: goal = 메모에 적히는 그 단계의 한 줄(학생이 칠판을 베껴 쓴 말투, 방 이름만, 띠 한 줄(430px), 답·단서 내용은 쓰지 않는다 — 단서가 어디 있는지만. A·B·C 줄의 첫 단계는 ' — ' 앞부분이 lines.startBoard.routes의 낱말과 같게). memoLine = 어느 줄에 속하는지 — first(맨 윗줄) / A·B·C(열쇠 조각 줄, 조마다 routes와 같은 순서로 돌린다) / spare(여벌 줄) / extra(풀고 나서야 ✓로 적히는 줄). memoLine이 같은 퍼즐은 이 파일에 적힌 순서대로 한 줄의 단계가 된다. 변형(variants)과 무관하게 모든 조가 같은 글자다.",
+  "_note": "variants는 조별로 하나가 배정된다(ARCHITECTURE 7절). 콘텐츠 에이전트가 각 퍼즐 variants를 6개로 늘린다. clue는 clueRoomId 방 안의 소품(칠판·메모·화면)에 표시된다. lead(선택)는 풀었을 때 보상 종이 맨 아래에 뜨는 '다음 갈 곳' 한 줄이다(GDD 7절, P-25). 방 이름으로 말하고 층은 꼭 필요할 때만. startRooms는 조 번호 순서(1조 = 3-1 … 6조 = 3-6, GDD 6절). p-5f-locker의 clue는 시작 때 낮 20초 컷(그 조 5층 3-N반) 칠판 구석에 같은 글자로 보인다(P-26, 서버가 시작 신호 intro.clue로 보냄). goal·memoLine은 '할 일 메모'(GDD 8절, Q-12)용이다: goal = 메모에 적히는 그 단계의 한 줄(학생이 칠판을 베껴 쓴 말투, 방 이름만, 띠 한 줄(430px), 답·단서 내용은 쓰지 않는다 — 단서가 어디 있는지만. A·B·C 줄의 첫 단계는 ' — ' 앞부분이 lines.startBoard.routes의 낱말과 같게). memoLine = 어느 줄에 속하는지 — first(맨 윗줄) / A·B·C(열쇠 조각 줄, 조마다 routes와 같은 순서로 돌린다) / spare(여벌 줄) / extra(풀고 나서야 ✓로 적히는 줄). memoLine이 같은 퍼즐은 이 파일에 적힌 순서대로 한 줄의 단계가 된다. 변형(variants)과 무관하게 모든 조가 같은 글자다. clueHeld(T5-102) = 이 퍼즐을 풀면 단서 종이가 조 손에 들어와 어디서나 볼 수 있다(그 방에 단서 소품이 없다). loud = 틀릴 때마다 소리. visit = 풀면 교무부장님이 그 방을 한 번 보러 온다. 증거 글·그림·혼잣말은 data/story.json 이 퍼즐 id 로 잇는다.",
   "startRooms": ["3-1", "3-2", "3-3", "3-4", "3-5", "3-6"],
   "puzzles": [
     { "id": "p-5f-locker", "kind": "code", "roomId": "@start", "title": "사물함 자물쇠", "goal": "교실 뒤 사물함 — 번호는 칠판에", "memoLine": "first",
@@ -29,23 +29,33 @@
         { "answer": ["도", "미", "레", "솔"], "clue": "학생회 메모: '음악실 피아노로 칠 수업종 = 도 미 레 솔'", "card": {"kind": "staff", "title": "수업종", "notes": ["도", "미", "레", "솔"]} },
         { "answer": ["솔", "미", "도", "레"], "clue": "학생회 메모: '음악실 피아노로 칠 하교종 = 솔 미 도 레'", "card": {"kind": "staff", "title": "하교종", "notes": ["솔", "미", "도", "레"]} }
       ],
-      "requires": ["p-5f-locker"], "reward": { "key": "A", "noteId": "n2" } },
+      "lead": "공연 순서표가 나왔다. 강당 통로의 조명 조작대에서 켜 보자.",
+      "requires": ["p-5f-locker"], "reward": { "item": "program", "noteId": "n2", "score": 50 } },
+
+    { "id": "p-4f-hall", "kind": "sequence", "roomId": "m45-hall", "clueHeld": "p-4f-piano", "title": "강당 조명 조작대", "goal": "4층 강당 조명 — 순서는 공연 순서표", "memoLine": "A",
+      "tip": "강당 통로의 조명 조작대. 피아노에서 나온 공연 순서표대로 넷을 켠다. 다 켜지면 무척 환하다.",
+      "prompt": "공연 순서표대로 조명 네 개를 켜자. 누를 때마다 무대에 불이 들어온다.",
+      "hint": "순서표의 맨 윗줄부터. 마지막은 늘 달이다.",
+      "options": ["노랑", "파랑", "분홍", "달"],
+      "variants": [
+        { "answer": ["노랑", "파랑", "분홍", "달"], "clue": "공연 순서표: '막이 오르기 전 노랑, 첫 곡 파랑, 둘째 곡 분홍, 달이 뜬다'", "card": {"kind": "program", "order": ["노랑", "파랑", "분홍", "달"]} },
+        { "answer": ["노랑", "분홍", "파랑", "달"], "clue": "공연 순서표: '막이 오르기 전 노랑, 첫 곡 분홍, 둘째 곡 파랑, 달이 뜬다'", "card": {"kind": "program", "order": ["노랑", "분홍", "파랑", "달"]} },
+        { "answer": ["파랑", "노랑", "분홍", "달"], "clue": "공연 순서표: '막이 오르기 전 파랑, 첫 곡 노랑, 둘째 곡 분홍, 달이 뜬다'", "card": {"kind": "program", "order": ["파랑", "노랑", "분홍", "달"]} },
+        { "answer": ["파랑", "분홍", "노랑", "달"], "clue": "공연 순서표: '막이 오르기 전 파랑, 첫 곡 분홍, 둘째 곡 노랑, 달이 뜬다'", "card": {"kind": "program", "order": ["파랑", "분홍", "노랑", "달"]} },
+        { "answer": ["분홍", "노랑", "파랑", "달"], "clue": "공연 순서표: '막이 오르기 전 분홍, 첫 곡 노랑, 둘째 곡 파랑, 달이 뜬다'", "card": {"kind": "program", "order": ["분홍", "노랑", "파랑", "달"]} },
+        { "answer": ["분홍", "파랑", "노랑", "달"], "clue": "공연 순서표: '막이 오르기 전 분홍, 첫 곡 파랑, 둘째 곡 노랑, 달이 뜬다'", "card": {"kind": "program", "order": ["분홍", "파랑", "노랑", "달"]} }
+      ],
+      "visit": true,
+      "requires": ["p-4f-piano"], "reward": { "key": "A" } },
 
     { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치", "goal": "3층 2-3반 스위치 — 1-5반과 동시에", "memoLine": "B",
       "tip": "2-3반 불 끄기. 같은 층 1-5반이랑 이어져 있어, 두 반에서 같이 눌러야 듣는다.",
       "prompt": "전등 스위치 옆에 쪽지: '2-3반과 1-5반에서 동시에 켜면 교탁 서랍이 열림 -학생회-'. 두 반에 한 명씩 서서 같이 누르자. (혼자라면 한 번만 눌러도 된다)",
-      "lead": "교탁 서랍에 출입증이 있다. 컴퓨터실습실 컴퓨터에 대 보자.",
-      "requires": ["p-5f-locker"], "reward": { "item": "officePass", "noteId": "n3", "score": 50 } },
-
-    { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "2층 실습실 컴퓨터 — 세 문제 풀기", "memoLine": "B",
-      "tip": "컴퓨터실습실 컴퓨터 끄기. 출입증을 대면 보안 질문 셋. 자꾸 틀리면 큰 소리가 난다.",
-      "prompt": "화면: '출입증을 대고 보안 질문 3개에 답하면 교무실 열쇠함 번호판이 켜집니다.'",
-      "quizTags": ["mixed"], "quizCount": 3,
-      "lead": "교무실 열쇠함에 불이 들어왔다. 번호는 교무실 달력에.",
-      "requires": ["p-3f-switch"], "reward": { "item": "safeHint", "score": 50 } },
+      "lead": "교탁 서랍에 편지가 있다. 옛 명단은 교무실 열쇠함에 있다고 한다.",
+      "requires": ["p-5f-locker"], "reward": { "item": "boxNote", "noteId": "n3", "score": 50 } },
 
     { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함", "goal": "2층 교무실 열쇠함 — 번호는 달력에", "memoLine": "B",
-      "tip": "교무실 열쇠함 잠그기. 번호는 달력에 — 열쇠가 그려진 빨간 동그라미 날짜만, 이른 날부터.",
+      "tip": "교무실 열쇠함 잠그기. 번호는 교무실 달력에 — 열쇠가 그려진 빨간 동그라미 날짜만, 이른 날부터.",
       "prompt": "번호는 이 방 달력에. 열쇠가 그려진 두 날을 이른 날부터 두 자리씩, 5일이면 05.",
       "hint": "열쇠가 그려진 빨간 동그라미만, 이른 날짜부터 두 자리씩. 5일이면 05.",
       "variants": [
@@ -56,7 +66,12 @@
         { "answer": "1025", "clue": "교무실 달력: 10일과 25일에 동그라미 — 옆에 '열쇠함' (작은 수부터, 두 자리씩)", "card": {"kind": "calendar", "days": [10, 25]} },
         { "answer": "0829", "clue": "교무실 달력: 8일과 29일에 동그라미 — 옆에 '열쇠함' (작은 수부터, 두 자리씩)", "card": {"kind": "calendar", "days": [8, 29]} }
       ],
-      "requires": ["p-2f-pc"], "reward": { "key": "B", "noteId": "n4" } },
+      "requires": ["p-3f-switch"], "reward": { "key": "B", "noteId": "n4" } },
+
+    { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "실습실 컴퓨터", "memoLine": "extra",
+      "prompt": "화면: '옛 교지 보관함. 문제 셋을 맞히면 열립니다.'",
+      "quizTags": ["mixed"], "quizCount": 3,
+      "requires": ["p-5f-locker"], "reward": { "score": 200 } },
 
     { "id": "p-1f-library", "kind": "code", "roomId": "1f-library", "title": "대출대 서랍", "goal": "도서관 대출대 서랍", "memoLine": "extra",
       "prompt": "분류 카드 세 장을 차례로 뽑으면 서랍이 열린다. 순서는 대출대 위 사서 메모에, 번호는 서가 끝 분류 안내판에.",
@@ -72,8 +87,25 @@
       "lead": "방송실 열쇠다. 마이크는 두 번까지.",
       "reward": { "item": "broadcastKey", "noteId": "n5", "score": 50 } },
 
-    { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "title": "화학실 시약장", "goal": "1층 화학실 시약장 — 순서는 실험 노트", "memoLine": "C",
-      "tip": "화학실 시약장 잠그기. 순서는 실험 노트에, 무슨 색인지는 벽의 지시약 색 표에.",
+    { "id": "p-2f-tray", "kind": "sequence", "roomId": "m25-cafeteria", "clueRoomId": "m35-cafeteria", "title": "식당 식판", "goal": "2층 학생식당 식판 — 3층 학생식당과 똑같이", "memoLine": "C",
+      "tip": "2층 학생식당에 빈 식판 하나. 3층 학생식당에 차려진 것과 칸까지 똑같이 담을 것.",
+      "prompt": "빈 식판이다. 3층 학생식당에 차려진 식판과 칸까지 똑같이 담자. 틀리면 떨어뜨려 큰 소리가 난다.",
+      "hint": "무엇이 어느 칸에 있었는지까지 같아야 한다. 윗줄 세 칸, 아랫줄 두 칸.",
+      "options": ["밥", "국", "김치", "나물", "감자"],
+      "variants": [
+        { "answer": ["김치", "나물", "감자", "밥", "국"], "clue": "차려진 식판: '윗줄 김치, 나물, 감자, 아랫줄 밥, 국'", "card": {"kind": "tray", "slots": ["김치", "나물", "감자", "밥", "국"]} },
+        { "answer": ["감자", "국", "나물", "김치", "밥"], "clue": "차려진 식판: '윗줄 감자, 국, 나물, 아랫줄 김치, 밥'", "card": {"kind": "tray", "slots": ["감자", "국", "나물", "김치", "밥"]} },
+        { "answer": ["나물", "밥", "감자", "국", "김치"], "clue": "차려진 식판: '윗줄 나물, 밥, 감자, 아랫줄 국, 김치'", "card": {"kind": "tray", "slots": ["나물", "밥", "감자", "국", "김치"]} },
+        { "answer": ["밥", "김치", "국", "나물", "감자"], "clue": "차려진 식판: '윗줄 밥, 김치, 국, 아랫줄 나물, 감자'", "card": {"kind": "tray", "slots": ["밥", "김치", "국", "나물", "감자"]} },
+        { "answer": ["국", "감자", "밥", "김치", "나물"], "clue": "차려진 식판: '윗줄 국, 감자, 밥, 아랫줄 김치, 나물'", "card": {"kind": "tray", "slots": ["국", "감자", "밥", "김치", "나물"]} },
+        { "answer": ["김치", "밥", "나물", "감자", "국"], "clue": "차려진 식판: '윗줄 김치, 밥, 나물, 아랫줄 감자, 국'", "card": {"kind": "tray", "slots": ["김치", "밥", "나물", "감자", "국"]} }
+      ],
+      "loud": true,
+      "lead": "식판 밑에 실험 노트가 있다. 이 색 순서대로 화학실 시약장을 열자.",
+      "requires": ["p-5f-locker"], "reward": { "item": "labNote", "score": 50 } },
+
+    { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "clueHeld": "p-2f-tray", "title": "화학실 시약장", "goal": "1층 화학실 시약장 — 순서는 실험 노트", "memoLine": "C",
+      "tip": "화학실 시약장 잠그기. 순서는 식판 밑의 실험 노트에, 무슨 색인지는 벽의 지시약 색 표에.",
       "prompt": "시약장 문에 빈 시험관이 셋. 왼쪽부터 맞는 색 시약을 떨어뜨리면 열린다. 순서는 실험 노트에, 색은 옆 벽 지시약 색 표에.",
       "hint": "색은 시약장 옆 지시약 색 표에. 왼쪽 비커부터 차례로.",
       "options": ["노랑", "초록", "파랑", "빨강", "보라"],
@@ -85,7 +117,7 @@
         { "answer": ["초록", "노랑", "파랑"], "clue": "실험 노트: '시약장 색 순서 = BTB 용액 중성 → 산성 → 염기성'", "card": {"kind": "beakers", "steps": [{"ind": "BTB", "ph": "중성"}, {"ind": "BTB", "ph": "산성"}, {"ind": "BTB", "ph": "염기성"}]} },
         { "answer": ["파랑", "노랑", "초록"], "clue": "실험 노트: '시약장 색 순서 = BTB 용액 염기성 → 산성 → 중성'", "card": {"kind": "beakers", "steps": [{"ind": "BTB", "ph": "염기성"}, {"ind": "BTB", "ph": "산성"}, {"ind": "BTB", "ph": "중성"}]} }
       ],
-      "reward": { "key": "C" } },
+      "requires": ["p-2f-tray"], "reward": { "key": "C" } },
 
     { "id": "p-b1-circuit", "kind": "sequence", "roomId": "b1-physics", "title": "물리실 회로판", "goal": "지하 물리실 회로판 — 순서는 칠판에", "memoLine": "spare",
       "prompt": "스위치 세 개를 맞는 순서로 닫으면 된다. 순서는 이 방 칠판에.",

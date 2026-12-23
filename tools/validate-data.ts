@@ -1,7 +1,7 @@
 // 데이터 검사 (T3-64): data/*.json(building·footprints 제외)이 shared/types.ts·CONTRACTS 5절·각 파일 _note 규칙대로인지 본다.
 // 사용: npx tsx tools/validate-data.ts [--data <dir>]   통과 exit 0, 오류가 있으면 파일·키·이유 표 + exit 1.
 // 검사: JSON 파싱 / lines.json 빈 문자열·코드가 쓰는 키(client·server 소스의 lines.* 사용처 대조)·_note 규칙 /
-//       puzzles.json id·kind·roomId·memoLine·goal·변형·requires·보상 / quiz.json / notes.json / 글꼴 subset에 없는 글자(npx tsx tools/fonts.ts 필요).
+//       puzzles.json id·kind·roomId·memoLine·goal·변형·requires·보상 / quiz.json / notes.json / story.json(증거·그림일기·괴담) / 글꼴 subset에 없는 글자(npx tsx tools/fonts.ts 필요).
 // 한계: 키 사용처는 정규식으로 찾는다(`lines.a.b`, `LINES.a`, `const x = lines.a.b` 한 단계 별칭). 동적 키(`lines.chaser[key]`)는 앞부분까지만 본다.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -152,6 +152,7 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
     try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { err(name, '-', `JSON 파싱 실패: ${(e as Error).message}`); return undefined; }
   };
   const lines = load('lines.json'), puzzlesRaw = load('puzzles.json'), quizRaw = load('quiz.json'), notes = load('notes.json');
+  const story = opts.dataDir && !existsSync(join(dir, 'story.json')) ? undefined : load('story.json');
   const building = (() => { const f = join(dir, 'building.json'); try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : JSON.parse(readFileSync(join(root, 'data/building.json'), 'utf8')); } catch { return undefined; } })();
   const rooms = roomIdsOf(building);
 
@@ -351,11 +352,38 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
     }
   } else if (notes !== undefined) err('notes.json', '-', '최상위가 객체가 아니다');
 
+  // ===== story.json (T5-102) =====
+  if (isObj(story)) {
+    const S = 'story.json', pz = isObj(puzzlesRaw) && Array.isArray(puzzlesRaw.puzzles) ? puzzlesRaw.puzzles.filter(isObj) : [], ids = new Set(pz.map((p) => String(p.id)));
+    const papers = isObj(story.papers) ? story.papers : {}, diary = Array.isArray(story.diary) ? story.diary.filter(isObj) : [], tales = Array.isArray(story.tales) ? story.tales.filter(isObj) : [];
+    if (diary.length !== 8) err(S, 'diary', `그림일기는 8장이다 (${diary.length}장)`);
+    for (const d of diary) {
+      if (d.from !== 'answer' && !ids.has(String(d.from))) err(S, `diary.${String(d.id)}.from`, `없는 퍼즐 id '${String(d.from)}'`);
+      if (!existsSync(join(root, 'client/public/img/story', `${String(d.id)}.webp`))) err(S, `diary.${String(d.id)}`, 'client/public/img/story 에 그림이 없다');
+    }
+    if (tales.length !== 7) err(S, 'tales', `괴담은 일곱이다 (${tales.length}개)`);
+    for (const t of tales) for (const id of Array.isArray(t.from) ? t.from : []) if (!ids.has(String(id))) err(S, `tales.${String(t.title)}`, `없는 퍼즐 id '${String(id)}'`);
+    for (const [id, list] of Object.entries(papers)) {
+      if (!ids.has(id)) { err(S, `papers.${id}`, '없는 퍼즐 id'); continue; }
+      for (const [i, p] of (Array.isArray(list) ? list.filter(isObj) : []).entries()) {
+        const k = `papers.${id}[${i}]`, say = Array.isArray(p.say) ? p.say : [], body = Array.isArray(p.body) ? p.body : [];
+        if (!nonEmptyStr(p.title)) err(S, `${k}.title`, '제목이 비었다');
+        if (say.length < 1 || say.length > 2) err(S, `${k}.say`, `혼잣말은 한두 줄이다 (${say.length}줄)`);
+        for (const s of say) if (typeof s !== 'string' || s.length > 36) err(S, `${k}.say`, `한 줄이 36자를 넘는다: ${String(s)}`);
+        if (!body.length && !nonEmptyStr(p.figure)) err(S, k, '글도 그림도 없다');
+        if (body.reduce((n: number, b) => n + (typeof b === 'string' ? b.length : 0), 0) > 180) err(S, `${k}.body`, '쫓기며 읽는 글이라 180자를 넘기지 않는다');
+      }
+    }
+    // 열쇠 줄 퍼즐은 모두 증거를 남긴다: 꼭 가는 길만 걸어도 이야기가 이어지게
+    for (const p of pz) if (['first', 'A', 'B', 'C'].includes(String(p.memoLine)) && !(String(p.id) in papers)) err(S, `papers.${String(p.id)}`, '열쇠 줄 퍼즐인데 증거가 없다');
+  }
+
   // ===== 글꼴 subset =====
   const fontDir = join(root, 'client/src/ui/fonts');
   const need: { file: string; key: string; text: string }[] = [];
   if (lines !== undefined) need.push({ file: 'lines.json', key: 'lines', text: textOf(lines) });
   if (notes !== undefined) need.push({ file: 'notes.json', key: 'notes', text: textOf(notes) });
+  if (story !== undefined) need.push({ file: 'story.json', key: 'story', text: textOf(story) });
   // 기호(♪ □ ★ 등)는 원본 글꼴에 없어 시스템 글꼴로 대체되는 일이 있다 → 알림. 한글 음절(또 sans/serif 의 영문·숫자·문장부호)이 빠졌을 때만 오류
   // 퍼즐 종이는 prompt·clue·options 등 puzzles.json 글을 손글씨 글꼴로 그린다(T5-11) → 한글이 빠지면 오류
   if (puzzlesRaw !== undefined) need.push({ file: 'puzzles.json', key: 'puzzles', text: textOf(puzzlesRaw) });

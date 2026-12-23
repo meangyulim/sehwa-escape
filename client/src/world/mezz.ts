@@ -8,7 +8,8 @@ import { Batch, box, rbox, cyl, paint, at } from '../art/geo';
 import * as P from '../art/props';
 import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_MEZZ, DOOR_H, T } from './dims';
-import { blk, sq, solid, blob, inst, lights, glowPlane, makeRm, type Rm, type Xf } from './furn';
+import { blk, sq, solid, blob, inst, lights, glowPlane, makeRm, spot, clueBoard, clueLamp, type Rm, type Xf } from './furn';
+import { buildHallStage } from './hallStage';
 import { PAL } from '../art/palette';
 import { lightPatchMaterial, shaftMaterial } from '../art/materials';
 import { mergeAll } from './util';
@@ -41,14 +42,16 @@ function band(rm: Rm, h: number, color: number, key = 'props', bottom?: number):
 //    창틀 바닥 빛 데칼 + 빛줄기 + 유도등 초록 번짐을 놓아, 점광 없이 방마다 '빛이 드는 쪽'을 만든다.
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 /** 바닥(또는 무대) 위 가산 번짐 한 장: 가운데가 밝고 타원으로 사라진다(유도등·스크린 빛). 점광 없음 */
-function floorGlow(rm: Rm, x: number, y: number, z: number, w: number, d: number, color: number, k: number, pow = 2.2): void {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.ShaderMaterial({
+function floorGlow(rm: Rm, x: number, y: number, z: number, w: number, d: number, color: number, k: number, pow = 2.2): { uK: { value: number } } {
+  const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: VERT,
     uniforms: { uColor: { value: new THREE.Color(color) }, uK: { value: k }, uP: { value: pow } },
     fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uK; uniform float uP; void main(){ float d = length(vUv-0.5)*2.0; gl_FragColor = vec4(uColor*uK*pow(max(0.0,1.0-d),uP), 1.0); }',
-  }));
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), mat);
   m.renderOrder = 2; m.frustumCulled = false;
   rm.ch.innerGroup.add(m);
+  return mat.uniforms as unknown as { uK: { value: number } };
 }
 /** 문 위 유도등(방 안쪽, 남쪽 벽 z1) + 아래 바닥 초록 번짐 */
 function exitSigns(rm: Rm): void {
@@ -89,6 +92,20 @@ function eastMoon(rm: Rm, zs: [number, number][], y0: number, y1: number, cols: 
 /** 급식실 높은 띠창 높이(방 바닥 기준). 바깥 껍데기 창띠와 같게 */
 const CAFE_WIN = [2.15, 2.85] as const;
 
+/** 식판이 놓인 식탁(줄 × 4 + 칸): 문에서 들어서면 보이는 둘째 줄 */
+const TRAY_TABLE = 1 * 4 + 1;
+/** 김: 위로 흔들리며 옅어지는 판 한 장. 시계는 그릴 때마다 스스로 넣는다 */
+function steam(rm: Rm, x: number, h: number, z: number): void {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: VERT, uniforms: { uT: { value: 0 }, uS: { value: x * 7 } },
+    fragmentShader: 'varying vec2 vUv; uniform float uT; uniform float uS; void main(){ float y = vUv.y; float c = 0.5 + 0.16*sin(y*7.0 - uT*1.6 + uS)*y + 0.07*sin(y*15.0 - uT*2.7); float a = smoothstep(0.2, 0.0, abs(vUv.x - c)) * smoothstep(0.0, 0.16, y) * (1.0 - y); gl_FragColor = vec4(vec3(0.86, 0.9, 1.0), a*0.34); }',
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.6).translate(0, 0.3, 0), mat);
+  m.position.set(x, rm.base + h, z); m.renderOrder = 4; m.userData.moves = true;
+  m.onBeforeRender = (_r, _s, cam) => { mat.uniforms.uT!.value = performance.now() / 1000; m.rotation.y = Math.atan2(cam.position.x - x, cam.position.z - z); };
+  rm.ch.innerGroup.add(m);
+}
+
 function buildCafeteria(rm: Rm): void {
   const H = CEIL_MEZZ.cafeteria!;
   band(rm, 1.2, LIME, 'props', LIME_D);
@@ -121,6 +138,17 @@ function buildCafeteria(rm: Rm): void {
     for (let k = 0; k < 4; k++) rm.b.add('glass', at(box(0.02, 0.5, 0.8), x - 2.0 + k * 1.35, rm.base + 1.0, z));
   }
   inst(rm, tbl(), tx); inst(rm, chr(), cx);
+  // 식판(T5-102): 두 식당의 같은 자리. 3층에는 김이 나는 식판이 차려져 있고(단서), 2층에는 빈 식판이 있다(퍼즐)
+  const tray = tx[TRAY_TABLE]!, top3 = rm.r.floor === '3F', tz = tray.z + 0.14;
+  clueBoard(rm, top3 ? 'p-2f-tray' : '', 'tray', 0.56, tray.x, 0.785, tz, 0, Math.PI / 2);
+  sq(rm, 0.6, 0.014, 0.38, tray.x, 0.765, tz, 0xaab2b9, 0x7d868e);
+  for (const [dx, w] of [[0.36, 0.022], [0.41, 0.012], [0.435, 0.012]] as const) sq(rm, w, 0.01, 0.22, tray.x + dx, 0.767, tz, 0xd2d8dd);      // 숟가락·젓가락
+  if (top3) { spot(rm, `p-2f-tray|${rm.r.id}|clue`, tray.x, tray.z + 1.0, 1.9, [tray.x, 0.98, tz]); steam(rm, tray.x - 0.12, 0.82, tz); steam(rm, tray.x + 0.12, 0.82, tz + 0.05); }
+  else spot(rm, `p-2f-tray|${rm.r.id}`, tray.x, tray.z + 1.0, 1.9, [tray.x, 0.98, tz]);
+  clueLamp(rm, 'p-2f-tray', tray.x, 1.75, tray.z + 0.3, 0.6, 3.0);
+  floorGlow(rm, tray.x, rm.base + 0.772, tray.z, 2.6, 0.78, 0xbcd0ff, top3 ? 0.3 : 0.2, 1.3);
+  // 식탁 밑 은신처(T5-102): 꼬리표는 그 식탁 위에
+  for (const hs of rm.ctx.floor.hideSpots) if (hs.roomId === rm.r.id) rm.ctx.puzzleSpots.set(`tag|${hs.id}`, { x: hs.pos.x, z: hs.pos.z, r: 0, at: { x: hs.pos.x, h: 0.84, z: hs.pos.z } });
   // 흰 원기둥(하단 연두) + TV
   for (let c = 0; c < cols - 1; c++) for (const r of [1, 3]) {
     const x = rm.x0 + 3.3 + c * 7.0 + 3.5, z = z1 - r * pitchZ - pitchZ / 2 * 0;
@@ -169,19 +197,21 @@ function buildHall(rm: Rm): void {
   for (const e of [-1, 1]) solid(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.z0 + sd + 0.2 + 0.6, 1.0, 1.6, 1.08);   // 무대 옆 계단(T3-30)
   // 붉은 커튼(뒤·양옆): 주름 = 폭이 다른 세로 판 교대. T5-2a r3: 한 단 밝게(차가운 대기 화면 빛 아래 검은 남색으로 가라앉았다, Neon 3단계)
   const n = Math.floor(rm.w / 0.5);
-  for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.42, H - 1.3, 0.16), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
+  for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.52, H - 1.3, k % 2 ? 0.16 : 0.22), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
   for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
   // 무대 옆 커튼 통로(은신처 m45-hall-h1, T3-59): 서쪽 벽과 무대 계단 사이 좁은 틈을 바닥까지 닿는 주름 커튼 두 줄로 감싼다. 트인 쪽은 남쪽 홀(통로 길이 2.6m)
   for (const [cxp, off] of [[rm.x0 + 0.06, 0], [rm.x0 + 0.64, 1]] as const) for (let k = 0; k < 6; k++) {
     rm.b.add('props', at(paint(box(0.06, 2.8, 0.42), (k + off) % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), cxp, rm.base + 1.4, rm.z0 + sd + 0.21 + k * 0.5));
   }
+  floorGlow(rm, rm.x0 + 0.5, rm.base + 0.008, rm.z0 + sd + 2.6, 2.6, 5.0, 0xffb870, 0.1, 1.3);      // 커튼 통로 어귀의 옅은 빛(T5-102): 막이 내려와 대기 화면 빛이 닿지 않는다
   // 대형 스크린(희미한 대기 화면)
   rm.b.add('props', at(paint(rbox(10.2, 5.0, 0.08, 0.02), 0x15171a), rm.cx, rm.base + 4.6, rm.z0 + 0.55));
   const scr = glowPlane(rm, 9.8, 4.6, new THREE.Vector3(rm.cx, rm.base + 4.6, rm.z0 + 0.6), 0, 0xffffff, 1);
   (scr.material as THREE.MeshBasicMaterial).map = standbyScreen();
   // 창이 없는 방: 대기 화면이 유일한 빛. 무대 바닥 → 앞줄 바닥으로 차가운 번짐이 옅어진다(의자 등받이가 빛 앞에 실루엣으로 줄지어 보이게)
-  floorGlow(rm, rm.cx, rm.base + 1.1 + 0.006, rm.z0 + 1.2, 17, 8, 0x6a88c8, 0.3, 1.4);
-  floorGlow(rm, rm.cx, rm.base + 0.006, rm.z0 + sd + 2.5, 28, 12, 0x6a88c8, 0.12, 1.6);
+  const blue = [floorGlow(rm, rm.cx, rm.base + 1.1 + 0.006, rm.z0 + 1.2, 17, 8, 0x6a88c8, 0.3, 1.4),
+    floorGlow(rm, rm.cx, rm.base + 0.006, rm.z0 + sd + 2.5, 28, 12, 0x6a88c8, 0.12, 1.6)];
+  rm.ctx.stage = buildHallStage(rm, { H, sd, screen: scr, screenGlow: blue });      // 막·조명·달·조작대(T5-102)
   // 회색 접이식 의자: 좌우 두 블록 × 12줄
   // 374개라 각진 상자만(의자 하나 72삼각형, T3-1d: 둥근 상자·원기둥 다리였을 때 296)
   const chair = (): P.Part[] => [

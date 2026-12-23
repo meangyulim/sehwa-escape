@@ -34,7 +34,9 @@ export interface MemoOpts {
   team: () => number;
   signal: AbortSignal;
   /** 펼친 메모의 '쪽지 n/7' 을 눌렀을 때(쪽지 뷰어 = T4-2). 없으면 root 에 'memo:notes' 이벤트만 보낸다 */
-  onNotes?: () => void;
+  onNotes?: (fresh?: boolean) => void;
+  /** 노트에 모인 증거 수(T5-102). 없으면 체크리스트 쪽지 수 */
+  found?: (solved: readonly string[]) => { n: number; max: number };
 }
 
 export function createMemo(o: MemoOpts) {
@@ -67,7 +69,7 @@ export function createMemo(o: MemoOpts) {
   band.setAttribute('aria-expanded', 'false');
   const endHold = () => { clearTimeout(holdTimer); holdBand = false; band.classList.remove('note-new'); if (view) setBand(view); };
   const toggle = () => {
-    if (holdBand) { endHold(); (o.onNotes ?? (() => root.dispatchEvent(new CustomEvent('memo:notes'))))(); return; }   // 새 쪽지 띠 = 눌러서 읽기
+    if (holdBand) { endHold(); (o.onNotes ?? (() => root.dispatchEvent(new CustomEvent('memo:notes'))))(true); return; }   // 새 쪽지 띠 = 눌러서 읽기
     if (shown && view) sheet.toggle();
   };
   band.addEventListener('click', toggle);
@@ -113,7 +115,7 @@ export function createMemo(o: MemoOpts) {
   function renderSheet(v: MemoView, fresh: Set<string>) {
     const head = el('header', 'ms-title');
     head.append(el('h3', undefined, L.title));
-    const notes = el('button', 'ms-notes', fill(L.notes, v.notes));
+    const notes = el('button', 'ms-notes', fill(L.notes, found(v)));
     notes.type = 'button';
     notes.dataset.sfx = 'paper';
     notes.addEventListener('click', () => { (o.onNotes ?? (() => root.dispatchEvent(new CustomEvent('memo:notes'))))(); });
@@ -146,6 +148,7 @@ export function createMemo(o: MemoOpts) {
   }
 
   // ---------- 상태 ----------
+  const found = (v: MemoView) => (status && o.found ? o.found(status.solved) : v.notes);
   function update() {
     if (!status || !skel.length) { band.classList.add('empty'); return; }
     band.classList.remove('empty');
@@ -155,8 +158,8 @@ export function createMemo(o: MemoOpts) {
     if (!first) for (const r of v.rows) if (r.done && prevDone.get(r.line) !== true) fresh.add(r.line);
     if (!first && v.head.escaped && !view!.head.escaped) fresh.add('head');
     prevDone = new Map(v.rows.map(r => [r.line, r.done]));
-    const gotNote = !first && prevNotes >= 0 && v.notes.n > prevNotes;
-    prevNotes = v.notes.n;
+    const gotNote = !first && prevNotes >= 0 && found(v).n > prevNotes;
+    prevNotes = found(v).n;
     // T5-85: a key piece is the whole team's moment (every teammate hears it, whoever solved it); a found note answers with two soft strings
     if (view && v.head.keys > view.head.keys) audio.sample('piece', undefined, { delay: .5 });
     else if (gotNote) audio.sample('found', undefined, { delay: .15 });
@@ -166,7 +169,7 @@ export function createMemo(o: MemoOpts) {
       clearTimeout(checking ?? 0); checking = null; band.classList.remove('checking');
       holdBand = false; setBand(v);        // 지금 할 일 글자는 먼저 갱신해 두고, 3초 동안 새 쪽지 알림으로 덮는다
       holdBand = true; band.classList.add('note-new');
-      box.replaceChildren(); text.replaceChildren(fill(L.noteNew, v.notes));
+      box.replaceChildren(); text.replaceChildren(fill(L.noteNew, found(v)));
       clearTimeout(holdTimer); holdTimer = window.setTimeout(endHold, NOTE_NEW_MS);
     } else if (first || shownKey === null || !shown) { clearTimeout(checking ?? 0); checking = null; setBand(v); }
     else if (nowKey(v.now) !== shownKey && checking === null) {

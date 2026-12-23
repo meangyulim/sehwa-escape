@@ -51,5 +51,6 @@ export const SRV = {
   HINT_GAP_MS: 500,          // chaserHint 의 near 만 바뀔 때 최소 간격(시야 경계에서 깜빡이지 않게). 층이 바뀌면 바로
   SOLO_SNAP_EVERY: 5,        // 혼자인 층(교무부장님도 안 보임)의 snap 은 이 틱마다 한 번(2Hz, 시계 맞춤용)
   PUZZLE_TRY_MS: 800,        // 한 학생의 puzzleTry 최소 간격(번호 찍기 막기, T4-1a). 더 잦으면 error cooldown
+  EXIT_ASK_MS: 30_000,       // 현관에서 '여기 있어요'를 묻는 동안 현관 안 조원은 잡히지 않는다(T5-102)
   SYNC_WINDOW_MS: 3000,      // sync 퍼즐: 서로 다른 두 방의 스위치를 이 시간 안에 둘 다 누르면 풀림(ARCHITECTURE 7절 '3초', T4-1)
 } as const;

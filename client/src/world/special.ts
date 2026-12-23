@@ -639,7 +639,7 @@ function buildLab(rm: Rm): void {
     solid(rm, tx, tz, 0.6, 0.6, 1.2);
   } else if (id.includes('chem')) {
     spot(rm, `p-1f-indicator|${rm.r.id}`, rm.x1 - 0.95, rm.cz - 1.6, 1.8, [rm.x1 - 0.41, 1.88, rm.cz - 1.6]);   // T5-35: 시약장 앞(비커는 실험대 단서로 그대로)
-    clueLamp(rm, 'p-1f-indicator', rm.x1 - 0.9, 1.8, rm.cz - 1.6); clueLamp(rm, 'p-1f-indicator', cols[0]!, 1.6, rows[0]!);   // T5-46 시약장·비커 단서 빛
+    clueLamp(rm, 'p-1f-indicator', rm.x1 - 0.9, 1.8, rm.cz - 1.6);   // T5-46 시약장 단서 빛
     bx.forEach((t, k) => { if (k) P.place(rm.b, labGlass(k), t.x, rm.base + 0.925, t.z, k % 2 ? Math.PI : 0); });   // T5-80: 단서가 놓인 첫 실험대는 비운다
     const cs = [0xf2d24a, 0x4ac26a, 0x3a78d8, 0xe0463c, 0x8a58c8];
     cs.forEach((c, k) => { const z = rows[0]! - 0.56 + k * 0.28; rm.b.add('glass', at(cyl(0.05, 0.05, 0.16, 12), cols[0]!, rm.base + 1.04, z)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.05, 0.004, 4, 16).rotateX(Math.PI / 2), 0xdfe6ee), cols[0]!, rm.base + 1.12, z)); rm.b.add('props', at(paint(cyl(0.045, 0.045, 0.07, 12), new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.25).getHex(), c), cols[0]!, rm.base + 0.995, z)); rm.b.add('props', at(paint(box(0.002, 0.03, 0.05), 0xf6f3ea), cols[0]! - 0.051, rm.base + 1.07, z)); });   // T5-2a: 비커 = 얇은 유리 + 테두리 + 60% 액체 + 흰 라벨(불투명 원기둥처럼 보였다)   // 문에서 가장 가까운 앞 실험대(T3-46b)
@@ -647,11 +647,10 @@ function buildLab(rm: Rm): void {
     // T5-63 (H-47 ⑥, r2 12/21 선생님: 빨간 줄 하나로는 스포이트로 안 읽혔다): 비커 옆 펼친 실험 노트 오른쪽 쪽 + 시약장 유리문에 같은 스포이트 표지(kit dropperSign)
     const nx = cols[0]! - 0.3, nz = rows[0]!;
     sq(rm, 0.36, 0.014, 0.5, nx, 0.95, nz, 0x3a5a8a);                                                                       // 노트 표지(파랑)
-    clueBoard(rm, 'p-1f-indicator', 'beakers', 0.47, nx, 0.967, nz, -Math.PI / 2, Math.PI / 2);                             // 펼친 쪽 = 단서 그림(스포이트·빈 비커). 읽는 쪽 = 교탁 쪽(−x)
+    clueBoard(rm, '', 'beakers', 0.47, nx, 0.967, nz, -Math.PI / 2, Math.PI / 2);                                           // 펼친 쪽 = 아직 빈 비커 셋. 적힌 노트는 식당 식판 밑에 있다(T5-102)
     clueBoard(rm, '', 'dyes', 1.1, rm.x1 - 0.03, 1.55, rm.cz - 0.2, -Math.PI / 2);
     spot(rm, `look|${rm.r.id}|dyes`, rm.x1 - 1.0, rm.cz - 0.2, 1.9, [rm.x1 - 0.03, 1.95, rm.cz - 0.2]);
     put(rm, dropperSign(), rm.x1 - 0.408, rm.cz - 1.6 + 0.3, 0, 1.45);                                                     // 시약장 유리문 눈높이
-    spot(rm, `p-1f-indicator|${rm.r.id}|clue`, nx, nz, 1.8, [nx + 0.17, 1.0, nz]);                                      // 실험 노트 손 버튼·꼬리표 자리
   } else if (id.includes('physics')) {
     spot(rm, `p-b1-circuit|${rm.r.id}`, cols[0]!, rows[0]!, 2.6, [cols[0]! - 0.1, 1.45, rows[0]! + 0.05]);   // T5-67: 앞 실험대(rows[0]) — 가운데 실험대(rows[1])는 은신처 b1-physics-h1 자리라 손 버튼이 '숨기'로 뺏겼다
     clueLamp(rm, 'p-b1-circuit', cols[0]!, 1.7, rows[0]!, 0.5, 2.4, { x: cols[0]! + 0.25, y: 0.95, z: rows[0]! + 0.3, ry: 0.5 });   // T5-46
@@ -728,6 +727,11 @@ function* buildLibrary(rm: Rm): Generator<void, void, void> {
 }
 
 // ───────────── 컴퓨터실 ─────────────
+/** 초승달 표시(T5-102): 옛 교지 표지·6층 머그에 같은 모양. (r = 반지름) */
+function moonBadge(r: number, color: number): THREE.Mesh {
+  const s = new THREE.Shape(); s.absarc(0, 0, r, 0.9, Math.PI * 2 - 0.45, false); s.quadraticCurveTo(-r * 0.25, -r * 0.05, Math.cos(0.9) * r, Math.sin(0.9) * r);
+  return new THREE.Mesh(new THREE.ShapeGeometry(s, 14), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+}
 /** 컴퓨터실 모니터 몸체 가운데 높이(책상 윗면 0.76 기준 위치 y = base + 0.74 에서) */
 const MON_Y = 0.27;
 function buildComputer(rm: Rm): void {
@@ -749,15 +753,12 @@ function buildComputer(rm: Rm): void {
         // T5-20: 화면 판은 몸체 앞면(앉는 쪽 +x)에 붙는다 — 테두리 안쪽, 앞면보다 1.5mm 앞(전에는 몸체 위·뒤에 떠서 뒤쪽을 봤다)
         glowPlane(rm, 0.46, 0.26, new THREE.Vector3(x - 0.12 + 0.015 + 0.0015, rm.base + 0.74 + MON_Y, z), Math.PI / 2, 0x9fd0ff, 0.85);
         glowSpot(rm, x - 0.5, 1.2, z);
-        // T5-63 (H-47 ⑩): 화면 왼쪽 위 출입증 그림 + 책상 위 카드 리더(같은 카드 모양) — 2-3·1-5에서 얻은 출입증을 여기 댄다
+        // T5-102: 옛 교지 보관함 — 화면 왼쪽 위 교지 표지(붉은 제호 띠), 책상 위에는 빛바랜 옛 교지 세 권(맨 위 표지에 초승달)
         const sx = x - 0.12 + 0.0185 + 0.002, sy = rm.base + 0.74 + MON_Y;
-        rm.b.add('props', at(paint(box(0.003, 0.07, 0.11), 0xf6f4ee), sx, sy + 0.04, z + 0.12));
-        rm.b.add('props', at(paint(box(0.004, 0.016, 0.11), 0x3a78d8), sx + 0.001, sy + 0.06, z + 0.12));
-        rm.b.add('props', at(paint(box(0.004, 0.03, 0.026), 0x8a8f96), sx + 0.001, sy + 0.025, z + 0.155));
-        sq(rm, 0.1, 0.035, 0.14, x + 0.12, 0.76, z + 0.4, 0x2a2e35);
-        rm.b.add('props', at(paint(box(0.07, 0.004, 0.1), 0xf6f4ee), x + 0.12, rm.base + 0.797, z + 0.4));
-        rm.b.add('props', at(paint(box(0.072, 0.005, 0.022), 0x3a78d8), x + 0.12, rm.base + 0.798, z + 0.37));
-        rm.b.add('exitGlow', at(box(0.02, 0.006, 0.02), x + 0.075, rm.base + 0.797, z + 0.46));
+        rm.b.add('props', at(paint(box(0.003, 0.11, 0.08), 0xf2e8cc), sx, sy + 0.03, z + 0.13));
+        rm.b.add('props', at(paint(box(0.004, 0.02, 0.08), 0x9a3a30), sx + 0.001, sy + 0.068, z + 0.13));
+        [0xc9b88e, 0xb7a06e, 0xe2d5ae].forEach((c, q) => rm.b.add('props', at(paint(box(0.18, 0.016, 0.25), c), x + 0.12, rm.base + 0.768 + q * 0.016, z + 0.42, 0.12 - q * 0.14)));
+        const crest = moonBadge(0.045, 0x7a5a1e); crest.position.set(x + 0.12, rm.base + 0.81, z + 0.42); crest.rotation.set(-Math.PI / 2, 0, Math.PI / 2); rm.ch.innerGroup.add(crest);
       }
     }
   }
@@ -1805,6 +1806,10 @@ function studyCafeCorner(rm: Rm): void {
   put(rm, coffeeMachine(), xc, gap0 - 0.45, fE, 0.96);                                    // 커피 머신: 금고 바로 옆
   put(rm, cupTower(), xc, gap0 - 1.0, fE, 0.96);
   put(rm, mugTray(), xc, gap1 + 0.6, fE, 0.96);
+  // 식지 않은 머그(T5-102): 금고 옆 카운터 끝, 초승달이 그려진 크림색 머그
+  rm.b.add('props', at(paint(cyl(0.045, 0.04, 0.1, 16), 0xf6efdc, 0xe2d8c0), xc + 0.12, rm.base + 1.01, gap1 + 0.14)); rm.b.add('props', at(paint(cyl(0.038, 0.038, 0.004, 14), 0x6a3a22), xc + 0.12, rm.base + 1.06, gap1 + 0.14));
+  rm.b.add('props', at(paint(new THREE.TorusGeometry(0.028, 0.007, 6, 14), 0xf6efdc), xc + 0.12, rm.base + 1.01, gap1 + 0.195, Math.PI / 2));
+  { const m = moonBadge(0.026, 0xe0a82e); m.position.set(xc + 0.167, rm.base + 1.012, gap1 + 0.14); m.rotation.y = Math.PI / 2; rm.ch.innerGroup.add(m); }
   spot(rm, `p-6f-cafe|${rm.r.id}`, rm.x0 + 1.2, safeZ, 2.2, [rm.x0 + 0.5, 0.8, safeZ]);
   put(rm, safeBox(), rm.x0 + 0.34, safeZ, fE); solid(rm, rm.x0 + 0.34, safeZ, 0.6, 0.66, 0.8);   // 작은 금고(퍼즐)
   put(rm, dialNote(0.3, 0.22), rm.x0 + 0.04, safeZ + 0.02, fE, 1.28);                      // 금고 위 낙서(단서) — T5-63: 다이얼 그림(금고와 같은 모양)

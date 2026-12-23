@@ -12,6 +12,8 @@ function read(c: ClueCard): string | string[] {
   switch (c.kind) {
     case 'calendar': return [...c.days].sort((a, b) => a - b).map((d) => String(d).padStart(2, '0')).join('');
     case 'staff': return c.notes;
+    case 'program': return c.order;
+    case 'tray': return c.slots;
     case 'books': return c.order.map((n) => String(KDC.indexOf(n))).join('');
     case 'beakers': return c.steps.map((s) => DYE[s.ind]![s.ph]!);
     case 'circuit': {
@@ -24,8 +26,8 @@ function read(c: ClueCard): string | string[] {
 const all = PUZZLES.flatMap((p) => (p.variants ?? []).map((v): [string, PuzzleVariant] => [`${p.id} ${String(v.answer)}`, v]));
 
 describe('clue pictures (T5-74)', () => {
-  it('the five drawn clues have a picture for every variant', () => {
-    for (const id of ['p-2f-keybox', 'p-4f-piano', 'p-1f-library', 'p-1f-indicator', 'p-b1-circuit'])
+  it('the seven drawn clues have a picture for every variant', () => {
+    for (const id of ['p-2f-keybox', 'p-4f-piano', 'p-1f-library', 'p-1f-indicator', 'p-b1-circuit', 'p-4f-hall', 'p-2f-tray'])
       for (const v of PUZZLES.find((p) => p.id === id)!.variants!) expect(v.card, `${id} ${String(v.answer)}`).toBeTruthy();
   });
   it.each(all.filter(([, v]) => v.card))('%s: the picture reads as the answer', (_, v) => { expect(read(v.card!)).toEqual(v.answer); });

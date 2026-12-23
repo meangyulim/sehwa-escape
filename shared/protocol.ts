@@ -54,7 +54,8 @@ export type C2S =
   | { t: 'rescue'; target: number; hold: boolean }
   | { t: 'standUp' }                                                               // 잡힌 본인이 '일어나기'(caught.releaseAt 이후만, 아니면 error notAllowed)
   | { t: 'broadcast'; floor: FloorId }
-  | { t: 'useExit' }
+  // answer(T5-102): 초승달의 흔적을 둘 이상 찾은 조(shared/story.ts canAnswer)가 S exitAsk 를 받은 뒤의 대답. true = '여기 있어요'. 없이 보내면 그런 조에게는 먼저 exitAsk 가 온다
+  | { t: 'useExit'; answer?: boolean }
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
   | { t: 'land' }                                                                  // 옛 점프 착지(T5-54에서 점프를 뺐다). 옛 클라 호환으로 받기만 하고 무시한다
@@ -88,7 +89,8 @@ export interface PlayerInfo { id: number; name: string; team: number; state: PSt
 //   조원 누가 풀어도 조원 모두가 쓴다(손전등도 조원 모두 켜짐, 방송 requiresItem 도 조 기준, GDD 8절). 주운 물건(분필·간식)은 개인이라 여기 없다.
 // notes(T4-0 ⑦): 조가 모은 쪽지 id(notes.json 키, 모은 순서) — 할 일 메모의 '쪽지 n/7'과 쪽지 뷰어(T4-2)가 쓴다.
 //   items·notes 는 T4-1a 부터 서버가 늘 싣는다(없으면 옛 서버 — 클라는 빈 배열로 본다)
-export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number; items?: string[]; notes?: string[] }
+// answered(T5-102): 현관에서 '여기 있어요'라고 대답하고 나간 조 — 결과 종이의 초승달 줄에 이 조가 ✓를 그어 준다
+export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number; items?: string[]; notes?: string[]; answered?: true }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)
@@ -138,6 +140,8 @@ export type S2C =
   // 동시 스위치 기다림(T4-1b): sync 퍼즐 누름이 풀리지 않았을 때 누른 학생의 같은 조(본인 포함)에게. room = 누른 방(syncRoomIds 중 하나), until = 누른 서버 시각 + SRV.SYNC_WINDOW_MS.
   //  더 누르면 새 값으로 덮어씀. 풀리면 평소 puzzleResult·teamStatus 가 대기를 끝내고, 마감이 지나면 취소 {room:'', until:0} 한 번. 클라는 남은 시간만 그린다
   | { t: 'syncWait'; puzzle: string; room: string; until: number }
+  // 현관에서의 물음(T5-102): 열쇠·과반이 다 맞고 초승달의 흔적을 둘 이상 찾은 조에게. 받은 조는 useExit {answer} 로 대답한다. until 까지 현관 안 조원은 잡히지 않는다(서버 ms)
+  | { t: 'exitAsk'; until: number }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)
   | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story' | 'rush'; text: string; floor?: FloorId }   // rush(T5-96): 열쇠 셋이 모인 조원에게만, floor = 교무부장님이 지금 있는 층

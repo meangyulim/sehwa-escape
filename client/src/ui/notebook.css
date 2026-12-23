@@ -1,0 +1,106 @@
+/* 괴담 노트 · 증거 종이 (T5-102). 바탕 종이는 paperSheet, 여기는 그 위에 놓이는 쪽지·그림. 글씨 넷: 펜(초승달·체크리스트) · 개구(세 친구·학생회, 잉크 색이 다르다) · 명조(밤 당직) · 고딕(인쇄물) */
+.nb { display: flex; flex-direction: column; gap: 8px; min-height: 0 }
+.nb-tabs { display: flex; gap: 6px }
+.nb-tabs .pz-key { flex: 1; min-height: 44px; padding: 0 4px; font-size: 15px; white-space: nowrap }
+.nb-main { min-height: 0 }
+.nb-mark { width: .92em; height: .92em; vertical-align: -.1em }
+.nb-page h3 { margin: 0 0 6px; font: 800 22px/1.2 var(--serif) }
+.nb-doc { margin: 0; padding: 12px 16px; background: #fbfaf5; box-shadow: 0 1px 0 #d9d6c8, 0 5px 12px rgba(40, 30, 10, .22); font: 700 21px/1.32 'Gaegu', var(--sans); color: #20262b; word-break: keep-all }
+.nb-doc p { margin: 0 }
+.nb-doc p + p { margin-top: 4px }
+.nb-doc h4 { margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid currentColor; font: inherit; font-size: 1.12em }
+.nb-doc.small { margin-top: 8px; padding: 7px 14px; font-size: 18px; background: #f7e9b0 }
+.nb-doc.by-moon { font: 400 25px/1.22 'Sehwa Pen', 'Gaegu', var(--sans); color: #24324f }
+.nb-doc.by-piano { color: #23408f }
+.nb-doc.by-lab { color: #1d6350 }
+.nb-doc.by-duty { font: 600 18px/1.5 var(--serif); color: #2b2118 }
+.nb-doc.by-print { font: 400 16px/1.6 var(--sans); color: #1d2427 }
+.nb-doc.by-print h4 { font: 800 20px/1.3 var(--serif) }
+.nb-doc.fig { padding: 6px; background: none; box-shadow: none }
+.nb-doc.fig .pz-card { max-height: min(46vh, 380px); max-height: min(46dvh, 380px); margin: 0 auto }
+.nb-doc .nb-row { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 2px 0; border-bottom: 1px solid #d3d8d6 }
+.nb-home { display: inline-flex; align-items: center; gap: 6px }
+.nb-doc .cut { text-decoration: line-through; opacity: .65 }
+.nb-doc .nb-stamp { margin-top: 6px; font: 700 17px/1.4 var(--serif); color: #bd2f2c }
+.nb-doc .nb-sign { margin-top: 4px; text-align: right }
+.nb-say { margin: 8px 0 0; padding: 8px 14px; background: #14211f; color: #fff; text-align: center; font: 500 16px/1.5 var(--sans); word-break: keep-all }
+.nb-say span { display: block }
+.nb-img { display: block; width: 100%; max-height: min(48vh, 400px); max-height: min(48dvh, 400px); object-fit: contain; background: #fdf4ec }
+.nb-doc.fig .nb-img { background: none }
+.nb-cap { margin: 8px 0 0; font: 500 17px/1.5 var(--sans); word-break: keep-all }
+.nb-cap p { margin: 0 }
+.nb-pager .pz-lead { margin: 8px 0 0; padding-top: 6px; font-size: .9em }
+.nb-page .nt-tip { margin-top: 8px; padding-top: 6px; font-size: .86em }
+.nb-bar { position: sticky; z-index: 1; bottom: -18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px -20px -18px; padding: 8px 20px 16px; background: linear-gradient(180deg, rgba(228, 221, 203, 0), #e4ddcb 26%) }
+.nb-bar span { font: 700 15px/1 var(--sans); color: var(--ink-soft) }
+.nb-bar .pz-key { min-width: 76px }
+.nb-back { margin-top: 8px }
+.nb-night { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px }
+.nb-slot8 { padding: 0; border: 0; background: none; text-align: left; color: var(--ink); font: 700 15px/1.25 var(--sans); cursor: pointer }
+.nb-slot8:disabled { cursor: default; color: var(--ink-soft) }
+.nb-slot8 .nb-img, .nb-slot8 i { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; max-height: none; object-fit: cover; font: 800 30px/1 var(--serif); font-style: normal; color: var(--ink-faint) }
+.nb-slot8 i { border: 2px dashed var(--ink-faint) }
+.nb-slot8 i .nb-mark { width: 34px; height: 34px; color: #c99a2e }
+.nb-slot8 b { display: block; margin-top: 4px; font-size: 14px }
+.nb-slot8 small { display: block; font: 500 13px/1.3 var(--sans); color: var(--ink-soft); word-break: keep-all }
+.nb-slot8:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
+.nb-tales { margin: 0; padding: 0; list-style: none }
+.nb-tales li { padding: 7px 0; border-bottom: 1px dashed var(--ink-faint) }
+.nb-tales p { margin: 0; font: 700 18px/1.35 'Gaegu', var(--sans); word-break: keep-all }
+.nb-tales .nb-tale-h { font: 800 17px/1.3 var(--serif) }
+.nb-tale-h small { margin-left: 8px; font: 500 13px/1 var(--sans); color: var(--ink-soft) }
+.nb-tales .truth { color: #bd2f2c }
+.nb-key { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto }
+.nb-key text { font-family: var(--serif); font-weight: 800; fill: #3d2a0c; text-anchor: middle }
+.nb-gain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 6px; font: 700 16px/1.3 var(--sans); color: var(--stamp) }
+.nb-gain .nb-key { width: 150px; margin: 0 }
+.nb-gain b { font: 800 22px/1.1 var(--serif) }
+.paper.note-sheet.book, .paper.puzzle-sheet[data-look='story'] { width: min(62vw, 600px); overflow-y: auto }
+.nb-pager .pz-lead { color: var(--ink); font-weight: 700 }
+/* 아래에 더 있다 */
+.paper-sheet.more::after { content: '▾'; position: sticky; z-index: 2; bottom: -10px; display: block; height: 26px; margin: -26px -14px -10px; pointer-events: none; text-align: center; font: 800 20px/28px var(--sans); color: var(--stamp); background: linear-gradient(180deg, rgba(228, 221, 203, 0), #e4ddcb 70%) }
+@media (max-height: 620px) {
+  /* 높이를 고정한다: 장마다 종이 키가 달라지면 '다음' 단추가 위아래로 움직여 연달아 누를 수 없다 */
+  .paper.note-sheet.book, .paper.puzzle-sheet[data-look='story'] { width: min(70vw, 560px); height: calc(100vh - 66px); height: calc(100dvh - 66px); max-height: none }
+  .nb { gap: 5px }
+  .nb-tabs .pz-key { min-height: 40px; font-size: 14px }
+  .nb-page h3 { font-size: 17px; margin-bottom: 3px }
+  .nb-doc { padding: 8px 12px; font-size: 17px; line-height: 1.28 }
+  .nb-doc.small { font-size: 15px; margin-top: 5px; padding: 5px 12px }
+  .nb-doc.by-moon { font-size: 21px }
+  .nb-doc.by-duty { font-size: 15px; line-height: 1.45 }
+  .nb-doc.by-print { font-size: 14px; line-height: 1.5 }
+  .nb-doc .nb-stamp { font-size: 14px }
+  .nb-doc.fig .pz-card { max-height: 58vh; max-height: 58dvh }
+  .nb-img { max-height: 52vh; max-height: 52dvh }
+  .nb-say { margin-top: 6px; padding: 5px 10px; font-size: 14px; line-height: 1.4 }
+  /* 폰: 그림은 왼쪽, 말은 오른쪽 */
+  .nb-page.diary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; align-items: center }
+  .nb-page.diary .nb-img { width: auto; height: min(46vh, 210px); height: min(46dvh, 210px); aspect-ratio: 4 / 3; object-fit: cover }
+  .nb-cap { font-size: 15px; margin-top: 0 }
+  .nb-pager .pz-lead { margin-top: 5px; padding-top: 3px; font-size: 15px; line-height: 1.2 }
+  .nb-pager > .nt-tip, .nb-page .nt-tip { margin-top: 5px; padding-top: 3px; font-size: 15px; font-weight: 700; line-height: 1.25 }
+  .nb-pager .nt-tip > b { margin-bottom: 0; font-size: 12px }
+  /* 넘기는 단추는 맨 윗줄 오른쪽으로: 혼잣말이 단추에 가리지 않게(보상 종이는 '풀었다' 줄, 노트는 제목 줄) */
+  .nb-pager { position: relative }
+  .nb-bar { position: absolute; top: 0; right: 0; bottom: auto; margin: 0; padding: 0; gap: 8px; background: none }
+  .nb-gain + .nb-pager .nb-bar { top: -31px }
+  .nb-main .nb-pager .nb-page h3 { min-height: 30px; padding-right: 190px }
+  .nb-page.fig { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 0 14px; align-content: start }
+  .nb-page.fig .nb-doc.fig { grid-row: 1 / 3; padding: 0 }
+  .nb-page.fig h3 { grid-column: 2; align-self: end }
+  .nb-page.fig .nb-say { grid-column: 2; align-self: start; padding: 8px 10px }
+  .nb-doc.fig .nb-img { width: auto }
+  .nb-bar .pz-key { min-width: 58px; min-height: 36px; padding: 0 8px }
+  .nb-night { gap: 4px 6px }
+  .nb-slot8 .nb-img, .nb-slot8 i { aspect-ratio: 16 / 9.4 }
+  .nb-slot8 b, .nb-slot8 small { display: inline }
+  .nb-slot8 small { margin-left: 4px; font-size: 12px }
+  .nb-slot8 b { font-size: 13px; margin-top: 2px }
+  .nb-gain { min-height: 34px; gap: 4px 8px; margin-bottom: 0; padding-right: 150px; font-size: 13px }
+  .nb-doc .nb-row { padding: 0; line-height: 1.2 }
+  .nb-doc h4 { margin-bottom: 2px; padding-bottom: 1px }
+  .nb-doc .nb-stamp { margin-top: 3px }
+  .nb-gain b { font-size: 17px }
+  .nb-gain .nb-key { width: 88px }
+}

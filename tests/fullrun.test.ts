@@ -155,8 +155,11 @@ describe('T4-6 automatic full run (4 bots, team 1)', () => {
     // 4) exit: whole team in the hall, useExit
     for (const b of bots) into(room, b, '1f-door-main');
     send(A.s, { t: 'useExit' });
+    expect(A.c.last('exitAsk'), 'the team found every trace, so the voice at the door asks first (T5-102)').toBeTruthy();
+    send(A.s, { t: 'useExit', answer: true });
     hub.tick(now);
     expect(A.c.last('announce')).toMatchObject({ kind: 'escape' });
+    expect(status(A).answered).toBe(true);
     expect(status(A).escapedRank).toBe(1);
     expect(status(A).score).toBeGreaterThanOrEqual(SCORE.ESCAPE[0]);
     expect(room.phase).toBe('ended');                    // 한 조뿐 → 마지막 조가 나가면 종료

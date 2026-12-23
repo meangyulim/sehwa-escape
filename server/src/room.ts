@@ -15,7 +15,8 @@ import type { FloorId, PuzzleDef, RoomLayout, Segment, Vec2 } from '@sehwa/share
 import { memoSkeleton } from '@sehwa/shared/memo';
 import { chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, QUIZ, SPECIALS, START_ROOMS } from './data';
-import { applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, keyCount, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
+import { canAnswer } from '@sehwa/shared/story';
+import { applySolve, holdsClue, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, keyCount, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
@@ -225,7 +226,8 @@ export class Room {
   /** '조|퍼즐 id' → 보낸 동시 스위치 기다림(S syncWait, T4-1b). 마감이 지나면 틱에서 취소 한 번, 풀리면 취소 없이 지움 */
   private readonly syncWaits = new Map<string, SyncWait>();
   private lures = new Map<number, FloorId>();
-  private rushes = new Map<number, { team: number; wait: number; left: number }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
+  private rushes = new Map<number, { team: number; wait: number; left: number; at?: PathPoint }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
+  private asked = new Set<number>();   // 현관에서 한 번 물은 조(T5-102): 무적은 처음 물을 때 한 번만
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
   /** 잡힘·풀려남 뒤의 roster·board 는 다음 틱들로 미뤄 한 틱에 방 전체 방송이 몰리지 않게 한다(틱 ≤5ms) */
@@ -316,6 +318,8 @@ export class Room {
     // 재접속 복구(T2-5a ③): 들고 있던 분필, 순위표, 잡혀 있으면 코코아
     if (p.chalk) this.send(sess, { t: 'loot', id: p.chalk, item: 'chalk' });
     if (this.phase !== 'lobby' && this.phase !== 'intro') this.send(sess, { t: 'board', teams: this.teamStatus() });
+    // 끊긴 사이에 판이 끝났다: 같은 판의 화면은 welcome 만으로 끝을 알지 못한다 → 결과를 다시 알린다(이미 본 화면은 무시한다)
+    if (this.phase === 'ended') { this.send(sess, { t: 'phase', phase: 'ended', endsAt: null }); this.send(sess, { t: 'end', teams: this.teamStatus() }); }
     if (p.state === 'caught' && p.caught) this.send(sess, this.caughtMsg(p, true));
     if (p.spare) this.send(sess, this.sparedMsg(p));
     this.rosterDue = true;   // 다른 사람들에게는 다음 틱에(30명이 한꺼번에 다시 붙어도 roster 는 틱당 한 번)
@@ -374,7 +378,7 @@ export class Room {
       case 'puzzleOpen': return this.onPuzzleOpen(p, m.id, now);
       case 'puzzleTry': return this.onPuzzleTry(p, m.id, m.answer, now);
       case 'syncPress': return this.onSyncPress(p, m.id, m.roomId, m.down, now);
-      case 'useExit': return this.onUseExit(p, now);
+      case 'useExit': return this.onUseExit(p, now, m.answer);
       default: return;   // greet(T3-20부터 무시)
     }
   }
@@ -582,12 +586,11 @@ export class Room {
     const q = this.puzzleAt(p, id, now, 'open');
     if (!q) return;
     const v = pickVariant(q, this.code, p.team);
-    const cr = getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
     const atPuzzle = this.inPuzzleRoom(p, q);
     const quiz = atPuzzle && q.kind === 'quiz' ? pickQuiz(q, QUIZ, this.code, p.team).map((x) => ({ q: x.q, choices: [...x.choices] })) : undefined;
     this.send(p.sess, {
       t: 'puzzle', id, prompt: q.prompt,
-      ...(v && cr && inRoom(p, cr) ? (v.card ? { card: v.card } : { clue: v.clue }) : {}),
+      ...(v && this.seesClue(p, q) ? (v.card ? { card: v.card } : { clue: v.clue }) : {}),
       ...this.hintOf(p.team, q, this.fails.get(`${p.team}|${id}`) ?? 0),
       ...(atPuzzle && q.kind === 'code' && v ? { len: v.answer.length } : {}),
       ...(atPuzzle && q.options ? { options: q.options } : {}),
@@ -600,8 +603,14 @@ export class Room {
   private onPuzzlePeek(p: Player, id: string): void {
     const q = PUZZLES.find((x) => x.id === id);
     const v = q && p.team >= 1 && (p.state === 'free' || p.state === 'caught') ? pickVariant(q, this.code, p.team) : undefined;
-    const cr = q && getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
-    if (p.sess && q && v && cr && inRoom(p, cr)) this.send(p.sess, { t: 'puzzle', id, prompt: '', ...(v.card ? { card: v.card } : q.roomId === '@start' ? { clue: v.clue } : {}), peek: true });
+    if (p.sess && q && v && this.seesClue(p, q)) this.send(p.sess, { t: 'puzzle', id, prompt: '', ...(v.card ? { card: v.card } : q.roomId === '@start' ? { clue: v.clue } : {}), peek: true });
+  }
+
+  /** 단서를 볼 수 있는 자리: 단서 방 안. 종이로 손에 든 단서(clueHeld, T5-102)는 그 종이를 얻은 뒤 어디서나 */
+  private seesClue(p: Player, q: PuzzleDef): boolean {
+    if (q.clueHeld) return holdsClue(q, this.prog(p.team));
+    const cr = getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
+    return !!cr && inRoom(p, cr);
   }
 
   /** 넣는 법 한 줄은 그 조가 RULES.HINT_AFTER_FAILS 번 틀린 뒤에만(T5-74) */
@@ -652,7 +661,7 @@ export class Room {
     const k = `${p.team}|${id}`, n = (this.fails.get(k) ?? 0) + 1;
     this.fails.set(k, n);
     this.send(p.sess, { t: 'puzzleResult', id, ok: false, ...this.hintOf(p.team, q, n) });
-    if (failNoise(n)) this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'puzzleFail', p.id);
+    if (q.loud || failNoise(n)) this.noise(this.worldKey(p), p.f, { x: p.x, z: p.z }, 'puzzleFail', p.id);
   }
 
   /** sync 퍼즐 스위치(ARCHITECTURE 7절): syncRoomIds 중 그 방 안에서 누름. 같은 조의 다른 학생이 다른 방 스위치를 SRV.SYNC_WINDOW_MS 안에 누르면 풀림.
@@ -681,6 +690,7 @@ export class Room {
     const had = keyCount(this.prog(team).keys);
     this.progress.set(team, applySolve(this.prog(team), q));
     if (had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN) this.startRush(p);
+    else if (q.visit) this.startVisit(p, q);
     this.addScore(team, puzzleScore(q));
     this.syncs.delete(`${team}|${q.id}`); this.syncWaits.delete(`${team}|${q.id}`);
     const reward = { ...(r.key ? { key: r.key } : {}), ...(r.item ? { item: r.item } : {}), ...(r.noteId ? { note: r.noteId } : {}), ...(q.lead ? { lead: q.lead } : {}) };
@@ -696,19 +706,27 @@ export class Room {
     this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: CHASER.RUSH_S });
     this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
   }
-  /** 이번 틱에 교무부장님이 달려갈 자리: 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
+  /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방 가운데로 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다 */
+  private startVisit(p: Player, q: PuzzleDef): void {
+    const wk = this.worldKey(p), c = this.chasers.get(wk), r = getRoom(LAYOUT, q.roomId);
+    if (!c || c.mode === 'DAY' || !r || this.rushes.has(wk)) return;
+    this.rushes.set(wk, { team: p.team, wait: CHASER.VISIT_WAIT_S, left: CHASER.VISIT_S, at: { floor: r.floor, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 } } });
+  }
+  /** 이번 틱에 교무부장님이 달려갈 자리(보러 가는 방이 있으면 그 방 한가운데): 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
   private rushAims(wk: number, players: readonly ChaserPlayer[], dt: number): PathPoint[] | undefined {
     const r = this.rushes.get(wk);
     if (!r) return undefined;
     if (r.wait > 0) { r.wait -= dt; return undefined; }
     r.left -= dt;
     if (r.left <= 0) { this.rushes.delete(wk); return undefined; }
+    if (r.at) return [r.at];
     return players.filter((q) => q.state === 'free' && !q.immune && this.players.get(q.id)?.team === r.team).map((q) => ({ floor: q.floor, pos: q.pos }));
   }
 
   /** 현관(GDD 4절 '승리', 최소형): 밤·free·현관 방 안, 조 열쇠 조각 RULES.KEYS_TO_WIN 개 이상, 조원 과반이 현관 방 안(모수 = 끊기지 않은 조원 — 잡힌 조원 포함,
-   *  셈 = 현관 방 안의 free·숨은 조원). 통과하면 escape */
-  private onUseExit(p: Player, now: number): void {
+   *  셈 = 현관 방 안의 free·숨은 조원). 통과하면 escape.
+   *  초승달의 흔적을 둘 이상 찾은 조(T5-102)는 먼저 S exitAsk 를 받고, answer 를 실어 다시 보내면 나간다. 묻는 동안 현관 안 조원은 잡히지 않는다 */
+  private onUseExit(p: Player, now: number, answer?: boolean): void {
     if (!p.sess) return;
     if (p.state !== 'free' || p.team < 1 || now < p.eatingUntil || !EXIT_ROOM || !inRoom(p, EXIT_ROOM)) return this.error(p.sess, 'notAllowed', '여기서는 할 수 없어요');
     let members = 0, inZone = 0;
@@ -719,6 +737,15 @@ export class Room {
     }
     const v = exitVerdict(this.prog(p.team), members, inZone);
     if (v !== 'ok') return this.error(p.sess, 'notAllowed', v === 'keys' ? '열쇠 조각이 모자라요' : v === 'majority' ? '조원이 절반 넘게 모여야 해요' : '이미 나갔어요');
+    if (canAnswer(this.prog(p.team).solved)) {
+      if (answer === undefined) {
+        const until = now + SRV.EXIT_ASK_MS;
+        if (!this.asked.has(p.team)) for (const q of this.players.values()) if (q.team === p.team && q.state !== 'asleep' && inRoom(q, EXIT_ROOM)) q.graceUntil = Math.max(q.graceUntil, until);
+        this.asked.add(p.team);
+        return this.toTeam(p.team, { t: 'exitAsk', until });
+      }
+      if (answer) this.progress.set(p.team, { ...this.prog(p.team), answered: true });
+    }
     this.escape(p.team, now);
   }
 
@@ -1001,7 +1028,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.calls.clear(); this.hides.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.asked.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -1438,7 +1465,7 @@ export class Room {
     return {
       team, keys: [...g.keys], solved: [...g.solved], score: this.scores[team - 1] ?? 0, escapedRank: g.escapedRank,
       broadcastsLeft: Math.max(0, RULES.BROADCASTS_PER_TEAM - (this.broadcastUsed.get(team) ?? 0)),
-      items: [...g.items], notes: [...g.notes],
+      items: [...g.items], notes: [...g.notes], ...(g.answered ? { answered: true as const } : {}),
     };
   }
   /** 조 진행(없으면 빈 진행을 만들어 둔다) */

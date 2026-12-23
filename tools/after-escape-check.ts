@@ -115,7 +115,7 @@ const send = (t: Tab, m: object) => t.page.evaluate((x) => (window as unknown as
 
 let code = '';
 /** the order that satisfies `requires` and gives keys A, B, C for the team (puzzles.json) */
-const PLAN = ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox', 'p-1f-indicator'];
+const PLAN = ['p-5f-locker', 'p-4f-piano', 'p-4f-hall', 'p-3f-switch', 'p-2f-keybox', 'p-2f-tray', 'p-1f-indicator'];
 async function escapeTeam(t: Tab, doExit: boolean): Promise<boolean> {
   for (const pid of PLAN) {
     const p = PUZZLES.find(q => q.id === pid)!;

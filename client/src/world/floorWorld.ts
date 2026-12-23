@@ -152,7 +152,9 @@ export class FloorWorld {
   /** 푼 퍼즐의 단서 빛(LampSpot.puzzle)을 끈다. 풀리지 않은 것은 다시 켠다(T5-46) */
   setPuzzlesSolved(ids: readonly string[]): void {
     for (const s of this.build.ctx.lampSpots) if (s.puzzle) { s.hidden = ids.includes(s.puzzle); if (s.glow) s.glow.visible = !s.hidden; }
+    this.build.ctx.stage?.open(ids.includes('p-4f-hall'));
   }
+  setStage(lights: readonly string[]): void { this.build.ctx.stage?.lights(lights); }
   setClueCard(id: string, card: ClueCard | null): void { this.build.ctx.clueBoards.get(id)?.set(card); }
 
   roomAt(x: number, z: number): RoomInfo {
@@ -266,6 +268,7 @@ export class FloorWorld {
       if (inner) { const near = d < VIS.hiDetail; c.hi.visible = near; c.lo.visible = !near; }
     }
     this.visibleChunks = vis;
+    this.build.ctx.stage?.update(dt);
     // 반층 방 안쪽: 계단실 뒤쪽·방 안에 있을 때만
     let inMezz = false;
     for (const m of this.build.mezz) {

@@ -132,6 +132,9 @@ function wcStallZ(r: Rect, i: number): number {
 /** 도서관 서가 줄(world/special.ts buildLibrary): 서가 끝에서 이만큼 들어간 통로 안(양옆 서가가 길게 보이게) */
 const LIBRARY_AISLE_DEPTH = 2.3;
 
+/** 숨을 수 있는 식탁 [줄(문 쪽부터), 칸(서쪽부터)] */
+const CAFE_HIDE = [[1, 2], [3, 0], [3, 2]] as const;
+
 function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideCapacity']): HideSpot[] {
   const { x0, x1, z0, z1 } = room.rect;
   const w = x1 - x0;
@@ -144,6 +147,8 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
     case 'lab': pts.push({ x: x0 + w / 3, z: mid }, { x: x0 + (2 * w) / 3, z: mid }); break;              // 실험대 밑 2
     case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: deep(LIBRARY_AISLE_DEPTH) }); break;   // 서가 사이 3(문 쪽이 트인 통로, 안쪽 깊이)
     case 'hall': pts.push({ x: x0 + HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }); break;                   // 무대 옆 커튼 1(정원 4, Q-8). 무대는 북쪽 끝
+    // 식탁 밑 3(T5-102): 식탁 5줄 × 4 중 셋(world/mezz.ts buildCafeteria 와 같은 식). 넓게 트인 방이라 숨을 곳이 없었다
+    case 'cafeteria': for (const [r, c] of CAFE_HIDE) pts.push({ x: x0 + 0.09 + 3.3 + c * 7.0, z: z1 - 0.09 - 3.8 - r * 2.7 }); break;
     default: break;
   }
   const capacity = caps?.[room.type] ?? HIDE_CAPACITY_DEFAULT;

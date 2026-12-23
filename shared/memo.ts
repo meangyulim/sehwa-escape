@@ -12,6 +12,7 @@ export interface MemoStep {
   // T4-2-1: 클라가 '어느 방에서 이 퍼즐을 여는가'를 알도록 정답 없는 자리 정보를 같이 싣는다(정답·단서·보기는 puzzle 메시지로만).
   kind?: PuzzleKind; title?: string; clueName?: string; room?: string; clueRoom?: string; syncRooms?: [string, string]; requires?: string[];
   tip?: string;   // 앞 쪽지 끝의 '다음 힌트'(T5-95, PuzzleDef.tip)
+  held?: string;  // 단서 종이를 주는 퍼즐 id(T5-102, PuzzleDef.clueHeld): 그것을 풀었으면 단서 그림을 어디서나 물어볼 수 있다
 }
 
 /** puzzles.json puzzles → 메모 뼈대. goal·memoLine 이 없는 퍼즐은 뺀다 */
@@ -30,6 +31,7 @@ export function memoSkeleton(puzzles: readonly PuzzleDef[]): MemoStep[] {
     if (p.syncRoomIds) s.syncRooms = [...p.syncRoomIds];
     if (p.requires?.length) s.requires = [...p.requires];
     if (p.tip) s.tip = p.tip;
+    if (p.clueHeld) s.held = p.clueHeld;
     out.push(s);
   }
   return out;

@@ -56,7 +56,7 @@ export function parseC2S(raw: unknown): C2S | null {
       return isInt(m.target) && typeof m.hold === 'boolean' ? { t: 'rescue', target: m.target, hold: m.hold } : null;
     case 'standUp': return { t: 'standUp' };
     case 'broadcast': return isFloor(m.floor) ? { t: 'broadcast', floor: m.floor } : null;
-    case 'useExit': return { t: 'useExit' };
+    case 'useExit': return { t: 'useExit', ...(typeof m.answer === 'boolean' ? { answer: m.answer } : {}) };
     case 'interact':
       return isStr(m.id, 64) && ACTIONS.includes(m.action as ObjAction) ? { t: 'interact', id: m.id, action: m.action as ObjAction } : null;
     case 'throw':

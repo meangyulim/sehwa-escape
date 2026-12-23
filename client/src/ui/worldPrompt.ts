@@ -85,7 +85,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
         slot.w = slot.e.offsetWidth; slot.h = slot.e.offsetHeight;
       }
       const x = inView ? (v.x * .5 + .5) * innerWidth - slot.w / 2 : right ? innerWidth - slot.w - 14 : 14;
-      const y = inView ? (-Math.min(.5, Math.max(-.35, v.y)) * .5 + .5) * innerHeight - slot.h - 6 : innerHeight * .3 + edge[right ? 'r' : 'l']++ * (slot.h + 8);
+      const y = inView ? (-Math.min(.5, Math.max(-.35, v.y)) * .5 + .5) * innerHeight - slot.h - 6 : innerHeight * (right ? .3 : .36) + edge[right ? 'r' : 'l']++ * (slot.h + 8);
       slot.e.style.transform = `translate(${Math.round(Math.min(innerWidth - slot.w - 10, Math.max(10, x)))}px,${Math.round(y)}px)`;
     });
   }

@@ -18,7 +18,7 @@ import { HideOpenFx, SpotDoors } from '../chaser/hideOpen';
 import { chaseStartDue } from './chaseLine';
 import { hideProfile } from '../player/hideView';
 import { surfaceAt } from '../audio/surface';
-import { broadcastChime, caughtOffice, danger, dangerOver, escaped, leaveOffice, nightClock, nightOpen, results } from '../audio/scenes';
+import { broadcastChime, caughtOffice, danger, dangerOver, escaped, hallSong, leaveOffice, nightClock, nightOpen, results } from '../audio/scenes';
 import type { PlayerController } from '../player';
 import { FEEL } from '../player/tuning';
 import { pickRescueTarget } from './rescue';
@@ -31,6 +31,9 @@ import { ChalkFlights } from './chalkFlight';
 import * as THREE from 'three';
 import { createNightStyle } from './styleUi';
 import { createPuzzle } from './puzzle';
+import { createExitAsk } from './exitAsk';
+import { paperCount } from './notebook';
+import { EXIT_ROOM } from './specialRooms';
 import { edgeGlowOf, setEdgeGlow } from './paperSheet';
 import type { InputState } from '../player';
 import type { TouchControls } from './touchControls';
@@ -212,7 +215,7 @@ export function createNight(c: NightCtx) {
   net.on('board', m => setKeys(m.teams.find(t => t.team === team())?.keys.length ?? 0));
 
   // T4-2a: 할 일 메모 = 띠 + 줄 노트. welcome.memo(뼈대) + 내 조 TeamStatus 로만 그린다(서버 판정 없음)
-  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onNotes: () => puzzle.showNotes() });
+  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onNotes: fresh => puzzle.showNotes(fresh), found: paperCount });
   memo.load(welcome.memo);
   // T4-7: mirror (re-apply tint / earring in a restroom), wipe (the tissue after being caught), and the memo's star line
   const mineStyle = () => c.players().find(p => p.id === me)?.style ?? 0;
@@ -223,14 +226,26 @@ export function createNight(c: NightCtx) {
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
+    mates: () => c.players().filter(p => p.team === team() && team() > 0).map(p => p.name), stage: lights => c.world.setStage(lights),
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
     pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
     onOpen: () => { if (hintStep < 2) hintStep = 2; },
   });
   puzzle.load(welcome.memo);
+  // T5-102: 현관에서 부르는 목소리에 대답하기
+  const exitAsk = createExitAsk({ root: c.root, net, audio: c.audio, signal: net.signal, now: serverNow, here: () => !caught && world.roomAt(player.pos.x, player.pos.z).id === EXIT_ROOM,
+    keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => puzzle.close() });
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다
   for (let k = (welcome.teams || RULES.MAX_TEAMS) + 1; k <= RULES.MAX_TEAMS; k++) c.world.setLockerSolved(startRoomOf(k), true);
   let hadFlash: boolean | null = null;
+  // 강당(T5-102): 조명 퍼즐을 푼 뒤 교무부장님이 보러 오면 하는 말 둘(한 번씩). 커튼 뒤에서도 들린다
+  const HALL = 'p-4f-hall', HALL_ROOM = 'm45-hall', HALL_HEAR = 18;
+  const inHall = () => world.roomAt(player.pos.x, player.pos.z).id === HALL_ROOM;
+  /** 불을 켠 뒤 교무부장님이 들어올 때까지 숨을 커튼을 가리킨다: 어두운 강당에서 '커튼 뒤로 숨자'가 어디인지 */
+  const CURTAIN = getFloor(layout, '4F').hideSpots.find(s => s.roomId === HALL_ROOM);
+  let hideCueEnd = -1;
+  const hideCue = () => (CURTAIN && clock < hideCueEnd && hallSaid === 0 && !player.hiddenIn && inHall() ? [{ text: lines.place.hideHere, at: { x: CURTAIN.pos.x, z: CURTAIN.pos.z, h: 1.7 }, n: 0, now: true, done: false }] : []);
+  let hallSolved: boolean | null = null, hallSaid = 0, hallAt = 0, cafeAt = -99, cocoaSayAt = 0;
   type Status = Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0];
   /** the last status of every team seen, and the team whose status is on screen */
   const lastStatus = new Map<number, Status>();
@@ -241,6 +256,8 @@ export function createNight(c: NightCtx) {
     if (st.team !== team()) return;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
     lockerDone = st.solved.includes('p-5f-locker');
+    if (hallSolved === false && st.solved.includes(HALL) && active && inHall()) { hallSong(puzzle.tune()); hideCueEnd = clock + 45; }      // 그날 못 한 곡(T5-102): 강당에 있는 조원에게
+    hallSolved = st.solved.includes(HALL);
     c.world.setPuzzlesSolved(st.solved);        // T5-46: 푼 퍼즐의 단서 빛을 끈다(재접속도 teamStatus 가 다시 와서 같다)
     if (team()) c.world.setLockerSolved(startRoomOf(team()), st.solved.includes('p-5f-locker'));
     // 손전등 = 조 공동 보상(TeamStatus.items). items 가 없으면 옛 서버라 그대로 켜 둔다
@@ -428,9 +445,9 @@ export function createNight(c: NightCtx) {
   net.on('puzzleResult', m => { if (m.ok) c.audio.sample(m.reward?.key ? 'key' : 'solve', undefined, { delay: .45 }); });
   net.on('teamStatus', ({ status }) => {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
-    escapedHeard = true; escaped();
+    escapedHeard = true; exitAsk.close(); c.worldPrompt.hide(); escaped();
   });
-  net.on('end', () => { ended = true; held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { if (ended) return; ended = true; c.worldPrompt.hide(); puzzle.close(); exitAsk.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (throwSentAt && performance.now() - throwSentAt < 1500) { throwSentAt = 0; held = true; player.hasChalk = true; }     // 던질 수 없었다: 서버는 아직 들고 있다
     if (!active) return;
@@ -529,6 +546,16 @@ export function createNight(c: NightCtx) {
     if (!ci || ci.mode === CHASER_STATE.DAY) { prevMode = ci?.mode ?? -1; return; }
     const d = Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z);
     const near = d <= CHASER.SIGHT;
+    // 장소에 맞는 말(T5-102): 처음엔 무섭고, 알고 나면 다르게 들린다. 쫓는 중에는 하지 않는다
+    if (ci.mode !== CHASER_STATE.CHASE && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+      const room = world.roomAt(player.pos.x, player.pos.z);
+      if (hallSolved && hallSaid < 2 && room.id === HALL_ROOM && d <= HALL_HEAR && world.roomAt(ci.x, ci.z).id === HALL_ROOM && clock >= hallAt) {
+        speak(hallSaid === 0 ? lines.place.song : lines.place.curtain);
+        hallSaid++; hallAt = clock + 5.5; humAt = Math.max(humAt, clock + 14); prevMode = ci.mode;
+        return;
+      }
+      if (room.type === 'cafeteria' && near && world.roomAt(ci.x, ci.z).id === room.id && clock - cafeAt > 45) { cafeAt = clock; humAt = Math.max(humAt, clock + 10); prevMode = ci.mode; speak(lines.place.cafe); return; }
+    }
     if (chaseStartDue(prevMode, ci.mode, prevTarget, ci.target)) say('chaseStart', near);
     prevTarget = ci.target;
     if (ci.mode !== prevMode) {
@@ -609,6 +636,8 @@ export function createNight(c: NightCtx) {
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.setSolo(!c.players().some(p => p.id !== me && !!p.team && p.team === team())); cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
+        if (cocoa.isShown && !cocoaSayAt) cocoaSayAt = clock + 5;                       // 코코아를 건네며 한마디(T5-102)
+        if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; speak(lines.place.cocoa); }
         cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
@@ -622,7 +651,7 @@ export function createNight(c: NightCtx) {
         rescue.classList.remove('on');
         return;
       }
-      player.frozen = false; player.seated = false;
+      player.frozen = exitAsk.open; player.seated = false; cocoaSayAt = 0;
       if (c.input.takeThrow()) throwChalk();
       if (c.input.takeFlash()) toggleFlash();
       flights.update(dt, player.floorId);
@@ -641,9 +670,9 @@ export function createNight(c: NightCtx) {
       c.hint.style.opacity = claim ? '0' : '';     // T5-55: at the puzzle prop the bottom note would cover it
       c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
-        guides: puzzle.guide(),
+        guides: [...puzzle.guide(), ...hideCue()],
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
-        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open'),
+        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open') || exitAsk.open || ended || escapedHeard,
       });
       c.touch.sync(player.stamina, player.crouching, c.audio.volume, !!player.hiddenIn);
       c.touch.setThrow(throwState());

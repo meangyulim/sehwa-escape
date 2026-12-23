@@ -4,7 +4,7 @@ import type { PuzzleDef } from '@sehwa/shared/types';
 import type { QuizItem } from '@sehwa/shared/types';
 import { PUZZLES, QUIZ, START_ROOMS } from './data';
 import {
-  applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, judgeCode, judgeQuiz, judgeSequence, keyCount, openVerdict, pickQuiz, pickVariant,
+  applySolve, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, judgeCode, judgeQuiz, judgeSequence, holdsClue, keyCount, openVerdict, pickQuiz, pickVariant,
   puzzleRoomId, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits,
 } from './puzzles';
 import { startClue } from './variant';
@@ -41,11 +41,12 @@ describe('puzzles (T4-1a)', () => {
     const g = freshProg();
     expect(openVerdict(LOCKER, g)).toBe('ok');
     expect(openVerdict(byId('p-4f-piano'), g)).toBe('locked');
-    expect(openVerdict(byId('p-1f-indicator'), g)).toBe('ok');
+    expect(openVerdict(byId('p-1f-indicator'), g)).toBe('locked');
+    expect(openVerdict(byId('p-1f-indicator'), { ...g, solved: ['p-2f-tray'] })).toBe('ok');
     expect(openVerdict(byId('p-b1-circuit'), g)).toBe('ok');
     expect(openVerdict(byId('p-3f-switch'), { ...g, solved: [LOCKER.id] })).toBe('ok');
     expect(openVerdict(byId('p-2f-keybox'), g)).toBe('locked');
-    expect(openVerdict(byId('p-2f-keybox'), { ...g, solved: ['p-2f-pc'] })).toBe('ok');
+    expect(openVerdict(byId('p-2f-keybox'), { ...g, solved: ['p-3f-switch'] })).toBe('ok');
     expect(openVerdict(LOCKER, applySolve(g, LOCKER))).toBe('solved');
   });
 
@@ -60,7 +61,15 @@ describe('puzzles (T4-1a)', () => {
 
   it('score = SCORE.PUZZLE + reward.score', () => {
     expect(puzzleScore(LOCKER)).toBe(SCORE.PUZZLE + 50);
-    expect(puzzleScore(byId('p-4f-piano'))).toBe(SCORE.PUZZLE);
+    expect(puzzleScore(byId('p-4f-hall'))).toBe(SCORE.PUZZLE);
+  });
+
+  it('a held clue paper (T5-102) is in hand once the puzzle that gives it is solved', () => {
+    const g = freshProg();
+    expect(holdsClue(byId('p-4f-hall'), g)).toBe(false);
+    expect(holdsClue(byId('p-4f-hall'), { ...g, solved: ['p-4f-piano'] })).toBe(true);
+    expect(holdsClue(byId('p-4f-piano'), { ...g, solved: ['p-5f-locker'] })).toBe(false);      // 벽에 붙은 단서는 그 방에서만
+    for (const p of PUZZLES) if (p.clueHeld) expect(p.requires, p.id).toContain(p.clueHeld);
   });
 
   it('fail noise every QUIZ_FAILS_TO_NOISE-th wrong try', () => {

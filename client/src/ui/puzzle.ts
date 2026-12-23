@@ -12,8 +12,8 @@ import { DEVICES, wallSwitch, type Device } from './devices';
 import type { PuzzleSpot } from '../world/types';
 import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
-import { checkMark } from './check';
-import notes from '../../../data/notes.json';
+import story from '../../../data/story.json';
+import { keyArt, lostbox, noteText, pager, pagesOf, renderBook, type BookCtx, type Tab } from './notebook';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
 import { createPaperSheet, type PaperSheet } from './paperSheet';
@@ -21,7 +21,7 @@ import { layout, type Message, type RoundNet } from './session';
 import './puzzle.css';
 
 const L = lines.ui.puzzle, LC = lines.ui.clue;
-const NOTES = notes as Record<string, { title: string; text: string }>;
+const WORDS = story.keyWords as Record<string, string>;
 const CODE_MAX = 8;
 const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
 type Special = 'exit' | 'broadcast';
@@ -54,6 +54,10 @@ export interface PuzzleOpts {
   net: RoundNet;
   audio: GameAudio;
   team: () => number;
+  /** 우리 조 별명들(괴담 노트의 오늘 밤 명단, T5-102) */
+  mates?: () => readonly string[];
+  /** 강당 조명을 켜고 끈 그대로 무대에(T5-102) */
+  stage?: (lights: readonly string[]) => void;
   /** 지금 서 있는 방 id(world.roomAt) */
   roomId: () => string;
   /** 내 위치 · 퍼즐 소품 앞 자리(world.puzzleSpot, T4-2-2): 자리가 등록된 소품은 그 앞(r m 안)에서만 열린다 */
@@ -94,6 +98,7 @@ export function createPuzzle(o: PuzzleOpts) {
   const mems = new Map<string, { s?: unknown }>();
   /** 펴 있는 장치(T5-79): 틀려도 다시 그리지 않고 그 자리에서 덜컥거린다 */
   let dev: { id: string; d: Device; note: HTMLElement } | null = null;
+  let over = false;           // 판이 끝났다: 늦게 펴질 종이(강당의 편지)를 엔딩 위에 펴지 않는다
   let opening = false;        // 맞아서 열리는 동안(보상 종이를 펴기 전)
   const draft = (id: string): Draft => { let d = drafts.get(id); if (!d) { d = { code: '', seq: [], picks: [], page: 0 }; drafts.set(id, d); } return d; };
   let cur: { step: MemoStep; msg: Message<'puzzle'>; force?: boolean; atPuzzle?: boolean; locked?: boolean } | null = null;
@@ -117,7 +122,7 @@ export function createPuzzle(o: PuzzleOpts) {
 
   const sheet: PaperSheet = createPaperSheet(root, {
     className: 'puzzle-sheet', label: '', signal: o.signal,
-    onChange: open => { root.classList.toggle('puzzle-open', open); if (open) { o.audio.sample('paper', undefined, { db: -8 }); o.onOpen?.(); } else { clearInterval(ticker); ticker = 0; } },
+    onChange: open => { if (!open) sheet.el.classList.remove('more'); root.classList.toggle('puzzle-open', open); if (open) { o.audio.sample('paper', undefined, { db: -8 }); o.onOpen?.(); } else { clearInterval(ticker); ticker = 0; } },
   });
   const noteSheet: PaperSheet = createPaperSheet(root, {
     className: 'note-sheet', label: '', signal: o.signal,
@@ -159,6 +164,7 @@ export function createPuzzle(o: PuzzleOpts) {
       if (inPuzzle && ps) offer(ps, { step: s, atPuzzle: true, strong: true, ...(locked ? { locked: true } : {}) });
       else if (inPuzzle && !locked) loose ??= { step: s, atPuzzle: true, strong: false };
       if (locked || r.clue !== here) continue;
+      if (s.held) continue;      // 단서 종이는 손에 있다(T5-102): 방에 단서 소품이 없다
       const cs = o.spot(`${s.id}|${here}|clue`);
       if (cs) offer(cs, { step: s, atPuzzle: false, strong: true });
       else if (!inPuzzle) loose ??= { step: s, atPuzzle: false, strong: false };   // T5-19: 같은 방인데 단서 소품 자리가 없으면(시작 교실 칠판은 그 자체로 읽힌다) 손 버튼 없음
@@ -178,9 +184,16 @@ export function createPuzzle(o: PuzzleOpts) {
     if (here !== peekRoom) { peekRoom = here; peekLeft = PEEK_TRIES; peekAt = now; }
     if (now < peekAt) return;
     peekAt = now + (--peekLeft > 0 ? PEEK_MS : PEEK_SLOW_MS);
-    for (const s of skel) if ((s.kind === 'code' || s.kind === 'sequence') && !asked.has(s.id) && stepRooms(s, t).clue === here) net.send({ t: 'puzzleOpen', id: s.id, peek: true });
+    for (const s of skel) if ((s.kind === 'code' || s.kind === 'sequence') && !asked.has(s.id) && (s.held ? solved.has(s.held) : stepRooms(s, t).clue === here)) net.send({ t: 'puzzleOpen', id: s.id, peek: true });
   }
-  function gotCard(id: string, card: ClueCard | undefined) { if (card && !cards.has(id)) { cards.set(id, card); o.onCard?.(id, card); } }
+  function gotCard(id: string, card: ClueCard | undefined) { if (card && !cards.has(id)) { cards.set(id, card); o.onCard?.(id, card); if (skel.find(s => s.id === id)?.held) refresh?.(); } }
+  /** 펴 둔 증거 종이를 다시 그린다(손에 든 단서 그림이 늦게 왔을 때) */
+  let refresh: (() => void) | null = null;
+  const book: BookCtx = {
+    mates: () => o.mates?.() ?? [],
+    held: from => { const s = skel.find(q => q.held === from); return s && cards.get(s.id); },
+    tip: noteId => { const from = skel.find(s => s.note === noteId); return from ? nextTip(from.id) : null; },
+  };
 
   /** 현관(조가 아직 안 나감)·방송실 안이면 그 특수 손 버튼(방 안 어디서나 — 가리키는 사물이 없을 때만) */
   function specialHere(): Special | null {
@@ -232,10 +245,16 @@ export function createPuzzle(o: PuzzleOpts) {
   /** 장치 화면(devices.ts): 제목·할 일 한 줄 + 장치 + 도움말 줄 */
   function renderDevice(body: HTMLElement, step: MemoStep, msg: Message<'puzzle'>, make: (typeof DEVICES)[string] | undefined) {
     const id = step.id, mem = mems.get(id) ?? {}; mems.set(id, mem);
-    const d = make ? make({ audio: o.audio, mem, options: msg.options ?? [], submit: a => submit(id, a) }) : wall(step);
+    const d = make ? make({ audio: o.audio, mem, options: msg.options ?? [], submit: a => submit(id, a), ...(o.stage ? { stage: o.stage } : {}) }) : wall(step);
     dev = { id, d, note: h('div', 'pz-notes') };
     body.classList.add('single', 'device');
-    body.append(h('h3', undefined, step.title ?? ''), h('p', 'pz-prompt', msg.prompt), d.el, dev.note);
+    const title = h('h3', undefined, step.title ?? ''), held = step.held ? cards.get(id) : undefined;
+    body.append(title, h('p', 'pz-prompt', msg.prompt), d.el, dev.note);
+    if (held) {      // 손에 든 단서 종이(공연 순서표·실험 노트): 장치와 번갈아 본다
+      const name = step.clueName ?? '', fig = clueFigure(held.kind, held, clueAlt(held)), say = (on: boolean) => fill(on ? story.cover.clueHide : story.cover.clueSee, { w: name });
+      const b = button('small pz-held', say(false), () => { fig.hidden = !fig.hidden; d.el.hidden = !fig.hidden; b.textContent = say(!fig.hidden); });
+      fig.hidden = true; title.append(b); body.insertBefore(fig, d.el);
+    }
     note(); if (!make) paintSync();
   }
   /** 장치 아래 한 줄: 틀렸을 때 한마디, 세 번 틀린 뒤의 넣는 법 */
@@ -342,6 +361,7 @@ export function createPuzzle(o: PuzzleOpts) {
     if (k === 'exit') {
       const n = status?.keys.length ?? 0;
       const ready = n >= RULES.KEYS_TO_WIN;
+      if (n) text.append(keyArt(status?.keys ?? []));
       text.append(h('p', 'pz-prompt', ready ? SP.exit.ready : fill(SP.exit.need, { n, max: RULES.KEYS_TO_WIN })));
       if (ready) input.append(button('wide', SP.exit.open, () => { feedback = ''; specialSentAt = performance.now(); net.send({ t: 'useExit' }); }));
     } else {
@@ -358,24 +378,20 @@ export function createPuzzle(o: PuzzleOpts) {
     if (!input.childElementCount) { input.hidden = true; body.classList.add('single'); }
   }
 
+  /** 보상 종이(T5-102): 얻은 것 한 줄 + 증거 → 그림일기 → 체크리스트를 한 장씩. 어느 장에서 덮어도 다음 갈 곳(lead)은 읽힌다 */
   function renderReward(body: HTMLElement, step: MemoStep) {
     const r = reward ?? {};
-    const text = h('div', 'pz-text');
-    text.append(h('h3', undefined, step.title ?? ''), h('p', 'pz-solved', L.solved));
-    const list = h('ul', 'pz-reward');
-    if (r.key) list.append(h('li', undefined, fill(L.keyGot, { k: r.key === 'BONUS' ? '★' : r.key })));
-    if (r.item) list.append(h('li', undefined, (L.item as Record<string, string>)[r.item] ?? ''));
-    if (r.note) {
-      const li = h('li', undefined, L.noteGot + ' ');
-      li.append(button('small', L.readNote, () => { sheet.close(); showNote(r.note); }));
-      list.append(li);
-    }
-    text.append(list);
-    if (r.lead) text.append(h('p', 'pz-lead', r.lead));
-    const tip = nextTip(step.id);
-    if (tip) text.append(tip);
-    body.append(text);
-    body.classList.add('single');
+    body.className = 'pz-body single'; sheet.el.dataset.look = 'story';
+    const gain = h('p', 'nb-gain');
+    gain.append(h('b', undefined, L.solved));
+    if (r.key) gain.append(keyArt([...new Set([...(status?.keys ?? []), r.key])]), fill(story.cover.keyGot, { w: WORDS[r.key] ?? '' }));
+    const item = r.item ? (L.item as Record<string, string>)[r.item] : '';
+    if (item) gain.append(item);
+    const pages = pagesOf(step.id, r.note);
+    body.append(gain);
+    const foot: HTMLElement[] = r.lead ? [h('p', 'pz-lead', r.lead)] : [];
+    if (!r.note && !r.lead) { const tip = nextTip(step.id); if (tip) foot.push(tip); }
+    if (pages.length) { const p = pager(pages, book, 0, foot); refresh = p.refresh; body.append(p.el); } else body.append(...foot);
   }
 
   /** 보상 종이·쪽지 끝의 '다음 힌트'(T5-95): 그 퍼즐을 푼 때 우리 조가 다음에 갈 곳에서 무엇을 보면 되는지. 이미 끝냈으면 ✓ */
@@ -389,42 +405,15 @@ export function createPuzzle(o: PuzzleOpts) {
     return box;
   }
 
-  /** 쪽지 본문: ☑/□ 로 시작하는 줄은 메모·엔딩 체크리스트와 같은 상자 + .chk 로 그린다 */
-  function noteText(text: string): HTMLElement {
-    const p = h('div', 'nt-text');
-    for (const ln of text.split('\n')) {
-      const m = /^([☑☐□])\s*(.*)$/.exec(ln);
-      if (!m) { p.append(h('p', 'nt-line', ln)); continue; }
-      const row = h('p', 'nt-line nt-check');
-      const box = h('span', 'mr-box');
-      if (m[1] === '☑') box.append(checkMark(false));
-      row.append(box, h('span', undefined, m[2]));
-      p.append(row);
-    }
-    return p;
-  }
-
-  // ---------- 쪽지 뷰어 ----------
-  function showNote(pick?: string, lost = false) {
-    const ids = lost ? ['lostbox'] : teamNotes.filter(id => NOTES[id]);
-    const body = h('div', 'nt-body');
-    const all = Object.keys(NOTES).filter(k => k !== 'lostbox').length;
-    noteSheet.el.setAttribute('aria-label', fill(lines.ui.memo.notes, { n: ids.length, max: all }));
+  // ---------- 괴담 노트 ----------
+  /** 노트를 편다(T5-102): 그날 밤 · 증거 · 괴담 · 체크리스트. fresh = 방금 찾은 증거부터. lost = 대기석의 분실물 상자 한 장만 */
+  function showBook(first: Tab = 'night', fresh = false, lost = false) {
+    const body = h('div');
+    noteSheet.el.setAttribute('aria-label', story.cover.title);
+    noteSheet.el.classList.toggle('book', !lost);
     noteSheet.el.replaceChildren(body);
-    if (!ids.length) { body.append(h('p', 'nt-empty', L.notesEmpty)); body.classList.add('single'); noteSheet.open(); return; }
-    let at = Math.max(0, pick ? ids.indexOf(pick) : ids.length - 1);
-    const list = h('div', 'nt-list');
-    const page = h('div', 'nt-page');
-    const paint = () => {
-      list.replaceChildren(...ids.map((id, i) => button(i === at ? 'note on' : 'note', String(i + 1), () => { at = i; paint(); })));
-      const n = NOTES[ids[at]!]!;
-      page.replaceChildren(h('h3', undefined, n.title), noteText(n.text));
-      const from = skel.find(s => s.note === ids[at]), tip = from && nextTip(from.id);
-      if (tip) page.append(tip);
-    };
-    if (ids.length > 1) body.append(list); else body.classList.add('single');
-    body.append(page);
-    paint();
+    if (lost) body.append(lostbox());
+    else renderBook(body, { solved: status?.solved ?? [], notes: teamNotes, answered: !!status?.answered }, book, first, fresh);
     sheet.close();
     noteSheet.open();
   }
@@ -452,9 +441,10 @@ export function createPuzzle(o: PuzzleOpts) {
       cur = { step, msg: { t: 'puzzle', id: m.id, prompt: '' } };
     }
     if (m.ok) {
-      const show = () => { opening = false; if (!cur || cur.step.id !== m.id) return; special = null; view = 'reward'; reward = m.reward; wait = null; pressed.clear(); dev = null; render(); noteSheet.close(); sheet.open(); };
+      const show = () => { opening = false; if (over || o.signal.aborted || status?.escapedRank != null || !cur || cur.step.id !== m.id) return; special = null; view = 'reward'; reward = m.reward; wait = null; pressed.clear(); dev = null; render(); noteSheet.close(); sheet.open(); };
       if (dev?.id !== m.id || !sheet.isOpen || !dev.d.el.isConnected) return show();
       opening = true; feedback = ''; note();
+      if (dev.d.stepBack) sheet.close();     // 무대가 바뀌는 것을 보게 종이를 먼저 내린다(강당, T5-102)
       setTimeout(show, dev.d.open());       // 장치가 열리는 모습을 보고 나서 보상 종이
       return;
     }
@@ -473,6 +463,7 @@ export function createPuzzle(o: PuzzleOpts) {
     paintSync(); if (sheet.isOpen) render();
   };
   (net as unknown as { on(t: string, h: (m: SyncWait) => void): () => void }).on('syncWait', onSync);
+  net.on('end', () => { over = true; });
   // 현관 문·마이크를 누른 직후의 거절(열쇠·과반·쿨다운)은 그 종이에도 적는다(화면 위 알림은 night.ts 가 띄운다)
   net.on('error', m => { if (special && sheet.isOpen && performance.now() - specialSentAt < 2500) { feedback = m.msg ?? ''; render(); } });
   o.signal.addEventListener('abort', () => { clearInterval(ticker); sheet.dispose(); noteSheet.dispose(); root.classList.remove('puzzle-open'); }, { once: true });
@@ -483,6 +474,7 @@ export function createPuzzle(o: PuzzleOpts) {
     /** 내 조 상태(teamStatus·board) */
     setStatus(s: TeamStatus) {
       if (s.team !== o.team()) return;
+      if (s.solved.length !== solved.size) { peekAt = 0; peekLeft = PEEK_TRIES; }      // 방금 손에 들어온 단서 종이의 그림을 바로 묻는다(T5-102)
       solved = new Set(s.solved); teamNotes = s.notes ?? []; status = s;
       if (cur && view === 'puzzle' && !opening && !special && solved.has(cur.step.id) && sheet.isOpen) sheet.close();   // 다른 조원이 먼저 풀었다
       if (special && sheet.isOpen) { if (s.escapedRank !== null) sheet.close(); else render(); }
@@ -501,6 +493,8 @@ export function createPuzzle(o: PuzzleOpts) {
       const k = specialHere();
       return k && claims(p, hidden, false) ? o.spot(`${k}|${o.roomId()}`)?.at ?? null : null;
     },
+    /** 우리 조가 음악실에서 친 네 음(강당의 곡이 이것으로 시작한다). 이 기기가 모르면 빈 배열 */
+    tune(): readonly string[] { const c = cards.get('p-4f-piano'); return c?.kind === 'staff' ? c.notes : []; },
     /** 매 프레임: 새로 들어선 방의 단서 그림 물어보기 */
     update: peek,
     /** 다른 길로 알게 된 단서 그림(잡힌 학생의 대기석 달력) */
@@ -512,7 +506,7 @@ export function createPuzzle(o: PuzzleOpts) {
       for (const s of skel) {
         if (!s.kind || s.line === 'extra' || solved.has(s.id) || s.requires?.some(q => !solved.has(q))) continue;
         const r = stepRooms(s, t);
-        const cs = r.clue === here ? o.spot(`${s.id}|${here}|clue`) : null;
+        const cs = r.clue === here && !s.held ? o.spot(`${s.id}|${here}|clue`) : null;
         const ps = !r.puzzle.includes(here) ? null : s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);
         const seen = read.has(s.id), two = !!cs && !!ps;
         if (cs) out.push({ text: s.clueName ?? s.title ?? '', at: cs.at, n: two ? 1 : 0, now: !seen, done: seen });
@@ -549,14 +543,16 @@ export function createPuzzle(o: PuzzleOpts) {
       net.send({ t: 'puzzleOpen', id: step.id });
       return true;
     },
-    /** 쪽지 뷰어(할 일 메모의 '쪽지 n/7') */
-    showNotes: () => showNote(),
+    /** 괴담 노트(할 일 메모의 '괴담 노트 n/13', fresh = '새 증거' 띠를 눌렀다) */
+    showNotes: (fresh = false) => showBook(fresh ? 'papers' : 'night', fresh),
     close() { sheet.close(); noteSheet.close(); },
     /** 퍼즐 종이만 내린다(잡혔을 때: 분실물 상자 쪽지는 앉은 채 읽는다) */
     closePuzzle() { sheet.close(); },
     /** 분실물 상자(notes.lostbox, 대기석에서 '조사') */
-    showLostbox() { showNote('lostbox', true); },
+    showLostbox() { showBook('night', false, true); },
     get open() { return sheet.isOpen || noteSheet.isOpen; },
+    /** 시험용: 손에 든 단서 종이의 그림 */
+    heldCard: (id: string) => cards.get(id) ?? null,
     /** 시험용 가짜 신호(캡처·단위 시험): 퍼즐 방 안인 것처럼 종이를 편다 / 동시 스위치 기다림 신호를 받는다 */
     syncWait: onSync,
     debugOpen(m: Message<'puzzle'>) {

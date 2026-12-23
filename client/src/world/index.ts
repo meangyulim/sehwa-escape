@@ -146,6 +146,7 @@ export function* createWorldSteps(layout: Layout, art: Art, startFloor: FloorId 
     puzzleSpot(key) { return current?.puzzleSpot(key) ?? null; },
     setClueCard(id, card) { if (card) clueCards.set(id, card); else clueCards.delete(id); for (const fw of floors.values()) fw.setClueCard(id, card); },
     setPuzzlesSolved(ids) { solvedPuzzles = [...ids]; for (const fw of floors.values()) fw.setPuzzlesSolved(solvedPuzzles); },
+    setStage(lights) { for (const fw of floors.values()) fw.setStage(lights); },
     setLockerSolved(roomId, solved) { if (solved) solvedRooms.add(roomId); else solvedRooms.delete(roomId); for (const fw of floors.values()) fw.setLockerSolved(roomId, solved); },
     getInteractables(): Interactable[] { return current?.interactables() ?? []; },
     setObjectState(id, state) { objStates.set(id, state); for (const fw of floors.values()) fw.setObjectState(id, state); },

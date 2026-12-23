@@ -10,6 +10,8 @@
 import { RULES } from '@sehwa/shared/constants';
 import { engine } from './engine';
 import type { SampleName } from './manifest';
+import { pianoRate } from '../ui/deviceLogic';
+import { SONG_S, songOf } from './song';
 
 type Cancel = () => void;
 type Act = 1 | 2 | 3;
@@ -118,6 +120,18 @@ export function nightFloor(act: Act): void {
   night.act = act;
   nightMusic(4);
 }
+
+/** 강당에 그날 못 한 곡이 흐른다(T5-102): 우리 조가 음악실에서 친 네 음으로 시작해 끝까지. 그동안 밤의 곡은 비켜 있다 */
+export function hallSong(first: readonly string[]): void {
+  if (!night.on || night.office) return;
+  engine.clearLoop('music', .6);
+  // 한꺼번에 걸면 동시에 낼 수 있는 소리 수(12)를 넘는다: 음마다 조금 앞서 하나씩 건다
+  const t0 = performance.now() + HALL_IN_S * 1000;
+  for (const n of songOf(first)) later(t0 + n.at * 1000 - 120 - performance.now(), () => { if (night.on && !night.office) engine.play('piano-g', { rate: pianoRate(n.semi), delay: Math.max(0, (t0 + n.at * 1000 - performance.now()) / 1000), db: n.db, length: n.len }); });
+  later((HALL_IN_S + SONG_S) * 1000, () => { if (night.on) nightMusic(5); });
+}
+/** 막이 갈라지기 시작한 뒤 첫 음까지 */
+const HALL_IN_S = 1.6;
 
 /** 일시정지: 모든 소리를 바로 내린다. 재개하면 지금 장면의 반복음만 이어지고 놓친 일회음은 틀지 않는다. */
 export function pauseSound(on: boolean): void { engine.setPaused(on); }

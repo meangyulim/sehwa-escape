@@ -101,8 +101,8 @@ try {
     const cases = [
       { name: 'council-memo', puzzle: 'p-4f-piano', room: '4f-council', req: ['p-5f-locker'], want: '학생회 메모' },
       { name: 'physics-board', puzzle: 'p-b1-circuit', room: 'b1-physics', req: [], want: '칠판' },
-      { name: 'chem-note', puzzle: 'p-1f-indicator', room: '1f-chem', req: [], want: '실험 노트' },
-      { name: 'main-office-calendar', puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch', 'p-2f-pc'], want: '달력' },
+      { name: 'laid-tray', puzzle: 'p-2f-tray', room: 'm35-cafeteria', req: ['p-5f-locker'], want: '차려진 식판' },
+      { name: 'main-office-calendar', puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch'], want: '달력' },
     ];
     const settle = async (req: string[], yaw = 0) => { await sleep(3000); await setSolved(page, req); await look(page, yaw, -0.02); await sleep(1000); };
     const rows: any[] = [];
@@ -159,7 +159,7 @@ try {
   if (parts.includes('band')) {
     const { ctx, page } = await mk(844, 390, true);
     await solo(page);
-    const order = ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox', 'p-1f-library', 'p-1f-indicator', 'p-b1-circuit', 'p-b1-earth', 'p-6f-cafe'];
+    const order = ['p-5f-locker', 'p-4f-piano', 'p-4f-hall', 'p-3f-switch', 'p-2f-keybox', 'p-2f-tray', 'p-1f-indicator', 'p-1f-library', 'p-2f-pc', 'p-b1-circuit', 'p-b1-earth', 'p-6f-cafe'];
     const bandRows: any[] = [];
     const overflow = `(() => { var vw = innerWidth, vh = innerHeight; var bad = []; var els = document.querySelectorAll('.memo-band:not([hidden]) .mb-text, .memo-band .mb-tail, .puzzle-sheet .pz-text, .puzzle-sheet .pz-prompt, .puzzle-sheet .pz-clue, .puzzle-sheet .pz-body, .puzzle-sheet .paper, .memo-sheet, .memo-sheet .paper'); els.forEach(function (e) { var r = e.getBoundingClientRect(); if (!r.width) return; var cs = getComputedStyle(e); var clipped = (e.scrollWidth > e.clientWidth + 1 && cs.overflowX !== 'visible') || (e.scrollHeight > e.clientHeight + 1 && cs.overflowY !== 'visible' && cs.overflowY !== 'auto' && cs.overflowY !== 'scroll'); var out = r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1; if (clipped || out) bad.push({ cls: e.className, clipped: clipped, out: out, r: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight }); }); var band = document.querySelector('.memo-band'); var txt = band ? band.textContent : ''; var br = band ? band.getBoundingClientRect() : null; return { band: txt, bandRect: br ? [Math.round(br.left), Math.round(br.top), Math.round(br.right), Math.round(br.bottom)] : null, bad: bad }; })()`;
     await place(page, '5F', 30.05, 3.0, 0); await sleep(4500);
@@ -180,13 +180,15 @@ try {
       { puzzle: 'p-5f-locker', room: '3-1', req: [] as string[], clue: false },
       { puzzle: 'p-4f-piano', room: '4f-council', req: ['p-5f-locker'], clue: true },
       { puzzle: 'p-4f-piano', room: '4f-music', req: ['p-5f-locker'], clue: false },
-      { puzzle: 'p-1f-indicator', room: '1f-chem', req: [], clue: true },
-      { puzzle: 'p-1f-indicator', room: '1f-chem', req: [], clue: false },
+      { puzzle: 'p-4f-hall', room: 'm45-hall', req: ['p-5f-locker', 'p-4f-piano'], clue: false },
+      { puzzle: 'p-2f-tray', room: 'm35-cafeteria', req: ['p-5f-locker'], clue: true },
+      { puzzle: 'p-2f-tray', room: 'm25-cafeteria', req: ['p-5f-locker'], clue: false },
+      { puzzle: 'p-1f-indicator', room: '1f-chem', req: ['p-5f-locker', 'p-2f-tray'], clue: false },
       { puzzle: 'p-b1-circuit', room: 'b1-physics', req: [], clue: true },
       { puzzle: 'p-b1-circuit', room: 'b1-physics', req: [], clue: false },
-      { puzzle: 'p-2f-pc', room: '2f-computer', req: ['p-5f-locker', 'p-3f-switch'], clue: false },
-      { puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch', 'p-2f-pc'], clue: true },
-      { puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch', 'p-2f-pc'], clue: false },
+      { puzzle: 'p-2f-pc', room: '2f-computer', req: ['p-5f-locker'], clue: false },
+      { puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch'], clue: true },
+      { puzzle: 'p-2f-keybox', room: '2f-main-office', req: ['p-5f-locker', 'p-3f-switch'], clue: false },
       { puzzle: 'p-b1-earth', room: 'b1-earth', req: ['p-b1-circuit'], clue: false },
       { puzzle: 'p-6f-cafe', room: '6f-study', req: [], clue: false },
       { puzzle: 'p-1f-library', room: '1f-library', req: [], clue: false },

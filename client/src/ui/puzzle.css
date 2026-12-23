@@ -37,6 +37,9 @@
 .dv canvas { border-radius: 10px; box-shadow: 0 3px 0 #123a24, 0 6px 14px rgba(20, 30, 20, .4) }
 .dv text { font-family: var(--sans); pointer-events: none }
 .dv-go { position: absolute; top: 0; right: 0 }
+.dv-go.low { top: auto; bottom: 0; right: auto; left: 40%; transform: translateX(-50%) }
+.dv-go[hidden] { display: none }
+.dv-fader { transition: transform .16s }
 .dv-hit { cursor: pointer; outline: none }
 .dv-hit:focus-visible { filter: drop-shadow(0 0 3px var(--amber)) drop-shadow(0 0 3px var(--amber)) }
 .dv-wheel { cursor: ns-resize }
@@ -136,3 +139,7 @@
 }
 @media (orientation: portrait) and (pointer: coarse) { .paper.puzzle-sheet, .paper.note-sheet { display: none } }
 .pz-use, .pz-prompt { word-break: keep-all }
+
+/* T5-102 손에 든 단서 종이 보기(장치 제목 옆) */
+.pz-held { float: right; min-height: 40px; margin: -4px 0 0 10px }
+.pz-body.device .pz-card[hidden], .pz-body.device .dv[hidden] { display: none }

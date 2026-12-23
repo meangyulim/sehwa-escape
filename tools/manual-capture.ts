@@ -69,16 +69,18 @@ try {
   console.log('room', JSON.stringify(await variantOf()));
   await shot('00-start-classroom.png');
 
-  // play order for the manual: first → A → B (3 steps) → C → spare (2) → extras
+  // play order for the manual (T5-102): first → A → B → C (two steps each) → spare (2) → the three traces
   const steps: { id: string; room: string; clueRoom?: string; pitch?: number }[] = [
     { id: 'p-5f-locker', room: '3-1', pitch: -0.12 },
     { id: 'p-4f-piano', room: '4f-music', clueRoom: '4f-council', pitch: -0.18 },
+    { id: 'p-4f-hall', room: 'm45-hall', pitch: -0.05 },
     { id: 'p-3f-switch', room: '2-3', pitch: -0.05 },
-    { id: 'p-2f-pc', room: '2f-computer', pitch: -0.2 },
     { id: 'p-2f-keybox', room: '2f-main-office', clueRoom: '2f-main-office', pitch: -0.05 },
-    { id: 'p-1f-indicator', room: '1f-chem', clueRoom: '1f-chem', pitch: -0.08 },
+    { id: 'p-2f-tray', room: 'm25-cafeteria', clueRoom: 'm35-cafeteria', pitch: -0.3 },
+    { id: 'p-1f-indicator', room: '1f-chem', pitch: -0.08 },
     { id: 'p-b1-circuit', room: 'b1-physics', clueRoom: 'b1-physics', pitch: -0.1 },
     { id: 'p-b1-earth', room: 'b1-earth', pitch: -0.18 },
+    { id: 'p-2f-pc', room: '2f-computer', pitch: -0.2 },
     { id: 'p-1f-library', room: '1f-library', clueRoom: '1f-library', pitch: -0.15 },
     { id: 'p-6f-cafe', room: '6f-study', pitch: -0.12 },
   ];

@@ -1756,7 +1756,7 @@ describe('three key pieces: she comes running (T5-96)', () => {
     begin(t.s); chaserAway(t.room); ticks(1);
     const at = getRoom(LAYOUT, '1f-chem')!, m = roomCenter(at);
     t.room.place(player(t.room, a.id), { f: at.floor, x: m.x, z: m.z, yaw: 0 }, 'spawn', now);
-    t.room.prog(1).solved.push('p-5f-locker'); t.room.prog(1).keys.push('A', 'B');
+    t.room.prog(1).solved.push('p-5f-locker', 'p-2f-tray'); t.room.prog(1).keys.push('A', 'B');
     const q = PUZZLES.find((p) => p.id === 'p-1f-indicator')!;
     send(a.s, { t: 'puzzleTry', id: q.id, answer: pickVariant(q, t.code, 1)!.answer });
     return { t, a, b, c };
@@ -1813,7 +1813,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     room.place(player(room, id), { f: r.floor, x: c.x + dx, z: c.z, yaw: 0 }, 'spawn', now);
   }
 
-  it('sequence: clue only in the clue room, options only at the piano; requires; right order → key A and board', () => {
+  it('sequence: clue only in the clue room, options only at the piano; requires; right order → the program for the hall', () => {
     const { t, a, b } = night();
     const v = pickVariant(PIANO, t.code, 1)!;
     into(t.room, a.id, '4f-council');
@@ -1833,9 +1833,8 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(b.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: PIANO.id, ok: false });
     now += SRV.PUZZLE_TRY_MS;
     send(b.s, { t: 'puzzleTry', id: PIANO.id, answer: v.answer });
-    expect(b.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: PIANO.id, ok: true, reward: { key: 'A', note: 'n2' } });
-    expect(a.c.last('teamStatus')!.status).toMatchObject({ keys: ['A'], solved: ['p-5f-locker', PIANO.id] });
-    expect(t.c.last('board')!.teams[0]!.keys).toEqual(['A']);
+    expect(b.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: PIANO.id, ok: true, reward: { item: 'program', note: 'n2', lead: PIANO.lead } });
+    expect(a.c.last('teamStatus')!.status).toMatchObject({ keys: [], items: ['program'], solved: ['p-5f-locker', PIANO.id] });
   });
 
   it('quiet peek (T5-74): the clue picture only, before its turn too; never an error, nothing from the wrong room', () => {
@@ -1871,7 +1870,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
 
   it('quiz: questions and choices without answers, all must be right, third miss is loud', () => {
     const { t, a, b } = night();
-    t.room.prog(1).solved.push('p-5f-locker', 'p-3f-switch');
+    t.room.prog(1).solved.push('p-5f-locker');
     into(t.room, a.id, '2f-computer');
     send(a.s, { t: 'puzzleOpen', id: PC.id });
     const items = pickQuiz(PC, QUIZ, t.code, 1);
@@ -1889,8 +1888,8 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(a.c.last('puzzleResult')!.ok).toBe(false);
     now += SRV.PUZZLE_TRY_MS;
     send(a.s, { t: 'puzzleTry', id: PC.id, answer: right });
-    expect(a.c.last('puzzleResult')).toMatchObject({ ok: true, reward: { item: 'safeHint', lead: PC.lead } });
-    expect(b.c.last('teamStatus')!.status.items).toContain('safeHint');
+    expect(a.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: PC.id, ok: true, reward: {} });      // 옛 교지: 열쇠 줄이 아니라 이야기(T5-102)
+    expect(b.c.last('teamStatus')!.status.solved).toContain(PC.id);
   });
 
   it('sync: two teammates press in 2-3 and 1-5 within the window → both get the reward paper; others do not count', () => {
@@ -1920,10 +1919,10 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(b.c.of('puzzleResult')).toHaveLength(0);
     now += 1000;
     send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
-    const reward = { item: 'officePass', note: 'n3', lead: SWITCH.lead };
+    const reward = { item: 'boxNote', note: 'n3', lead: SWITCH.lead };
     expect(a.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: SWITCH.id, ok: true, reward });
     expect(b.c.last('puzzleResult')).toEqual({ t: 'puzzleResult', id: SWITCH.id, ok: true, reward });
-    expect(t.room.statusOf(1)).toMatchObject({ items: ['officePass'], score: SCORE.PUZZLE + SWITCH.reward.score! });
+    expect(t.room.statusOf(1)).toMatchObject({ items: ['boxNote'], score: SCORE.PUZZLE + SWITCH.reward.score! });
     expect(t.room.statusOf(2).solved).toEqual(['p-5f-locker']);
     send(b.s, { t: 'syncPress', id: SWITCH.id, roomId: r2, down: true });          // 이미 풂
     expect(b.c.last('error')?.code).toBe('notAllowed');
@@ -1981,7 +1980,92 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     hub.close(b.s, now);
     now += 1000;
     send(a.s, { t: 'syncPress', id: SWITCH.id, roomId: r1, down: true });
-    expect(a.c.last('puzzleResult')).toMatchObject({ id: SWITCH.id, ok: true, reward: { item: 'officePass' } });
+    expect(a.c.last('puzzleResult')).toMatchObject({ id: SWITCH.id, ok: true, reward: { item: 'boxNote' } });
     expect(t.room.statusOf(1).solved).toContain(SWITCH.id);
+  });
+
+  // ---- 한 명 더 (T5-102) ----
+  it('a clue paper in hand: nothing before it is found, then anywhere, for every teammate', () => {
+    const { t, a, b } = night();
+    const HALL = byId('p-4f-hall'), v = pickVariant(HALL, t.code, 1)!;
+    into(t.room, a.id, 'm45-hall');
+    send(a.s, { t: 'puzzleOpen', id: HALL.id, peek: true });
+    expect(a.c.last('puzzle')).toBeUndefined();                                      // 조작대 앞이어도 순서표를 아직 못 얻었다
+    t.room.prog(1).solved.push('p-5f-locker', PIANO.id);
+    send(b.s, { t: 'puzzleOpen', id: HALL.id, peek: true });                         // 5층에 있는 조원
+    expect(b.c.last('puzzle')).toEqual({ t: 'puzzle', id: HALL.id, prompt: '', card: v.card, peek: true });
+    send(a.s, { t: 'puzzleOpen', id: HALL.id });
+    expect(a.c.last('puzzle')).toMatchObject({ card: v.card, options: HALL.options });
+  });
+
+  it('the tray is loud every single time it is wrong', () => {
+    const { t, a } = night();
+    t.room.prog(1).solved.push('p-5f-locker');
+    into(t.room, a.id, 'm25-cafeteria');
+    for (let i = 0; i < 2; i++) { now += SRV.PUZZLE_TRY_MS; send(a.s, { t: 'puzzleTry', id: 'p-2f-tray', answer: ['밥', '밥', '밥', '밥', '밥'] }); }
+    expect(a.c.of('noise').filter((n) => n.kind === 'puzzleFail')).toHaveLength(2);
+  });
+
+  it('the hall lit up: after VISIT_WAIT_S she comes to look at that room once, not at the students', () => {
+    const { t, a } = night();
+    const HALL = byId('p-4f-hall'), hall = getRoom(LAYOUT, 'm45-hall')!;
+    t.room.prog(1).solved.push('p-5f-locker', PIANO.id);
+    into(t.room, a.id, 'm45-hall');
+    send(a.s, { t: 'puzzleTry', id: HALL.id, answer: pickVariant(HALL, t.code, 1)!.answer });
+    expect(a.c.last('puzzleResult')).toMatchObject({ ok: true, reward: { key: 'A' } });
+    expect(t.c.last('board')!.teams[0]!.keys).toEqual(['A']);                        // 열쇠는 순위표에 바로
+    into(t.room, a.id, '3-1');
+    ticks(CHASER.VISIT_WAIT_S * 10 - 2);
+    expect(t.room.chasers.get(0)!.lure).toBeNull();
+    ticks(5);
+    const s = t.room.chasers.get(0)!;
+    expect(s.suspectAt!.floor).toBe(hall.floor);
+    expect(s.suspectAt!.pos.x).toBeGreaterThan(hall.rect.x0); expect(s.suspectAt!.pos.x).toBeLessThan(hall.rect.x1); expect(s.suspectAt!.pos.z).toBeLessThan(hall.rect.z1);
+    let inside = -1, left = -1;                                                      // 정말 들어왔다가, 다시 나간다
+    for (let i = 0; i < 1500 && left < 0; i++) {
+      ticks(1);
+      const c = t.room.chasers.get(0)!, here = c.floor === hall.floor && c.pos.x > hall.rect.x0 && c.pos.x < hall.rect.x1 && c.pos.z > hall.rect.z0 && c.pos.z < hall.rect.z1;
+      if (here && inside < 0) inside = i; else if (!here && inside >= 0) left = i;
+    }
+    expect(inside).toBeGreaterThan(0); expect(left).toBeGreaterThan(inside);
+  });
+
+  it('the door asks a team that knows who the crescent is; the others simply leave', () => {
+    const { t, a, b, c } = night();
+    for (const g of [1, 2]) t.room.prog(g).keys.push('A', 'B', 'C');
+    t.room.prog(1).solved.push('p-1f-library', 'p-6f-cafe'); t.room.prog(2).solved.push('p-1f-library');
+    for (const x of [a, b, c]) into(t.room, x.id, '1f-door-main');
+    send(a.s, { t: 'useExit' });
+    const until = now + SRV.EXIT_ASK_MS;
+    expect(a.c.last('exitAsk')).toEqual({ t: 'exitAsk', until }); expect(b.c.last('exitAsk')).toEqual({ t: 'exitAsk', until });
+    expect(player(t.room, a.id).graceUntil).toBeGreaterThanOrEqual(until);          // 묻는 동안은 잡히지 않는다
+    expect(t.room.statusOf(1).escapedRank).toBeNull();
+    send(c.s, { t: 'useExit' });
+    expect(c.c.of('exitAsk')).toHaveLength(0); expect(t.room.statusOf(2)).toMatchObject({ escapedRank: 1 }); expect(t.room.statusOf(2).answered).toBeUndefined();
+    send(b.s, { t: 'useExit', answer: true });
+    expect(t.room.statusOf(1)).toMatchObject({ escapedRank: 2, answered: true });
+    expect(t.c.last('end')!.teams.find((x) => x.team === 1)!.answered).toBe(true);
+  });
+
+  it('asking again gives no more grace, and a phone that was offline at the end still gets the ending', () => {
+    const { t, a, b } = night();
+    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc', 'p-6f-cafe');
+    for (const x of [a, b]) into(t.room, x.id, '1f-door-main');
+    send(a.s, { t: 'useExit' });
+    const first = player(t.room, a.id).graceUntil;
+    now += 20_000; send(a.s, { t: 'useExit' });
+    expect(player(t.room, a.id).graceUntil).toBe(first); expect(a.c.of('exitAsk')).toHaveLength(2);
+    hub.close(b.s, now);
+    send(t.s, { t: 'admin', cmd: 'end' });
+    const { c: back, s: s2 } = connect(); send(s2, { t: 'hello', name: 'b', role: 'student', token: b.w.token });
+    expect(back.last('end')?.teams).toHaveLength(t.room.teams);
+  });
+
+  it('leaving without an answer is still an escape', () => {
+    const { t, a, b } = night();
+    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc', 'p-6f-cafe');
+    for (const x of [a, b]) into(t.room, x.id, '1f-door-main');
+    send(a.s, { t: 'useExit' }); send(a.s, { t: 'useExit', answer: false });
+    expect(t.room.statusOf(1).escapedRank).toBe(1); expect(t.room.statusOf(1).answered).toBeUndefined();
   });
 });

@@ -248,7 +248,7 @@ function dataText(file: string): string {
   walk(JSON.parse(readFileSync(join(ROOT, 'data', file), 'utf8')));
   return s;
 }
-const uiChars = chars(uiText() + dataText('puzzles.json') + dataText('quiz.json'));
+const uiChars = chars(uiText() + dataText('puzzles.json') + dataText('quiz.json') + dataText('notes.json') + dataText('story.json'));
 // The hand font (regular and bold) can be put on any UI heading or note, including text that lives in
 // .ts/.css template strings, so it gets every UI character plus the paper notes. A partial bold set made
 // headings mix two fonts inside one word (T3-25).
@@ -256,7 +256,7 @@ const uiChars = chars(uiText() + dataText('puzzles.json') + dataText('quiz.json'
 // T5-11: the puzzle paper also draws prompt, clue and options in the hand font, so every string in
 // puzzles.json (keys starting with '_' excluded) and quiz.json goes in, not a fixed list of fields.
 function puzzleHandText(): string {
-  return dataText('puzzles.json') + ' ' + dataText('quiz.json');
+  return dataText('puzzles.json') + ' ' + dataText('quiz.json') + ' ' + dataText('story.json');
 }
 const handChars = chars(textOf([lines, JSON.parse(readFileSync(join(ROOT, 'data/notes.json'), 'utf8')), '0123456789 교무실']) + uiText() + puzzleHandText());
 const jobs = [

@@ -1,10 +1,12 @@
 // 퍼즐마다 다른 장치(T5-79): 번호 누르기 하나로 통일돼 있던 답 칸을 물건답게 만진다.
 //  사물함 = 숫자 바퀴 자물쇠 · 교무실 열쇠함 = 불 켜진 전자 번호판 · 도서관 서랍 = 분류 카드 뽑기 · 카페 금고 = 다이얼(오른쪽·왼쪽)
+//  강당 = 조명 조작대(무대에 진짜로 불이 들어온다) · 식당 = 식판에 음식 담기
 //  음악실 = 소리 나는 건반 · 화학실 = 시험관에 시약 떨어뜨리기 · 물리실 = 스위치를 닫는 회로 · 두 교실 = 벽 스위치와 짝 교실 표시등
 // 장치는 답 글자만 만들어 submit 한다(판정은 서버, 답의 모양은 예전 그대로). 그림은 SVG 라 화면 크기에 맞춰 저절로 커지고 작아진다(viewBox 560×300, 누르는 곳은 되도록 50 이상).
 import { isTap, onPress } from './press';
 import lines from '../../../data/lines.json';
 import { drawCircuit } from '../art/clueArt';
+import { FOODS, STAGE_COLOR, TRAY, shapesSvg, wellScale } from '../art/storyArt';
 import type { GameAudio } from '../audio/gameAudio';
 import { PIANO, SAFE_STEP, fillTube, freshSafe, pianoRate, safeCode, safeNumber, toggleCard, turnSafe, wheelDigit, type SafeDial } from './deviceLogic';
 
@@ -15,6 +17,8 @@ export interface Device {
   wrong(): void;
   /** 맞았다: 열리는 모습. 보상 종이를 펴기까지 기다릴 시간(ms) */
   open(): number;
+  /** 맞았을 때 종이를 먼저 내리고 방을 보게 한다(강당 무대) */
+  stepBack?: true;
   /** 동시 스위치: 눌린 방과 마감(서버 ms, 0 = 취소) */
   sync?(rooms: readonly ('here' | 'there')[], until: number): void;
 }
@@ -24,6 +28,8 @@ export interface DeviceCtx {
   mem: { s?: unknown };
   options: string[];
   submit(answer: string | string[]): void;
+  /** 강당 무대에 켜진 조명들(누른 순서) */
+  stage?(lights: readonly string[]): void;
 }
 
 // ---------- 그리기 도구 ----------
@@ -344,6 +350,86 @@ function tubes(c: DeviceCtx): Device {
   };
 }
 
+// ---------- 강당: 조명 조작대 (T5-102) ----------
+function lightDesk(c: DeviceCtx): Device {
+  const { el, svg, id } = board('lightdesk', D.lights);
+  svg.append(S('defs', {}, grad(`${id}d`, [[0, '#474d57'], [1, '#23262c']]), grad(`${id}s`, [[0, '#15171b'], [1, '#2c3037']])));
+  svg.append(rect(4, 4, 552, 292, 14, `url(#${id}d)`, { stroke: '#121418', 'stroke-width': 3 }));
+  let seq = (c.mem.s as string[] | undefined) ?? [], busy = false;
+  // 위: 무대 모형(켠 순서대로 빛이 떨어진다). 아래: 색 단추 넷과 레버
+  svg.append(rect(24, 18, 408, 92, 6, '#0d1014'), rect(24, 96, 408, 14, 0, '#1f8a78'));
+  const beams = [0, 1, 2, 3].map((i) => { const x = 78 + i * 100, b = S('path', { d: `M${x - 7} 24 h14 l42 78 h-98 z`, fill: '#fff', opacity: 0 }); svg.append(b, S('circle', { cx: x, cy: 24, r: 8, fill: '#5b626c' })); return b; });
+  const keys = c.options.map((name, i) => {
+    const x = 26 + i * 130, hue = STAGE_COLOR[name] ?? '#fff';
+    const lamp = S('circle', { cx: x + 59, cy: 160, r: 30, fill: hue, opacity: .28 }), knob = S('g', { class: 'dv-fader' }, rect(x + 37, 236, 44, 24, 5, '#e6e2d6', { stroke: '#8d8776' }), path(`M${x + 43} 248 h32`, '#8d8776', 2));
+    const face = name === '달' ? S('path', { d: `M${x + 68} 138 a25 25 0 1 0 14 38 a22 22 0 0 1 -14 -38 z`, fill: '#2a2418', opacity: .8 }) : S('g');
+    const g = S('g', { class: 'dv-lightkey' }, rect(x, 120, 118, 170, 10, `url(#${id}s)`, { stroke: '#0f1115', 'stroke-width': 2 }), rect(x + 55, 204, 8, 66, 4, '#07080a'), lamp, face, text(name, x + 59, 277, 20, '#f1ede2'), knob);
+    svg.append(tap(g, name, () => {
+      if (busy || seq.includes(name)) return;
+      seq = [...seq, name]; c.mem.s = seq; paint();
+      c.audio.sample('switch-on', undefined, { db: -3, rate: .92 + seq.length * .06 }); c.audio.sample('fluor', undefined, { db: -14, length: .5 });
+      if (seq.length === c.options.length) { busy = true; setTimeout(() => { busy = false; c.submit(seq); }, 700); }
+    }));
+    return { name, lamp, knob };
+  });
+  const paint = (): void => {
+    for (const k of keys) { const on = seq.includes(k.name); k.lamp.setAttribute('opacity', on ? '1' : '.28'); k.knob.style.transform = on ? 'translateY(-32px)' : ''; }
+    beams.forEach((b, i) => { const n = seq[i]; b.setAttribute('fill', STAGE_COLOR[n ?? ''] ?? '#fff'); b.setAttribute('opacity', n ? '.55' : '0'); });
+    c.stage?.(seq);
+  };
+  const reset = (): void => { seq = []; c.mem.s = seq; paint(); };
+  el.append((() => { const b = key(D.off, () => { if (!busy && seq.length) { c.audio.sample('switch-off'); reset(); } }); b.classList.replace('go', 'small'); return b; })());
+  paint();
+  return {
+    el, stepBack: true,
+    wrong() { busy = true; c.audio.sample('switch-off', undefined, { db: 0 }); shake(svg, 5); setTimeout(() => { reset(); busy = false; }, 420); },
+    open() { return 9500; },      // 막이 열리고 곡이 흐르기 시작하는 것을 본 뒤에 편지
+  };
+}
+
+// ---------- 식당: 빈 식판 (T5-102) ----------
+function lunchTray(c: DeviceCtx): Device {
+  const { el, svg, id } = board('tray', D.tray);
+  let put = (c.mem.s ??= [null, null, null, null, null]) as (string | null)[], hold = '', busy = false;
+  svg.append(S('defs', {}, grad(`${id}t`, [[0, '#e8ecef'], [1, '#a9b1b8']]), grad(`${id}w`, [[0, '#8f989f'], [0.3, '#c3cad0'], [1, '#dfe4e8']])));
+  svg.append(rect(16, 4, TRAY.w, TRAY.h, 20, `url(#${id}t)`, { stroke: '#7d868e', 'stroke-width': 3 }));
+  const food = (name: string, x: number, y: number, k: number): SVGElement => { const g = S('g', { transform: `translate(${x} ${y}) scale(${k})`, 'pointer-events': 'none' }); g.innerHTML = shapesSvg(FOODS[name] ?? []); return g; };
+  const wells = TRAY.wells.map(([wx, wy, w, hh], i) => {
+    const x = wx + 16, y = wy + 4;
+    const slot = S('g', {}), edge = rect(x - w / 2, y - hh / 2, w, hh, 16, `url(#${id}w)`, { stroke: '#8a939b', 'stroke-width': 2.5 });
+    svg.append(tap(S('g', { class: 'dv-well' }, edge, slot), `${i + 1}`, () => {
+      if (busy) return;
+      if (hold) { put = put.map((q, k) => (k === i ? hold : q === hold ? null : q)); hold = ''; c.audio.sample('mug', undefined, { db: -8, rate: 1.25 }); }
+      else if (put[i]) { hold = put[i]!; put = put.map((q, k) => (k === i ? null : q)); c.audio.sample('tap', undefined, { db: -6 }); }
+      c.mem.s = put; paint();
+    }));
+    return { slot, edge, x, y, k: wellScale(i) };
+  });
+  const serve = c.options.map((name, i) => {
+    const y = 30 + i * 59, ring = rect(452, y - 28, 100, 56, 10, '#f6f1e2', { stroke: '#b9b19a', 'stroke-width': 2 });
+    const g = S('g', { class: 'dv-food' }, ring, food(name, 480, y, .56), text(name, 528, y, 17, '#1e2a44'));
+    svg.append(tap(g, name, () => { if (busy) return; hold = hold === name ? '' : name; c.audio.sample('tap', undefined, { db: -6 }); paint(); }));
+    return { name, ring, g };
+  });
+  const go = key(D.serve, () => { if (!busy) c.submit(put.map((q) => q ?? '')); });
+  const tip = text(D.trayTip, 226, 272, 17, '#4a453a');
+  svg.append(tip);
+  const paint = (): void => {
+    wells.forEach((w, i) => { const q = put[i]; w.slot.replaceChildren(...(q ? [food(q, w.x, w.y, w.k)] : [])); w.edge.setAttribute('stroke', hold ? '#d08a1e' : '#8a939b'); });
+    for (const s of serve) { s.ring.setAttribute('fill', hold === s.name ? '#ffd98a' : '#f6f1e2'); s.g.style.opacity = put.includes(s.name) && hold !== s.name ? '.4' : '1'; }
+    go.hidden = put.includes(null); tip.setAttribute('opacity', go.hidden ? '1' : '0');      // 다 담으면 안내 자리에 단추가 나온다
+  };
+  el.append(go); go.classList.add('low'); paint();
+  return {
+    el,
+    wrong() {      // 와르르: 식판을 떨어뜨렸다(서버 noise 가 온 층에 들린다)
+      busy = true; shake(svg, 9); c.audio.sample('slam', undefined, { db: -2, rate: 1.5 }); c.audio.sample('mug', undefined, { db: -2, rate: .8, delay: .12 }); c.audio.sample('mug', undefined, { db: -5, rate: 1.1, delay: .3 });
+      setTimeout(() => { put = [null, null, null, null, null]; hold = ''; c.mem.s = put; paint(); busy = false; }, 520);
+    },
+    open() { c.audio.sample('paper', undefined, { delay: .25 }); c.audio.sample('mug', undefined, { db: -6 }); return 700; },
+  };
+}
+
 // ---------- 물리실: 회로 ----------
 function circuit(c: DeviceCtx): Device {
   const W = 1120, H = 600, el = document.createElement('div'), cv = document.createElement('canvas');
@@ -424,4 +510,5 @@ export function wallSwitch(c: WallCtx): Device {
 /** 퍼즐 id → 장치. 없는 퍼즐은 예전 답 칸(puzzle.ts)을 쓴다 */
 export const DEVICES: Readonly<Record<string, (c: DeviceCtx) => Device>> = {
   'p-5f-locker': padlock, 'p-2f-keybox': keypad, 'p-1f-library': cards, 'p-6f-cafe': safe, 'p-4f-piano': piano, 'p-1f-indicator': tubes, 'p-b1-circuit': circuit,
+  'p-4f-hall': lightDesk, 'p-2f-tray': lunchTray,
 };

@@ -6,7 +6,7 @@ import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant, QuizItem } from '@seh
 import { hash32, variantIndex } from './variant';
 
 /** 조 하나의 진행(TeamStatus 의 keys·solved·items·notes·escapedRank 원본). 점수는 방이 따로 센다 */
-export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null }
+export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true }
 
 export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], escapedRank: null }; }
 
@@ -27,6 +27,9 @@ export function puzzleRooms(p: PuzzleDef, team: number, startRooms: readonly str
 export function clueRoomId(p: PuzzleDef, team: number, startRooms: readonly string[]): string | undefined {
   return p.clueRoomId ?? puzzleRoomId(p, team, startRooms);
 }
+
+/** 단서 종이가 조 손에 있나(T5-102): clueHeld 퍼즐을 풀었으면 방과 무관하게 단서를 볼 수 있다 */
+export function holdsClue(p: PuzzleDef, prog: TeamProg): boolean { return !!p.clueHeld && prog.solved.includes(p.clueHeld); }
 
 /** 그 판·그 조의 변형(variant.ts 같은 고르기). 변형이 없는 퍼즐은 undefined */
 export function pickVariant(p: PuzzleDef, roomCode: string, team: number): PuzzleVariant | undefined {
@@ -126,6 +129,7 @@ export function applySolve(prog: TeamProg, p: PuzzleDef): TeamProg {
     items: add(prog.items, p.reward.item),
     notes: add(prog.notes, p.reward.noteId),
     escapedRank: prog.escapedRank,
+    ...(prog.answered ? { answered: true as const } : {}),
   };
 }
 

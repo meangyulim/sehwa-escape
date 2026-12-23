@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { ClueCard } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
+import { FOODS, MARKS, STAGE_COLOR, TRAY, drawShapes, wellScale } from './storyArt';
 
 /** 단서 그림 다섯 + 벽에 걸린 참고표(dyes = 화학실 지시약 색 표: 누구에게나 같다) */
 export type ClueKind = ClueCard['kind'] | 'dyes';
@@ -11,7 +12,7 @@ type G = CanvasRenderingContext2D;
 const T = lines.ui.clue;
 const INK = '#2a2418', PENCIL = '#8a8172', RED = '#c4302b', BLUE = '#3466b0', CHALK = '#f1eee2', PAPER = '#f3e2a0';
 /** 그림 크기(px). 3D 판의 가로세로 비율도 여기서 정한다 */
-export const CLUE_SIZE: Record<ClueKind, readonly [number, number]> = { calendar: [768, 1024], staff: [1024, 720], books: [1024, 720], beakers: [1024, 720], circuit: [1024, 640], dyes: [1024, 700] };
+export const CLUE_SIZE: Record<ClueKind, readonly [number, number]> = { calendar: [768, 1024], staff: [1024, 720], books: [1024, 720], beakers: [1024, 720], circuit: [1024, 640], dyes: [1024, 700], program: [1024, 800], tray: [1024, 640] };
 export const clueAspect = (k: ClueKind): number => CLUE_SIZE[k][0] / CLUE_SIZE[k][1];
 
 const hand = (px: number): string => `700 ${px}px ${document.documentElement?.dataset?.hand === 'pen' ? "'Sehwa Pen'" : "'Gaegu'"}, 'Sehwa Sans', 'Malgun Gothic', cursive`;
@@ -234,10 +235,45 @@ function dyes(g: G, w: number, h: number): void {
   });
 }
 
+// ---- 공연 순서표(T5-102): 나오는 사람 넷 + 조명 켜는 순서 ----
+function program(g: G, w: number, h: number, order: readonly string[]): void {
+  g.fillStyle = '#fbf6e6'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#8a2f2c'; g.lineWidth = 6; g.strokeRect(22, 22, w - 44, h - 44); g.lineWidth = 2; g.strokeRect(34, 34, w - 68, h - 68);
+  const P = T.program, ids = ['note', 'mic', 'lab', 'moon'] as const;
+  text(g, P.cast, 70, 90, hand(52), '#8a2f2c', 'left');
+  P.names.forEach((n, i) => { const x = 60 + i * 236; drawShapes(g, MARKS[ids[i]!], x, 130, 2.3); text(g, n, x + 64, 160, hand(60), INK, 'left', 168); });
+  stroke(g, 70, 222, w - 70, 218, 4, '#8a2f2c');
+  text(g, P.head, 70, 274, hand(56), '#8a2f2c', 'left');
+  P.rows.forEach((r, i) => {
+    const y = 360 + i * 104, hue = order[i];
+    text(g, String(i + 1), 104, y, hand(56), PENCIL);
+    g.fillStyle = hue ? STAGE_COLOR[hue] ?? '#ccc' : '#e6dfcc'; g.strokeStyle = INK; g.lineWidth = 5;
+    g.beginPath(); g.arc(200, y, 36, 0, Math.PI * 2); g.fill(); g.stroke();
+    if (hue === '달') drawShapes(g, MARKS.moon, 174, y - 27, 2.2, '#8a7a3a');
+    text(g, r, 264, y, hand(74), INK, 'left', 480);
+    if (hue) text(g, hue, w - 80, y, hand(66), '#6b6250', 'right');
+  });
+}
+
+// ---- 식당 식판(T5-102): 위에서 본 다섯 칸 ----
+function tray(g: G, w: number, h: number, slots: readonly string[]): void {
+  g.fillStyle = '#d9c7a4'; g.fillRect(0, 0, w, h);
+  const k = Math.min((w - 60) / TRAY.w, (h - 50) / TRAY.h), ox = (w - TRAY.w * k) / 2, oy = (h - TRAY.h * k) / 2;
+  const round = (x: number, y: number, a: number, b: number, r: number) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + a, y, x + a, y + b, r); g.arcTo(x + a, y + b, x, y + b, r); g.arcTo(x, y + b, x, y, r); g.arcTo(x, y, x + a, y, r); g.closePath(); };
+  const rim = g.createLinearGradient(0, oy, 0, oy + TRAY.h * k); rim.addColorStop(0, '#eef1f3'); rim.addColorStop(1, '#a4adb5');
+  g.fillStyle = 'rgba(60,40,10,.28)'; round(ox + 8, oy + 12, TRAY.w * k, TRAY.h * k, 44); g.fill();
+  g.fillStyle = rim; g.strokeStyle = '#7d868e'; g.lineWidth = 5; round(ox, oy, TRAY.w * k, TRAY.h * k, 44); g.fill(); g.stroke();
+  TRAY.wells.forEach(([x, y, a, b], i) => {
+    const cx = ox + x * k, cy = oy + y * k, well = g.createLinearGradient(0, cy - b * k / 2, 0, cy + b * k / 2); well.addColorStop(0, '#8f989f'); well.addColorStop(.3, '#c3cad0'); well.addColorStop(1, '#dfe4e8');
+    g.fillStyle = well; g.strokeStyle = '#8a939b'; g.lineWidth = 4; round(cx - a * k / 2, cy - b * k / 2, a * k, b * k, 34); g.fill(); g.stroke();
+    const q = slots[i]; if (q && FOODS[q]) drawShapes(g, FOODS[q]!, cx, cy, k * wellScale(i));
+  });
+}
+
 /** 화면 읽기용 설명: 그림에 보이는 것만(넣는 법·계이름은 말하지 않는다) */
 export function clueAlt(card: ClueCard): string {
   const A = T.alt, list = card.kind === 'calendar' ? card.days : card.kind === 'staff' ? card.notes.map((q) => (A.staffAt as Record<string, string>)[q] ?? '') : card.kind === 'books' ? card.order
-    : card.kind === 'beakers' ? card.steps.map((s) => `${s.ind} ${s.ph}`) : card.lines;
+    : card.kind === 'beakers' ? card.steps.map((s) => `${s.ind} ${s.ph}`) : card.kind === 'program' ? card.order : card.kind === 'tray' ? card.slots : card.lines;
   return A[card.kind].replace('{list}', list.join(', '));
 }
 
@@ -256,6 +292,8 @@ export function drawClue(cv: HTMLCanvasElement, kind: ClueKind, card: ClueCard |
     case 'beakers': return beakers(g, w, h, c?.kind === 'beakers' ? c.steps : []);
     case 'dyes': return dyes(g, w, h);
     case 'circuit': return circuit(g, w, h, c?.kind === 'circuit' ? c.lines : [], board);
+    case 'program': return program(g, w, h, c?.kind === 'program' ? c.order : []);
+    case 'tray': return tray(g, w, h, c?.kind === 'tray' ? c.slots : []);
   }
 }
 /** 손글씨 글꼴이 실제로 들어온 뒤 한 번 더 그린다(font-display: swap) */

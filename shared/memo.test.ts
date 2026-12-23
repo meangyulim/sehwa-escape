@@ -26,7 +26,7 @@ describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
     const txt = JSON.stringify(SKEL);
     for (const p of PUZZLES) for (const v of p.variants ?? []) expect(txt).not.toContain(v.clue);
     for (const s of SKEL) expect(Object.keys(s).sort()).toEqual(expect.arrayContaining(['goal', 'id', 'line']));
-    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'clueName', 'room', 'clueRoom', 'syncRooms', 'requires', 'tip']).toContain(k);
+    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'clueName', 'room', 'clueRoom', 'syncRooms', 'requires', 'tip', 'held']).toContain(k);
   });
   it('A·B·C first-step goals are the route words of the start board, word for word', () => {
     const first = (l: string) => head(SKEL.find((s) => s.line === l)!.goal);
@@ -68,16 +68,16 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
     expect(nowGoal(team(1))).toBe(head(SKEL.find((s) => s.line === 'first')!.goal));
     expect(nowGoal(team(1, ['p-5f-locker']))).toBe('4층 음악실 피아노');
     expect(nowGoal(team(2, ['p-5f-locker']))).toBe('3층 2-3반 스위치');
-    expect(nowGoal(team(6, ['p-5f-locker']))).toBe('1층 화학실 시약장');
+    expect(nowGoal(team(6, ['p-5f-locker']))).toBe('2층 학생식당 식판');
     // 권유지 강제가 아니다: 다른 줄을 먼저 끝내면 다음 끝나지 않은 줄로
-    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano'], ['A']))).toBe('3층 2-3반 스위치');
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-4f-hall'], ['A']))).toBe('3층 2-3반 스위치');
   });
-  it('line B goes 1/3 → 2/3 → 3/3 → ✓ and fills its key', () => {
+  it('every key line is two steps (T5-102): 1/2 → 2/2 → ✓ and fills its key', () => {
+    for (const l of ['A', 'B', 'C']) expect(SKEL.filter((s) => s.line === l), l).toHaveLength(2);
     const b = (solved: string[], keys: string[] = []) => memoView(team(2, solved, keys), SKEL).rows.find((r) => r.line === 'B')!;
-    expect(b([])).toMatchObject({ step: 1, total: 3, done: false, goal: '3층 2-3반 스위치 — 1-5반과 동시에', key: 'B', keyGot: false });
-    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 3, done: false, goal: '2층 실습실 컴퓨터 — 세 문제 풀기' });
-    expect(b(['p-3f-switch', 'p-2f-pc'])).toMatchObject({ step: 3, total: 3, done: false, id: 'p-2f-keybox' });
-    expect(b(['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 3, total: 3, done: true, keyGot: true });
+    expect(b([])).toMatchObject({ step: 1, total: 2, done: false, goal: '3층 2-3반 스위치 — 1-5반과 동시에', key: 'B', keyGot: false });
+    expect(b(['p-3f-switch'])).toMatchObject({ step: 2, total: 2, done: false, id: 'p-2f-keybox' });
+    expect(b(['p-3f-switch', 'p-2f-keybox'], ['B'])).toMatchObject({ step: 2, total: 2, done: true, keyGot: true });
   });
   it('spare line: board hint before its first step, then the next step', () => {
     const s = (solved: string[]) => memoView(team(1, solved), SKEL).rows.find((r) => r.line === 'spare')!;
@@ -86,7 +86,7 @@ describe('memoView (GDD 8절 할 일 메모)', () => {
     expect(s(['p-b1-circuit']).hint).toBeUndefined();
     expect(s(['p-b1-circuit', 'p-b1-earth'])).toMatchObject({ done: true });
     // 여벌 줄은 '지금 할 일'에 오지 않는다
-    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], ['A', 'B']))).toBe('1층 화학실 시약장');
+    expect(nowGoal(team(1, ['p-5f-locker', 'p-4f-piano', 'p-4f-hall', 'p-3f-switch', 'p-2f-keybox'], ['A', 'B']))).toBe('2층 학생식당 식판');
   });
   it('three keys (BONUS counts) → exitNow and head ready; escapedRank → head ✓', () => {
     const v = memoView(team(3, ['p-5f-locker', 'p-4f-piano', 'p-b1-circuit', 'p-b1-earth'], ['A', 'BONUS']), SKEL);
@@ -130,13 +130,13 @@ describe('T4-0 protocol additions', () => {
 
 describe('next hint at the end of a note (T5-95)', () => {
   const next = (t: number, solved: string[], id: string) => { const x = nextAfter(t, solved, SKEL, id); return x?.kind === 'step' ? x.step.id : x?.kind ?? null; };
-  const LOCK = 'p-5f-locker', A = 'p-4f-piano', B = ['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], C = 'p-1f-indicator';
+  const LOCK = 'p-5f-locker', A = ['p-4f-piano', 'p-4f-hall'], B = ['p-3f-switch', 'p-2f-keybox'], C = ['p-2f-tray', 'p-1f-indicator'];
   it('the first note points to the first stop of that team’s own board route', () => {
-    expect([1, 2, 3, 4, 5, 6].map((t) => next(t, [LOCK], LOCK))).toEqual([A, B[0], C, A, B[0], C]);
-    expect(next(1, [], LOCK)).toBe(A);                                            // teamStatus 보다 puzzleResult 가 먼저 온다
+    expect([1, 2, 3, 4, 5, 6].map((t) => next(t, [LOCK], LOCK))).toEqual([A[0], B[0], C[0], A[0], B[0], C[0]]);
+    expect(next(1, [], LOCK)).toBe(A[0]);                                            // teamStatus 보다 puzzleResult 가 먼저 온다
   });
   it('the whole route of each team is chained, ending at the front door', () => {
-    for (const [t, order] of [[1, [A, ...B, C]], [2, [...B, C, A]], [3, [C, A, ...B]]] as const) {
+    for (const [t, order] of [[1, [...A, ...B, ...C]], [2, [...B, ...C, ...A]], [3, [...C, ...A, ...B]]] as const) {
       const done = [LOCK]; let at = LOCK;
       for (const id of order) { expect(next(t, done, at), `${t} ${at}`).toBe(id); done.push(id); at = id; }
       expect(next(t, done, at)).toBe('exit');
@@ -145,10 +145,10 @@ describe('next hint at the end of a note (T5-95)', () => {
   });
   it('off the route: same line first, then whatever is still open; spare and extra too', () => {
     expect(next(1, [LOCK, B[0]!], B[0]!)).toBe(B[1]);
-    expect(next(1, [LOCK, ...B], B[2]!)).toBe(A);
+    expect(next(1, [LOCK, ...B], B[1]!)).toBe(A[0]);
     expect(next(1, ['p-b1-circuit'], 'p-b1-circuit')).toBe('p-b1-earth');
-    expect(next(1, [LOCK, A, 'p-1f-library'], 'p-1f-library')).toBe(B[0]);
-    expect(next(1, [LOCK, A, ...B, 'p-b1-circuit', 'p-b1-earth'], 'p-b1-earth')).toBe('exit');   // BONUS 로 셋
+    expect(next(1, [LOCK, ...A, 'p-1f-library'], 'p-1f-library')).toBe(B[0]);
+    expect(next(1, [LOCK, ...A, ...B, 'p-b1-circuit', 'p-b1-earth'], 'p-b1-earth')).toBe('exit');   // BONUS 로 셋
   });
   it('tips give away no answer or clue text', () => {
     for (const p of PUZZLES) if (p.tip) for (const v of p.variants ?? []) { expect(p.tip).not.toContain(String(v.answer)); expect(p.tip).not.toContain(v.clue); }

@@ -1,18 +1,23 @@
 // The ending (STORY 5절 B5~B7, 4-1절 아침, T4-3). All of it is paper and a pen - no ranking board:
 //   B5 my team gets out: the door opens on the night air (ending.webp) and my team's names are checked off one by one.
-//      The ending lines depend on how many notes the team found (lines.ending low / mid / full).
+//      The ending depends on what the team found out (shared/story.ts endingTier): out / noticed / answered (T5-102, texts in data/story.json).
+//      Whoever answered draws the ✓ on the crescent moon's line - the last one in the school goes home with them.
 //   B6 the end of the round: one sheet of the chaser's checklist with everyone's name, the escape order in the margin,
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts) and the credits (credits.ts).
 // Nothing here judges anything: the server says who escaped (teamStatus.escapedRank) and when it is over (S end).
 import { STYLE_SCORED, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
+import { endingTier } from '@sehwa/shared/story';
 import lines from '../../../data/lines.json';
+import story from '../../../data/story.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { endingMusic } from '../audio/scenes';
 import { checkMark, penSound } from './check';
 import { creditTeams, rollCredits, type CreditTeam } from './credits';
+import { mark, storyImage } from './notebook';
+import { onPress } from './press';
 import { SHEET, epilogueAfterMs } from './sheetTime';
-import { ui, label, type RoundNet } from './session';
+import { solo, ui, label, type RoundNet } from './session';
 import './finale.css';
 
 const E = lines.ending;
@@ -31,9 +36,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 };
-export type Tier = 'low' | 'mid' | 'full';
-/** STORY 8절: 0~2 low, 3~6 mid, all notes = full */
-export function tierOf(notes: number, max: number): Tier { return notes >= max && max > 0 ? 'full' : notes >= 3 ? 'mid' : 'low'; }
+interface Say { who: string; text: string }
+/** one spoken line of an ending stays this long; the moon's line waits this long for a finger before the pen does it by itself */
+const SAY_MS = 2700, TAP_MS = 9000, PHOTO_MS = 6500;
 
 export interface FinaleOpts {
   root: HTMLElement;
@@ -42,8 +47,6 @@ export interface FinaleOpts {
   me: number;
   team(): number;
   players(): readonly PlayerInfo[];
-  /** how many kinds of notes exist (welcome.memo) */
-  notesMax: number;
   /** play the morning cut; call done when its 5 seconds are over */
   morning(buns: boolean, done: () => void): void;
   /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
@@ -58,7 +61,7 @@ export function createFinale(o: FinaleOpts) {
   const caught = new Set<number>();
   let teams: TeamStatus[] = [];
   let layer: HTMLElement | null = null;
-  let escapedShown = false, resultsShown = false, doorUntil = 0;
+  let escapedShown = false, resultsShown = false, doorOpen = false, afterDoors: (() => void) | null = null;
   let cast: CreditTeam[] = [];    // names for the credits, taken when the sheet opens
   let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
   const clock = () => net.live?.serverTime() ?? Date.now();
@@ -77,9 +80,8 @@ export function createFinale(o: FinaleOpts) {
     const i = teams.findIndex(t => t.team === status.team);
     if (i >= 0) teams[i] = status; else teams.push(status);
     if (status.team === o.team() && status.escapedRank != null && !escapedShown && !resultsShown) {
-      escapedShown = true; later(900, () => door(status));
-      // the last team out gets S end in the same tick: B5 still plays to its end before B6 (door: 1.6 s + 0.8 s per name + 3 s lines + 2.5 s hold)
-      doorUntil = performance.now() + 900 + 1600 + o.players().filter(p => p.team === o.team()).length * B5_STEP_MS + 3000 + 2500;
+      escapedShown = true; doorOpen = true;      // the last team out gets S end in the same tick: B5 still plays to its end before B6 (doorDone)
+      later(900, () => door(status));
     }
   });
   net.on('end', m => {
@@ -87,7 +89,8 @@ export function createFinale(o: FinaleOpts) {
     if (resultsShown) return;
     resultsShown = true;
     endedAt = clock();
-    later(Math.max(0, doorUntil - performance.now()), () => sheet(m.teams));
+    // alone nobody else has to be in step: the closing tune counts from when the sheet really opens
+    if (doorOpen) afterDoors = () => { if (solo) endedAt = clock(); sheet(m.teams); }; else later(0, () => sheet(m.teams));
   });
 
   function open(): HTMLElement {
@@ -136,22 +139,54 @@ export function createFinale(o: FinaleOpts) {
     l.classList.add('door');
     backdrop(l);
     const mates = o.players().filter(p => p.team === o.team());
-    const paper = el('div', 'paper fin-paper fin-small');
-    const blk = block(o.team(), mates, status.escapedRank);
-    const title = el('h3', 'fin-title', titled(0, blk.count));
-    paper.append(title, blk.el);
-    l.append(paper);
-    const tier = E[tierOf(notesOf(status), o.notesMax)];
+    const tier = endingTier(status.solved, status.answered);
     const chaser = el('p', 'fin-line chaser'), students = el('p', 'fin-line students');
     l.append(chaser, students);
-    let i = 0;
-    const next = () => {
-      if (i < blk.count) { blk.check(i++); title.textContent = titled(i, blk.count); penSound(audio); later(B5_STEP_MS, next); return; }
-      later(700, () => { chaser.textContent = tier.chaser; chaser.classList.add('show'); });
-      later(3000, () => { students.textContent = tier.students; students.classList.add('show'); });
-      later(3000 + 2500, () => { if (!resultsShown) o.afterDoor?.(); });
+    /** the lines one after another; the speaker's own line changes, the other's stays */
+    const talk = (ls: readonly Say[], done: () => void) => ls.reduceRight<() => void>((then, s) => () => {
+      const at = s.who === 'chaser' ? chaser : students;
+      at.classList.remove('show'); later(at.textContent ? 260 : 0, () => { at.textContent = s.text; at.classList.add('show'); });
+      later(SAY_MS, then);
+    }, done)();
+    const hush = () => { for (const p of [chaser, students]) p.classList.remove('show'); };
+    const doorDone = () => { doorOpen = false; if (afterDoors) afterDoors(); else o.afterDoor?.(); };
+    const paper = el('div', 'paper fin-paper fin-small');
+    const blk = block(o.team(), mates, status.escapedRank), moon = moonRow();
+    const total = blk.count + 1, title = el('h3', 'fin-title', titled(0, total));
+    paper.append(title, blk.el, moon.el);
+    const names = (then: () => void) => {
+      l.append(paper);
+      let i = 0;
+      const next = () => { if (i < blk.count) { blk.check(i++); title.textContent = titled(i, total); penSound(audio); later(B5_STEP_MS, next); return; } then(); };
+      later(tier === 'full' ? 900 : 1600, next);
     };
-    later(1600, next);
+    if (tier !== 'full') { names(() => later(700, () => talk(story.endings[tier].lines, () => later(900, doorDone)))); return; }
+    // she stops, comes over, and this time nobody runs
+    const T = story.endings.full;
+    talk(T.before, () => { hush(); names(() => {
+      let drawn = false;
+      const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(500, () => photo(l, doorDone)); })); };
+      const tip = el('p', 'fin-tap', T.tap);
+      moon.el.classList.add('tap'); moon.el.setAttribute('role', 'button'); moon.el.tabIndex = 0; onPress(moon.el, draw);
+      paper.append(tip); later(TAP_MS, draw);
+    }); });
+  }
+  /** the last box of tonight's list: a crescent moon instead of a name */
+  function moonRow(by = '') {
+    const p = el('p', 'fin-moon'), box = el('span', 'fr-box'), name = el('span', 'fr-name');
+    name.append(mark('moon'), ` ${story.moonRow}`);
+    p.append(box, name);
+    if (by) p.append(el('small', 'fr-cocoa', by));
+    return { el: p, check() { box.append(checkMark(true)); } };
+  }
+  /** the last page of the picture diary: the row at the door has no gap any more */
+  function photo(l: HTMLElement, done: () => void) {
+    const d = story.diary.find(q => q.from === 'answer')!;
+    const f = el('figure', 'fin-photo'), im = el('img');
+    im.src = storyImage(d.id); im.alt = d.done ?? d.text; im.draggable = false;
+    f.append(im, el('figcaption', undefined, d.done ?? '')); l.append(f);
+    requestAnimationFrame(() => f.classList.add('on'));
+    later(PHOTO_MS, done);
   }
 
   // ---------- B6: the checklist ----------
@@ -189,16 +224,19 @@ export function createFinale(o: FinaleOpts) {
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
-    const total = blocks.reduce((n, b) => n + b.count, 0) + 1;
+    // the moon's box counts too: with nobody's answer the sheet stays one short until she fills it herself (B7)
+    const kind = final.find(t => t.answered), moon = moonRow(kind ? story.moonBy.replace('{team}', String(kind.team)) : '');
+    const total = blocks.reduce((n, b) => n + b.count, 0) + 2;
     const title = el('h3', 'fin-title', titled(0, total));
-    paper.append(title, grid, last);
+    paper.append(title, grid, last, moon.el);
     l.append(paper);
     const queue: Array<() => void> = [];
     for (const b of blocks) for (let i = 0; i < b.count; i++) queue.push(() => b.check(i));
     let k = 0;
     const next = () => {
       if (k < queue.length) { queue[k++]!(); title.textContent = titled(k, total); penSound(audio); later(SHEET.stepMs, next); return; }
-      later(SHEET.lastMs, () => { lastBox.append(checkMark(true)); title.textContent = titled(total, total); penSound(audio); });
+      later(SHEET.lastMs, () => { lastBox.append(checkMark(true)); title.textContent = titled(total - 1, total); penSound(audio); });
+      if (kind) later(SHEET.lastMs + 1100, () => { moon.check(); title.textContent = titled(total, total); penSound(audio); });
       later(SHEET.lastMs + SHEET.holdMs, () => epilogue(queue.length));
     };
     later(SHEET.firstMs, next);
@@ -216,13 +254,20 @@ export function createFinale(o: FinaleOpts) {
     night.append(img, el('i', 'fin-spill'), el('i', 'fin-win'));
     const strip = el('p', 'fin-strip');
     const box = el('span', 'fr-box');
-    strip.append(box, el('span', 'fr-name', E.epilogue.replace(/^□\s*/, '')));
+    const name = el('span', 'fr-name'); name.append(mark('moon'), ` ${E.epilogue.replace(/^□\s*/, '')}`);
+    strip.append(box, name);
     l.append(night, strip);
     [600, 1500, 2400].forEach((ms, i) => later(ms, () => { audio.sample('switch-off', undefined, { db: -6 }); night.dataset.off = String(i + 1); }));
     later(3200, () => audio.sample('fabric', undefined, { db: -6 }));
     later(4300, () => { audio.sample('switch-off', undefined, { db: -4 }); night.dataset.off = '4'; });
-    later(5300, () => { strip.classList.add('show'); });
-    later(6500, () => { box.append(checkMark(true)); penSound(audio); });
+    // somebody answered: her line was already drawn by students, so the night ends on the picture of everyone leaving together
+    // (my own team has just seen that picture at the door: for them the line simply shows, already checked)
+    if (teams.some(t => t.answered) && !mine()?.answered) later(5000, () => photo(l, () => {}));
+    else if (mine()?.answered) { box.append(checkMark(false)); later(5300, () => { strip.classList.add('show'); }); }
+    else {
+      later(5300, () => { strip.classList.add('show'); });
+      later(6500, () => { box.append(checkMark(true)); penSound(audio); });
+    }
     later(8600, () => l.classList.add('out'));      // to black (the layer itself stays black: no flash of the game below)
     later(9800, () => {
       l.remove(); layer = null;

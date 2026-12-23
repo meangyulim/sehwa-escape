@@ -67,6 +67,8 @@ export interface FloorCtx {
   padlocks: Map<string, { mesh: THREE.Object3D; lamp: LampSpot }>;
   /** 단서 그림이 붙은 소품(T5-74): 퍼즐 id → 그림 바꾸기. 서버가 그 조의 단서를 알려 주면 그린다(그 전에는 단서 없는 기본 그림) */
   clueBoards: Map<string, { set(card: ClueCard | null): void }>;
+  /** 강당 무대(T5-102). 강당이 없는 층에는 없다 */
+  stage?: import('./hallStage').HallStage;
   /** 대기 방(교무실)에서 복도로 새는 따뜻한 빛(T3-5): 복도 쪽 창 x 구간·창짝 수, 문 x 들, 복도 벽 z·복도 쪽 부호 */
   warmSpill: { wins: { x0: number; x1: number; n: number }[]; doors: number[]; wallZ: number; side: 1 | -1 } | null;
   /** 팻말 글자 아틀라스의 줄 목록 + 놓을 위치 */

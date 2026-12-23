@@ -82,7 +82,9 @@ export type ClueCard =
   | { kind: 'staff'; title: string; notes: string[] }          // 학생회 메모: 오선 위 음표
   | { kind: 'books'; order: string[] }                         // 사서 메모: 책등 셋(분류 이름, 번호는 비움)
   | { kind: 'beakers'; steps: { ind: string; ph: string }[] }  // 실험 노트: 색을 비운 비커 셋
-  | { kind: 'circuit'; lines: string[] };                      // 물리실 칠판: 회로 그림 + 분필 글 두 줄
+  | { kind: 'circuit'; lines: string[] }                       // 물리실 칠판: 회로 그림 + 분필 글 두 줄
+  | { kind: 'program'; order: string[] }                       // 공연 순서표(T5-102): 강당 조명 켜는 순서 = 색 이름 넷
+  | { kind: 'tray'; slots: string[] };                         // 식당 식판(T5-102): 칸마다 담긴 음식(왼쪽 위 → 오른쪽 아래 다섯 칸)
 /** 할 일 메모(GDD 8절, Q-12)에서 퍼즐이 속하는 줄: first = 맨 윗줄 / A·B·C = 열쇠 조각 줄(조마다 칠판 routes 순서로 돌림) /
  *  spare = 여벌 줄 / extra = 풀고 나서야 ✓로 적히는 줄(퍼즐마다 한 줄). 같은 줄(extra 빼고)의 퍼즐은 파일 순서대로 그 줄의 단계 */
 export type MemoLineId = 'first' | 'A' | 'B' | 'C' | 'spare' | 'extra';
@@ -93,6 +95,9 @@ export interface PuzzleDef {
   goal?: string;                  // 할 일 메모의 그 단계 글자(GDD 8절). 모든 조 같은 글자, 답·단서 내용 없음
   memoLine?: MemoLineId;          // 할 일 메모의 줄(GDD 8절)
   clueRoomId?: string;            // 단서가 놓이는 방 (없으면 같은 방)
+  clueHeld?: string;              // 단서가 종이로 손에 들어온다(T5-102): 이 퍼즐을 풀면 그 뒤로 어디서나 볼 수 있다(공연 순서표·실험 노트). 방에는 단서 소품이 없다
+  loud?: true;                    // 틀릴 때마다 소리가 난다(식판이 떨어진다). 없으면 RULES.QUIZ_FAILS_TO_NOISE 번째마다
+  visit?: true;                   // 풀면 교무부장님이 그 방을 한 번 보러 온다(강당 불빛, T5-102)
   hint?: string;                  // 넣는 법 한 줄(T5-74): 그 조가 RULES.HINT_AFTER_FAILS 번 틀린 뒤에만 보낸다. 답은 적지 않는다
   variants?: PuzzleVariant[];     // code, sequence
   options?: string[];             // sequence: 누를 수 있는 물체 이름 전체
