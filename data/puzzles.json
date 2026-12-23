@@ -17,6 +17,7 @@
       "reward": { "item": "flashlight", "noteId": "n1", "score": 50 } },
 
     { "id": "p-4f-piano", "kind": "sequence", "roomId": "4f-music", "clueRoomId": "4f-council", "title": "음악실 피아노", "goal": "4층 음악실 피아노 — 순서는 학생회실", "memoLine": "A",
+      "tip": "음악실 피아노 뚜껑 덮기. 치는 순서는 학생회실 메모의 오선지에 — 맨 아랫줄이 '미'.",
       "prompt": "스티커가 붙은 건반 네 개. 맞는 순서로 누르면 피아노 안쪽 칸이 열린다. 스티커 귀퉁이에 작게 '순서는 학생회실에'.",
       "hint": "줄과 칸을 번갈아 한 음씩 올라간다. 맨 아랫줄이 미, 그 위 칸이 파.",
       "options": ["도", "레", "미", "솔"],
@@ -31,17 +32,20 @@
       "requires": ["p-5f-locker"], "reward": { "key": "A", "noteId": "n2" } },
 
     { "id": "p-3f-switch", "kind": "sync", "roomId": "2-3", "syncRoomIds": ["2-3", "1-5"], "title": "두 교실의 스위치", "goal": "3층 2-3반 스위치 — 1-5반과 동시에", "memoLine": "B",
+      "tip": "2-3반 불 끄기. 같은 층 1-5반이랑 이어져 있어, 두 반에서 같이 눌러야 듣는다.",
       "prompt": "전등 스위치 옆에 쪽지: '2-3반과 1-5반에서 동시에 켜면 교탁 서랍이 열림 -학생회-'. 두 반에 한 명씩 서서 같이 누르자. (혼자라면 한 번만 눌러도 된다)",
       "lead": "교탁 서랍에 출입증이 있다. 컴퓨터실습실 컴퓨터에 대 보자.",
       "requires": ["p-5f-locker"], "reward": { "item": "officePass", "noteId": "n3", "score": 50 } },
 
     { "id": "p-2f-pc", "kind": "quiz", "roomId": "2f-computer", "title": "실습실 컴퓨터", "goal": "2층 실습실 컴퓨터 — 세 문제 풀기", "memoLine": "B",
+      "tip": "컴퓨터실습실 컴퓨터 끄기. 출입증을 대면 보안 질문 셋. 자꾸 틀리면 큰 소리가 난다.",
       "prompt": "화면: '출입증을 대고 보안 질문 3개에 답하면 교무실 열쇠함 번호판이 켜집니다.'",
       "quizTags": ["mixed"], "quizCount": 3,
       "lead": "교무실 열쇠함에 불이 들어왔다. 번호는 교무실 달력에.",
       "requires": ["p-3f-switch"], "reward": { "item": "safeHint", "score": 50 } },
 
     { "id": "p-2f-keybox", "kind": "code", "roomId": "2f-main-office", "title": "교무실 열쇠함", "goal": "2층 교무실 열쇠함 — 번호는 달력에", "memoLine": "B",
+      "tip": "교무실 열쇠함 잠그기. 번호는 달력에 — 열쇠가 그려진 빨간 동그라미 날짜만, 이른 날부터.",
       "prompt": "벽의 열쇠함에 네 자리 번호 자물쇠. 번호는 이 방 달력에 있다.",
       "hint": "열쇠가 그려진 빨간 동그라미만, 이른 날짜부터 두 자리씩. 5일이면 05.",
       "variants": [
@@ -69,6 +73,7 @@
       "reward": { "item": "broadcastKey", "noteId": "n5", "score": 50 } },
 
     { "id": "p-1f-indicator", "kind": "sequence", "roomId": "1f-chem", "title": "화학실 시약장", "goal": "1층 화학실 시약장 — 순서는 실험 노트", "memoLine": "C",
+      "tip": "화학실 시약장 잠그기. 순서는 실험 노트에, 무슨 색인지는 벽의 지시약 색 표에.",
       "prompt": "시약장 문에 빈 시험관이 셋. 왼쪽부터 맞는 색 시약을 떨어뜨리면 열린다. 순서는 실험 노트에, 색은 옆 벽 지시약 색 표에.",
       "hint": "색은 시약장 옆 지시약 색 표에. 왼쪽 비커부터 차례로.",
       "options": ["노랑", "초록", "파랑", "빨강", "보라"],
@@ -98,6 +103,7 @@
       "reward": { "score": 100 } },
 
     { "id": "p-b1-earth", "kind": "quiz", "roomId": "b1-earth", "title": "암석 표본 상자", "goal": "지하 지구과학실 암석 표본 상자 — 세 문제 풀기", "memoLine": "spare",
+      "tip": "지구과학실 암석 표본 상자 닫기. 문제 셋은 지구과학 시간에 배운 것들.",
       "prompt": "표본 상자의 디지털 자물쇠: '세 문제를 맞히면 열립니다.'",
       "quizTags": ["earth"], "quizCount": 3,
       "requires": ["p-b1-circuit"], "reward": { "key": "BONUS", "noteId": "n6" } },

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import puzzlesJson from '../data/puzzles.json';
 import linesJson from '../data/lines.json';
-import { keyLineOrder, memoSkeleton, memoView, startRoomOf, stepRooms, type MemoTeam } from './memo';
+import { keyLineOrder, nextAfter, memoSkeleton, memoView, startRoomOf, stepRooms, type MemoTeam } from './memo';
 import { STYLE_GYM, STYLE_MASK, type S2C, type TeamStatus } from './protocol';
 import type { PuzzleDef } from './types';
 
@@ -26,7 +26,7 @@ describe('memo data (puzzles.json goal·memoLine, Q-12)', () => {
     const txt = JSON.stringify(SKEL);
     for (const p of PUZZLES) for (const v of p.variants ?? []) expect(txt).not.toContain(v.clue);
     for (const s of SKEL) expect(Object.keys(s).sort()).toEqual(expect.arrayContaining(['goal', 'id', 'line']));
-    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'clueName', 'room', 'clueRoom', 'syncRooms', 'requires']).toContain(k);
+    for (const s of SKEL) for (const k of Object.keys(s)) expect(['id', 'line', 'goal', 'key', 'note', 'kind', 'title', 'clueName', 'room', 'clueRoom', 'syncRooms', 'requires', 'tip']).toContain(k);
   });
   it('A·B·C first-step goals are the route words of the start board, word for word', () => {
     const first = (l: string) => head(SKEL.find((s) => s.line === l)!.goal);
@@ -125,5 +125,32 @@ describe('T4-0 protocol additions', () => {
   it('STYLE_GYM sits outside STYLE_MASK (not counted as a style)', () => {
     expect(STYLE_GYM & STYLE_MASK).toBe(0);
     expect(STYLE_GYM & (STYLE_GYM - 1)).toBe(0);
+  });
+});
+
+describe('next hint at the end of a note (T5-95)', () => {
+  const next = (t: number, solved: string[], id: string) => { const x = nextAfter(t, solved, SKEL, id); return x?.kind === 'step' ? x.step.id : x?.kind ?? null; };
+  const LOCK = 'p-5f-locker', A = 'p-4f-piano', B = ['p-3f-switch', 'p-2f-pc', 'p-2f-keybox'], C = 'p-1f-indicator';
+  it('the first note points to the first stop of that team’s own board route', () => {
+    expect([1, 2, 3, 4, 5, 6].map((t) => next(t, [LOCK], LOCK))).toEqual([A, B[0], C, A, B[0], C]);
+    expect(next(1, [], LOCK)).toBe(A);                                            // teamStatus 보다 puzzleResult 가 먼저 온다
+  });
+  it('the whole route of each team is chained, ending at the front door', () => {
+    for (const [t, order] of [[1, [A, ...B, C]], [2, [...B, C, A]], [3, [C, A, ...B]]] as const) {
+      const done = [LOCK]; let at = LOCK;
+      for (const id of order) { expect(next(t, done, at), `${t} ${at}`).toBe(id); done.push(id); at = id; }
+      expect(next(t, done, at)).toBe('exit');
+      expect(next(t, done, LOCK)).toBe(order[0]);                                 // 나중에 다시 읽어도 그 쪽지의 말은 그대로
+    }
+  });
+  it('off the route: same line first, then whatever is still open; spare and extra too', () => {
+    expect(next(1, [LOCK, B[0]!], B[0]!)).toBe(B[1]);
+    expect(next(1, [LOCK, ...B], B[2]!)).toBe(A);
+    expect(next(1, ['p-b1-circuit'], 'p-b1-circuit')).toBe('p-b1-earth');
+    expect(next(1, [LOCK, A, 'p-1f-library'], 'p-1f-library')).toBe(B[0]);
+    expect(next(1, [LOCK, A, ...B, 'p-b1-circuit', 'p-b1-earth'], 'p-b1-earth')).toBe('exit');   // BONUS 로 셋
+  });
+  it('tips give away no answer or clue text', () => {
+    for (const p of PUZZLES) if (p.tip) for (const v of p.variants ?? []) { expect(p.tip).not.toContain(String(v.answer)); expect(p.tip).not.toContain(v.clue); }
   });
 });

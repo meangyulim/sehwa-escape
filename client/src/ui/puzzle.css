@@ -104,6 +104,9 @@
 .pz-reward { list-style: none; padding: 0 }
 .nt-text { white-space: normal }
 .nt-line { margin: 0; min-height: 1.35em }
+.nt-tip { margin: 12px 0 0; padding-top: 9px; border-top: 1px dashed var(--ink-faint); word-break: keep-all }
+.nt-tip > b { display: block; margin-bottom: 3px; font: 700 13px/1.3 var(--sans, inherit); color: var(--red, #a3342b) }
+.pz-lead + .nt-tip { margin-top: 8px }
 .nt-check { display: flex; align-items: flex-start; gap: 9px }
 .nt-check .mr-box { margin-top: .22em }
 .pz-pager { display: flex; gap: 6px; margin-bottom: 6px }

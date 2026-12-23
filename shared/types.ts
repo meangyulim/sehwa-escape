@@ -87,6 +87,7 @@ export type MemoLineId = 'first' | 'A' | 'B' | 'C' | 'spare' | 'extra';
 export interface PuzzleDef {
   id: string; kind: PuzzleKind; roomId: string; title: string; prompt: string;
   lead?: string;                  // 풀었을 때 보상 종이 맨 아래 '다음 갈 곳' 한 줄(GDD 7절, P-25). 모든 조 같은 글자
+  tip?: string;                   // 이 퍼즐이 '다음'일 때 앞 쪽지 끝에 붙는 힌트 한 줄(T5-95). 어디서 무엇을 볼지까지만 — 답·단서 내용 없음
   goal?: string;                  // 할 일 메모의 그 단계 글자(GDD 8절). 모든 조 같은 글자, 답·단서 내용 없음
   memoLine?: MemoLineId;          // 할 일 메모의 줄(GDD 8절)
   clueRoomId?: string;            // 단서가 놓이는 방 (없으면 같은 방)

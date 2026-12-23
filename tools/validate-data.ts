@@ -254,6 +254,8 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
       if (p.clueRoomId !== undefined && (typeof p.clueRoomId !== 'string' || !roomOk(p.clueRoomId))) err(P, `${id}.clueRoomId`, `building.json 에 없는 방 '${String(p.clueRoomId)}'`);
       if (typeof p.goal === 'string') { const head = p.goal.split(' — ')[0]!; if (head.replace(/\s/g, '').length > 16) err(P, `${id}.goal`, `' — ' 앞부분은 띄어쓰기 빼고 16자 이하여야 한다 (${head.replace(/\s/g, '').length}자)`); }
       if (p.lead !== undefined && !nonEmptyStr(p.lead)) err(P, `${id}.lead`, '있으면 비어 있으면 안 된다');
+      if (p.tip !== undefined && (!nonEmptyStr(p.tip) || (p.tip as string).length > 60)) err(P, `${id}.tip`, '있으면 1~60자');
+      if (['A', 'B', 'C'].includes(p.memoLine as string) && !nonEmptyStr(p.tip)) err(P, `${id}.tip`, '열쇠 줄 퍼즐에는 앞 쪽지에 붙는 힌트가 있어야 한다');
       if (typeof p.memoLine === 'string' && typeof p.goal === 'string' && !(p.memoLine in firstGoal)) firstGoal[p.memoLine] = p.goal.split(' — ')[0]!;
       if (Array.isArray(p.requires)) p.requires.forEach((r, i) => { if (typeof r !== 'string' || !ids.has(r)) err(P, `${id}.requires[${i}]`, `없는 퍼즐 id '${String(r)}'`); else if (r === id) err(P, `${id}.requires[${i}]`, '자기 자신을 요구'); });
       else if (p.requires !== undefined) err(P, `${id}.requires`, '배열이 아니다');

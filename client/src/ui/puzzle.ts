@@ -3,7 +3,7 @@
 // 어느 방에서 열 수 있는지는 welcome.memo(MemoStep: kind·room·clueRoom·syncRooms·requires — 정답 없음)에서 안다.
 // 종이는 paperSheet.ts 규칙(게임이 멈추지 않음, 조이스틱·밖을 누르면 0.2초 안에 내려감). 적던 답은 퍼즐마다 남는다.
 import { onPress } from './press';
-import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
+import { nextAfter, stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
 import type { ClueCard, FloorId } from '@sehwa/shared/types';
@@ -364,8 +364,21 @@ export function createPuzzle(o: PuzzleOpts) {
     }
     text.append(list);
     if (r.lead) text.append(h('p', 'pz-lead', r.lead));
+    const tip = nextTip(step.id);
+    if (tip) text.append(tip);
     body.append(text);
     body.classList.add('single');
+  }
+
+  /** 보상 종이·쪽지 끝의 '다음 힌트'(T5-95): 그 퍼즐을 푼 때 우리 조가 다음에 갈 곳에서 무엇을 보면 되는지. 이미 끝냈으면 ✓ */
+  function nextTip(id: string): HTMLElement | null {
+    const nx = nextAfter(o.team(), status?.solved ?? [], skel, id);
+    const say = nx?.kind === 'exit' ? L.tipExit : nx?.step.tip;
+    if (!nx || !say) return null;
+    const done = nx.kind === 'exit' ? status?.escapedRank != null : solved.has(nx.step.id);
+    const box = h('div', 'nt-tip');
+    box.append(h('b', undefined, L.tipHead), noteText((done ? '☑ ' : '□ ') + say));
+    return box;
   }
 
   /** 쪽지 본문: ☑/□ 로 시작하는 줄은 메모·엔딩 체크리스트와 같은 상자 + .chk 로 그린다 */
@@ -398,6 +411,8 @@ export function createPuzzle(o: PuzzleOpts) {
       list.replaceChildren(...ids.map((id, i) => button(i === at ? 'note on' : 'note', String(i + 1), () => { at = i; paint(); })));
       const n = NOTES[ids[at]!]!;
       page.replaceChildren(h('h3', undefined, n.title), noteText(n.text));
+      const from = skel.find(s => s.note === ids[at]), tip = from && nextTip(from.id);
+      if (tip) page.append(tip);
     };
     if (ids.length > 1) body.append(list); else body.classList.add('single');
     body.append(page);

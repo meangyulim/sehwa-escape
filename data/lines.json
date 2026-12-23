@@ -305,7 +305,7 @@
       "solved": "풀었다",
       "keyGot": "열쇠 조각 {k}",
       "noteGot": "누군가의 쪽지를 주웠다",
-      "readNote": "쪽지 읽기",
+      "readNote": "쪽지 읽기", "tipHead": "다음 힌트", "tipExit": "1층 중앙현관 배웅 나가기. 열쇠 조각 셋이면 열리는데, 조원이 절반 넘게 와 있어야 한다.",
       "lostbox": "분실물 상자 열어 보기",
       "notesEmpty": "아직 주운 쪽지가 없다.",
       "quizStep": "{i}/{n}",
