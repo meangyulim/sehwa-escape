@@ -17,7 +17,7 @@ import { buildClassroom, buildGenericRoom, buildWc, BOARD_DZ } from './rooms';
 import { buildDecoratedRoom, buildHoldRoom, buildSpecialRoom } from './special';
 import { roomLife } from './roomLife';
 import { buildShaft, makeStairInfo } from './stairs';
-import { buildMezzRoom, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
+import { buildMezzRoom, lobbyFront, mezzFootprint, mezzSouthFace, type MezzBuild } from './mezz';
 import { mergeAll, mergeIntervals, rng, hashStr, wainscot } from './util';
 import { isHoldRoom } from './hold';
 import { dressCorridor34, is34F } from './floor34';
@@ -180,11 +180,13 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     yield;
     const ch = chunkAt((s.x0 + s.x1) / 2), cxs = (s.x0 + s.x1) / 2;
     const info = makeStairInfo(s, hasStairAt(nb.up, cxs), hasStairAt(nb.down, cxs), mezzAt(floor, cxs), !mezzAt(nb.down, cxs));
-    buildShaft(ctx, ch, info, label, FLOOR_ORDER[fi + 1] ?? '옥상', FLOOR_ORDER[fi - 1] ?? '', mezzAt(floor, cxs));
+    const lobbyXs = (f: FloorLayout | null): number[] => (f ? f.rooms.filter((q) => q.dy !== undefined).flatMap((q) => q.doors.map((d) => d.pos.x)).filter((x) => x > s.x0 && x < s.x1) : []);
+    buildShaft(ctx, ch, info, label, FLOOR_ORDER[fi + 1] ?? '옥상', FLOOR_ORDER[fi - 1] ?? '', mezzAt(floor, cxs), { own: lobbyXs(floor), down: info.hasDown ? lobbyXs(nb.down) : [] });
     // T3-56: 아래층에 반층 방(급식실·강당)이 붙은 계단은 아래 층참을 아래층 월드가 맡는다 — 그 전까지 이 층 월드에서는 뒷벽이 민짜라
     // 내려가는 동안 문이 없다가 층 전환 때 갑자기 나타났다. 같은 자리에 닫힌 문(틀·문짝·유리 뒤 어둠)을 미리 붙여 둔다.
     if (info.hasDown && nb.down && mezzAt(nb.down, cxs)) {
       const by = FY - info.dy, zw = info.z0;
+      for (const q of nb.down.rooms) if (q.dy !== undefined && q.doors.some((d) => d.pos.x > s.x0 && d.pos.x < s.x1)) lobbyFront(ctx, q, by, nb.down.id);   // 안내판·띠·도어락도 같이: 층이 바뀔 때 새로 나타나지 않게
       for (const q of nb.down.rooms) for (const d of q.doors) {
         if (q.dy === undefined || d.pos.x <= s.x0 || d.pos.x >= s.x1) continue;
         ch.batch.add('props', at(paint(rbox(1.12, 0.08, T + 0.04, 0.01), 0xd9d4c8), d.pos.x, by + DOOR_H + 0.04, zw));

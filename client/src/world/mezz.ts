@@ -204,26 +204,26 @@ function buildHall(rm: Rm): void {
   lights(rm, 6, 5, H, 6);
 }
 
-/** 두 급식실의 유일한 구별점(SPACES cafeteria, P-25, T5-2a): 양문 위, 층계참 쪽 벽에 큰 숫자 사인 '학생식당 2F' / '3F'.
+/** 반층 방 입구 안내판(SPACES cafeteria·강당입구, P-25, T5-2a): 양문 위, 층계참 쪽 벽에 큰 숫자 사인 '학생식당 2F' / '3F' / '강당입구 4F'.
  *  계단에서 들어서기 전에 읽히게 층참 쪽(+z)을 본다. 흰 판 + 급식실 연두 띠 + 먹색 글자, 숫자만 크게. 판 1장 = 1콜, 12삼각형 */
-function cafeSign(ctx: FloorCtx, r: RoomLayout, base: number): void {
-  const xs = r.doors.map((d) => d.pos.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const num = ctx.floor.id === '3F' ? '3F' : '2F';
+function lobbySign(ctx: FloorCtx, r: RoomLayout, base: number, floorId: string): void {
+  const xs = r.doors.map((d) => d.pos.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2, hall = r.type === 'hall';
+  const num = floorId;                                // 강당입구 4F · 학생식당 2F·3F
   const W = 1.9, H = 0.5, px = 768, py = Math.round(px * H / W);
   const cv = document.createElement('canvas'); cv.width = px; cv.height = py;
   const g = cv.getContext('2d')!;
   const fam = "'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
   g.fillStyle = '#F1EFE8'; g.fillRect(0, 0, px, py);
-  g.fillStyle = '#A8C64A'; g.fillRect(0, py * 0.84, px, py * 0.16);            // 급식실 연두 띠(벽 하단 띠와 같은 색)
-  g.fillStyle = '#86A238'; g.fillRect(px * 0.5 - 2, py * 0.16, 4, py * 0.56);  // 가운데 칸막이 선
+  g.fillStyle = hall ? '#D8604A' : '#A8C64A'; g.fillRect(0, py * 0.84, px, py * 0.16);            // 급식실 연두 띠(벽 하단 띠와 같은 색)
+  g.fillStyle = hall ? '#B04A38' : '#86A238'; g.fillRect(px * 0.5 - 2, py * 0.16, 4, py * 0.56);  // 가운데 칸막이 선
   g.strokeStyle = '#C9C4B8'; g.lineWidth = 6; g.strokeRect(3, 3, px - 6, py - 6);
   g.fillStyle = '#24302A'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 ${Math.round(py * 0.36)}px ${fam}`; g.fillText('학생식당', px * 0.26, py * 0.46);
+  g.font = `700 ${Math.round(py * 0.36)}px ${fam}`; g.fillText(hall ? '강당입구' : '학생식당', px * 0.26, py * 0.46);
   g.font = `800 ${Math.round(py * 0.62)}px ${fam}`; g.fillText(num, px * 0.74, py * 0.46);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   // 밤 층참은 어둡다: 손전등 없이도 글자 윤곽이 남게 아주 약한 자체 발광(유도등보다 훨씬 약하게)
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, color: 0xe6e3dc });   // T5-2a r2: 자체광을 뺐다(스티커·발광판처럼 떴다, Neon H-36)
-  const wz = r.rect.z1 + T / 2, z = wz + 0.026, y = base + DOOR_H + 0.42;   // 판(0.02) 앞면 = 벽 + 0.02, 글자 면은 그보다 6mm 앞
+  const wz = r.rect.z1 + T / 2, z = wz + 0.026, y = base + DOOR_H + (hall ? 0.6 : 0.42);   // 강당은 문 위 크림 철 보 위로. 판(0.02) 앞면 = 벽 + 0.02, 글자 면은 그보다 6mm 앞
   const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
   face.position.set(cx, y, z);
   const back = new THREE.Mesh(paint(new THREE.BoxGeometry(W + 0.06, H + 0.06, 0.02), 0xd9d4c8), ctx.M.props);
@@ -231,6 +231,15 @@ function cafeSign(ctx: FloorCtx, r: RoomLayout, base: number): void {
   // 층참에서 계단을 오르는 동안 늘 보이게 방 묶음(방 안·층참 뒤쪽에서만 보임)이 아니라 그 x 의 청크 껍데기에 단다
   const ch = ctx.chunks.find((c) => cx >= c.x0 && cx < c.x1) ?? ctx.chunks[ctx.chunks.length - 1]!;
   ch.group.add(back, face);
+}
+
+/** 반층 방 앞 층참 벽의 붙은 것들(안내판·사선 띠·도어락). 이 방이 딸린 층과, 그 위층 월드(내려오며 보는 쪽)가 같은 것을 그린다 */
+export function lobbyFront(ctx: FloorCtx, r: RoomLayout, base: number, floorId: string): void {
+  if (!r.doors.length) return;
+  const xs = r.doors.map((d) => d.pos.x), wz = r.rect.z1 + T / 2;
+  lobbySign(ctx, r, base, floorId);
+  if (r.type === 'cafeteria') lobbyDiagonal(ctx, (Math.min(...xs) + Math.max(...xs)) / 2, wz, base, floorId === '3F' ? 0xa8c64a : 0xe8873a);   // T5-38: 사선 띠(2층 주황·3층 연두)
+  if (r.type === 'hall') hallDoorLock(ctx, xs, wz, base);   // T5-38: 강당 입구 도어락
 }
 
 /** 반층 방 하나(바닥·천장·가구·조명). 문짝 자리와 문틀도 여기서 등록한다 */
@@ -251,12 +260,7 @@ export function buildMezzRoom(ctx: FloorCtx, r: RoomLayout): MezzBuild {
     for (const e of [-1, 1]) mb.add('props', at(paint(rbox(0.06, DOOR_H, T + 0.04, 0.01), 0xd9d4c8), d.pos.x + e * 0.53, base + DOOR_H / 2, dz));
     ctx.doorLeaves.push({ id: `${r.id}-door${i + 1}`, x: d.pos.x, z: dz - (T / 2 + 0.03), slide: (i % 2 === 0 ? -1 : 1) * 0.92, y: base });
   });
-  if (r.type === 'cafeteria' && r.doors.length) {
-    cafeSign(ctx, r, base);
-    const xs = r.doors.map((d) => d.pos.x);
-    lobbyDiagonal(ctx, (Math.min(...xs) + Math.max(...xs)) / 2, dz + T / 2, base, ctx.floor.id === '3F' ? 0xa8c64a : 0xe8873a);   // T5-38: 사선 띠(2층 주황·3층 연두)
-  }
-  if (r.type === 'hall' && r.doors.length) hallDoorLock(ctx, r.doors.map((d) => d.pos.x), dz + T / 2, base);   // T5-38: 강당 입구 도어락
+  lobbyFront(ctx, r, base, ctx.floor.id);
   const mats = ctx.M as unknown as Record<string, THREE.Material>;
   const built = mb.build(mats, { cast: ['ceiling', 'props', 'metal'] });
   group.add(built);

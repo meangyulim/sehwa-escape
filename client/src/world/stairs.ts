@@ -89,8 +89,11 @@ export function stairLinkRel(s: StairInfo, x: number, z: number, rel: number): '
   return null;
 }
 
+/** 층참 뒷벽에 난 반층 방(급식실·강당) 문의 x. own = 이 층 위 층참, down = 아래 층참(아래층 소속) */
+export interface LobbyDoors { own: readonly number[]; down: readonly number[] }
+
 /** 계단실 하나를 만든다. 벽(옆·뒤·앞)은 층 공통 벽 생성기가 y 0..CEIL_SHAFT 로 세우고, 여기서는 그 아래(구덩이)와 계단·층참·중앙 벽·천장을 그린다 */
-export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel: string, up: string, down: string, hasMezz: boolean): void {
+export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel: string, up: string, down: string, hasMezz: boolean, lobby: LobbyDoors = { own: [], down: [] }): void {
   const { FY, Y } = ctx;
   const b = ch.batch;
   const { x0, x1, cx, zE0, zE1, rise, steps, dy } = info;
@@ -220,7 +223,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
     }
   }
 
-  centralStairPaint(ctx, ch, info, floorLabel, up, down);   // T5-36: 계단마다 그 층 색(중앙계단만이던 것을 모든 계단으로)
+  centralStairPaint(ctx, ch, info, floorLabel, up, down, lobby);   // T5-36: 계단마다 그 층 색(중앙계단만이던 것을 모든 계단으로)
 
   // 층 표시판(복도 쪽 벽면)
   const t = textTexture([{ text: floorLabel, x: 128, y: 70, size: 96, color: '#2a2e35' }, { text: info.hasUp ? `↑ ${up}   ↓ ${down}` : `↓ ${down}`, x: 128, y: 170, size: 38, color: '#4a5058' }], 256, 220, '#ecebe6');
@@ -235,7 +238,7 @@ export function buildShaft(ctx: FloorCtx, ch: Chunk, info: StairInfo, floorLabel
 /** 계단 벽 칠(T5-17 중앙계단 → T5-36 모든 계단·층마다 색): 계단 기울기를 따라가는 연한 판 + 그 위 진한 띠, 층참 뒷벽의 큰 사선 면, 큰 층 숫자(판 위).
  *  한 층 월드가 보여 주는 계단 통로(아래층 입구 ~ 위층 입구)를 모두 칠한다 — 위·아래 층 월드와 같은 높이에 같은 무늬가 오도록 높이 L(층 바닥) 기준 반복.
  *  각 높이의 색은 그 높이의 층 색(아래 = down, 위 = up) */
-function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, up: string, down: string): void {
+function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, up: string, down: string, lobby: LobbyDoors): void {
   const b = ch.batch, { x0, x1, zE0, zE1, dy } = s, zN = s.z0, zS = s.z1;
   const FY = ctx.FY, H = 3.6;
   const xW0 = x0 + T / 2 + 0.004, xE0 = x1 - T / 2 - 0.004, zB = zN + T / 2 + 0.004;
@@ -264,13 +267,21 @@ function centralStairPaint(ctx: FloorCtx, ch: Chunk, s: StairInfo, own: string, 
     flight(xW, nW, L, L + dy, th);   // 올라가는 계단 쪽 벽
     flight(xE, nE, L, L - dy, th);   // 내려가는 계단 쪽 벽
   }
-  // 층참 뒷벽(북쪽 벽 안쪽 면): 아래 연한 판(창 아래까지) + 동쪽 큰 사선 면(창을 피해). landFull(4층) = 뒷벽을 진한 색으로 통으로
+  // 층참 뒷벽(북쪽 벽 안쪽 면, 문이 없는 벽만): 아래 연한 판(창 아래까지) + 동쪽 큰 사선 면(창을 피해). landFull(4층) = 뒷벽을 진한 색으로 통으로
   const lands: [number, FloorTheme][] = [[FY - dy, thDown], [FY + dy, thOwn], [FY - dy - H, thDown], [FY + dy + H, thUp]];
   for (const [land, th] of lands) {
     const back = (pts: [number, number][], col: number, dz = 0) => {
       const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
       b.add('props', paint(g.translate(0, 0, zB + dz), col));
     };
+    // 문이 난 벽(급식실·강당 앞 로비)은 칠하지 않는다: 흰 벽 + 걸레받이만(SPACES '학생식당 2F·3F', '강당입구 4F').
+    //   전에는 벽을 통째로 칠해 강당 문이 붉은 면 뒤로 사라지고 급식실 문은 사선 면에 반쯤 가렸다(12/23 선생님 제보)
+    const doors = land === FY + dy ? lobby.own : land === FY - dy ? lobby.down : [];
+    if (doors.length) {
+      const hall = land === FY + dy ? own === '4F' : down === '4F', xs = [x0 + T / 2, ...[...doors].sort((p, q) => p - q).flatMap((x) => [x - 0.56, x + 0.56]), x1 - T / 2];
+      for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1]! - xs[i]! > 0.03) back([[xs[i]!, land], [xs[i + 1]!, land], [xs[i + 1]!, land + 0.12], [xs[i]!, land + 0.12]], hall ? (i === 0 ? themeOf('5F').strong : themeOf('4F').strong) : themeOf('3F').strong);
+      continue;
+    }
     back([[x0, land - 0.1], [x1, land - 0.1], [x1, land + 0.55], [x0, land + 0.55]], th.stairPale);
     back([[x0, land + 0.55], [x1, land + 0.55], [x1, land + 0.69], [x0, land + 0.69]], th.strong, 0.001);
     if (th.landFull) back([[x0, land + 0.69], [x1, land + 0.69], [x1, land + 2.9], [x0, land + 2.9]], th.strong, 0.001);
