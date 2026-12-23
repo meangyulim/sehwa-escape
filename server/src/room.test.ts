@@ -1374,6 +1374,62 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     expect(t.c.last('intro')).toEqual({ t: 'intro', ts: at, at, nightAt: at + RULES.INTRO_S * 1000 });
     expect(a.c.of('announce')).toHaveLength(0);                       // 프롤로그(B0)는 밤 시계 0초에
   });
+  describe('waiting for devices that are still building the 3D (C load, T5-85)', () => {
+    const loads = (c: FakeConn) => c.last('roster')!.players.map((p) => p.load);
+    it('start waits until every announced device is ready, telling everyone how many are left', () => {
+      const t = teacher();
+      const a = student(t.code), b = student(t.code), old = student(t.code);     // old = a client that never announces: not waited for
+      send(a.s, { t: 'load', pct: 0 }); send(b.s, { t: 'load', pct: 0 });
+      hub.tick(now += 100);
+      expect(loads(t.c)).toEqual([0, 0, undefined]);
+      send(t.s, { t: 'admin', cmd: 'start' });
+      expect(t.room.phase).toBe('lobby');
+      const until = now + RULES.READY_WAIT_S * 1000;
+      for (const q of [t, a, b, old]) expect(q.c.last('starting')).toEqual({ t: 'starting', left: 2, until });
+      now += 3000;
+      send(a.s, { t: 'load', pct: 100 });
+      expect(b.c.last('starting')).toEqual({ t: 'starting', left: 1, until });
+      hub.tick(now += 100);
+      expect(loads(t.c)).toEqual([undefined, 0, undefined]);
+      send(b.s, { t: 'load', pct: 100 });
+      expect(t.room.phase).toBe('intro');
+      expect(a.c.last('intro')).toMatchObject({ at: now, nightAt: now + RULES.INTRO_S * 1000 });     // the cut starts when the last one is ready
+      expect(loads(t.c)).toEqual([undefined, undefined, undefined]);
+    });
+    it('gives up after READY_WAIT_S; a second start, or the slow device leaving, starts at once', () => {
+      const wait = () => { freshHub(); const t = teacher(), a = student(t.code), b = student(t.code); send(a.s, { t: 'load', pct: 40 }); send(t.s, { t: 'admin', cmd: 'start' }); expect(t.room.phase).toBe('lobby'); return { t, a, b }; };
+      const x = wait();
+      hub.tick(now += RULES.READY_WAIT_S * 1000 - 1); expect(x.t.room.phase).toBe('lobby');
+      hub.tick(now += 1); expect(x.t.room.phase).toBe('intro');
+      const y = wait();
+      send(y.t.s, { t: 'admin', cmd: 'start' }); expect(y.t.room.phase).toBe('intro');
+      const z = wait();
+      hub.close(z.a.s, now); hub.tick(now += 100); expect(z.t.room.phase).toBe('intro');
+      const e = wait();
+      send(e.t.s, { t: 'admin', cmd: 'end' }); hub.tick(now += RULES.READY_WAIT_S * 2000); expect(e.t.room.phase).toBe('ended');     // ended while waiting stays ended
+    });
+    it('a reconnect forgets the old state; outside the lobby load is ignored; odd values are dropped', () => {
+      const t = teacher(), a = student(t.code);
+      send(a.s, { t: 'load', pct: 10 });
+      const again = connect(); send(again.s, { t: 'hello', name: '', role: 'student', token: a.w!.token });
+      expect(player(t.room, a.id).load).toBeNull();
+      for (const pct of [-1, 101, 1.5, '3', null]) send(again.s, { t: 'load', pct });
+      expect(player(t.room, a.id).load).toBeNull();
+      send(t.s, { t: 'admin', cmd: 'start' }); expect(t.room.phase).toBe('intro');
+      send(again.s, { t: 'load', pct: 5 }); expect(player(t.room, a.id).load).toBeNull();
+    });
+  });
+  it('five minutes before the end: one announce timeWarn with her line (STORY B4); a pause moves it', () => {
+    const t = teacher(), a = student(t.code);
+    begin(t.s);
+    const warns = () => a.c.of('announce').filter((m) => m.kind === 'timeWarn');
+    now = t.room.endsAt! - RULES.TIME_WARN_MIN * 60_000 - 1; hub.tick(now); expect(warns()).toHaveLength(0);
+    send(t.s, { t: 'admin', cmd: 'pause' }); now += 60_000; hub.tick(now); expect(warns()).toHaveLength(0);
+    send(t.s, { t: 'admin', cmd: 'resume' }); hub.tick(now); expect(warns()).toHaveLength(0);
+    hub.tick(now += 1); expect(warns()).toEqual([{ t: 'announce', kind: 'timeWarn', text: (LINES.chaser as Record<string, string[]>).fiveMin![0] }]);
+    hub.tick(now += 1000); expect(warns()).toHaveLength(1);
+    expect(t.c.of('announce').filter((m) => m.kind === 'timeWarn')).toHaveLength(1);     // the class speaker chimes too
+  });
   it('during the cut: input dropped, pause refused, the chaser stands in the main office; at nightAt the night clock starts', () => {
     const t = teacher();
     const a = student(t.code);

@@ -63,6 +63,7 @@ export interface Player {
   wipeSince: number | null;                              // 잡혀서 저절로 지우기 시작한 서버 시각(T5-34, officeWipeMs 동안). 지울 게 없으면 null
   spare: { since: number; until: number } | null;        // 틴트 봐주기로 그 자리에서 닦는 중(T5-34): until 에 틴트를 끈다. 그동안 이동·조작 불가, 무적
   spares: number;                                        // 이번 판에 쓴 봐주기 수(STYLE.SPARE_MAX 까지)
+  load: number | null;                                   // 화면 준비 정도 0~100(C load, T5-85). null = 알린 적 없음(옛 클라·봇·다시 붙은 연결) — 시작 때 기다리지 않는다
   mirror: { style: number; at: number } | null;          // 거울에서 다시 하는 중: at(서버 시각)에 style 로 바뀐다(T4-7, STYLE.MIRROR_S)
 }
 
@@ -192,6 +193,10 @@ export class Room {
   /** 낮 컷(intro) 시작 시각·밤 시계 0초(= introAt + INTRO_S). 시작 전 null */
   introAt: number | null = null;
   nightAt: number | null = null;
+  /** '시작'을 눌렀는데 준비 중인 기기가 있어 기다리는 중(T5-85): 기다림이 끝나는 서버 시각과 마지막으로 알린 남은 기기 수. 아니면 null */
+  private starting: { until: number; left: number } | null = null;
+  /** 준비 중인 기기를 기다리는 최대 시간(ms). 혼자 하기(solo/host.ts)는 자기 기기 하나라 길게 바꾼다 */
+  readyWaitMs = RULES.READY_WAIT_S * 1000;
   /** 시작 때 1명 이상 있던 조(GDD 3-1: 0명인 조는 그 판에 없는 조). 컷 도중·밤 중 첫 입장 자동 배정은 이 조들만 */
   private liveTeams: number[] = [];
   private remainMs = 0;
@@ -228,6 +233,8 @@ export class Room {
   private lastBoard = 0;
   private lastTick: number | null = null;
   private pausedAt = 0;
+  /** 5분 전 방송(STORY B4)을 이 판에 했는가 */
+  private warned = false;
   emptySince: number;
   /** 판이 끝난 시각. Hub 가 SRV.ENDED_KEEP_MS 뒤 방을 정리한다 */
   endedAt: number | null = null;
@@ -252,7 +259,7 @@ export class Room {
   addTeacher(sess: Session, token: string, now: number): void {
     sess.room = this; sess.pid = TEACHER_ID;
     this.teachers.add(sess);
-    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams, mode: this.mode, difficulty: this.difficulty });
+    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, ts: now, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams, mode: this.mode, difficulty: this.difficulty });
     if (this.phase === 'intro') this.sendIntro(sess, 0, now);
     if (this.phase !== 'lobby' && this.phase !== 'intro') this.send(sess, { t: 'board', teams: this.teamStatus() });
   }
@@ -272,7 +279,7 @@ export class Room {
       chalk: null, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
       graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, tryAt: -Infinity, seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
-      wipeSince: null, spare: null, spares: 0, mirror: null,
+      wipeSince: null, spare: null, spares: 0, mirror: null, load: null,
     };
     this.players.set(id, p);
     this.attach(p, sess, now, !lobby && !intro);
@@ -289,11 +296,11 @@ export class Room {
   attach(p: Player, sess: Session, now: number, late = false): void {
     const old = p.sess;
     if (old && old !== sess) { this.watches.delete(old); old.room = null; old.pid = null; old.conn.close(CLOSE.REPLACED); }
-    p.sess = sess; sess.room = this; sess.pid = p.id;
+    p.sess = sess; sess.room = this; sess.pid = p.id; p.load = null;
     if (p.state === 'asleep') p.state = p.wasState;
     p.move = freshMove(p.f, p.x, p.z, now); p.correctedAt = -Infinity; p.anchor = null;   // 클라는 welcome.pos 에서 다시 시작한다
     p.hint = ''; p.soloAt = -Infinity;   // 새 연결에는 chaserHint·snap 을 다음 틱에 바로
-    const w: S2C = { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams, mode: this.mode, difficulty: this.difficulty };
+    const w: S2C = { t: 'welcome', you: p.id, role: 'student', token: p.token, room: this.code, phase: this.phase, ts: now, players: this.roster(), endsAt: this.endsAt, pos: { f: p.f, x: p.x, z: p.z, yaw: p.yaw }, teams: this.teams, mode: this.mode, difficulty: this.difficulty };
     // 밤(playing·paused)의 welcome 에는 자기 조 주번 clue(T3-21b) — 컷을 못 본 늦은 입장·새로고침 재접속·밤에 옮겨진 학생도 사물함 단서를 갖게
     const night = this.phase === 'playing' || this.phase === 'paused';
     const clue = night && p.team >= 1 ? startClue(PUZZLES, this.code, p.team) : '';
@@ -341,6 +348,7 @@ export class Room {
     if (m.t === 'watch') return this.onStudentWatch(p, sess, m.target);
     if (m.t === 'admin' || m.t === 'setTeam') return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
     if (m.t === 'team') return this.onTeam(p, m.team);
+    if (m.t === 'load') return this.onLoad(p, m.pct, now);
     if (m.t === 'style') return this.onStyle(p, m.style, m.at, now);
     if (this.phase !== 'playing') return;   // 대기·낮 컷·일시정지·끝: 위치·조작은 버린다(T3-20)
     // 잡힌 학생은 '일어나기'만(T4-0 ④). pose 는 조용히 버리고 나머지는 notAllowed
@@ -717,7 +725,7 @@ export class Room {
   private admin(sess: Session, cmd: Extract<C2S, { t: 'admin' }>['cmd'], arg: string | number | undefined, now: number): void {
     const bad = () => this.error(sess, 'notAllowed', '지금은 할 수 없어요');
     switch (cmd) {
-      case 'start': return this.phase === 'lobby' ? this.start(now) : bad();
+      case 'start': return this.phase === 'lobby' ? this.askStart(now) : bad();
       case 'teams': {   // 대기 중 조 수 바꾸기(T3-20): 없어진 조의 학생은 미정으로
         if (this.phase !== 'lobby' || typeof arg !== 'number' || !Number.isInteger(arg)) return bad();
         const n = clamp(arg, SRV.TEAMS_MIN, RULES.MAX_TEAMS);
@@ -927,8 +935,36 @@ export class Room {
     this.send(sess, team >= 1 ? { ...m, clue: startClue(PUZZLES, this.code, team) } : m);
   }
 
+  /** 아직 3D 를 준비하는 기기 수(접속 중이고 C load 로 알린 기기만, T5-85) */
+  private loadingCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (p.sess && p.load !== null && p.load < 100) n++;
+    return n;
+  }
+  private onLoad(p: Player, pct: number, now: number): void {
+    if (this.phase !== 'lobby') return;
+    const was = p.load;
+    p.load = pct;
+    if ((was === null || was < 100) !== (pct < 100) || was === null) this.rosterDue = true;   // 교사 화면의 '준비 중' 표시는 시작·끝에만 바뀐다(중간 정도는 roster 로 뿌리지 않는다)
+    if (this.starting) this.checkStart(now);
+  }
+  /** 교사 '시작'(T5-85): 준비 중인 기기가 있으면 다 될 때까지(최대 readyWaitMs) 기다렸다 시작한다 — 느린 태블릿도 낮 컷을 처음부터 같이 본다. 다시 누르면 바로 */
+  private askStart(now: number): void {
+    if (this.starting || this.loadingCount() === 0) return this.start(now);
+    this.starting = { until: now + this.readyWaitMs, left: -1 };
+    this.checkStart(now);
+  }
+  private checkStart(now: number): void {
+    const s = this.starting;
+    if (!s) return;
+    const left = this.loadingCount();
+    if (left === 0 || now >= s.until) return this.start(now);
+    if (left !== s.left) { s.left = left; this.toAll({ t: 'starting', left, until: s.until }); }
+  }
+
   /** 교사 '시작'(GDD 3-1·3-2, T3-20): 조 확정(미정 자동 배정) → 좌석 배정(조 안 순번) → 낮 한 컷 INTRO_S. 밤 시계는 beginNight 부터 */
   private start(now: number): void {
+    this.starting = null; this.warned = false;
     // 1) 조 미정 → 인원 적은 조부터 (GDD 3-1). 0명인 조는 그 판에 없는 조
     const none = [...this.players.values()].filter((p) => p.team < 1 || p.team > this.teams);
     autoAssign(this.teamCounts(), none.length).forEach((t, i) => { none[i]!.team = t; });
@@ -977,6 +1013,7 @@ export class Room {
   }
 
   private end(now: number): void {
+    this.starting = null;
     this.phase = 'ended'; this.endsAt = null; this.endedAt = now;
     this.toAll({ t: 'phase', phase: this.phase, endsAt: null });
     this.toAll({ t: 'end', teams: this.teamStatus() });
@@ -1011,6 +1048,7 @@ export class Room {
     this.lastTick = now;
     if (this.rosterDue) { this.rosterDue = false; this.broadcastRoster(); }
     else if (this.boardDue) { this.boardDue = false; this.lastBoard = now; this.toAll({ t: 'board', teams: this.teamStatus() }); }
+    if (this.starting) this.checkStart(now);
     if (this.phase === 'intro' && this.nightAt !== null && now >= this.nightAt) this.beginNight();
     for (const k of expiredSyncWaits(this.syncWaits, now)) {          // 동시 스위치 마감 지남 → 같은 조에 취소 한 번(T4-1b)
       const w = this.syncWaits.get(k)!;
@@ -1036,6 +1074,10 @@ export class Room {
       this.stepStyles(now);
       this.stepRescues(now);
       this.stepChasers(now, dt);   // 컷(intro) 동안은 교무실에 서 있다
+    }
+    if (this.phase === 'playing' && this.endsAt !== null && !this.warned && now >= this.endsAt - RULES.TIME_WARN_MIN * 60_000) {   // B4 5분 전: 방송 차임 + 혼잣말 한 번
+      this.warned = true;
+      this.toAll({ t: 'announce', kind: 'timeWarn', text: CHASER_LINES.fiveMin?.[0] ?? '' });
     }
     if (this.phase === 'playing' && this.endsAt !== null && now >= this.endsAt) this.end(now);
     if (this.phase === 'ended' || this.phase === 'lobby') { this.noises = []; return; }   // 대기 중에는 위치를 주고받지 않는다(T3-20)
@@ -1350,7 +1392,8 @@ export class Room {
   }
 
   roster(): PlayerInfo[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, state: p.state, style: p.style }));
+    const wait = this.phase === 'lobby';
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, state: p.state, style: p.style, ...(wait && p.sess && p.load !== null && p.load < 100 ? { load: p.load } : {}) }));
   }
   private broadcastRoster(): void { this.toAll({ t: 'roster', players: this.roster() }); }
 

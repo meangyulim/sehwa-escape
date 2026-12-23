@@ -40,6 +40,9 @@ export type WatchTarget = { p: number } | { c: number };
 export type C2S =
   | { t: 'hello'; room?: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode; teams?: number }  // token 있으면 재접속
   | { t: 'team'; team: number }                                                    // 대기 화면 조 카드 누르기(lobby 만, 1~조 수, 정원 검사만 — 자리 무관, T3-20). 다시 누르면 옮김
+  // 화면 준비(T5-85): 대기 화면에서 3D 를 미리 짓는 정도(0~100 정수). 0 = 짓기 시작, 100 = 다 됐다. 한 번이라도 보낸 기기만 '시작' 때 기다린다
+  //   (RULES.READY_WAIT_S 까지) — 안 보내는 옛 클라·봇은 기다리지 않는다. 대기(lobby) 밖에서는 버린다
+  | { t: 'load'; pct: number }
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
   // peek(T5-74): 단서 방에 들어서면 클라가 조용히 묻는다 — 3D 소품에 단서 그림을 그리려고. 순서(requires)·풀었는지·잡혔는지와 무관하게 card(그림 없는 시작 교실 주번은 clue)만. 그 방이 아니면 아무 답도 없음
@@ -76,7 +79,8 @@ export type C2S =
 // ---------- 서버 -> 클라 ----------
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT) + STYLE_GYM·STYLE_WIPED. 0 = 교복 그대로. 바뀌면(C style, 잡혀서 지움) S `roster` 로 다시 알린다(T4-7).
 //  멋을 유지한 채 탈출 = 조 탈출 때 escaped 이고 style & STYLE_SCORED(틴트·귀걸이, T5-34) 비트 하나당 SCORE.STYLE(점수는 그때 조 점수에 더함). 결과 이름 옆 별·조 전원 칭호 lines.style.titleAllStyled 는 클라가 끝난 roster 로 STYLE_SCORED 를 센다
-export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number }
+// load(T5-85): 대기(lobby) 중 아직 3D 를 준비하는 기기의 정도 0~99. 다 됐거나(100) 알리지 않는 기기, 대기가 끝난 뒤에는 없다
+export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number; load?: number }
 // broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
 // items(T4-0 ⑧): 조가 가진 퍼즐 보상 아이템(PuzzleDef.reward.item — flashlight·officePass·safeHint·broadcastKey 등). **조 공동 소지**:
 //   조원 누가 풀어도 조원 모두가 쓴다(손전등도 조원 모두 켜짐, 방송 requiresItem 도 조 기준, GDD 8절). 주운 물건(분필·간식)은 개인이라 여기 없다.
@@ -91,9 +95,13 @@ export type S2C =
   // clue: 밤(playing·paused) 학생 welcome 에 늘 — 자기 조 주번 clue(S intro.clue 와 같은 값, T3-21b). 컷을 못 본 late·새로고침 재접속용. 없으면 생략
 // memo(T4-0 ⑥): 할 일 메모 뼈대 = memoSkeleton(puzzles.json) — 학생 welcome 에 늘(단계 무관, 판 내내 같은 값, 정답·단서 없음). 교사는 없음.
 //   클라는 이것과 자기 조 TeamStatus 로 shared/memo.ts memoView 를 부른다(클라는 puzzles.json 을 싣지 않는다)
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[] }
+  // ts(T5-85): 보낸 서버 시각(ms). 대기 중에는 snap 이 없어 이것으로 시계를 맞춘다(교실 전체의 음악을 같은 박자로). 없으면 옛 서버
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; ts?: number; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[] }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
+  // 곧 시작(T5-85): 교사가 시작을 눌렀는데 아직 준비 중인 기기가 있어 잠깐 기다리는 중. left = 준비 중인 기기 수, until = 기다림이 끝나는 서버 시각(ms).
+  //  left 가 바뀔 때마다 모두에게. 다 되면(또는 until 이 지나면) 평소처럼 S phase intro 가 온다. 교사가 다시 시작을 누르면 바로 시작
+  | { t: 'starting'; left: number; until: number }
   | { t: 'setup'; teams: number; mode: RoomMode; difficulty: Difficulty }           // 대기 중 교사가 조 수·모드·난이도를 바꿨을 때 모두에게(T3-20, T3-28)
   // 낮 한 컷 시작 신호(T3-20, P-26). 시작 때 모두에게, 컷 도중 들어오거나 다시 붙은 사람에게는 welcome 다음에. ts = 이 메시지를 보낸 서버 시각(ms, 대기 중에는 snap 이 없어 시계 맞춤용),
   //  at = 컷 시작 서버 시각, nightAt = at + RULES.INTRO_S×1000 = 밤 시계 0초(그때 S phase playing + announce story). clue = 그 조의 시작 교실 사물함 퍼즐 clue 한 줄(학생만, 칠판 구석 주번 — 컷 첫 2초).

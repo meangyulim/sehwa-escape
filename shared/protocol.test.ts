@@ -88,9 +88,9 @@ describe('caught / release contract (T1-6c, P-23)', () => {
 });
 
 describe('start flow contract (T3-20, P-26)', () => {
-  it('day cut: phase intro, intro signal with server clock + clue, INTRO_S 20 / INTRO_LATE_S 3', () => {
+  it('day cut: phase intro, intro signal with server clock + clue, INTRO_S 20 / INTRO_LATE_S 10', () => {
     expect(RULES.INTRO_S).toBe(20);
-    expect(RULES.INTRO_LATE_S).toBe(3);
+    expect(RULES.INTRO_LATE_S).toBe(10);     // before the dusk (12 s), so a late tablet still sees the day turn into night (T5-85)
     const ph: S2C = { t: 'phase', phase: 'intro', endsAt: null };
     const at = 5000;
     const intro: S2C = { t: 'intro', ts: at + 4000, at, nightAt: at + RULES.INTRO_S * 1000, clue: "칠판 구석: '오늘 주번 12번, 15번'" };

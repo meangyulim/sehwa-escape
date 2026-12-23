@@ -119,8 +119,10 @@ export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 export const DIFFICULTY_DEFAULT: Difficulty = 'easy';   // ★ 새 수업의 난이도(선생님 결정: 기본 쉬움)
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,
+  TIME_WARN_MIN: 5,                    // 남은 시간이 이만큼이면 방송 차임 + 교무부장님 혼잣말 한 번(STORY B4, S announce timeWarn). 마지막 곡도 이때 시작한다(T5-85) ★
   INTRO_S: 20,                         // 낮 한 컷(T3-20, P-26): 시작 신호부터 밤 시계 0초까지 ★. 이동안 입력 무시·타이머 정지·교무부장님 교무실 정지
-  INTRO_LATE_S: 3,                     // 시작 신호를 받았을 때 컷이 이만큼 넘게 지났으면 컷 없이 밤부터(클라 판정, GDD 3-2) ★
+  INTRO_LATE_S: 10,                    // 컷이 이만큼 넘게 지났으면 컷 없이 밤부터(클라 판정, GDD 3-2). 그 안이면 지금 초부터 이어서 본다. 3 → 10(T5-85): 3초를 넘긴 느린 태블릿이 컷을 통째로 놓치고 17초를 대기 화면에서 보냈다 ★
+  READY_WAIT_S: 12,                    // '시작'을 눌렀을 때 아직 3D 를 준비하는 기기(C load)를 기다려 주는 최대 시간(T5-85). 다 되면 바로, 넘으면 그대로 시작. 다시 누르면 기다리지 않고 시작 ★
   SELF_RELEASE_S: 60,                  // 잡힌 사람 개인: 코코아를 다 마시면(이 시간 뒤) C standUp 으로 스스로 일어남 ★ (P-23). 풀려난 뒤 무적은 CHASER.RESCUE_GRACE_S
   BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, HINT_AFTER_FAILS: 3, MAX_TEAMS: 6, MAX_PER_TEAM: 6,
   BROADCASTS_PER_TEAM: 2,              // 전교 방송은 조마다 이만큼(Q-9, GDD 5절 '방송'). 남은 횟수는 board 의 TeamStatus.broadcastsLeft ★
