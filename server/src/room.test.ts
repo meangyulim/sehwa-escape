@@ -1182,11 +1182,39 @@ describe('teacher spectating (T3-16)', () => {
       hub.close(a.s, now);
       expect(t.room.watches.size).toBe(0);
     });
-    it('separate mode: not applicable (notAllowed)', () => {
-      const { a } = escapeTeam1('separate');
-      send(a.s, { t: 'watch', target: { c: 1 } });
-      expect(a.c.of('watching')).toHaveLength(0);
-      expect(a.c.last('error')?.code).toBe('notAllowed');
+    it('a school per team (T5-104): the team that is out looks into the school of a team still inside, with its doors; never into an empty one', () => {
+      const { t, a, b, c } = escapeTeam1('separate');
+      const door = [...OBJECTS.values()].find((e) => e.floor === '2F' && e.def.kind === 'door' && e.def.state === 'closed')!.def;
+      t.room.place(player(t.room, b.id), { f: '2F', x: door.pos.x + door.dir.x * 0.5, z: door.pos.z + door.dir.z * 0.5, yaw: 0 }, 'spawn', now);
+      send(b.s, { t: 'interact', id: door.id, action: 'open' });
+      send(a.s, { t: 'watch', target: { c: 1 } });                                  // 내 학교는 비었다 → 아직 누가 있는 조의 교무부장님
+      expect(a.c.last('watching')).toEqual({ t: 'watching', target: { c: 2 }, world: 2 });
+      expect(a.c.last('objs')!.s).toContainEqual([door.id, 'open']);                // 그 학교의 문
+      ticks(1); expect(a.c.last('snap')).toMatchObject({ f: 'B1' });
+      send(a.s, { t: 'watch', target: { p: b.id } }); ticks(1);
+      expect(a.c.last('snap')!.p.map((q) => q[0])).toEqual([b.id]);
+      now += 1000; send(b.s, { t: 'interact', id: door.id, action: 'close' });
+      expect(a.c.last('obj')).toMatchObject({ id: door.id, state: 'closed' });      // 남의 학교지만 따라가는 동안은 받는다
+      const n = b.c.of('obj').length; expect(b.c.of('obj')).toHaveLength(n);
+      hub.close(b.s, now); ticks(1);
+      expect(a.c.last('watching')).toMatchObject({ target: { c: 2 } });             // c 가 아직 있다
+      send(a.s, { t: 'watch', target: { p: a.id } }); expect(a.c.last('watching')).toMatchObject({ target: { c: 2 } });
+      send(c.s, { t: 'watch', target: { c: 1 } }); expect(c.c.last('error')?.code).toBe('notAllowed');   // 아직 안 나간 학생은 못 본다
+      hub.close(c.s, now); ticks(1);                                                // 남은 사람이 모두 끊겼다: 보던 곳에 머물고, 같은 말을 틱마다 되풀이하지 않는다
+      const said = a.c.of('watching').length; ticks(20);
+      expect(a.c.of('watching').length).toBe(said); expect(a.c.last('watching')).toMatchObject({ target: { c: 2 } });
+    });
+    it('following a team keeps to that team while somebody is still in it, and nobody is put into a team that is already out (T5-104)', () => {
+      const { t, a, b, c } = escapeTeam1('separate');
+      send(t.s, { t: 'setTeam', id: c.id, team: 3 });
+      const d = student(t.code, 'd');                                               // 늦게 온 학생: 가장 적은 조는 1조(다 나감)지만 거기에는 넣지 않는다
+      expect(player(t.room, d.id).team).not.toBe(1); expect(player(t.room, d.id).state).toBe('free');
+      send(t.s, { t: 'setTeam', id: d.id, team: 3 });
+      send(t.s, { t: 'setTeam', id: b.id, team: 1 });
+      expect(player(t.room, b.id).team).toBe(2); expect(t.c.last('error')?.code).toBe('notAllowed');
+      send(a.s, { t: 'watch', target: { p: c.id } }); expect(a.c.last('watching')).toMatchObject({ world: 3 });
+      hub.close(c.s, now); ticks(1);
+      expect(a.c.last('watching')).toMatchObject({ target: { c: 3 }, world: 3 });   // 2조가 아니라 보던 3조에
     });
   });
 
@@ -1593,7 +1621,7 @@ describe('first five minutes: code puzzle, team rewards, teamStatus, exit (T4-1a
     const { t, a, c } = night();
     expect(a.w.memo).toEqual(memoSkeleton(PUZZLES));
     expect(JSON.stringify(a.w.memo)).not.toContain(answerOf(t.code, 1));   // 정답·단서 없음
-    expect(t.c.last('welcome')!.memo).toBeUndefined();
+    expect(t.c.last('welcome')!.memo).toEqual(memoSkeleton(PUZZLES));      // 교사 화면의 조별 '지금 할 일'(T5-104). 답은 없다
     expect(a.c.last('teamStatus')!.status).toMatchObject({ team: 1, keys: [], solved: [], items: [], notes: [], escapedRank: null });
     expect(c.c.last('teamStatus')!.status.team).toBe(2);
     expect(t.c.of('teamStatus')).toHaveLength(0);
@@ -2033,7 +2061,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
   it('the door asks a team that knows who the crescent is; the others simply leave', () => {
     const { t, a, b, c } = night();
     for (const g of [1, 2]) t.room.prog(g).keys.push('A', 'B', 'C');
-    t.room.prog(1).solved.push('p-1f-library', 'p-6f-cafe'); t.room.prog(2).solved.push('p-1f-library');
+    t.room.prog(1).solved.push('p-1f-library'); t.room.prog(2).solved.push('p-b1-earth');
     for (const x of [a, b, c]) into(t.room, x.id, '1f-door-main');
     send(a.s, { t: 'useExit' });
     const until = now + SRV.EXIT_ASK_MS;
@@ -2049,7 +2077,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
 
   it('asking again gives no more grace, and a phone that was offline at the end still gets the ending', () => {
     const { t, a, b } = night();
-    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc', 'p-6f-cafe');
+    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc');
     for (const x of [a, b]) into(t.room, x.id, '1f-door-main');
     send(a.s, { t: 'useExit' });
     const first = player(t.room, a.id).graceUntil;
@@ -2063,7 +2091,7 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
 
   it('leaving without an answer is still an escape', () => {
     const { t, a, b } = night();
-    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc', 'p-6f-cafe');
+    t.room.prog(1).keys.push('A', 'B', 'C'); t.room.prog(1).solved.push('p-2f-pc');
     for (const x of [a, b]) into(t.room, x.id, '1f-door-main');
     send(a.s, { t: 'useExit' }); send(a.s, { t: 'useExit', answer: false });
     expect(t.room.statusOf(1).escapedRank).toBe(1); expect(t.room.statusOf(1).answered).toBeUndefined();

@@ -5,7 +5,9 @@ import { colors, teamName, ui, type Phase, type RoundNet } from './session';
 import type { createSpectatorScene } from './spectatorScene';
 import './teacherWatch.css';
 
-export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, roster: () => PlayerInfo[], phase: () => Phase) {
+export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, everyone: () => PlayerInfo[], phase: () => Phase, only: () => number = () => 0) {
+  /** ◀ ▶ stay inside the team that is picked on the map (T5-104) */
+  const roster = () => { const t = only(), all = everyone(); return t ? all.filter(p => p.team === t) : all; };
   const panel = document.createElement('div');
   panel.className = 'watch';
   panel.setAttribute('role','region');
@@ -17,7 +19,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
     <button class="key next" aria-label="${ui.nextStudent}">▶</button>
     <div class="watch-patrol"><button class="key amber">${ui.chaser}</button>
       <div class="worlds paper" hidden></div></div>
-  </div>`;
+  </div><p class="watch-wait" role="status"></p>`;
   desk.append(panel);
   const get = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const worlds = get('.worlds');
@@ -26,6 +28,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
   const patrol = get('.amber');
   const prev = panel.querySelector<HTMLButtonElement>('.prev')!;
   const next = panel.querySelector<HTMLButtonElement>('.next')!;
+  const wait = get('.watch-wait');
   let requested: WatchTarget | null = null;
   let ready = false;
   let frame = 0;
@@ -41,11 +44,12 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
     cancelAnimationFrame(frame);
     worlds.hidden = true;
     desk.classList.remove('spectating');
+    document.body.classList.remove('watching');
     desk.scrollTop = scroll;
     live.unwatch();
   }
   function describe(target: WatchTarget, floor = '', state = ui.noPositions) {
-    const p = 'p' in target ? roster().find(p => p.id === target.p) : undefined;
+    const p = 'p' in target ? everyone().find(p => p.id === target.p) : undefined;
     const team = 'c' in target ? target.c : p?.team ?? 0;
     const fields = ['c' in target && !team ? '' : teamName(team),
       'c' in target ? ui.chaser : p?.name ?? '', floor, state];
@@ -62,26 +66,34 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
     if (!ready || !scene) return;
     const snap = live.getInterpolated(now);
     if (!snap) return;
-    const state = scene.draw(now,requested,snap,roster(),phase(),states,revision);
+    const state = scene.draw(now,requested,snap,everyone(),phase(),states,revision);
     if (state !== undefined) {
       describe(requested,snap.f,state);
       panel.classList.add('live');
     }
   }
-  async function load() {
+  // The school is built while the class plays its first minute (T5-104): building it on the first press left the desk black for ten seconds,
+  // with nothing said, and that read as 'spectating does not work'.
+  let building = false, built = 0;
+  const say = () => { wait.textContent = built < 1 ? ui.watchLoading.replace('{n}', String(Math.round(built*100))) : ui.noPositions; };
+  async function build() {
+    if (building || scene) return;
+    building = true; say();
     try {
-      const { createSpectatorScene } = await import('./spectatorScene');
-      if (requested && !scene) scene = createSpectatorScene(panel);
+      const { buildStage, createSpectatorScene } = await import('./spectatorScene');
+      const stage = await buildStage({ signal: net.signal, hurry: () => !!requested, progress: p => { built = p; say(); } });
+      if (stage) scene = createSpectatorScene(panel,stage);
     } catch {
       close();
-      desk.querySelector('[role=alert]')!.textContent = ui.notAllowed;
-    }
+      desk.querySelectorAll('[role=alert]').forEach(a => { a.textContent = ui.watchFail; });
+    } finally { building = false; }
   }
   function watch(target: WatchTarget) {
     if (phase() === 'ended') return;
     if (!requested) {
       scroll = desk.scrollTop;
       desk.classList.add('spectating');
+      document.body.classList.add('watching');
       back.focus({preventScroll:true});
       frame = requestAnimationFrame(draw);
     }
@@ -90,7 +102,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
     worlds.hidden = true;
     panel.classList.remove('live');
     describe(target);
-    if (!scene) void load();
+    void build();
     live.watch(target);
   }
   function cycle(delta: number) {
@@ -105,6 +117,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
   next.onclick = () => cycle(1);
   back.onclick = close;
   patrol.onclick = () => {
+    if (only()) return watch({c:only()});
     if (options.length <= 1) return watch({c:options[0] ?? 0});
     worlds.hidden = !worlds.hidden;
   };
@@ -114,6 +127,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
   net.signal.addEventListener('abort', () => {
     requested = null;
     cancelAnimationFrame(frame);
+    document.body.classList.remove('watching');
     scene?.dispose();
   }, { once:true });
   net.on('overview', m => {
@@ -141,6 +155,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ro
   net.on('obj', m => { states.set(m.id,m.state); revision++; });
   net.on('error', m => { if (m.code === 'notAllowed' && !ready) close(); });
   net.on('end', close);
-  net.on('phase', m => { if (m.phase === 'ended') close(); });
+  net.on('phase', m => { if (m.phase === 'ended') close(); else if (m.phase !== 'lobby') void build(); });
+  if (phase() !== 'lobby' && phase() !== 'ended') void build();
   return {watch};
 }

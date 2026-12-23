@@ -47,6 +47,8 @@ export interface FinaleOpts {
   me: number;
   team(): number;
   players(): readonly PlayerInfo[];
+  /** every team has a school and a chaser of its own (T5-104): what the other teams answered is another night */
+  separate: boolean;
   /** play the morning cut; call done when its 5 seconds are over */
   morning(buns: boolean, done: () => void): void;
   /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
@@ -162,8 +164,8 @@ export function createFinale(o: FinaleOpts) {
     };
     if (tier !== 'full') { names(() => later(700, () => talk(story.endings[tier].lines, () => later(900, doorDone)))); return; }
     // she stops, comes over, and this time nobody runs
-    const T = story.endings.full;
-    talk(T.before, () => { hush(); names(() => {
+    const T = story.endings.full, again = !o.separate && teams.some(t => t.team !== o.team() && t.answered);      // she says 'the first' only to the first (T5-103)
+    talk(T.before.map((s, i) => (again && i === 1 ? { ...s, text: T.again } : s)), () => { hush(); names(() => {
       let drawn = false;
       const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(500, () => photo(l, doorDone)); })); };
       const tip = el('p', 'fin-tap', T.tap);
@@ -225,7 +227,7 @@ export function createFinale(o: FinaleOpts) {
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
     // the moon's box counts too: with nobody's answer the sheet stays one short until she fills it herself (B7)
-    const kind = final.find(t => t.answered), moon = moonRow(kind ? story.moonBy.replace('{team}', String(kind.team)) : '');
+    const kind = final.some(t => t.answered), moon = moonRow(kind ? story.moonBy.replace('{team}', final.filter(t => t.answered).map(t => t.team).sort((a, b) => a - b).join('조·')) : '');
     const total = blocks.reduce((n, b) => n + b.count, 0) + 2;
     const title = el('h3', 'fin-title', titled(0, total));
     paper.append(title, grid, last, moon.el);
@@ -262,7 +264,7 @@ export function createFinale(o: FinaleOpts) {
     later(4300, () => { audio.sample('switch-off', undefined, { db: -4 }); night.dataset.off = '4'; });
     // somebody answered: her line was already drawn by students, so the night ends on the picture of everyone leaving together
     // (my own team has just seen that picture at the door: for them the line simply shows, already checked)
-    if (teams.some(t => t.answered) && !mine()?.answered) later(5000, () => photo(l, () => {}));
+    if (!o.separate && teams.some(t => t.answered) && !mine()?.answered) later(5000, () => photo(l, () => {}));
     else if (mine()?.answered) { box.append(checkMark(false)); later(5300, () => { strip.classList.add('show'); }); }
     else {
       later(5300, () => { strip.classList.add('show'); });

@@ -40,7 +40,7 @@ try {
   let seen = false;
   for (let t = 0; t < 40 && !seen; t++) {
     await sleep(1000);
-    const st = await page.evaluate(() => ({ after: !!document.querySelector('.after.live'), line: document.querySelector('.after-line')?.textContent ?? '', fin: document.querySelector('.fin')?.className ?? '' }));
+    const st = await page.evaluate(() => ({ after: !!document.querySelector('.after.live'), line: document.querySelector('.after-line span')?.textContent ?? '', fin: document.querySelector('.fin')?.className ?? '' }));
     if (t % 4 === 0) console.log(t, JSON.stringify(st));
     if (st.after) { await sleep(1500); await shot('after'); seen = true; console.log(JSON.stringify(st)); }
   }

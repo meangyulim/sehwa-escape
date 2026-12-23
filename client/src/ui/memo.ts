@@ -2,8 +2,10 @@
 // 서버는 새 메시지가 없다: welcome.memo(뼈대) + 내 조 TeamStatus(teamStatus·board)를 shared/memo.ts memoView 에 넣어 그린다.
 // 답·단서·층 번호·교무부장님 위치·점수·시간은 메모에 없다. 글자는 전부 data/lines.json(ui.memo, startBoard.spare).
 import { STYLE_SCORED, STYLE_WIPED } from '@sehwa/shared/protocol';
+import type { OneMore } from '@sehwa/shared/story';
 import { memoView, type MemoNow, type MemoRow, type MemoStep, type MemoTeam, type MemoView } from '@sehwa/shared/memo';
 import lines from '../../../data/lines.json';
+import story from '../../../data/story.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { checkMark, penSound } from './check';
 import { createPaperSheet } from './paperSheet';
@@ -48,6 +50,7 @@ export function createMemo(o: MemoOpts) {
   let shown = false, everShown = false;
   let shownKey: string | null = null, checking: number | null = null;
   let holdBand = false, holdTimer = 0, prevNotes = -1;
+  let oneMore: OneMore = null;
   let caughtNames: string[] = [], caughtRoom = '', caughtFloor = '', styleBits = 0;
 
   // ---------- 띠 ----------
@@ -57,7 +60,8 @@ export function createMemo(o: MemoOpts) {
   const box = el('span', 'mb-box');
   const text = el('span', 'mb-text');
   const chip = el('span', 'mb-chip');
-  band.append(box, text, chip);
+  const more = el('span', 'mb-more'), moreBox = el('span', 'mb-box'); more.hidden = true; more.append(moreBox, el('span', 'mb-text', story.oneMore.memo), el('small', 'mb-tail', GOAL_SEP + story.oneMore.where));
+  band.append(box, text, more, chip);
   root.append(band);
 
   // ---------- 펼친 메모 ----------
@@ -131,6 +135,11 @@ export function createMemo(o: MemoOpts) {
     h.append(ring);
     if (v.head.ready) { h.classList.add('ready'); h.append(el('small', 'mr-rule', L.exitRule)); }
     list.append(h);
+    if (oneMore && v.head.ready) {      // 열쇠 셋이 모인 뒤(T5-103): 나가도 되고, 한 명을 더 찾아도 된다
+      const li = el('li', 'mrow mr-more'), b = el('span', 'mr-box'), t = el('span', 'mr-text', story.oneMore.memo);
+      if (oneMore === 'found') b.append(checkMark(fresh.has('more'))); else t.append(el('small', 'mb-tail', GOAL_SEP + story.oneMore.where));
+      li.append(b, t); list.append(li);
+    }
     for (const r of v.rows) list.append(rowEl(r, fresh.has(r.line)));
     if (caughtNames.length) {
       const c = el('li', 'mrow mr-caught');
@@ -191,6 +200,15 @@ export function createMemo(o: MemoOpts) {
     setCaught(names: readonly string[], room: string, floor = '') {
       if (names.length === caughtNames.length && names.every((n, i) => n === caughtNames[i]) && room === caughtRoom && floor === caughtFloor) return;
       caughtNames = [...names]; caughtRoom = room; caughtFloor = floor; renderChip();
+    },
+    /** 열쇠 셋이 모인 뒤의 둘째 줄(T5-103, shared/story.ts oneMore): find = □ 한 명 더 찾기 — 갈 곳, found = ✓ */
+    setOneMore(s: OneMore) {
+      if (s === oneMore) return;
+      const drew = s === 'found' && oneMore === 'find';
+      if (s === 'find' && shown) { more.classList.add('new'); audio.sample('paper', undefined, { db: -8 }); setTimeout(() => more.classList.remove('new'), 7000); }
+      oneMore = s; more.hidden = !s; band.classList.toggle('two', !!s); more.classList.toggle('done', s === 'found');
+      moreBox.replaceChildren(...(s === 'found' ? [checkMark(drew)] : [])); if (drew) penSound(audio);
+      if (view) renderSheet(view, new Set(drew ? ['more'] : []));
     },
     /** 내 PlayerInfo.style (roster 때마다). 별 한 줄이 보이거나 그어진다 */
     setStyle(bits: number) { if (bits === styleBits) return; styleBits = bits; if (view) renderSheet(view, new Set()); },

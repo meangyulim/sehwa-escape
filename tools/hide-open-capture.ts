@@ -76,8 +76,8 @@ try {
         await sleep(400);
         // 교무부장님: 방 안, 학생 뒤쪽 4.5m 에서 학생을 보고 선다(순찰)
         const cx = sx + dir.x * 4.5, cz = sz + dir.z * 4.5;
-        if (direct) await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(0); c.floor = '${floor}'; c.lvl = 0; c.pos = { x: ${rc.x}, z: ${rc.z} }; c.mode = 'PATROL'; c.tasks = []; c.pauseS = 30; })()`);
-        else await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(0); c.floor = '${floor}'; c.pos = { x: ${cx}, z: ${cz} }; c.lvl = 0;
+        if (direct) await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(1); c.floor = '${floor}'; c.lvl = 0; c.pos = { x: ${rc.x}, z: ${rc.z} }; c.mode = 'PATROL'; c.tasks = []; c.pauseS = 30; })()`);
+        else await page.evaluate(`(() => { const c = window.__solo.room.chasers.get(1); c.floor = '${floor}'; c.pos = { x: ${cx}, z: ${cz} }; c.lvl = 0;
           c.yaw = Math.atan2(${sz - cz}, ${sx - cx}); c.mode = 'PATROL'; c.tasks = []; c.target = null; c.lure = null; c.leaving = null; c.pauseS = 0; c.spot = null; c.door = null; c.floorSince = c.t; })()`);
         await sleep(350);
         await page.evaluate('window.__sehwa.input.pressInteract()');
@@ -87,7 +87,7 @@ try {
           await sleep(900);
           const hid = await page.evaluate('window.__sehwa.player.hiddenIn');
           console.log('hidden in', hid);
-          await page.evaluate(`(() => { const w = window; const c = w.__solo.room.chasers.get(0); const pl = [...w.__solo.room.players.values()][0];
+          await page.evaluate(`(() => { const w = window; const c = w.__solo.room.chasers.get(1); const pl = [...w.__solo.room.players.values()][0];
             c.pos = { x: ${spot.pos.x + dir.x * 0.5}, z: ${spot.pos.z + dir.z * 0.5} }; c.mode = 'CHASE'; c.target = pl.id; c.chaseS = 0; c.tasks = []; c.door = null; c.pauseS = 0; c.spot = null;
             c.open = { id: pl.id, spot: '${spot.id}', why: 'seen', f: '${floor}', left: null }; })()`);
         }

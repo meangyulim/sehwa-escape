@@ -4,6 +4,7 @@
 import type { fakeNet } from './fakeNet';
 import type { GameStart } from './game';
 import { full, label, ui, type Message, type RoundNet } from './session';
+import type { S2C } from '@sehwa/shared/protocol';
 import { renderBoard } from './teamBoard';
 import { createStyleToggles } from './styleUi';
 import { engine } from '../audio/engine';
@@ -13,6 +14,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const { signal } = net;
   let players = welcome.players, phase = welcome.phase, teams = welcome.teams, note = '', noteTimer = 0;
   let built = 0, starting = 0, entering = false, failed = false;     // T5-85: 3D built 0..1, devices the class still waits for after 'start', the class started, no 3D here
+  let mode = welcome.mode;
   let difficulty = welcome.difficulty;   // T3-28: the latest S setup wins; the game reads its stamina values
   engine.setClock(() => net.live?.serverTime() ?? null);     // T5-85: the class's music follows the server clock, so thirty devices play one tune
   engine.setCrowd(players.length);
@@ -76,7 +78,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   render();
   renderReady();
   net.on('roster', m => { players = m.players; engine.setCrowd(players.length); render(); });
-  net.on('setup', m => { teams = m.teams; difficulty = m.difficulty ?? difficulty; render(); });
+  net.on('setup', m => { teams = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; render(); });
   net.on('error', m => { if (m.code === 'full') say(ui.teamFull); });
 
   // ---------- build the 3D behind this screen (T5-85) ----------
@@ -105,6 +107,13 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('correct', m => { if (m.why === 'spawn') seat = m; });
   net.on('intro', m => { intro = m; });
   net.on('announce', m => { if (m.kind === 'story') story = m.text; });
+  // Said once, right after welcome or while the 3D was still being built: open doors, 'you are caught', the chalk in my hand. startGame listens
+  // only after the build, so a student who reloaded in the night stood behind doors that looked closed, or sat in the office without cocoa
+  // and with no way to stand up (T5-104). Kept in order and told to the game as soon as it listens.
+  const early: S2C[] = [];
+  const ONCE = ['objs', 'obj', 'loot', 'caught', 'rescued', 'spared', 'teamStatus', 'board'] as const;
+  const deaf = [...ONCE.map(t => net.on(t, m => { early.push(m as S2C); })), net.on('correct', m => { if (m.why !== 'spawn') early.push(m); })];
+  let endsAt = welcome.endsAt;
   async function begin() {
     if (started || phase === 'lobby' || phase === 'ended') return;
     started = entering = true;
@@ -112,10 +121,14 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const firstSeen = performance.now();
     const game = await loading, ready = await (await prep).finish();     // already built for whoever waited; the rest finish here, the bar still moving
     if (signal.aborted) return;
-    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty };
-    game.startGame(root, net, welcome, start, ready);
+    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty, mode };
+    deaf.forEach(off => off());
+    const ears: Array<[S2C['t'], (m: never) => void]> = [];
+    const all: RoundNet = { ...net, on: (type, handler) => { ears.push([type, handler as (m: never) => void]); return net.on(type, handler); } };
+    game.startGame(root, all, { ...welcome, endsAt }, start, ready);
+    for (const m of early.splice(0)) for (const [type, handler] of [...ears]) if (type === m.t) handler(m as never);
   }
-  net.on('phase', m => { phase = m.phase; render(); begin().catch(noScreen); });
+  net.on('phase', m => { phase = m.phase; endsAt = m.endsAt; render(); begin().catch(noScreen); });
   net.on('end', () => { phase = 'ended'; render(); });
   begin().catch(noScreen);
 }

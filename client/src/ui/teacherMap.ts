@@ -1,6 +1,6 @@
 import { WORLD } from '@sehwa/shared/constants';
 import { annexEdge, floorExtent } from '@sehwa/shared/layout';
-import type { OverviewChaser, OverviewPlayer, PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
+import { CHASER_STATE, type OverviewChaser, type OverviewPlayer, type PlayerInfo, type WatchTarget } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, RoomLayout } from '@sehwa/shared/types';
 import { colors, label, layout, teamName, teamOf, ui, type Message, type Phase } from './session';
 
@@ -46,12 +46,33 @@ function plan(floor: FloorLayout, count: number) {
     </g><g class="points"></g></svg>`;
 }
 
-function planPoints(people: OverviewPlayer[], chasers: OverviewChaser[], teams: Map<number,number>) {
-  return people.map(([id,,px,pz]) =>
-    `<circle data-player="${id}" cx="${x(px)}" cy="${z(pz)}" r="12" fill="${colors[teams.get(id) ?? 0]}" stroke="#f8f4ea" stroke-width="3"/>`
-  ).join('') + chasers.map(([,world,cx,cz]) => `<g data-chaser="${world}" transform="translate(${x(cx)} ${z(cz)})">
-    <circle r="32" fill="#ffc878" opacity=".25"/><circle r="22" fill="#ffc878" opacity=".4"/>
-    <circle r="14" fill="#ffc878" stroke="#8a5a1c" stroke-width="3"/></g>`).join('');
+/** One dot. The dots are moved, never redrawn (T5-104): positions come twice a second, and a dot replaced between pressing and letting go
+ *  makes the browser drop the click - about one press in five did nothing. */
+interface Mark { tag: 'i' | 'circle' | 'g'; attrs: Record<string,string>; inner?: string }
+const keyOf = (a: Record<string,string>) => a['data-player'] !== undefined ? `p${a['data-player']}` : `c${a['data-chaser']}`;
+export function place(box: Element, marks: readonly Mark[]) {
+  const old = new Map(Array.from(box.children, el => [el.getAttribute('data-mark'), el]));
+  for (const { tag, attrs, inner } of marks) {
+    const key = keyOf(attrs);
+    let el = old.get(key);
+    old.delete(key);
+    if (!el) {
+      el = tag === 'i' ? document.createElement('i') : document.createElementNS('http://www.w3.org/2000/svg',tag);
+      el.setAttribute('data-mark',key);
+      if (inner) el.innerHTML = inner;
+      box.append(el);
+    }
+    for (const [k,v] of Object.entries(attrs)) if (el.getAttribute(k) !== v) el.setAttribute(k,v);
+  }
+  for (const el of old.values()) el.remove();
+}
+
+function planPoints(people: OverviewPlayer[], chasers: OverviewChaser[], teams: Map<number,number>): Mark[] {
+  return [...people.map(([id,,px,pz]): Mark => ({ tag:'circle', attrs:{ 'data-player':String(id), cx:String(x(px)), cy:String(z(pz)), r:'12',
+    fill:colors[teams.get(id) ?? 0]!, stroke:'#f8f4ea', 'stroke-width':'3' } })),
+  ...chasers.map(([,world,cx,cz]): Mark => ({ tag:'g', attrs:{ 'data-chaser':String(world), transform:`translate(${x(cx)} ${z(cz)})` },
+    inner:`<circle r="32" fill="#ffc878" opacity=".25"/><circle r="22" fill="#ffc878" opacity=".4"/>
+    <circle r="14" fill="#ffc878" stroke="#8a5a1c" stroke-width="3"/>` }))];
 }
 
 function storey(floor: FloorLayout) {
@@ -79,37 +100,37 @@ function storey(floor: FloorLayout) {
   function draw(people: OverviewPlayer[], chasers: OverviewChaser[], teams: Map<number,number>) {
     const onLanding = (px: number, pz: number) => mezz && px >= mezz.rect.x0 && px <= mezz.rect.x1 &&
       pz >= mezz.rect.z0 && pz < mezz.rect.z1;
-    const dots: string[] = [], inset: string[] = [];
+    const dots: Mark[] = [], inset: Mark[] = [];
     // Stagger nearby dots vertically without changing their east-west position.
     const lanes = [-Infinity,-Infinity,-Infinity];
     for (const [id,,px,pz] of people.sort((a,b) => a[2]-b[2])) {
       const color = colors[teams.get(id) ?? 0];
       if (onLanding(px,pz)) {
-        inset.push(`<i data-player="${id}" style="background:${color}"></i>`);
+        inset.push({ tag:'i', attrs:{ 'data-player':String(id), style:`background:${color}` } });
       } else {
         let lane = lanes.findIndex(last => px-last >= 4);
         if (lane < 0) lane = lanes.indexOf(Math.min(...lanes));
         lanes[lane] = px;
-        dots.push(`<i data-player="${id}" style="background:${color};left:${position(px)}%;top:${[0,-11,11][lane]}px"></i>`);
+        dots.push({ tag:'i', attrs:{ 'data-player':String(id), style:`background:${color};left:${position(px)}%;top:${[0,-11,11][lane]}px` } });
       }
     }
     total.textContent = label(ui.people,people.length);
     if (half) half.textContent = String(inset.length);
     for (const c of chasers) {
-      const marker = `<i data-chaser="${c[1]}" class="lantern" style="left:${position(c[2])}%" title="${status(c)}"></i>`;
+      const marker: Mark = { tag:'i', attrs:{ 'data-chaser':String(c[1]), class:'lantern', style:`left:${position(c[2])}%${c[1] ? `;--ring:${colors[c[1]]}` : ''}`, title:status(c) } };
       if (onLanding(c[2],c[3])) inset.push(marker);
       else dots.push(marker);
     }
-    if (halfDots) halfDots.innerHTML = inset.join('');
-    track.innerHTML = dots.join('');
-    patrol.textContent = chasers.map(status).join(' · ');
+    if (halfDots) place(halfDots,inset);
+    place(track,dots);
+    patrol.textContent = (chasers.length > 1 ? chasers.filter(c => c[5] === CHASER_STATE.CHASE) : chasers).map(c => chasers.length > 1 ? status(c) : ui.alerts[c[5]]).join(' · ');
     button.classList.toggle('occupied', people.length > 0);
   }
   return { floor, button, draw };
 }
 
 export function teacherMap(root: HTMLElement, count: number, phase: Phase, roster: () => PlayerInfo[],
-  watch?: (target: WatchTarget) => void) {
+  watch?: (target: WatchTarget) => void, only: () => number = () => 0) {
   const list = root.querySelector('.storeys')!;
   const summary = root.querySelector('.status')!;
   const rows = floors.map(storey);
@@ -157,16 +178,17 @@ export function teacherMap(root: HTMLElement, count: number, phase: Phase, roste
   let open: FloorId | null = null;
   function draw() {
     if (!current) return;
-    const { p, c } = current;
     const teams = new Map(roster().map(player => [player.id,player.team]));
-    summary.textContent = c.length === 1 ? `${ui.chaser} · ${c[0]![0]} ${status(c[0]!)}` : c.length ? ui.chaser : '';
+    // a school per team (T5-104): one team's people and its own chaser, or everybody laid over one plan
+    const one = only(), p = one ? current.p.filter(q => teams.get(q[0]) === one) : current.p, c = one ? current.c.filter(q => q[1] === one) : current.c;
+    summary.textContent = c.length === 1 ? `${ui.chaser} · ${c[0]![0]} ${ui.alerts[c[0]![5]]}` : c.length ? ui.chaser : '';
     for (const row of rows) {
       const id = row.floor.id;
       const people = p.filter(player => player[1] === id);
       const chasers = c.filter(chaser => chaser[0] === id);
       row.draw(people,chasers,teams);
       if (open === id) {
-        detail.querySelector('.points')!.innerHTML = planPoints(people,chasers,teams);
+        place(detail.querySelector('.points')!,planPoints(people,chasers,teams));
         if (watch) legend(people,chasers);
       }
     }

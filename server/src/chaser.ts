@@ -100,6 +100,7 @@ export type ChaserTask =
   | { k: 'shut'; id: string };         // 직접 연 문 닫기 표지(앞의 go 가 실패하면 그 문은 포기)
 
 export interface ChaserState {
+  roam?: true;                                           // 한 조만 맡는다(separate, T5-104): 빈 층도 순찰한다
   t: number; rng: number; role: ChaserRole;
   mode: ChaserMode; floor: FloorId; pos: Vec2; yaw: number;
   tasks: ChaserTask[];
@@ -646,7 +647,11 @@ function floorCounts(players: readonly ChaserPlayer[]): Map<FloorId, number> {
 function pickFloor(s: ChaserState, layout: Layout, n: ReadonlyMap<FloorId, number>, avoid?: FloorId): FloorId | null {
   const cands: [FloorId, number][] = [];
   let sum = 0;
-  for (const [f, k] of n) {
+  if (s.roam) for (const q of layout.floors) {      // 조가 있는 층은 조금 더 자주, 빈 층도 오래 안 갔으면
+    if (q.id === s.floor || q.id === avoid || Math.abs(FLOOR_INDEX[q.id] - FLOOR_INDEX[s.floor]) > 3) continue;
+    const w = ((n.get(q.id) ?? 0) > 0 ? CHASER.ROAM_TEAM_W : 1) + Math.max(0, s.t - (s.lastOn[q.id] ?? 0)) / 120;
+    cands.push([q.id, w]); sum += w;
+  } else for (const [f, k] of n) {
     if (k <= 0 || f === s.floor || f === avoid || !layout.floors.some((q) => q.id === f)) continue;
     const w = k + Math.max(0, s.t - (s.lastOn[f] ?? 0)) / CHASER.FLOOR_UNVISITED_DIV;
     cands.push([f, w]); sum += w;
@@ -681,6 +686,7 @@ function floorTurn(s: ChaserState, inp: ChaserInput): void {
   const on = s.t - s.floorSince;
   const n = floorCounts(inp.players);
   const empty = !busy && s.mode === 'PATROL' && !(n.get(s.floor) ?? 0);
+  if (empty && s.roam && on < CHASER.ROAM_STAY_S - EPS) return;
   if (!empty && on < (busy ? CHASER.FLOOR_STAY_S + CHASER.FLOOR_STAY_EXTRA_S : CHASER.FLOOR_STAY_S) - EPS) return;
   const f = pickFloor(s, inp.layout, n, inp.avoid) ?? (empty && inp.hold?.floor === s.floor ? patrolElsewhere(s, inp.layout, inp.avoid) : null);
   if (!f) { if (!empty) s.floorSince = s.t; return; }   // 후보 없음 → 이 층에서 다시 센다

@@ -20,6 +20,14 @@
 .mb-box, .mr-box { position: relative; flex: none; width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 3px; background: rgba(255, 255, 255, .25) }
 .mb-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all }
 .mb-step, .mr-step { margin-left: 8px; font: 700 14px/1 var(--sans); color: var(--ink-soft) }
+.lobby.memo-on .memo-band.two:not(.empty) { display: grid; grid-template-columns: auto 1fr; height: auto; row-gap: 3px; padding-bottom: 8px }
+.mb-more { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--rule); white-space: nowrap }
+.mb-more[hidden] { display: none }
+.mb-more .mb-text { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 85% / 0 46%; transition: background-size .8s ease-out .3s }
+.mb-more.new .mb-text { background-size: 100% 46% }
+@starting-style { .mb-more.new .mb-text { background-size: 0 46% } }
+.mb-more .mb-text { flex: none }
+.mb-more.done .mb-tail { display: none }
 .mb-chip { position: absolute; top: 100%; left: 14px; margin-top: -2px; padding: 3px 9px 4px; border: 1.5px solid var(--ink-faint); border-top: 0; border-radius: 0 0 3px 3px; background: var(--paper-2); font: 700 13px/1 var(--sans); color: var(--ink-soft); white-space: nowrap }
 .mb-chip[hidden] { display: none }
 /* 명찰 + 띠가 버튼 하나 */

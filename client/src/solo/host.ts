@@ -82,7 +82,7 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
 
   // Teacher part: a silent connection that opens the class and sets difficulty.
   const teacher = hub.open({ send: () => {}, close: () => {} }, now);
-  say(teacher, { t: 'hello', role: 'teacher', name: 'solo', pin: PIN, mode: 'shared', teams: opts.teams });
+  say(teacher, { t: 'hello', role: 'teacher', name: 'solo', pin: PIN, mode: 'separate', teams: opts.teams });
   const room = hub.current!;
   say(teacher, { t: 'admin', cmd: 'difficulty', arg: opts.difficulty });
 

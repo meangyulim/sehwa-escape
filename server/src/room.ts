@@ -265,7 +265,7 @@ export class Room {
   addTeacher(sess: Session, token: string, now: number): void {
     sess.room = this; sess.pid = TEACHER_ID;
     this.teachers.add(sess);
-    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, ts: now, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams, mode: this.mode, difficulty: this.difficulty });
+    this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, ts: now, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams, mode: this.mode, difficulty: this.difficulty, memo: MEMO });
     if (this.phase === 'intro') this.sendIntro(sess, 0, now);
     if (this.phase !== 'lobby' && this.phase !== 'intro') this.send(sess, { t: 'board', teams: this.teamStatus() });
   }
@@ -725,7 +725,7 @@ export class Room {
 
   /** 현관(GDD 4절 '승리', 최소형): 밤·free·현관 방 안, 조 열쇠 조각 RULES.KEYS_TO_WIN 개 이상, 조원 과반이 현관 방 안(모수 = 끊기지 않은 조원 — 잡힌 조원 포함,
    *  셈 = 현관 방 안의 free·숨은 조원). 통과하면 escape.
-   *  초승달의 흔적을 둘 이상 찾은 조(T5-102)는 먼저 S exitAsk 를 받고, answer 를 실어 다시 보내면 나간다. 묻는 동안 현관 안 조원은 잡히지 않는다 */
+   *  초승달의 흔적을 하나라도 찾은 조(T5-102·T5-103)는 먼저 S exitAsk 를 받고, answer 를 실어 다시 보내면 나간다. 묻는 동안 현관 안 조원은 잡히지 않는다 */
   private onUseExit(p: Player, now: number, answer?: boolean): void {
     if (!p.sess) return;
     if (p.state !== 'free' || p.team < 1 || now < p.eatingUntil || !EXIT_ROOM || !inRoom(p, EXIT_ROOM)) return this.error(p.sess, 'notAllowed', '여기서는 할 수 없어요');
@@ -827,6 +827,7 @@ export class Room {
     if (this.phase === 'ended' || !p) return this.error(sess, 'notAllowed', '지금은 조를 옮길 수 없어요');
     if (team === p.team) return;
     if (!checkTeacherMove(team, this.teams).ok) return this.error(sess, 'notAllowed', '그런 조가 없어요');
+    if (this.phase !== 'lobby' && this.prog(team).escapedRank !== null) return this.error(sess, 'notAllowed', '이미 나간 조예요');
     const from = this.worldKey(p);
     p.team = team; p.rescue = null;
     if (this.phase !== 'lobby' && !this.liveTeams.includes(team)) { this.liveTeams.push(team); this.liveTeams.sort((a, b) => a - b); }
@@ -868,25 +869,40 @@ export class Room {
     this.send(sess, { t: 'objs', s: diffs(this.world(at.wk)) });
   }
 
-  /** 탈출한 학생의 관전(T4-10, GDD 4절 '탈출한 뒤'): shared 밤·일시정지에 escaped 학생만. 대상은 교무부장님 또는 아직 안 나간·안 끊긴 학생,
-   *  그 밖의 대상은 교무부장님으로 바꿔 답한다(재접속 때 net 이 옛 대상을 다시 보내도 화면이 비지 않게). objs 는 보내지 않는다(이미 그 세계 플레이어) */
+  /** 탈출한 학생의 관전(T4-10, GDD 4절 '탈출한 뒤'): 밤·일시정지에 escaped 학생만. 대상은 교무부장님 또는 아직 안 나간·안 끊긴 학생,
+   *  그 밖의 대상은 볼 만한 교무부장님으로 바꿔 답한다(재접속 때 net 이 옛 대상을 다시 보내도 화면이 비지 않게).
+   *  조마다 학교가 따로면(separate, T5-104) 내 학교는 비었으니 아직 누가 남은 조의 학교를 본다 — 남의 세계이므로 objs 도 보낸다 */
   private onStudentWatch(p: Player, sess: Session, target: WatchTarget | null): void {
-    if (p.state !== 'escaped' || this.mode !== 'shared' || (this.phase !== 'playing' && this.phase !== 'paused')) return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
+    if (p.state !== 'escaped' || (this.phase !== 'playing' && this.phase !== 'paused')) return this.error(sess, 'notAllowed', '교사만 할 수 있어요');
     if (target === null) {
       this.watches.delete(sess);
       return this.send(sess, { t: 'watching', target: null, world: null });
     }
     const wk = this.worldKey(p);
-    const want = this.studentTargetOk(target, wk) ? target : { c: wk };
+    const want = this.studentTargetOk(target, wk) ? target : this.studentDefault(wk, this.watches.get(sess)?.wk);
     const at = this.locate(want);
     if (!at) return this.error(sess, 'notAllowed', '지금은 따라갈 수 없어요');
     this.watches.set(sess, { target: want, wk: at.wk, f: at.f, by: p.id });
     this.send(sess, { t: 'watching', target: want, world: at.wk });
+    if (this.mode === 'separate') this.send(sess, { t: 'objs', s: diffs(this.world(at.wk)) });
+  }
+
+  /** separate: 아직 학교에 있는(탈출하지도 끊기지도 않은) 학생이 있는 조인가 */
+  private someoneIn(team: number): boolean {
+    for (const q of this.players.values()) if (q.team === team && q.state !== 'escaped' && q.state !== 'asleep') return true;
+    return false;
+  }
+  /** 대상이 없거나 사라졌을 때 볼 교무부장님: 공용은 그 한 분, separate 는 보던 조(near)에 아직 누가 있으면 그대로, 아니면 아직 누가 남은 첫 조의.
+   *  남은 사람이 모두 끊겨 있으면 보던 곳에 머문다 */
+  private studentDefault(wk: number, near?: number): { c: number } {
+    if (this.mode !== 'separate') return { c: wk };
+    const some = [...this.chasers.keys()].filter((t) => this.someoneIn(t)).sort((a, b) => a - b);
+    return { c: near !== undefined && some.includes(near) ? near : some[0] ?? near ?? wk };
   }
 
   /** 탈출한 학생이 따라갈 수 있는 대상: 자기 세계의 교무부장님, 또는 탈출하지도 끊기지도(asleep) 않은 학생(roster 로 보이는 그대로) */
   private studentTargetOk(target: WatchTarget, wk: number): boolean {
-    if ('c' in target) return target.c === wk;
+    if ('c' in target) return this.mode === 'separate' ? this.chasers.has(target.c) && this.someoneIn(target.c) : target.c === wk;
     const q = this.players.get(target.p);
     return !!q && q.team >= 1 && q.state !== 'escaped' && q.state !== 'asleep';
   }
@@ -904,9 +920,10 @@ export class Room {
   /** 틱마다 관전 대상의 세계·층을 다시 본다: 세계가 바뀌면 watching + objs, 대상이 사라지면 watching null(gone) */
   private updateWatches(): void {
     for (const [sess, w] of this.watches) {
-      if (w.by !== TEACHER_ID && !this.studentTargetOk(w.target, w.wk)) {   // 탈출한 학생: 따라가던 학생이 나가거나 끊기면 교무부장님으로(T4-10)
-        w.target = { c: w.wk };
-        this.send(sess, { t: 'watching', target: w.target, world: w.wk });
+      if (w.by !== TEACHER_ID && !this.studentTargetOk(w.target, w.wk)) {   // 탈출한 학생: 따라가던 학생이 나가거나 끊기면 교무부장님으로(T4-10). 그 조가 다 나갔으면 다른 조 학교로
+        const next = this.studentDefault(w.wk, w.wk), same = 'c' in w.target && w.target.c === next.c;
+        w.target = next;
+        if (!same && next.c === w.wk) this.send(sess, { t: 'watching', target: next, world: w.wk });      // 세계가 바뀌면 아래에서 objs 와 함께
       }
       const at = this.locate(w.target);
       if (!at) {
@@ -956,7 +973,8 @@ export class Room {
 
   /** 시작 때 1명 이상 있던 조 중 인원이 가장 적은 조(같으면 번호 작은 조). 컷 도중·밤 중 첫 입장(GDD 3-2) */
   private autoTeam(): number {
-    const live = this.liveTeams.length ? this.liveTeams : Array.from({ length: this.teams }, (_, i) => i + 1);
+    const every = this.liveTeams.length ? this.liveTeams : Array.from({ length: this.teams }, (_, i) => i + 1);
+    const inside = every.filter((t) => this.prog(t).escapedRank === null), live = inside.length ? inside : every;      // 이미 나간 조에 들어가면 혼자 남아 나갈 수도 없다(T5-104)
     const all = this.teamCounts();
     return live[autoAssign(live.map((t) => all[t - 1] ?? 0), 1)[0]! - 1]!;
   }
@@ -977,7 +995,8 @@ export class Room {
 
   /** 그 세계의 밤 교무부장님: 대기 방(교무실) 가운데에서 PATROL. 판마다 같은 자리(GDD 3-2) */
   private newChaser(wk: number): ChaserState {
-    return createChaser(HOLD.floor, roomCenter(HOLD), this.seed(wk), 0, 'PATROL', 'main', DIFFICULTY[this.difficulty]);
+    const c = createChaser(HOLD.floor, roomCenter(HOLD), this.seed(wk), 0, 'PATROL', 'main', DIFFICULTY[this.difficulty]);
+    return wk > 0 ? { ...c, roam: true } : c;      // 조마다 한 명(T5-104)
   }
 
   private setupMsg(): S2C { return { t: 'setup', teams: this.teams, mode: this.mode, difficulty: this.difficulty }; }
@@ -1281,12 +1300,17 @@ export class Room {
   /** 그 세계·층 플레이어(숨은 사람 포함) + 그 세계·층을 관전 중인 교사에게 */
   private toWorldFloor(wk: number, f: FloorId, msg: S2C): void {
     const out: Session[] = [];
-    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === f && this.worldKey(p) === wk) out.push(p.sess);
+    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === f && this.viewWorld(p) === wk) out.push(p.sess);
     for (const [sess, w] of this.watches) if (w.by === TEACHER_ID && w.wk === wk && w.f === f) out.push(sess);
     if (out.length) this.sendRaw(out, JSON.stringify(msg));
   }
 
   /** 층에 딸린 메시지(snap·noise·chaserSay·hideOpen)를 받을 층: 보통 몸이 있는 층, 관전 중인 탈출한 학생은 따라가는 층(T4-10) */
+  /** 층·사물 메시지를 받을 세계: 보통 자기 세계, 관전 중인 탈출한 학생은 따라가는 세계(separate 에서 남의 조 학교, T5-104) */
+  private viewWorld(p: Player): number {
+    if (this.watches.size && p.sess) { const w = this.watches.get(p.sess); if (w) return w.wk; }
+    return this.worldKey(p);
+  }
   private viewFloor(p: Player): FloorId {
     if (this.watches.size && p.sess) { const w = this.watches.get(p.sess); if (w) return w.f; }
     return p.f;
@@ -1303,7 +1327,7 @@ export class Room {
   private chaserSay(wk: number, f: FloorId, key: ChaserSayKey, to: number): void {
     const line = pickChaserLine(CHASER_LINES, key, Math.random());
     const out: Session[] = [];
-    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === f && this.worldKey(p) === wk) out.push(p.sess);
+    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === f && this.viewWorld(p) === wk) out.push(p.sess);
     if (out.length) this.sendRaw(out, JSON.stringify({ t: 'chaserSay', f, key, line, to } satisfies S2C));
   }
 
@@ -1446,7 +1470,7 @@ export class Room {
   private noise(world: number, floor: FloorId, pos: Vec2, kind: NoiseKind, by?: number): void {
     this.noises.push({ world, floor, pos, kind, by });
     const to: Session[] = [];
-    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === floor && this.worldKey(p) === world) to.push(p.sess);
+    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === floor && this.viewWorld(p) === world) to.push(p.sess);
     if (to.length) this.sendRaw(to, JSON.stringify({ t: 'noise', f: floor, x: r2(pos.x), z: r2(pos.z), kind } satisfies S2C));
   }
 
@@ -1492,7 +1516,7 @@ export class Room {
   /** 그 세계의 플레이어 + 그 세계를 관전 중인 교사(T3-16) */
   private toWorld(wk: number, msg: S2C): void {
     const to: Session[] = [];
-    for (const p of this.players.values()) if (p.sess && this.worldKey(p) === wk) to.push(p.sess);
+    for (const p of this.players.values()) if (p.sess && this.viewWorld(p) === wk) to.push(p.sess);
     for (const [sess, w] of this.watches) if (w.by === TEACHER_ID && w.wk === wk) to.push(sess);   // 탈출한 학생 관전자는 위에서 이미 받음
     if (to.length) this.sendRaw(to, JSON.stringify(msg));
   }

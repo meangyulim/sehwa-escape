@@ -54,7 +54,7 @@ export type C2S =
   | { t: 'rescue'; target: number; hold: boolean }
   | { t: 'standUp' }                                                               // 잡힌 본인이 '일어나기'(caught.releaseAt 이후만, 아니면 error notAllowed)
   | { t: 'broadcast'; floor: FloorId }
-  // answer(T5-102): 초승달의 흔적을 둘 이상 찾은 조(shared/story.ts canAnswer)가 S exitAsk 를 받은 뒤의 대답. true = '여기 있어요'. 없이 보내면 그런 조에게는 먼저 exitAsk 가 온다
+  // answer(T5-102): 초승달의 흔적을 하나라도 찾은 조(shared/story.ts canAnswer)가 S exitAsk 를 받은 뒤의 대답. true = '여기 있어요'. 없이 보내면 그런 조에게는 먼저 exitAsk 가 온다
   | { t: 'useExit'; answer?: boolean }
   | { t: 'interact'; id: string; action: ObjAction }                               // 사물 조작 (은신처는 hide). 소리 크기는 서버가 최근 pose 의 run/crouch 로 정한다
   | { t: 'throw'; x: number; z: number }                                           // 들고 있는 분필을 그 지점에 던짐 (PLAYER.THROW_RANGE 안, 같은 층)
@@ -97,7 +97,7 @@ export type S2C =
   // lobby 의 학생 pos 는 자리 표시일 뿐 의미 없다(대기 화면은 3D 를 그리지 않는다, T3-20). late: 밤(playing·paused)에 처음 들어온 학생 — 컷·B0 없이 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, 클라는 lines.lateJoin
   // difficulty: 이 판의 난이도(T3-28). 서버는 늘 싣는다(없으면 옛 서버 = 'normal'). 학생 클라는 DIFFICULTY[difficulty] 의 STAMINA_S·STAMINA_REGEN_S 를 체력에 쓴다
   // clue: 밤(playing·paused) 학생 welcome 에 늘 — 자기 조 주번 clue(S intro.clue 와 같은 값, T3-21b). 컷을 못 본 late·새로고침 재접속용. 없으면 생략
-// memo(T4-0 ⑥): 할 일 메모 뼈대 = memoSkeleton(puzzles.json) — 학생 welcome 에 늘(단계 무관, 판 내내 같은 값, 정답·단서 없음). 교사는 없음.
+// memo(T4-0 ⑥): 할 일 메모 뼈대 = memoSkeleton(puzzles.json) — 학생 welcome 에 늘(단계 무관, 판 내내 같은 값, 정답·단서 없음). 교사에게도(T5-104: 교사 화면의 조별 '지금 할 일').
 //   클라는 이것과 자기 조 TeamStatus 로 shared/memo.ts memoView 를 부른다(클라는 puzzles.json 을 싣지 않는다)
   // ts(T5-85): 보낸 서버 시각(ms). 대기 중에는 snap 이 없어 이것으로 시계를 맞춘다(교실 전체의 음악을 같은 박자로). 없으면 옛 서버
   | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; ts?: number; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[]; flash?: false }
@@ -140,7 +140,7 @@ export type S2C =
   // 동시 스위치 기다림(T4-1b): sync 퍼즐 누름이 풀리지 않았을 때 누른 학생의 같은 조(본인 포함)에게. room = 누른 방(syncRoomIds 중 하나), until = 누른 서버 시각 + SRV.SYNC_WINDOW_MS.
   //  더 누르면 새 값으로 덮어씀. 풀리면 평소 puzzleResult·teamStatus 가 대기를 끝내고, 마감이 지나면 취소 {room:'', until:0} 한 번. 클라는 남은 시간만 그린다
   | { t: 'syncWait'; puzzle: string; room: string; until: number }
-  // 현관에서의 물음(T5-102): 열쇠·과반이 다 맞고 초승달의 흔적을 둘 이상 찾은 조에게. 받은 조는 useExit {answer} 로 대답한다. until 까지 현관 안 조원은 잡히지 않는다(서버 ms)
+  // 현관에서의 물음(T5-102): 열쇠·과반이 다 맞고 초승달의 흔적을 하나라도 찾은 조에게. 받은 조는 useExit {answer} 로 대답한다. until 까지 현관 안 조원은 잡히지 않는다(서버 ms)
   | { t: 'exitAsk'; until: number }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)

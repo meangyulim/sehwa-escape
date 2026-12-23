@@ -92,3 +92,7 @@
 
 /* 아이콘(마스크) */
 .ico { display: inline-block; width: 1em; height: 1em; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; flex: none; }
+
+/* the round buttons at the top would sit on the name tag of the view that follows somebody (teacherWatch.ts, afterEscape.ts) */
+body.watching :is(.fs-btn,.snd-btn) { top:auto; bottom:max(14px,env(safe-area-inset-bottom)); left:auto; right:16px; transform:none }
+body.watching .snd-btn { right:72px }

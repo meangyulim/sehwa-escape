@@ -26,6 +26,7 @@ const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
 const JUMP_M = 2;
 const RUN_STRIDE = 1.1;      // metres between two audible running steps of another student
+const OPEN_MAX_S = 6;       // longest she is drawn at a hide spot: opening 1.5 s + hand 2.8 s and some
 const SEAT_SNAP = 1.2;
 const OFFER_S = 1.8;
 const OPEN_STAND = 1.15;    // 여는 자리: 은신처 안 눈에서 이만큼(m). 교실 뒤 통로(마지막 줄 의자 앞)에 서고, 얼굴이 화면 가운데에 읽힌다
@@ -90,7 +91,7 @@ export class RemoteView {
   private info: ChaserInfo | null = null;
   private last: Snapshot | null = null;
   /** 은신처를 여는 연기(T3-71, ART 3-5): open = 랜턴을 내밀고 숙임(toOffer 초 뒤 손 내밀기로 — 본 은신처만), offer = 빈손을 내밂 */
-  private opening: { x: number; z: number; sx: number; sz: number; low: boolean; phase: 'open' | 'offer'; toOffer: number; left: number } | null = null;
+  private opening: { x: number; z: number; sx: number; sz: number; low: boolean; phase: 'open' | 'offer'; toOffer: number; left: number; age: number } | null = null;
   /** 잡힘 컷 전 잠깐(내가 열린 은신처에서 찾아졌을 때): 서버가 나를 교무실로 옮겨도 이 동안은 그 자리 장면을 그대로 그린다 */
   private holdLeft = 0;
   private lastPose: ChaserPose | null = null;
@@ -146,7 +147,7 @@ export class RemoteView {
    *  서버 자리(은신처 점 + 0.5m)와 1m 안쪽 차이라 판정과 어긋나 보이지 않는다 */
   openSpot(x: number, z: number, fx: number, fz: number, low: boolean, offerIn: number, stand?: number): void {
     const d = stand ?? (low ? OPEN_STAND_LOW : OPEN_STAND);   // 화장실 칸은 시선(경첩 틈) 방향으로 문짝(0.7m)이 열리는 자리 밖 1.85m
-    this.opening = { x, z, sx: x + fx * d, sz: z + fz * d, low, phase: 'open', toOffer: offerIn, left: Infinity };
+    this.opening = { x, z, sx: x + fx * d, sz: z + fz * d, low, phase: 'open', toOffer: offerIn, left: Infinity, age: 0 };
   }
   /** 다 열렸다: 누군가 찾았으면 손을 내민 채 잠시, 비었으면 연기를 끝낸다 */
   openEnd(found: boolean): void {
@@ -161,6 +162,7 @@ export class RemoteView {
   private stepOpening(dt: number): void {
     const o = this.opening;
     if (!o) return;
+    if ((o.age += dt) > OPEN_MAX_S) { this.opening = null; return; }      // I left the floor (or looked away) before 'end' came
     o.toOffer -= dt;
     if (o.phase === 'open' && o.toOffer <= 0) { o.phase = 'offer'; o.left = OFFER_S + 1; }
     if (o.phase === 'offer' && (o.left -= dt) <= 0) this.opening = null;

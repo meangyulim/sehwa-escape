@@ -142,7 +142,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     <div class="gate-wrap"><form class="paper ruled tape two gate" autocomplete="off">
       <h2>${teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
       ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>
-      <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['shared','separate'],[ui.shared,ui.separate],'shared')}</fieldset>
+      <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['separate','shared'],[ui.separate,ui.shared],'separate')}</fieldset>
       <fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset></div>`
       : `<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
       <p role="alert"></p><p role="status"></p><button class="key ink" data-sfx="paper">${ui.enter} <span>→</span></button>
@@ -190,7 +190,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     if (nickname) nickname.readOnly = true;
     const hello: Hello = teacher
       ? { t: 'hello', role: 'teacher', name: ui.teacher,
-          mode: data.get('mode') === 'separate' ? 'separate' : 'shared', pin: String(data.get('pin')),
+          mode: data.get('mode') === 'shared' ? 'shared' : 'separate', pin: String(data.get('pin')),
           teams: Number(data.get('count') || RULES.MAX_TEAMS) }
       : { t: 'hello', role: 'student', name: fake ? label(ui.demoStudent,1) : String(data.get('nickname')).trim() };
     if (teacher) (form.elements.namedItem('pin') as HTMLInputElement).value = '';

@@ -108,3 +108,6 @@ body.ending :is(.fs-btn, .snd-btn, .snd-hint) { display: none }
 .fin-photo figcaption { margin-top: 8px; text-align: center; font: 400 24px/1.2 'Sehwa Pen', var(--hand); color: #24324f }
 @media (max-height: 460px) { .fin-moon { font-size: 15px; min-height: 24px; margin-top: 3px } .fin-photo { width: min(70vw, 98vh) } .fin-photo figcaption { font-size: 18px; margin-top: 4px } .fin-tap { font-size: 13px } }
 @media (prefers-reduced-motion: reduce) { .fin-moon.tap { animation: none } .fin-photo { transition-duration: .01s } }
+/* phone: the names' cocoa note goes on a line of its own (above), but the crescent's row is one line — its name was squeezed to nothing (T5-104) */
+.fin-moon .fr-name { flex: none }
+.fin-moon .fr-cocoa { order: 0; flex: 0 1 auto; margin: 0 0 0 auto; font-size: 14px; overflow: hidden; text-overflow: ellipsis }

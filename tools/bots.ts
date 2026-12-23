@@ -21,6 +21,7 @@ import { writeLoadReport } from './multi-report.ts';
 const { values: args } = parseArgs({ options: {
   local: { type: 'boolean' }, url: { type: 'string' }, room: { type: 'string' },
   count: { type: 'string' }, minutes: { type: 'string' }, 'start-after': { type: 'string' }, out: { type: 'string' },
+  mode: { type: 'string', default: 'separate' },     // separate = a school per team (T5-104, the default of the class), shared = one for all
 } });
 const port = Number(process.env.PORT ?? NET.PORT);
 const url = args.url ?? `ws://127.0.0.1:${port}`;
@@ -283,7 +284,7 @@ let teacher: WebSocket | undefined;
 async function createRoom() {
   return new Promise<string>((ready, reject) => {
     const timer = setTimeout(() => reject(Error('Teacher connection timed out')), 15000);
-    connect({ t: 'hello', room: '', name: '', role: 'teacher', pin }, (m, ws) => {
+    connect({ t: 'hello', room: '', name: '', role: 'teacher', mode: args.mode as 'separate' | 'shared', pin }, (m, ws) => {
       if (m.t === 'welcome') { clearTimeout(timer); teacher = ws; ready(m.room); }
       if (m.t === 'error') reject(Error(m.code));
       if (m.t === 'roster') stats.teamed = m.players.filter(p => p.team > 0).length;

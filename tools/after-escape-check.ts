@@ -1,5 +1,5 @@
 // T4-10 완료 기준을 실서버에서 확인한다 (follow-the-chaser view after B5).
-//   npx tsx tools/after-escape-check.ts [--out tools/out/after-escape-check]
+//   npx tsx tools/after-escape-check.ts [--mode separate|shared] [--out tools/out/after-escape-check]   (기본 separate = 조마다 학교가 따로, T5-104)
 // 자기 서버(PORT 8799, 임의 PIN)와 자기 Vite 를 띄우고 끝에 PID 로 끈다(8787·5173 은 건드리지 않음). 서버 코드는 그대로.
 // 탭 3개: T1(1조) S2(2조) S3(3조, 가만히 있음). 교사는 ws. 1조·2조 학생이 퍼즐을 걸어가며 푼다(정답은 서버 데이터로 계산 = fullrun 과 같은 방식,
 // 동시 스위치는 연결된 조원 1명뿐이라 혼자 풀림 T4-10) → 열쇠 3개 → 현관. 그 뒤 ①~⑥ 확인.
@@ -19,7 +19,7 @@ import { LAYOUT, PUZZLES, QUIZ } from '../server/src/data.ts';
 import { pickQuiz, pickVariant } from '../server/src/puzzles.ts';
 
 const root = resolve(import.meta.dirname, '..');
-const { values: args } = parseArgs({ options: { out: { type: 'string' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string' }, mode: { type: 'string', default: 'separate' } } });
 const out = resolve(args.out ?? join(root, 'tools', 'out', 'after-escape-check'));
 const PORT = 8799;
 const pin = String(100000 + (randomBytes(3).readUIntBE(0, 3) % 900000));
@@ -171,7 +171,7 @@ try {
 
   ws = new WebSocket(serverUrl);
   await new Promise<void>((res, rej) => { ws!.once('open', () => res()); ws!.once('error', rej); });
-  ws.send(JSON.stringify({ t: 'hello', room: '', name: '', role: 'teacher', pin }));
+  ws.send(JSON.stringify({ t: 'hello', room: '', name: '', role: 'teacher', pin, mode: args.mode }));
   const tmsgs: S2C[] = [];
   ws.on('message', d => tmsgs.push(JSON.parse(String(d)) as S2C));
   await until('teacher welcome', async () => tmsgs.some(m => m.t === 'welcome'), 5000);
@@ -216,7 +216,7 @@ try {
 
   // --- walk the two teams out, in parallel
   const t0 = Date.now();
-  const lineOf = (t: Tab) => t.page.evaluate(`document.querySelector('.after-line')?.textContent ?? ''`) as Promise<string>;
+  const lineOf = (t: Tab) => t.page.evaluate(`document.querySelector('.after-line span')?.textContent ?? ''`) as Promise<string>;
   const [e1, k2] = await Promise.all([escapeTeam(T1, true), escapeTeam(S2, false)]);
   const e2 = false;   // team 2 goes out only after T1 follows it (step ③)
   log(`walk took ${Math.round((Date.now() - t0) / 1000)} s; team1 escaped=${e1}, team2 has its keys=${k2}`);
@@ -279,7 +279,7 @@ try {
   // T5-3: the reload takes the seat back by itself (net.savedSession → hello with the saved token), no form to fill
   await until('after screen', async () => (await T1.page.locator('.after').count()) > 0, 15000);
   await sleep(2500);
-  const after5 = await T1.page.evaluate(`({ fin: document.querySelector('.fin')?.className ?? '', after: !!document.querySelector('.after'), line: document.querySelector('.after-line')?.textContent ?? '', wait: !!document.querySelector('.wait2d') })`) as { fin: string; after: boolean; line: string; wait: boolean };
+  const after5 = await T1.page.evaluate(`({ fin: document.querySelector('.fin')?.className ?? '', after: !!document.querySelector('.after'), line: document.querySelector('.after-line span')?.textContent ?? '', wait: !!document.querySelector('.wait2d') })`) as { fin: string; after: boolean; line: string; wait: boolean };
   log(`after reload (round still running): ${JSON.stringify(after5)}`);
   writeFileSync(join(out, 'reload-state.txt'), JSON.stringify(after5));
   await T1.page.screenshot({ path: join(out, 'T1-reload.png') });
@@ -294,6 +294,14 @@ try {
   const fin = await Promise.all(tabs.map(t => t.page.evaluate(`(document.querySelector('.fin')?.className ?? '') + '|after:' + (document.querySelector('.after.on') ? 'on' : 'off')`) as Promise<string>));
   check(fin.every(f => f.includes('sheet') && f.includes('after:off')), `④ B6 checklist on all three tabs, follow screen gone: ${fin.join(' ; ')}`);
   for (const t of tabs) await t.page.screenshot({ path: join(out, `${t.name}-B6.png`) });
+
+  // ⑦ the follow view borrowed the game's own 3D (T5-104): the morning cut after the epilogue must have it back
+  const dawn = (await Promise.all([T1, S3].map(async t => {
+    const ok = await until(`morning cut on ${t.name}`, async () => await t.page.evaluate(`!!window.__sehwa.morning.active && !document.querySelector('.after') && document.querySelector('.lobby > canvas')?.width > 300`) as boolean, 60000);
+    await sleep(2600); await t.page.screenshot({ path: join(out, `${t.name}-morning.png`) });
+    return ok;
+  }))).every(Boolean);
+  check(dawn, '⑦ the morning cut plays on the tab that followed (canvas given back) and on the one that never got out');
 
   log(`server errors provoked by the tool's retries: ${srvErr.length} ${[...new Set(srvErr)].join(' | ').slice(0, 300)}`);
   check(Object.values(tabs).every(t => t.errors.length === 0), `⑥ console/page errors: ${JSON.stringify(Object.fromEntries(tabs.filter(t => t.errors.length).map(t => [t.name, t.errors])))}`);

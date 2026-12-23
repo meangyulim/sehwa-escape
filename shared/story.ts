@@ -1,12 +1,18 @@
 // '한 명 더' 이야기(T5-102)의 규칙만 모은 것: 어떤 퍼즐이 무엇을 밝히고, 어느 결말로 가는가. 글과 그림은 data/story.json 이고 여기에는 없다.
 // 서버(현관 판정)와 클라(결말·노트)가 같은 함수를 쓴다.
 
+import { RULES } from './constants';
+
 /** 초승달의 흔적: 안 풀어도 되는 세 곳(옛 교지 · 책 속지 · 식지 않은 머그) */
 export const TRACES = ['p-2f-pc', 'p-1f-library', 'p-6f-cafe'] as const;
 /** 지하 표본 상자의 당직 일지 */
 export const DUTY_LOG = 'p-b1-earth';
-/** 이만큼 찾으면 초승달이 누구인지 안다 → 현관에서 대답할 수 있다 */
-export const TRACES_TO_ANSWER = 2;
+/** 이만큼 찾으면 초승달이 누구인지 안다 → 현관에서 대답할 수 있다. 하나면 된다(T5-103, 12/24 선생님: "시간이 많지 않고 아이들이 플레이에 익숙하지 않을 수도") */
+export const TRACES_TO_ANSWER = 1;
+/** 열쇠 셋을 모은 조에게 알려 주는 한 곳: 현관과 같은 1층이고 교과 문제가 아니다 */
+export const GUIDE_TRACE = 'p-1f-library';
+/** 이만큼은 남아 있어야 '한 명 더 찾기'를 권한다(s). 한번 권했으면 KEEP 까지는 그대로 둔다 */
+export const ONE_MORE = { MIN_S: 240, KEEP_S: 90 } as const;
 
 export const tracesOf = (solved: readonly string[]): number => TRACES.filter((id) => solved.includes(id)).length;
 /** 현관에서 '여기 있어요'가 뜨는 조인가 */
@@ -17,4 +23,13 @@ export type EndingTier = 'low' | 'mid' | 'full';
 export function endingTier(solved: readonly string[], answered = false): EndingTier {
   if (answered && canAnswer(solved)) return 'full';
   return tracesOf(solved) > 0 || solved.includes(DUTY_LOG) ? 'mid' : 'low';
+}
+
+/** 열쇠 셋이 모인 조의 '한 명 더 찾기'(T5-103): find = 권한다, found = 이미 누군지 안다, null = 말하지 않는다(열쇠가 모자라거나 시간이 없다).
+ *  leftS = 남은 시간(s), 모르면 Infinity. offered = 이 화면이 이미 권했다 */
+export type OneMore = 'find' | 'found' | null;
+export function oneMore(solved: readonly string[], keys: number, leftS: number, offered = false): OneMore {
+  if (keys < RULES.KEYS_TO_WIN) return null;
+  if (canAnswer(solved)) return 'found';
+  return leftS >= (offered ? ONE_MORE.KEEP_S : ONE_MORE.MIN_S) ? 'find' : null;
 }

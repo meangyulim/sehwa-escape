@@ -20,6 +20,9 @@
 .desk.spectating { padding:0; overflow:hidden }
 .watch,.watch canvas { position:absolute; inset:0; width:100%; height:100% }
 .watch:not(.live) canvas { visibility:hidden }
+.watch-wait { position:absolute; left:0; right:0; top:46%; margin:0; text-align:center; font:700 clamp(18px,2.2vw,26px)/1.4 var(--serif); color:var(--chalk); opacity:0; transition:opacity .3s .5s }
+.watch:not(.live) .watch-wait { opacity:1 }
+.watch.live .watch-wait { transition:none }
 .watch-bar {
   position:relative; display:flex; align-items:center; justify-content:center; gap:12px;
   padding:14px 16px 28px; background:linear-gradient(#0e1626c9,transparent);
@@ -69,3 +72,19 @@
   .watch-bar { flex-wrap:wrap }
   .watch-bar .tag { order:-1; flex-basis:100%; justify-content:center; height:38px }
 }
+
+/* a school per team (T5-104): which team's school is on the map */
+.team-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 4px }
+.team-tabs .tab { min-width:56px; min-height:44px; padding:0 14px; border:1.5px solid var(--ink-faint); border-bottom:4px solid var(--color); border-radius:4px; background:rgba(255,255,255,.35); color:var(--ink); font:700 16px/1 var(--sans); cursor:pointer; touch-action:manipulation }
+.team-tabs .tab[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink); border-bottom-color:var(--color) }
+.team-tabs .tab:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
+.desk.spectating .team-tabs { display:none }
+.desk .occupants .lantern[style*="--ring"] { outline:2.5px solid var(--ring); outline-offset:1px }
+.desk td.pick { cursor:pointer }
+.desk tr.picked { background:linear-gradient(90deg,var(--marker),rgba(255,200,120,.12)) }
+.desk td .now-task { display:block; margin:1px 0 3px; font:600 13.5px/1.25 var(--sans); color:var(--ink-soft) }
+.desk td .now-task:empty { display:none }
+.desk td .now-task.stuck { color:#a3331f; font-weight:800 }
+.desk td i:is(.caught,.asleep) { margin-left:4px; padding:1px 5px 2px; border-radius:3px; font:700 12px/1.2 var(--sans); color:#fff; background:#a3331f }
+.desk td i.asleep { background:var(--ink-soft) }
+.desk td .moon { width:18px; height:18px; margin-left:6px; fill:#b8892a; vertical-align:middle }

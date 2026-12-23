@@ -47,14 +47,14 @@ try {
     const w = window as unknown as { __solo: { room: { chasers: Map<number, Record<string, unknown>> } }; __sehwa: { player: P } };
     const dx = c!.x - s!.x, dz = c!.z - s!.z, d = Math.hypot(dx, dz);
     w.__sehwa.player.yaw = Math.atan2(-dx / d, -dz / d); w.__sehwa.player.pitch = -0.12;   // 앞 = (-sin, -cos)
-    const ch = w.__solo.room.chasers.get(0)!;
-    w.__solo.room.chasers.set(0, { ...ch, floor: '3F', pos: { x: c!.x, z: c!.z }, yaw: 0, lvl: 0, tasks: [], door: null, mode: 'PATROL', target: null, spot: null, pauseS: 0,
+    const ch = w.__solo.room.chasers.get(1)!;
+    w.__solo.room.chasers.set(1, { ...ch, floor: '3F', pos: { x: c!.x, z: c!.z }, yaw: 0, lvl: 0, tasks: [], door: null, mode: 'PATROL', target: null, spot: null, pauseS: 0,
       lure: null, leaving: null, searchLeft: null, suspectAt: null, lastSeen: null, floorSince: (ch.t as number) });
   }, [STUDENT, CHASER_AT]);
   const t0 = Date.now();
   let shot = 0;
   while (Date.now() - t0 < 6000) {
-    const c = await page.evaluate(() => { const w = window as unknown as { __solo: { room: { chasers: Map<number, { floor: string; pos: { x: number; z: number }; mode: string }> } } }; const c = w.__solo.room.chasers.get(0)!; return { f: c.floor, x: c.pos.x, z: c.pos.z, mode: c.mode }; });
+    const c = await page.evaluate(() => { const w = window as unknown as { __solo: { room: { chasers: Map<number, { floor: string; pos: { x: number; z: number }; mode: string }> } } }; const c = w.__solo.room.chasers.get(1)!; return { f: c.floor, x: c.pos.x, z: c.pos.z, mode: c.mode }; });
     if (c.f === '3F') {
       const prev = trail[trail.length - 1];
       if (prev && crossesFurniture(LAYOUT, '3F', prev, c, 0.15)) crossings++;

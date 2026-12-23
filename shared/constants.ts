@@ -86,6 +86,9 @@ export const CHASER = {
   LEAVE_TOUCH_R: 2.5,                  // 몸이 스칠 만큼 가까우면 횟수와 상관없이(m)
   ARRIVE_LOOK_S: 6, ARRIVE_LOOK_R: 5,  // 계단으로 막 온 층에서 이 시간(초) 동안 이 거리(m) 안은 옆까지 둘러본다(좌우 110도)
   FLOOR_UNVISITED_DIV: 30,             // 다음 층 가중치 = 학생 수 + 안 간 시간(초) ÷ 이 값
+  // 조마다 교무부장님이 한 명씩일 때(separate, T5-104, 12/24 선생님: 조별로 따로): 학생이 한 조뿐이라 있는 층만 고르면 내내 그 조 곁에 있다(잡힘 2.5배).
+  // 빈 층도 돌아본다: 빈 층 하나의 무게 1 에 조가 있는 층은 ROAM_TEAM_W, 빈 층에서도 ROAM_STAY_S 는 머문다. 방송·열쇠 셋·강당 불은 그대로 바로 온다
+  ROAM_TEAM_W: 2, ROAM_STAY_S: 60,
   OPENING_S: 60,                       // 밤 시작 후 이 시간 동안 밤 시작 층(5층)은 후보에서 뺀다 ★
   HUM_GAP_S: 12, HUM_JITTER_S: 8,      // 순찰 혼잣말 간격(밤 patrolHum 클라·낮 dayHum 서버 같은 값): GAP + 0~JITTER 초
   FOLLOW_S: 10,                        // 놓친 뒤 이 시간 안에 계단 근처에 도착했고 대상이 바로 위·아래층이면 계단을 따라 그 층으로 간다 (임시)

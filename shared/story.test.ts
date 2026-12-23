@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import puzzlesJson from '../data/puzzles.json';
 import storyJson from '../data/story.json';
 import notesJson from '../data/notes.json';
-import { DUTY_LOG, TRACES, canAnswer, endingTier } from './story';
+import { DUTY_LOG, GUIDE_TRACE, ONE_MORE, TRACES, canAnswer, endingTier, oneMore } from './story';
 import type { PuzzleDef } from './types';
 
 const PUZZLES = (puzzlesJson as unknown as { puzzles: PuzzleDef[] }).puzzles;
@@ -13,14 +13,24 @@ describe('one more (T5-102): who learns what', () => {
   it('the traces and the duty log are places nobody has to solve', () => {
     for (const id of [...TRACES, DUTY_LOG]) { expect(byId(id), id).toBeTruthy(); expect(REQUIRED).not.toContain(id); }
   });
-  it('ending: keys only → low, the log or one trace → mid, two traces and an answer → full', () => {
+  it('ending: keys only → low, the log or a trace left unanswered → mid, one trace and an answer → full', () => {
     expect(endingTier(REQUIRED)).toBe('low');
     expect(endingTier([...REQUIRED, DUTY_LOG])).toBe('mid');
     expect(endingTier([...REQUIRED, TRACES[0]])).toBe('mid');
     expect(endingTier([...REQUIRED, TRACES[0], TRACES[2]])).toBe('mid');            // 대답하지 않고 나갔다
-    expect(endingTier([...REQUIRED, TRACES[0], TRACES[2]], true)).toBe('full');
-    expect(endingTier(REQUIRED, true)).toBe('low');
-    expect(canAnswer([TRACES[1]])).toBe(false); expect(canAnswer([TRACES[1], TRACES[2]])).toBe(true);
+    for (const id of TRACES) { expect(endingTier([...REQUIRED, id], true)).toBe('full'); expect(canAnswer([id])).toBe(true); }
+    expect(endingTier(REQUIRED, true)).toBe('low'); expect(endingTier([...REQUIRED, DUTY_LOG], true)).toBe('mid');
+    expect(canAnswer([])).toBe(false); expect(canAnswer([...REQUIRED, DUTY_LOG])).toBe(false);
+  });
+  it('three keys: the memo offers one more place, on the floor of the front door, unless the night is nearly over (T5-103)', () => {
+    const guide = byId(GUIDE_TRACE);
+    expect(TRACES as readonly string[]).toContain(GUIDE_TRACE); expect(guide.roomId.startsWith('1f-')).toBe(true); expect(guide.kind).not.toBe('quiz'); expect(guide.requires ?? []).toEqual([]);
+    expect(storyJson.oneMore.where).toContain('도서관');
+    expect(oneMore(REQUIRED, 2, Infinity)).toBeNull();
+    expect(oneMore(REQUIRED, 3, ONE_MORE.MIN_S)).toBe('find'); expect(oneMore(REQUIRED, 3, ONE_MORE.MIN_S - 1)).toBeNull();
+    expect(oneMore(REQUIRED, 3, ONE_MORE.MIN_S - 1, true)).toBe('find'); expect(oneMore(REQUIRED, 3, ONE_MORE.KEEP_S - 1, true)).toBeNull();
+    expect(oneMore([...REQUIRED, TRACES[2]], 3, 10)).toBe('found');
+    expect(JSON.stringify(storyJson)).not.toContain('진엔딩');
   });
   it('the required route alone tells the whole night: a paper from every step, six of the seven diary pages', () => {
     for (const id of REQUIRED) expect((storyJson.papers as Record<string, unknown[]>)[id]?.length, id).toBeGreaterThan(0);

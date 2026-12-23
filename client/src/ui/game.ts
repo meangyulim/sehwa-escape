@@ -3,7 +3,7 @@
 // lobby.ts hands over here with what it already saw.
 import { DIFFICULTY, type Difficulty } from '@sehwa/shared/constants';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
-import type { PlayerInfo } from '@sehwa/shared/protocol';
+import type { PlayerInfo, RoomMode } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { actOf, quality } from '../art';
 import { MIN_FRAME_MS } from '../art/quality';
@@ -37,6 +37,8 @@ export interface GameStart {
   intro?: Message<'intro'>;
   seat?: Message<'correct'>;
   story?: string;
+  /** one school for everybody, or one per team (S setup while waiting, else welcome.mode) */
+  mode?: RoomMode;
   /** the room's difficulty as of the hand-over (S setup while waiting, else welcome.difficulty) — T3-28 */
   difficulty?: Difficulty;
 }
@@ -44,6 +46,7 @@ export interface GameStart {
 export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart, ready: Prepared) {
   const { signal } = net;
   const demo = start.demo;
+  const separate = (start.mode ?? welcome.mode) === 'separate';
   let players = start.players;
   const team = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const { scene, camera, renderer, art, world, audio, remote } = ready;
@@ -177,12 +180,13 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     myTeam: team, stateOf: id => states.get(id)!,
     onNight: (spawnMsg, late) => {
       input.takeEdges(); input.consumeLook();     // whatever the fingers did during the cut is not the player's move
+      if (after.active) return;      // reloaded after my team got out, and the pause ended only now: the follow view owns the 3D
       night.start(spawnMsg, late);
     },
   });
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
-    root, net, welcome, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
+    root, net, welcome, separate, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
     hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!
   });
   // T4-3: the ending (B5 door, B6 checklist, B7 epilogue) is a 2D paper layer; the morning cut is the only 3D part after the end
@@ -194,13 +198,14 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     fade: (black, seconds) => { fadeEl.style.transitionDuration = `${seconds}s`; root.classList.toggle('blackout', black); },
   });
   // T4-10: once my team is out I follow the chaser; the game frame below stops while that view is up
-  const after = createAfterEscape({ root, net, me: welcome.you, players: () => players, states: () => states, version: () => sync.version });
+  const after = createAfterEscape({ root, net, me: welcome.you, separate, players: () => players, states: () => states, version: () => sync.version, stage: { scene, camera, renderer, art, world, remote } });
+  const follow = () => { audio.setListener({ x: 1e5, z: 1e5 }, 0); after.start(); awayMusic(); };     // I am outside: nothing in there is heard from where I stood
   const iAmOut = () => players.find(p => p.id === welcome.you)?.state === 'escaped';
   // a tab that (re)loads after my team got out has no B5: the roster says so and no door scene started
-  const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); after.start(); awayMusic(); } }, 1500); };
+  const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); follow(); } }, 1500); };
   net.on('roster', checkOut);
   const finale = createFinale({
-    root, net, audio, me: welcome.you, team, players: () => players, signal, afterDoor: () => { after.start(); awayMusic(); },
+    root, net, audio, me: welcome.you, team, players: () => players, signal, separate, afterDoor: follow,
     ...(new URLSearchParams(location.search).get('mode') === 'solo' ? { home: () => location.reload() } : {}),
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
@@ -254,7 +259,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     art.frame(dt,time);
   }
   player.update(0);
-  checkOut();
+  // this tab was reloaded after my team got out: welcome already says so, and the team's status that follows it is old news, not the door opening now
+  if (welcome.players.find(p => p.id === welcome.you)?.state === 'escaped') { finale.skipDoor(); setTimeout(() => { if (!signal.aborted) follow(); }, 1500); }
+  else checkOut();
   requestAnimationFrame(frame);
 }
 
