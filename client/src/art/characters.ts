@@ -584,7 +584,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   const hairGeo = cached ?? mergeColored(hp); if (!chaser && !cached) hairCache.set(hairKey, hairGeo);
   head.add(geoMesh(hairGeo, chaser ? hairMat : characterMaterial(PAL.moon, 0.15, 2.4), true, chaser));
   if (chaser) {     // 아주 살짝 비치는 앞머리(T5-86): 가는 가닥 그림 한 겹. 머리와 같은 재질 값이라 낮밤 색이 같이 움직인다
-    const m = characterMaterial(PAL.warm, 0.012, 3.0, 1.0, CHASER_TOD.hair);
+    const m = chaserHairMaterial();
     m.map = bangsTexture(); m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
     const bangs = new THREE.Mesh(chaserBangs(hr, cy, KX), m);
     bangs.renderOrder = 3; bangs.receiveShadow = true;     // 얼굴 그림(2) 위. 그늘은 머리와 같이 받는다(안 받으면 실내에서도 달빛에 푸르게 뜬다)
@@ -786,8 +786,10 @@ const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c
 const CHASER_TOD = {
   body: { dayFill: 0.55, tintDay: 0xffeed6 },                        // 낮 재킷이 남색으로 뜨지 않고 진회색으로
   face: { dayFill: 0.3, tintDay: 0xf8dac4, tintNight: 0xfff0dc },    // 낮 잿빛·밤 라벤더 → 복숭아빛
-  hair: { dayFill: 0.55, tintDay: 0xd2d2d8, tintNight: 0xffffff },   // 검은 머리(T5-86): 바탕이 이미 어두워 낮에는 조금만 누른다(더 누르면 결이 사라져 검은 덩어리)
+  hair: { dayFill: 0.55, tintDay: 0xd2d2d8, tintNight: 0xc6cce0 },   // 검은 머리(T5-86): 바탕이 이미 어두워 낮에는 조금만 누른다(더 누르면 결이 사라져 검은 덩어리). 밤에는 등불의 주황을 덜어 갈색 머리로 보이지 않게
 } as const;
+/** 교무부장님 머리(덩어리와 앞머리가 같이 쓴다). 윤기를 죽인다(roughness 1): 검은 바탕 위에 등불의 주황 반사가 그대로 얹혀 이마 둘레가 갈색 머리띠처럼 떴다. 결의 윤기는 그림(strandTexture)에 있다 */
+const chaserHairMaterial = (): THREE.MeshStandardMaterial => { const m = characterMaterial(PAL.warm, 0.006, 3.0, 1.0, CHASER_TOD.hair); m.roughness = 1; return m; };
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   const chaser = kind === 'chaser';
@@ -797,7 +799,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
   //  밤: 랜턴 아래 얼굴이 푸른 반구광과 섞여 라벤더빛으로 바래 → 얼굴 알베도만 청색을 덜어 복숭아빛으로(밤 조명 규칙은 그대로)
   const mat = chaser ? characterMaterial(PAL.warm, 0.06, 3.0, 1.0, CHASER_TOD.body) : characterMaterial(PAL.moon, 0.06, 3.5);
   const faceMat = chaser ? characterMaterial(PAL.warm, 0.14, 2.6, 0.5, CHASER_TOD.face) : characterMaterial(PAL.moon, 0.1, 3.0);   // 랜턴이 턱 바로 아래라 얼굴은 상한을 더 낮게(r2)
-  const hairMat = chaser ? characterMaterial(PAL.warm, 0.012, 3.0, 1.0, CHASER_TOD.hair) : mat; if (chaser) hairMat.map = strandTexture();
+  const hairMat = chaser ? chaserHairMaterial() : mat; if (chaser) hairMat.map = strandTexture();
   const r = buildRig(kind, o, mat, faceMat, hairMat);
   const root = r.root;
   root.name = kind;

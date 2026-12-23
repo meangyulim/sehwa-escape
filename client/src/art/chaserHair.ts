@@ -2,7 +2,7 @@
 // 전에는 한 점에서 굵은 가닥이 사방으로 퍼져 호박처럼 보였다. 여기서는
 //  ① 앞머리 아랫선이 잘린 끝이 아니라 옆으로 쓸려 넘어간 가닥 자체이고 ② 잔머리결은 그림(가는 줄)으로 ③ 끝이 뾰족한 겹가닥이 그 위에 얹힌다.
 // T5-86(12/23 선생님: "검은 머리시고 은근히 아주아주 살짝 시스루한 머리, 조금 더 긴 머리"): 색을 검은색으로, 옆은 귓불·턱선까지 뒤는 목깃까지 늘리고,
-//  이마 앞에 가는 가닥 사이로 피부가 아주 조금 비치는 앞머리 한 겹(chaserBangs)을 띄웠다. 가르마 6:4 와 안으로 감기는 끝은 그대로.
+//  이마 앞에 끝에서만 피부가 실금처럼 비치는 앞머리 한 겹(chaserBangs)을 띄웠다. 가르마 6:4 와 안으로 감기는 끝은 그대로.
 import * as THREE from 'three';
 
 /** 검은 머리(T5-86). 순검정이면 결과 볼륨이 사라져 구멍처럼 보인다: 결 그림(회색)과 곱해져 검게 보이는 값 */
@@ -156,28 +156,38 @@ export function chaserHair(hr: number, cy: number, kx: number): THREE.BufferGeom
 }
 
 /** 앞머리 그림(T5-86): 가로 = 방위각 BANG.a0 → a1, 세로 = 높이각 e0(위) → e1. 가는 가닥 여러 겹 + 잔머리, 끝으로 갈수록 성기다 */
-const BANG = { a0: -50, a1: 48, e0: 56, e1: 8 } as const;
+const BANG = { a0: -50, a1: 57, e0: 56, e1: 4 } as const;
 let bangTex: THREE.CanvasTexture | null = null;
 export function bangsTexture(): THREE.CanvasTexture {
   if (bangTex) return bangTex;
   const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
   let s = 23; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const X = (a: number) => ((a - BANG.a0) / (BANG.a1 - BANG.a0)) * W, Y = (e: number) => ((BANG.e0 - e) / (BANG.e0 - BANG.e1)) * H;
-  /** 한 가닥: (a0, 위) → (a1, tip) 로 내려오며 끝에서 옆으로 감긴다. w = 뿌리 굵기(px) */
-  const strand = (a0: number, a1: number, tip: number, w: number, col: string) => {
+  /** 한 가닥: (a0, 위) → (a1, tip) 로 내려오며 끝에서 옆으로 감긴다. w = 뿌리 굵기(px), blunt = 클수록 끝까지 굵다 */
+  const strand = (a0: number, a1: number, tip: number, w: number, col: string, blunt = 2.1) => {
     const e0 = BANG.e0 + 2, n = 16, L: [number, number][] = [], R: [number, number][] = [];
-    for (let k = 0; k <= n; k++) { const t = k / n, x = X(a0 + (a1 - a0) * (0.35 * t + 0.65 * t * t * t)), y = Y(e0 + (tip - e0) * t), h = (w / 2) * (1 - 0.95 * t ** 2.1); L.push([x - h, y]); R.push([x + h, y]); }
+    for (let k = 0; k <= n; k++) { const t = k / n, x = X(a0 + (a1 - a0) * (0.35 * t + 0.65 * t * t * t)), y = Y(e0 + (tip - e0) * t), h = (w / 2) * (1 - 0.95 * t ** blunt); L.push([x - h, y]); R.push([x + h, y]); }
     g.fillStyle = col; g.beginPath(); L.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); R.reverse().forEach(([x, y]) => g.lineTo(x, y)); g.fill();
   };
   const ink = (lo: number, al: number) => { const v = lo + r() * 13 | 0; return `rgba(${v},${v},${v + 3},${al})`; };
-  // 뭉치마다 뿌리는 이웃과 겹치고 끝으로 모인다. 그 사이로 이마가 조금 보인다. 가르마(본인 왼쪽 16도)에서 오른쪽 여섯, 왼쪽 셋(6:4)
-  const TUFTS = [[12.5, 4.6, 5, 18.5], [6, 5, -4, 16.5], [-2, 5.2, -13, 15.5], [-10.5, 5.2, -23, 14], [-19, 5.2, -33, 11.5], [-27, 5, -41, 7], [19.6, 3.6, 25.5, 19], [25.8, 4.2, 33, 16.5], [32.6, 4.4, 41, 12.5]] as const;
+  // 6:4 가르마(본인 왼쪽 16도)에서 양옆으로 쓸어 넘긴 앞머리: 가르마 밑은 짧고 관자놀이로 갈수록 길다(일자로 자른 앞머리가 아니다).
+  // 속은 꽉 차고 끝자락에서만 가닥 사이로 이마가 실금처럼 비친다(12/23 선생님: 첫 판은 "너무 시스루"). [뿌리, 반폭, 끝 방위각, 끝 높이각]
+  const TUFTS = [[12.4, 4.6, 5.5, 25.5], [6.2, 5, -5.5, 22], [-1.6, 5.2, -16, 19], [-10, 5.2, -26, 15.5], [-18.5, 5.2, -35.5, 11.5], [-27, 5, -44, 6.5], [19.7, 3.8, 25.6, 24], [25.8, 4.2, 33.6, 18.5], [32.6, 4.4, 41.5, 12.5], [39.5, 4.4, 50, 5.5]] as const;
   for (const [a, hw, ta, te] of TUFTS) {
-    strand(a, ta, te + 3, (hw * 2.3 * W) / (BANG.a1 - BANG.a0), 'rgba(30,30,34,.4)');                                              // 이마에 드리운 옅은 겹
-    for (let k = 0; k < 9; k++) { const u = (k + 0.5) / 9 * 2 - 1; strand(a + u * hw * 1.08, ta + u * 2.5 + (r() - 0.5) * 1.4, te + Math.abs(u) * 3 + (r() - 0.3) * 3.4, 15 + r() * 7, ink(30, 0.92)); }
-    for (let k = 0; k < 7; k++) { const u = r() * 2 - 1; strand(a + u * hw * 1.2, ta + u * 4.6 + (r() - 0.5) * 2, te - 1.5 + r() * 6, 4 + r() * 3.5, ink(20, 0.95)); }      // 가는 가닥: 뭉치 사이를 가로지른다
-    for (let k = 0; k < 4; k++) { const u = r() * 2 - 1; strand(a + u * hw * 0.9, ta + u * 2.4, te + 5 + r() * 7, 2.6 + r() * 2.2, `rgba(134,136,144,${(0.35 + r() * 0.25).toFixed(2)})`); }      // 윤기
+    const out = ta < a ? -1 : 1;     // 쓸려 가는 쪽: 그쪽 가닥일수록 길다
+    for (let k = 0; k < 8; k++) { const u = k / 3.5 - 1; strand(a + u * hw, ta + u * hw * 1.02, te + 2.6 - u * out * 1.7, 46, ink(26, 0.97), 5); }                                // 바탕: 끝까지 넓은 가닥이라 틈이 없다
+    for (let k = 0; k < 11; k++) { const u = (k + 0.5) / 11 * 2 - 1; strand(a + u * hw * 1.05, ta + u * hw + (r() - 0.5) * 1.6, te - u * out * 1.7 + (r() - 0.35) * 3, 17 + r() * 8, ink(29, 0.95), 2.4); }
+    for (let k = 0; k < 8; k++) { const u = r() * 2 - 1; strand(a + u * hw * 1.1, ta + u * (hw + 1) + out * r() * 2, te - u * out * 1.7 - 2.6 + r() * 5, 5 + r() * 4, ink(19, 0.96)); }      // 가는 가닥: 끝자락을 가로질러 이마에 성기게 걸린다
+    for (let k = 0; k < 6; k++) { const u = r() * 2 - 1; strand(a + u * hw * 0.9, ta + u * hw * 0.85, te + 3.5 + r() * 7, 2.6 + r() * 2.4, `rgba(134,136,144,${(0.3 + r() * 0.25).toFixed(2)})`); }      // 윤기
   }
+  // 아주 살짝 비치는 실금: 끝자락 3분의 1에만, 가닥 방향으로 가늘게 덜어 낸다
+  g.globalCompositeOperation = 'destination-out';
+  for (const [a, hw, ta, te] of TUFTS) for (let k = 0; k < 2; k++) {
+    const u = (k ? 0.5 : -0.42) + (r() - 0.5) * 0.5, t0 = 0.66 + r() * 0.12, n = 9, w = 3.4 + r() * 2.2; g.fillStyle = `rgba(0,0,0,${(0.5 + r() * 0.22).toFixed(2)})`; g.beginPath();
+    const at = (t: number, s2: number) => { const k2 = 0.35 * t + 0.65 * t * t * t, x = X(a + u * hw + (ta + u * hw - a - u * hw) * k2), y = Y(BANG.e0 + 2 + (te - BANG.e0 - 2) * t); return [x + s2 * (w / 2) * Math.sin(Math.PI * Math.min(1, (t - t0) / (1.04 - t0) * 0.72)), y] as const; };
+    for (let j = 0; j <= n; j++) { const [x, y] = at(t0 + (1.04 - t0) * j / n, -1); if (j) g.lineTo(x, y); else g.moveTo(x, y); } for (let j = n; j >= 0; j--) g.lineTo(...at(t0 + (1.04 - t0) * j / n, 1)); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
   // 위(머리 덩어리 밑)는 꽉 차고, 양옆 끝은 사라진다
   const top = g.createLinearGradient(0, 0, 0, H * 0.34); top.addColorStop(0, 'rgba(30,31,36,1)'); top.addColorStop(1, 'rgba(30,31,36,0)'); g.globalCompositeOperation = 'source-over'; g.fillStyle = top; g.fillRect(0, 0, W, H * 0.34);
   g.globalCompositeOperation = 'destination-in'; const side = g.createLinearGradient(0, 0, W, 0); side.addColorStop(0, 'rgba(0,0,0,0)'); side.addColorStop(0.07, 'rgba(0,0,0,1)'); side.addColorStop(0.94, 'rgba(0,0,0,1)'); side.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = side; g.fillRect(0, 0, W, H);
@@ -188,7 +198,7 @@ export function bangsTexture(): THREE.CanvasTexture {
 
 /** 이마 앞에 뜬 앞머리 한 겹(그림은 bangsTexture). 위는 머리 덩어리 밑에 숨고, 가운데가 이마에서 2cm쯤 떴다가 끝이 다시 이마로 감긴다 */
 export function chaserBangs(hr: number, cy: number, kx: number): THREE.BufferGeometry {
-  const NX = 30, NY = 14, pos: number[] = [], uv: number[] = [], idx: number[] = [], d = new THREE.Vector3();
+  const NX = 34, NY = 15, pos: number[] = [], uv: number[] = [], idx: number[] = [], d = new THREE.Vector3();
   for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
     const u = i / NX, v = j / NY, a = lerp(BANG.a0, BANG.a1, u), e = lerp(BANG.e0, BANG.e1, v); d.copy(dirOf([a, e]));
     const skin = hr / Math.sqrt((d.x / kx) ** 2 + d.y ** 2 + d.z ** 2), lift = 0.004 + 0.019 * Math.sin(Math.PI * Math.min(1, Math.max(0, (v - 0.08) / 0.86)) ** 0.8) + 0.004 * v;
