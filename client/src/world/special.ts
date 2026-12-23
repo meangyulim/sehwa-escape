@@ -11,6 +11,7 @@ import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, DOOR_H, T, WIN_S } from './dims';
 import { southWindows, blk, sq, solid, blob, inst, face, lights, glowPlane, glowSpot, clueLamp, clueBoard, spot, makeRm, type Rm, type Xf } from './furn';
 import { partitionGeom } from './partition';
+import { buildSciPrep } from './prepRoom';
 import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
 import { buildHoldOffice } from './holdOffice2f';
@@ -572,7 +573,9 @@ function buildLab(rm: Rm): void {
   inst(rm, bench(), bx); inst(rm, barStool(0.49, 0xf1f2f4, 0xc4c9ce), st);
   for (const hs of rm.ctx.floor.hideSpots) if (hs.roomId === rm.r.id) rm.ctx.puzzleSpots.set(`tag|${hs.id}`, { x: hs.pos.x, z: hs.pos.z, r: 0, at: { x: hs.pos.x, h: 0.97, z: hs.pos.z } });   // T5-75: 실험대 윗면(전에는 25cm 위 허공)
   // 앞(서쪽): 칠판 + 교사용 실험대
-  P.place(rm.b, P.blackboard(), rm.x0, rm.base, rm.cz);
+  // T5-97: 옆문(준비실)이 난 벽에서는 문을 비켜 칠판을 복도 쪽으로, 충전함은 창 쪽 구석으로
+  const side = (x: number) => rm.r.doors.find((d) => !d.isExit && Math.abs(d.pos.x - x) < 0.01), wd = side(rm.r.rect.x0), cab = rm.z1 - (side(rm.r.rect.x1) ? 0.5 : 0.8);
+  P.place(rm.b, P.blackboard(), rm.x0, rm.base, wd ? wd.pos.z - 2.72 : rm.cz);
   blk(rm, 0.9, 0.95, 2.6, rm.x0 + 1.4, 0, rm.cz, 0xcfd3d8, 0xaeb3ba); solid(rm, rm.x0 + 1.4, rm.cz, 0.9, 2.6, 0.95);
   // 벽: 안전수칙 포스터 · 태블릿 충전함
   const chem = id.includes('chem');   // 화학실: 시약장이 첫 포스터를 가렸다 → 그 옆 자리에 지시약 색 표(T5-74, H-53)
@@ -581,10 +584,10 @@ function buildLab(rm: Rm): void {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshStandardMaterial({ map: labPoster(k), roughness: 0.9, color: 0xd8d4cc }));
     m.position.set(rm.x1 - 0.03, rm.base + 1.5, rm.cz - 2 + k * 1.6); m.rotation.y = -Math.PI / 2; rm.ch.innerGroup.add(m);
   }
-  blk(rm, 0.5, 1.1, 0.9, rm.x1 - 0.35, 0, rm.z1 - 0.8, 0x2a2e35, 0x1a1d22); solid(rm, rm.x1 - 0.35, rm.z1 - 0.8, 0.5, 0.9, 1.1);
-  blk(rm, 0.46, 0.05, 0.8, rm.x1 - 0.35, 1.1, rm.z1 - 0.8, 0x7fa4c8, undefined, 0, 'glass');
+  blk(rm, 0.5, 1.1, 0.9, rm.x1 - 0.35, 0, cab, 0x2a2e35, 0x1a1d22); solid(rm, rm.x1 - 0.35, cab, 0.5, 0.9, 1.1);
+  blk(rm, 0.46, 0.05, 0.8, rm.x1 - 0.35, 1.1, cab, 0x7fa4c8, undefined, 0, 'glass');
   // 충전함 유리문 안 '충전 중' 호박색 점 두 줄(T5-2a, ART 2절 기둥 1: 달빛만 있던 실험실의 작은 따뜻한 빛 한 점)
-  for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) rm.b.add('warmGlow', at(box(0.008, 0.014, 0.03), rm.x1 - 0.605, rm.base + 0.42 + r * 0.36, rm.z1 - 1.1 + k * 0.12));
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) rm.b.add('warmGlow', at(box(0.008, 0.014, 0.03), rm.x1 - 0.605, rm.base + 0.42 + r * 0.36, cab - 0.3 + k * 0.12));
   // 종류별 소품
   if (id.includes('earth')) {
     spot(rm, `p-b1-earth|${rm.r.id}`, cols[0]!, rows[0]!, 2.6, [cols[0]!, 1.03, rows[0]! - 0.1]);
@@ -1452,37 +1455,6 @@ function buildPrint(rm: Rm): void {
   for (let t = 0; t < 4; t++) for (let k = 0; k < 4; k++) sq(rm, 0.3, 0.16, 0.42, sx, 0.28 + t * 0.5, rm.cz - 0.8 + k * 0.5, k % 2 ? 0xf3f2ee : 0xe9e6dc);
   solid(rm, sx, rm.cz, 0.45, 2.3, 2.0);
   lights(rm, 2, 2, CEIL_CLASS, 1);
-}
-
-/** 화학준비실(1f-sci-prep, storage 대신): 맞은편 벽 유리문 시약장 둘(갈색 병 줄)·약품 냉장고(초록 점), 흄후드, 싱크대와 유리기구 선반, 교사 책상 둘 */
-function buildSciPrep(rm: Rm): void {
-  const fN = face(0, -1);
-  for (const dx of [-0.9, 0.9]) { put(rm, reagentCabinet(1.3), rm.cx + dx, rm.z1 - 0.3, fN); solid(rm, rm.cx + dx, rm.z1 - 0.3, 1.3, 0.42, 1.9); }
-  put(rm, miniFridge(), rm.x1 - 0.4, rm.z1 - 0.4, 0); solid(rm, rm.x1 - 0.4, rm.z1 - 0.4, 0.55, 0.55, 0.9);
-  rm.b.add('exitGlow', at(box(0.012, 0.03, 0.05), rm.x1 - 0.4 - 0.266, rm.base + 0.86, rm.z1 - 0.4 + 0.12));                                  // 온도 표시 초록 점
-  // 흄후드(서쪽 벽, 안쪽 모서리)
-  const hz = rm.z1 - 1.6, hx = rm.x0 + 0.5;
-  blk(rm, 0.7, 0.86, 1.4, hx, 0, hz, 0xc7ccd0, 0x9ca2a8); blk(rm, 0.76, 0.05, 1.46, hx, 0.86, hz, 0x3a3f47);
-  blk(rm, 0.6, 1.35, 1.34, hx - 0.03, 0.9, hz, 0xdcdfe0, 0xb6bbbf); sq(rm, 0.02, 0.8, 1.2, hx + 0.34, 1.0, hz, 0xaec8d8, undefined, 'glass');
-  sq(rm, 0.5, 0.06, 1.2, hx + 0.02, 0.91, hz, 0x6b7078);
-  solid(rm, hx, hz, 0.75, 1.45, 2.2);
-  // 싱크대 + 위 유리기구 선반(동쪽 벽)
-  const sx = rm.x1 - 0.4, sz = 4.6;
-  blk(rm, 0.6, 0.88, 2.4, sx, 0, sz, 0xc9ccd0, 0xa3a7ab); blk(rm, 0.64, 0.04, 2.44, sx, 0.88, sz, 0x4a5058);
-  sq(rm, 0.4, 0.02, 0.5, sx, 0.9, sz - 0.5, 0x2a2e35);
-  rm.b.add('metal', at(cyl(0.012, 0.012, 0.3, 6), sx + 0.2, rm.base + 1.08, sz - 0.5)); rm.b.add('metal', at(cyl(0.012, 0.012, 0.16, 6).rotateX(Math.PI / 2), sx + 0.12, rm.base + 1.24, sz - 0.5));
-  solid(rm, sx, sz, 0.65, 2.45, 0.95);
-  for (const y of [1.45, 1.85]) sq(rm, 0.26, 0.025, 2.4, rm.x1 - 0.15, y, sz, 0xb59468);
-  for (let t = 0; t < 2; t++) for (let k = 0; k < 8; k++) {
-    const z = sz - 1.05 + k * 0.3, y = 1.475 + t * 0.4 + 0.0;
-    if ((k + t) % 3 === 1) { rm.b.add('glass', at(sphere(0.06, 8, 6), rm.x1 - 0.15, rm.base + y + 0.07, z)); rm.b.add('glass', at(cyl(0.015, 0.015, 0.09, 6), rm.x1 - 0.15, rm.base + y + 0.18, z)); }   // 둥근 플라스크
-    else rm.b.add('glass', at(cyl(0.05, 0.05, 0.14, 8), rm.x1 - 0.15, rm.base + y + 0.08, z));                                                                                                   // 비커
-  }
-  // 교사 책상 둘(서쪽 벽, 의자는 동쪽)
-  const dk: Xf[] = [{ x: rm.x0 + 0.85, y: rm.base, z: 4.3, ry: 0 }, { x: rm.x0 + 0.85, y: rm.base, z: 6.0, ry: 0 }];
-  inst(rm, deskUnit(true, 0), dk.slice(0, 1)); inst(rm, deskUnit(true, 1), dk.slice(1));
-  for (const d of dk) { solid(rm, d.x + 0.2, d.z, 1.0, 1.4, 1.1); blob(rm, d.x + 0.3, d.z, 1.5, 1.6); }
-  lights(rm, 3, 2, CEIL_CLASS, 1);
 }
 
 /** 자료실(1f-data, storage 대신): 회색 철제 바인더 캐비닛이 북·서·동 벽을 두르고 연도별 바인더 등 색 띠가 줄지어 있다 */

@@ -349,6 +349,15 @@ function buildFloor(def: BuildingDef, fd: FloorDef, allStairs: StairPlan[]): Flo
     r.doors.push({ roomId: r.id, pos: { x: r.rect.x1, z }, isExit: false });
     next.doors.push({ roomId: next.id, pos: { x: r.rect.x1, z }, isExit: false });
   }
+  // 보통 벽에 낸 옆문(T5-97, 화학준비실 ↔ 두 실험실): 칸막이 문과 같은 방식이고 벽만 유리가 아니다
+  for (const r of mainRooms) {
+    const ld = fd.south.find((q) => q.id === r.id)?.link;
+    if (!ld) continue;
+    const next = mainRooms.find((q) => q.id === ld.to);
+    if (!next || Math.abs(next.rect.x0 - r.rect.x1) > EPS) throw new Error(`link ${r.id}: ${ld.to} is not the east neighbour`);
+    const pos = { x: r.rect.x1, z: r.rect.z0 + ld.v * (r.rect.z1 - r.rect.z0) };
+    for (const q of [r, next]) q.doors.push({ roomId: q.id, pos: { ...pos }, isExit: false, ...(ld.style ? { style: ld.style } : {}) });
+  }
   const elevRoom = elevRect ? makeRoom({ id: `${fd.id.toLowerCase()}-elev`, name: '엘리베이터', type: 'elevator' }, fd.id, elevRect) : null;
   if (elevRoom) elevRoom.doors.push({ roomId: elevRoom.id, pos: { x: (elevRect!.x0 + elevRect!.x1) / 2, z: Z_NORTH_WALL }, isExit: false });   // 문은 복도 쪽이지만 늘 닫혀 있다(Q-2): 벽은 막아 둔다
   for (const r of northRooms) {

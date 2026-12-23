@@ -193,7 +193,8 @@ try {
     const raw = analyze(d);
     const rr = arg('room', '');
     if (rr) for (const it of raw.filter((q) => q.room === rr)) console.log('  raw', it.k, it.b.map((n) => n.toFixed(2)).join(' '), 'h', it.rel.toFixed(2), 'unc', it.unc.toFixed(2));
-    const cl = cluster(raw);
+    // T5-94: 교무실 바퀴 의자 서른 개는 일부러 막지 않는다(책상과 5~15cm 틈으로 늘어서 몸이 계속 걸렸다)
+    const cl = cluster(raw.filter((q) => !(q.room === '2f-main-office' && q.k.startsWith('inst') && q.rel < 1.3 && q.b[3]! - q.b[0]! < 0.8 && q.b[5]! - q.b[2]! < 0.8)));
     const rc = reach(d);
     if (rc.length) { console.log(`${f}  도달 못 하는 것 ${rc.filter((l) => !l.startsWith('     └')).length}`); for (const l of rc) console.log('   ' + l); missing += rc.filter((l) => !l.startsWith('     └')).length; }
     const lw = lockerWalk(d);

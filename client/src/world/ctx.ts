@@ -78,7 +78,7 @@ export interface FloorCtx {
   /** 문짝(미닫이). slide = 열렸을 때 문짝 길이 방향으로 밀리는 거리(부호 있음). ry = 문짝 Y 회전(0 = 길이가 x 방향,
    *  π/2 = z 방향, 슬라이드 +는 −z 쪽). style 'glass' = 유리 칸막이 문(partition.ts), 'office' = 2층 교무 구역 흰 문, 'entry' = 중앙교무실 유리문(floor2f.ts, T5-17), 'frost' = 짙은 회색 틀 젖빛 유리문(6층 카페, 12/21).
    *  같은 id 의 문짝이 여럿이면 한 문 사물이 함께 움직인다(중앙교무실 = 좌우로 갈라지는 두 짝, T5-21). variant = 같은 모양 안의 종이 차이(문짝 모양의 aVar 정점과 맞는 것만 그린다) */
-  doorLeaves: { id: string; x: number; z: number; slide: number; y?: number; ry?: number; style?: 'glass' | 'wc' | 'office' | 'entry' | 'frost' | 'lounge'; variant?: number }[];
+  doorLeaves: { id: string; x: number; z: number; slide: number; y?: number; ry?: number; style?: 'glass' | 'wc' | 'office' | 'entry' | 'frost' | 'lounge' | 'porthole' | 'staff'; variant?: number }[];
   /** 복도 쪽 창 블라인드 자리(방 id → 창 x 구간, 벽 z, 방 쪽 부호) */
   blindWins: Map<string, { x0: number; x1: number; z: number; side: 1 | -1 }>;
   /** 벽 구멍(창·문 위 보 아래가 아닌 구멍). 줄 z(×100 반올림) → 구멍들 */

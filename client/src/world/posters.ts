@@ -36,12 +36,8 @@ const SHEETS = {
     ELEMENTS.forEach((e, n) => { const [c, r] = slotOf(n); txt(g, e, X(c) + cw / 2, Y(r) + ch * 0.54, ch * 0.5, '#2c3238', true); });
   })],
   safety: [200, 290, card('실험실 안전', '#c8503f', list(['보안경 쓰기', '실험복 단추 잠그기', '맛보지 않기', '유리는 따로 모으기', '손 씻고 나가기'], ['#d9776c', '#e8b04a', '#6fa86a', '#4f86c0']))],
-  cell: [290, 210, card('세포의 구조', '#5a9a6a', (g, w, h) => {
-    ell(g, w * 0.4, h * 0.52, w * 0.32, h * 0.41, '#a9d6a0'); ell(g, w * 0.4, h * 0.52, w * 0.29, h * 0.36, '#dff0cf'); ell(g, w * 0.36, h * 0.46, w * 0.1, h * 0.15, '#c9a0d0'); ell(g, w * 0.36, h * 0.46, w * 0.045, h * 0.07, '#8a5a9a');
-    for (const [x, y, r] of [[0.52, 0.34, 0.4], [0.5, 0.7, -0.5], [0.24, 0.66, 0.8]] as const) { ell(g, w * x, h * y, w * 0.055, h * 0.05, '#e89a7a', r); line(g, [[w * (x - 0.03), h * y], [w * (x + 0.03), h * y]], 2, '#b85a40'); }
-    for (let k = 0; k < 6; k++) ell(g, w * (0.28 + (k % 3) * 0.1), h * (0.28 + (k % 2) * 0.52), w * 0.022, h * 0.022, '#5aa05a');
-    ['핵', '막', '소기관'].forEach((t, k) => { const y = h * (0.25 + k * 0.24); line(g, [[w * [0.42, 0.68, 0.55][k]!, h * [0.42, 0.45, 0.7][k]!], [w * 0.76, y]], 1.5, '#7a7a70'); txt(g, t, w * 0.78, y, h * 0.1, INK, true, 'left'); });
-  })],
+  caution: [150, 60, (g, w, h) => { g.fillStyle = '#f2c62e'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c1e22'; g.fillRect(4, 4, w - 8, h - 8); g.fillStyle = '#f2c62e'; g.fillRect(7, 7, w - 14, h - 14); txt(g, '취급주의', w / 2, h * 0.54, h * 0.48, '#1c1e22', true); }],
+  staffonly: [200, 140, (g, w, h) => { g.fillStyle = PAPER; g.fillRect(0, 0, w, h); g.fillStyle = '#c23a30'; g.fillRect(0, 0, w, h * 0.24); txt(g, '관계자 외', w / 2, h * 0.46, h * 0.2, INK, true); txt(g, '출입 제한', w / 2, h * 0.74, h * 0.22, '#c23a30', true); }],
   strata: [290, 210, card('지층과 화석', '#a87a4a', (g, w, h) => {
     const C = ['#e6d3a4', '#c9a878', '#a9845c', '#d6bd8e', '#8a6a4c', '#6f5a4a'];
     C.forEach((c, k) => { const y0 = h * (0.06 + k * 0.155), y1 = y0 + h * 0.16; g.fillStyle = c; g.beginPath(); g.moveTo(0, y0); for (let x = 0; x <= 10; x++) g.lineTo((w * x) / 10, y0 + Math.sin(x * 0.7 + k) * h * 0.018); g.lineTo(w, y1 + h * 0.03); g.lineTo(0, y1 + h * 0.03); g.fill(); });

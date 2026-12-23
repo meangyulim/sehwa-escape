@@ -201,7 +201,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
   {
     const seenV = new Set<string>();
     const partDoor = (x: number, z: number) => floor.rooms.some((q) => q.partition && Math.abs(q.partition.x - x) < EPS && Math.abs(q.partition.doorZ - z) < EPS);
-    const vDoor = (id: string, x: number, z: number, inX: 1 | -1, gap: boolean, style?: 'frost') => {
+    const vDoor = (id: string, x: number, z: number, inX: 1 | -1, gap: boolean, style?: 'frost' | 'porthole' | 'staff') => {
       const ch = chunkAt(x);
       ch.batch.add('props', at(paint(rbox(T + 0.04, 0.08, 1.08, 0.01), PAL.frame), x, Y(DOOR_H) + 0.04, z));
       if (gap) {
@@ -223,7 +223,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
           if (H - top > 0.02) chunkAt(d.pos.x).batch.add('wall', at(box(T, H - top, d.width ?? WORLD.DOOR_W), d.pos.x, Y((top + H) / 2), d.pos.z));
           return;
         }
-        vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true, r.id === '6f-study' ? 'frost' : undefined);   // 12/21 사진 s05: 6층 카페 = 젖빛 유리문
+        vDoor(`${r.id}-door${i + 1}`, d.pos.x, d.pos.z, west ? 1 : -1, true, r.id === '6f-study' ? 'frost' : d.style);   // 12/21 사진 s05: 6층 카페 = 젖빛 유리문
       });
     }
     for (const o of floor.objects) if (o.kind === 'door' && o.id.endsWith('-westlink')) vDoor(o.id, o.pos.x, o.pos.z, o.dir.x > 0 ? 1 : -1, false);
@@ -299,7 +299,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
       const di = r.doors.indexOf(d), id = `${r.id}-door${di + 1}`, z = wallZ + side * (T / 2 + 0.03);
       // T5-21: 중앙교무실 입구 = 가운데 두 칸이 좌우로 갈라지는 자동 미닫이(두 짝이 한 문 사물). 문 구멍·충돌·상태는 그대로
       if (entry && entry.idx === di) { for (const l of entryLeaves(d.pos.x)) ctx.doorLeaves.push({ id, z, style: 'entry', ...l }); return; }
-      const style = /^2f-lounge-/.test(r.id) ? 'lounge' as const : office2F ? 'office' as const : undefined;   // 휴게실은 문 유리도 가린다(12/23 선생님)
+      const style = /^2f-lounge-/.test(r.id) ? 'lounge' as const : office2F || r.id === '1f-sci-prep' ? 'office' as const : undefined;   // 휴게실은 문 유리도 가린다(12/23 선생님)
       ctx.doorLeaves.push({ id, x: d.pos.x, z, slide: (idx % 2 === 0 ? 1 : -1) * 0.92, ...(style ? { style } : {}) });
     });
     if (entry) {

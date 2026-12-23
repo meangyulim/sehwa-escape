@@ -41,9 +41,9 @@
         {"id":"1f-door-main","name":"중앙현관","type":"exit","openFront":true,"atStair":1,"hallW":4.2},
         {"id":"1f-broadcast","name":"방송실","type":"broadcast","w":1},
         {"id":"1f-art","name":"미술실","type":"art","w":1.2},
-        {"id":"1f-bio","name":"생물실험실","type":"lab","w":1},
-        {"id":"1f-sci-prep","name":"화학준비실","type":"storage","w":0.8},
-        {"id":"1f-chem","name":"화학실험실","type":"lab","w":1},
+        {"id":"1f-bio","name":"생물실험실","type":"lab","w":1.25,"link":{"to":"1f-sci-prep","v":0.773,"style":"staff"}},
+        {"id":"1f-sci-prep","name":"화학준비실","type":"storage","w":0.3,"link":{"to":"1f-chem","v":0.773,"style":"porthole"}},
+        {"id":"1f-chem","name":"화학실험실","type":"lab","w":1.25},
         {"id":"1f-door-e","name":"현관(동)","type":"exit","openFront":true,"w":0.3}
       ], "north": [
         {"id":"1f-wc1","name":"화장실","type":"wc","x":0.02},

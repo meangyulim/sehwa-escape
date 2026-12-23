@@ -13,7 +13,7 @@ import { boxStack, chargeCart, coffeeMachine, groupTable, gymBag, lockerRow, lon
 import * as K from './lifeKit';
 import { flatCart, openCarton } from './officeKit';
 import { Wall, warmPosters } from './posters';
-import { barStool, bx, bxr, cy, labGlass, leafyPlant, pleatCurtain, pp, rod, sinkCounter } from './roomKit';
+import { bx, bxr, cy, leafyPlant, pleatCurtain, pp, rod, sinkCounter } from './roomKit';
 import { lowTable, sofa } from './special';
 
 const put = (rm: Rm, parts: P.Part[], x: number, z: number, ry = 0, h = 0): void => P.place(rm.b, parts, x, rm.base + h, z, ry);
@@ -130,23 +130,15 @@ function* labLife(rm: Rm): Generator<void, void, void> {
     else { o(K.scope(), -1.15); o(K.newtonCradle(), -0.35, 0.3); o(K.scope(), 0.45, 0.1); o([cy(0.1, 0.11, 0.016, 0x3a3f47, 0, 0.008, 0, 22), rod([0.07, 0.01, 0], [0.07, 0.42, 0], 0.006, null), rod([0.07, 0.4, 0], [-0.05, 0.4, 0], 0.005, null), ...[0, 1, 2, 3, 4, 5, 6].map((i) => pp(at(new THREE.TorusGeometry(0.018, 0.0025, 5, 14).rotateX(Math.PI / 2), -0.05, 0.37 - i * 0.018, 0), 0xb9c0c6)), cy(0.022, 0.022, 0.05, 0xd8b45a, -0.05, 0.22, 0, 16)], 1.15); }
   }
   yield;
-  put(rm, K.labCoats(2), rm.x0 + 0.02, z(0.95), F.w); w.put('safety', 0.62, rm.x0 + 0.03, 1.62, z(6.78), Math.PI / 2);
+  const wd = rm.r.doors.some((d) => !d.isExit && Math.abs(d.pos.x - rm.r.rect.x0) < 0.01);   // 서쪽 옆문(화학실 ↔ 준비실, T5-97)이 있으면 그 옆은 비운다
+  put(rm, K.labCoats(2), rm.x0 + 0.02, z(wd ? 0.6 : 0.95), F.w); if (!wd) w.put('safety', 0.62, rm.x0 + 0.03, 1.62, z(6.78), Math.PI / 2);
   if (kind === 'earth') { put(rm, K.solarMobile(), (cols[0]! + cols[1]!) / 2, rm.cz, 0, CEIL_CLASS); put(rm, K.frame(2.5, 1.44, 0x4a5a6a), rm.cx - 4.9, S, F.s, 1.65); w.put('worldmap', 2.5, rm.cx - 4.9, 1.65, S - 0.028, Math.PI); put(rm, K.frame(2.4, 0.87, 0x3a3f58), rm.cx + 4.9, S, F.s, 1.75); w.put('planets', 2.4, rm.cx + 4.9, 1.75, S - 0.028, Math.PI); w.put('strata', 0.95, rm.cx + 2.6, 1.6, S - 0.012, Math.PI); }
   if (kind === 'physics') { w.put('forces', 1.25, rm.cx - 4.6, 1.65, S - 0.012, Math.PI); w.put('light', 1.25, rm.cx - 2.9, 1.65, S - 0.012, Math.PI); put(rm, K.frame(2.3, 1.47, 0x4a5a6a), rm.cx + 3.6, S, F.s, 1.66); w.put('periodic', 2.3, rm.cx + 3.6, 1.66, S - 0.028, Math.PI); }
-  if (kind === 'bio') w.put('cell', 0.86, rm.x1 - 0.012, 1.62, z(5.55), -Math.PI / 2);
   w.done();
 }
 
 const LIFE: Record<string, (rm: Rm) => void | Generator<void, void, void>> = {
   '1f-bio': labLife, '1f-chem': labLife, 'b1-earth': labLife, 'b1-physics': labLife,
-  '1f-sci-prep': (rm) => {   // 가운데 준비대 · 문 사이 낮은 장 · 가스통 · 가운 걸이
-    const { x, z } = at2(rm), w = new Wall(rm), ix = x(4.65), iz = z(3.85);
-    blk(rm, 2.9, 0.82, 0.86, ix, 0.06, iz, 0xdfe3e4, 0xb4babd); sq(rm, 2.8, 0.06, 0.78, ix, 0, iz, 0x5a6168); blk(rm, 3.0, 0.045, 0.96, ix, 0.88, iz, 0x3f464e); for (let k = 0; k < 6; k++) for (const s of [-1, 1]) { sq(rm, 0.45, 0.7, 0.008, ix - 1.2 + k * 0.48, 0.12, iz + s * 0.432, 0xeef0f0, 0xc9cecf); sq(rm, 0.12, 0.014, 0.014, ix - 1.2 + k * 0.48, 0.74, iz + s * 0.442, 0x7a828a); }
-    solid(rm, ix, iz, 3.0, 0.96, 0.95); blob(rm, ix, iz, 3.5, 1.5); put(rm, labGlass(2), ix - 0.9, iz, Math.PI / 2, 0.925); put(rm, K.scaleBox(), ix + 0.1, iz + 0.12, F.s, 0.925); put(rm, K.microscope(), ix + 0.75, iz - 0.05, F.s + 0.2, 0.925); put(rm, K.specimenJars(4), ix + 1.15, iz + 0.1, Math.PI / 2, 0.925); put(rm, [bxr(0.21, 0.003, 0.29, 0xfbf8ee, 0, 0.002, 0, 0.3), bxr(0.24, 0.02, 0.32, 0x7a5a3a, 0, -0.0, 0, 0.3)].reverse(), ix + 0.35, iz - 0.2, 0, 0.936);
-    inst(rm, barStool(0.49, 0x5f7f98, 0x3f5a70), [{ x: ix - 0.7, y: rm.base, z: iz + 0.8 }, { x: ix + 0.6, y: rm.base, z: iz + 0.84 }]);
-    const nz = rm.z0 + 0.19; put(rm, K.lowShelf(3.0, 0.88, 2, 23, 0xc9c4b4), x(4.6), nz, F.n); solid(rm, x(4.6), nz, 3.0, 0.36, 0.9); put(rm, K.specimenJars(7), x(3.7), nz, F.n, 0.88); [0, 1, 2].forEach((k) => put(rm, [pp(at(rbox(0.24, 0.2, 0.34, 0.01), 0, 0.1, 0), [0xe0cfa8, 0xb8cbd8, 0xe0cfa8][k]!, 0xb0a27c), bx(0.002, 0.07, 0.16, 0xf8f5ea, -0.121, 0.11, 0)], x(4.7) + k * 0.42, nz, F.n, 0.88));
-    put(rm, K.gasCylinders(), rm.x1 - 0.17, z(5.35), F.e); solid(rm, rm.x1 - 0.17, z(5.35), 0.3, 0.62, 1.4); put(rm, K.labCoats(3), rm.x0 + 0.02, z(1.15), F.w); put(rm, K.frame(1.7, 1.085, 0x4a5a6a), rm.x0 + 0.02, z(3.5), F.w, 1.85); w.put('periodic', 1.7, rm.x0 + 0.05, 1.85, z(3.5), Math.PI / 2); w.put('safety', 0.56, rm.x1 - 0.03, 1.6, z(1.0), -Math.PI / 2); w.done();
-  },
   '1f-data': (rm) => {   // 가운데 열람 탁자 + 사다리 + 풀다 만 상자
     const { x, z } = at2(rm), w = new Wall(rm), tx = x(2.35), tz = z(3.35); put(rm, [pp(at(rbox(0.86, 0.04, 1.7, 0.01), 0, 0.73, 0), 0xc9a878, 0xa3835a), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => rod([a * 0.36, 0, b * 0.76], [a * 0.36, 0.71, b * 0.76], 0.02, 0x4a5058, 8)))], tx, tz, Math.PI / 2); solid(rm, tx, tz, 1.7, 0.86, 0.76); blob(rm, tx, tz, 2.2, 1.4);
     put(rm, [bxr(0.5, 0.012, 0.3, 0x2f5c8a, 0, 0.007, 0, 0), ...[-1, 1].map((s) => bxr(0.22, 0.02, 0.28, 0xfbf8ee, s * 0.12, 0.02, 0, 0)), ...[0, 1, 2, 3].map((k) => bx(0.17, 0.001, 0.004, 0x9a948a, 0.12, 0.031, -0.09 + k * 0.05))], tx - 0.35, tz + 0.05, 0.1, 0.75); put(rm, [0, 1, 2].map((k) => bxr(0.24, 0.05, 0.31, [0xb0463c, 0x3a6a9a, 0xd8b04a][k]!, 0, 0.026 + k * 0.052, 0, k * 0.12 - 0.1)), tx + 0.5, tz - 0.05, 0, 0.75); put(rm, [pp(at(cyl(0.05, 0.06, 0.02, 16), 0, 0.01, 0), 0x2f343b), rod([0, 0.02, 0], [0.03, 0.3, 0], 0.008, 0x2f343b), pp(at(new THREE.CylinderGeometry(0.03, 0.075, 0.09, 18, 1, true), 0.06, 0.31, 0, 0, 0, -0.5), 0x4a7a6a, 0x305448)], tx + 0.05, tz - 0.26, 0.5, 0.75);
