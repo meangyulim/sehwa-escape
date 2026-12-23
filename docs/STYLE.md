@@ -129,6 +129,7 @@ API: `art.setTimeOfDay('day'|'morning'|'night', instant?)`(2초 보간) · `art.
 판정: `?q=` > localStorage `sehwa.quality` > 첫 5초(앞 1초 제외) 평균 프레임 > 33.3ms면 low. 설정에서 수동 변경.
 
 ## 6. UI (T2-6, `ui/theme.css` 재료 · `ui/stage.css` 입장·교사·대기실 · `lookdev/hud.css` 게임 HUD · `ui/touchControls.ts` 터치)
+- **손전등 버튼(T5-89)**: 조사 버튼 왼쪽 64px 원판(right 126·bottom 26), 조가 손전등을 얻은 뒤에만. 켜짐 = 찬 흰빛 #DCE6FF 테두리에 옅게 차고 빛살 셋, 꺼짐 = 어두운 판에 빗금. 호박색을 쓰지 않는다.
 한 줄: **학교 물건으로 만든 UI** — 종이·잉크·마스킹테이프·명찰·도장, 밤에는 어두운 원판 + 호박색 한 점. 금지: 반투명 유리 카드(blur), 그라데이션 알약 버튼, 자간 넓힌 영문 부제, 회색 입력 상자, 아이콘 없는 균일한 버튼 줄, 머리 위 아이콘.
 - **글꼴**(OFL, `npx tsx tools/fonts.ts` = lines.json 전체 + ui·lookdev 코드의 한글 + ASCII만 잘라 woff2, 가변 굵기 유지): 제목·숫자·자막·조 이름 = `--serif` Sehwa Serif(Noto Serif KR 명조) 700~900 · 본문·버튼·라벨 = `--sans` Sehwa Sans(Noto Sans KR) 500~800 · 사람이 쓴 글자(이름·별명·입력칸) = `--sys` 시스템 고딕(잘린 글꼴과 한 단어 안에서 섞이지 않게). 손글씨 = `--hand`(OFL, T3-19): 기본 개구 Gaegu(굵게 700) · `&hand=pen` 이면 나눔펜 = Sehwa Pen(400, `--hand-bold:400`), 선생님이 고를 때까지 둘 다 둔다. 손글씨는 굵기 둘 다 **UI 글자 전부 + 쪽지**로 자른다(부분 집합이면 한 단어 안에서 글꼴이 섞인다, T3-25). 손글씨는 22px 이상 제목·쪽지·메모에만, 그보다 작은 라벨은 `--sans`. 첫 로딩에 실제로 받는 글꼴 = sans 59 + serif 128 + 손글씨 굵게 120(또는 펜 118) KB. **UI 문구를 더하면 fonts.ts 재실행**(빠진 글자는 실행 결과에 `missing`으로 나온다).
 - **색**: 종이 #F3EEE2(음영 #E6DFCD) · 잉크 #1E2A44(흐림 62%/28%) · 형광펜 #FFC878 62% · 인주 #C4452F(도장·오류 글자만) · 괘선 #4A70BE 20% · 여백선 #CC5C4A 50% · 테이프 #E8D8AC 86% · 책상 #141F35 · 밤 #0E1626/#1B2A4A · 조 색 6은 2절.
