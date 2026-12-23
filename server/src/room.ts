@@ -551,10 +551,12 @@ export class Room {
     if (!hold) { if (p.rescue?.target === target) p.rescue = null; return; }
     const q = this.players.get(target);
     if (this.phase !== 'playing' || p.state !== 'free' || !q || q === p || q.team !== p.team || q.state !== 'caught'
-      || !inRoom(p, HOLD)) {   // 대기 방 안(여유 없음): 문을 열지 않고 벽 너머에서 구출하지 못하게(T3-10 ④, P-24 ①)
+      || !inRoom(p, HOLD)) {
+      // 문턱에서 눌렀다(위치가 한 박자 늦다): 조용히 넘긴다. 누르고 있는 동안 클라가 다시 보낸다(T5-92)
+      if (this.phase === 'playing' && p.state === 'free' && q && q !== p && q.team === p.team && q.state === 'caught' && inRoom(p, HOLD, 1.5)) return;
+      // 대기 방 안(여유 없음): 문을 열지 않고 벽 너머에서 구출하지 못하게(T3-10 ④, P-24 ①)
       return this.error(p.sess, 'notAllowed', '지금은 구출할 수 없어요');
     }
-    if (styleCount(q.style) > 0) return this.error(p.sess, 'notAllowed', '아직 화장을 지우는 중이에요');   // 지운 뒤에야 구출(GDD 4-2)
     if (p.rescue?.target !== target) p.rescue = { target, since: now };
   }
 
@@ -1101,6 +1103,7 @@ export class Room {
       if (!r) continue;
       const q = this.players.get(r.target);
       if (!p.sess || p.state !== 'free' || !q || q.state !== 'caught' || q.team !== p.team || !inRoom(p, HOLD)) { p.rescue = null; continue; }
+      if (styleCount(q.style) > 0) { r.since = now; continue; }   // 화장을 지운 뒤에야 구출(GDD 4-2). 누르고 있으면 다 지운 때부터 센다(전에는 거절해 다시 눌러야 했다, T5-92)
       if (now - r.since < RULES.RESCUE_HOLD_S * 1000) continue;
       p.rescue = null;
       this.addScore(p.team, SCORE.RESCUE);
@@ -1122,6 +1125,7 @@ export class Room {
         layout: LAYOUT, players, dt, speedMul, objs: w.states,
         noises: this.noises.filter((n) => n.world === wk),
         broadcast: lures.get(wk), calls: calls.get(wk), hid: hides.get(wk),
+        hold: players.some((q) => q.state === 'caught') ? { floor: HOLD.floor, x0: HOLD.rect.x0, x1: HOLD.rect.x1 } : null,
         avoid: this.elapsed(now) * RULES.GAME_MIN * 60 < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined,
       });
       this.chasers.set(wk, r.state);

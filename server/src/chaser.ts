@@ -76,6 +76,7 @@ export interface ChaserInput {
   broadcast?: FloorId;       // 이번 틱에 울린 전교 방송이 부른 층(방송실·열쇠·쿨다운은 서버가 검증한 뒤). main 만
   calls?: readonly PathPoint[];   // 이번 틱에 보조 순찰자가 학생을 보고 부른 지점(같은 세계). main 만
   avoid?: FloorId;           // 층 고르기에서 뺄 층. main: 밤 첫 OPENING_S 동안 밤 시작 층 / helper: 교무부장님이 있는 층
+  hold?: { floor: FloorId; x0: number; x1: number } | null;   // 잡힌 학생이 앉아 있는 대기 방(교무실)의 층과 복도 방향 구간. 앉은 학생이 없으면 비운다(T5-93)
   hid?: readonly number[];   // 지난 틱 뒤로 새로 숨은 플레이어 id(T3-69). 숨는 걸 봤는지는 두뇌가 정한다
 }
 export type ChaserEvent =
@@ -642,6 +643,17 @@ function pickFloor(s: ChaserState, layout: Layout, n: ReadonlyMap<FloorId, numbe
   return near && near.id !== s.floor ? near.id : null;
 }
 
+/** 잡힌 학생이 있는 교무실 둘레인가(T5-93): 문 앞을 지키고 있으면 풀려나자마자 또 잡히고 구하러 올 수도 없다 */
+const nearHold = (inp: Pick<ChaserInput, 'hold'>, q: { floor: FloorId; pos: Vec2 }): boolean =>
+  !!inp.hold && q.floor === inp.hold.floor && q.pos.x > inp.hold.x0 - CHASER.HOLD_AWAY && q.pos.x < inp.hold.x1 + CHASER.HOLD_AWAY;
+/** 쫓을 학생이 아무 층에도 없는데 교무실 층에 있다 → 안 간 지 오래된 다른 층으로 순찰하러 간다(그대로 두면 문 앞에서 기다리는 꼴) */
+function patrolElsewhere(s: ChaserState, layout: Layout, avoid?: FloorId): FloorId | null {
+  let sum = 0; const c = layout.floors.filter((q) => q.id !== s.floor && q.id !== avoid && Math.abs(FLOOR_INDEX[q.id] - FLOOR_INDEX[s.floor]) <= 2).map((q) => { const w = 1 + (s.t - (s.lastOn[q.id] ?? 0)) / CHASER.FLOOR_UNVISITED_DIV; sum += w; return [q.id, w] as const; });
+  let r = rand(s) * sum;
+  for (const [f, w] of c) { r -= w; if (r <= 0) return f; }
+  return c[0]?.[0] ?? null;
+}
+
 /** main 의 층 옮기기: 머무는 시간이 찼거나(추격·수색은 +EXTRA 까지 기다림) 순찰 중 지금 층이 비었으면 다음 층으로 간다 */
 function floorTurn(s: ChaserState, inp: ChaserInput): void {
   if (s.lure || s.open || s.tasks.some((q) => q.k === 'go' && q.hop)) return;   // 은신처를 여는 일은 층을 옮기기 전에 끝낸다
@@ -651,7 +663,7 @@ function floorTurn(s: ChaserState, inp: ChaserInput): void {
   const n = floorCounts(inp.players);
   const empty = !busy && s.mode === 'PATROL' && !(n.get(s.floor) ?? 0);
   if (!empty && on < (busy ? CHASER.FLOOR_STAY_S + CHASER.FLOOR_STAY_EXTRA_S : CHASER.FLOOR_STAY_S) - EPS) return;
-  const f = pickFloor(s, inp.layout, n, inp.avoid);
+  const f = pickFloor(s, inp.layout, n, inp.avoid) ?? (empty && inp.hold?.floor === s.floor ? patrolElsewhere(s, inp.layout, inp.avoid) : null);
   if (!f) { if (!empty) s.floorSince = s.t; return; }   // 후보 없음 → 이 층에서 다시 센다
   const pts = indexOf(inp.layout).patrol.get(f) ?? [];
   const q = pts[Math.floor(rand(s) * pts.length)];
@@ -700,7 +712,7 @@ function leaveGrace(s: ChaserState, inp: ChaserInput, idx: LayoutIndex): void {
 }
 
 /** 할 일이 비었을 때 다음 계획 */
-function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] = [], avoid?: FloorId): void {
+function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] = [], avoid?: FloorId, hold?: ChaserInput['hold']): void {
   const fl = getFloor(layout, s.floor);
   if (s.lure && s.lure.until === null) s.lure = null;   // 유인 층으로 가다 끊겼다(길 막힘·끼임)
   if (s.mode === 'SUSPECT') { enterPatrol(s); }
@@ -743,7 +755,7 @@ function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] =
     const q = far[Math.floor(rand(s) * far.length)];
     if (q) { s.tasks = [go(q, false)]; return; }
   }
-  const pts = idx.patrol.get(s.floor) ?? [];
+  const every = idx.patrol.get(s.floor) ?? [], away = hold ? every.filter((q) => !nearHold({ hold }, q)) : every, pts = away.length ? away : every;   // 교무실 둘레는 비켜서(T5-93)
   let p = pts[Math.floor(rand(s) * pts.length)];
   for (let i = 0; i < 3 && p && dist(p.pos, s.pos) < CHASER.SAME_SPOT; i++) p = pts[Math.floor(rand(s) * pts.length)];
   s.tasks = p ? [go(p, false)] : [{ k: 'look', left: CHASER.SEARCH_LOOK_S }];
@@ -1069,7 +1081,7 @@ function stepInner(prev: ChaserState, inp: ChaserInput): ChaserStep {
   // 3) 층 옮기기 → 계획·실행. 은신처 앞에 다다르면(걷기 끝) 열기 시작
   checkOpen(s, ev);
   floorTurn(s, inp);
-  if (!s.door && s.tasks.length === 0 && !s.open) plan(s, inp.layout, inp.players);
+  if (!s.door && s.tasks.length === 0 && !s.open) plan(s, inp.layout, inp.players, undefined, inp.hold);
   leaveGrace(s, inp, idx);   // 풀려난 직후 무적 학생 곁에서 기다리지 않는다(T5-56)
   runTasks(s, inp, objs, ev);
   if (s.open && s.open.left === null && !s.door && s.tasks.length === 0) startOpen(s, idx, ev);

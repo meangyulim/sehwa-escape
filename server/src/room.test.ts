@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CHASER, DIFFICULTY, RULES, SCORE } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
+import { STYLE_BIT } from '@sehwa/shared/protocol';
 import { getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
@@ -658,6 +659,20 @@ describe('night chaser, caught, released (T2-3)', () => {
     ticks(2);
     expect(t.c.last('board')!.teams[0]!.score).toBe(SCORE.CAUGHT + SCORE.RESCUE);
   });
+  it('rescue held while the friend is still wiping starts counting when the wipe is done; repeats do not restart it (T5-92)', () => {
+    const t = teacher(), a = student(t.code, '갑'), b = student(t.code, '을');
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 });
+    begin(t.s); chaserAt(t.room, a.id); ticks(1); chaserAway(t.room);
+    const pa = player(t.room, a.id), c0 = roomCenterOf(); pa.style = STYLE_BIT.EARRING; pa.wipeSince = now;
+    t.room.place(player(t.room, b.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
+    send(b.s, { t: 'rescue', target: a.id, hold: true });
+    expect(player(t.room, b.id).rescue).not.toBeNull();
+    ticks(STYLE.EARRING_OFF_S * 10 + 2);
+    expect(pa.style & STYLE_BIT.EARRING).toBe(0); expect(pa.state).toBe('caught');
+    ticks(20); send(b.s, { t: 'rescue', target: a.id, hold: true });        // 클라가 되풀이해 알려도
+    ticks(RULES.RESCUE_HOLD_S * 10 - 19);
+    expect(t.c.last('rescued')).toEqual({ t: 'rescued', id: a.id, by: b.id });
+  });
   it('pause stops the cocoa: resume re-sends caught with releaseAt shifted', () => {
     const { t, ss: [a] } = started(1);
     chaserAt(t.room, a!.id); ticks(1);
@@ -693,7 +708,7 @@ describe('T5-56: rescue from anywhere in the waiting room', () => {
     expect(Math.hypot(fx! - pa.x, fz! - pa.z)).toBeGreaterThan(15);           // 대기석에서 먼 구석
     t.room.place(player(t.room, b.id), { f: HOLD.floor, x: R.x0 - 0.4, z: fz!, yaw: 0 }, 'spawn', now);   // 서쪽 벽 바로 밖
     send(b.s, { t: 'rescue', target: a.id, hold: true });
-    expect(b.c.last('error')?.code).toBe('notAllowed');
+    expect(player(t.room, b.id).rescue).toBeNull();      // 문턱: 오류 없이 넘기고 시작하지 않는다(T5-92)
     t.room.place(player(t.room, b.id), { f: HOLD.floor, x: fx!, z: fz!, yaw: 0 }, 'spawn', now);
     send(b.s, { t: 'rescue', target: a.id, hold: true });
     ticks(RULES.RESCUE_HOLD_S * 10 + 1);
@@ -973,7 +988,7 @@ describe('3단계 리뷰(T3-10)', () => {
     for (const out of [{ x: c0.x, z: HOLD.rect.z0 - 0.25 }, { x: c0.x, z: HOLD.rect.z1 + 0.25 }, { x: HOLD.rect.x0 - 0.25, z: c0.z }, { x: HOLD.rect.x1 + 0.25, z: c0.z }]) {
       t.room.place(player(t.room, b.id), { f: HOLD.floor, ...out, yaw: 0 }, 'spawn', now);
       send(b.s, { t: 'rescue', target: a.id, hold: true });
-      expect(b.c.last('error')?.code).toBe('notAllowed');
+      expect(player(t.room, b.id).rescue).toBeNull();
     }
     const studio = getRoom(LAYOUT, '1f-broadcast')!;
     t.room.place(player(t.room, b.id), { f: studio.floor, x: (studio.rect.x0 + studio.rect.x1) / 2, z: studio.rect.z0 - 0.25, yaw: 0 }, 'spawn', now);

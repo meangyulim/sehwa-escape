@@ -162,7 +162,7 @@ describe('style in the room (T4-7)', () => {
     expect(pl(t.room, late.id).style).toBe(0);
   });
 
-  it('caught styled student with no spare left: spotNight line, −50, rescue refused until wiped, wipe runs by itself (WIPE_S) → GYM + WIPED, then rescue works', () => {
+  it('caught styled student with no spare left: spotNight line, −50, rescue waits until wiped, wipe runs by itself (WIPE_S) → GYM + WIPED, then rescue works', () => {
     const { t, ss: [a, b] } = night([TINT | HOOD, 0]);
     pl(t.room, a!.id).spares = STYLE.SPARE_MAX;
     chaserAt(t.room, a!.id); ticks(1);
@@ -174,9 +174,10 @@ describe('style in the room (T4-7)', () => {
     const c0 = roomCenter(HOLD);
     t.room.place(pl(t.room, b!.id), { f: HOLD.floor, x: c0.x, z: c0.z, yaw: 0 }, 'spawn', now);
     send(b!.s, { t: 'rescue', target: a!.id, hold: true });
-    expect(b!.c.last('error')).toMatchObject({ code: 'notAllowed', msg: expect.stringContaining('지우는') });
+    ticks(5); expect(pl(t.room, a!.id).state).toBe('caught');   // 누르고 있어도 지우는 동안은 세지 않는다(T5-92: 거절 대신 기다린다)
+    send(b!.s, { t: 'rescue', target: a!.id, hold: false });
     send(a!.s, { t: 'wipe', hold: false });   // 옛 클라의 손 떼기는 무시(저절로 계속)
-    ticks(STYLE.WIPE_S * 10 - 2);
+    ticks(STYLE.WIPE_S * 10 - 7);
     expect(pl(t.room, a!.id).style).toBe(TINT | HOOD);
     ticks(2);
     expect(pl(t.room, a!.id).style).toBe(STYLE_GYM | STYLE_WIPED);
