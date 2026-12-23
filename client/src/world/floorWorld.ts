@@ -42,6 +42,8 @@ export class FloorWorld {
   private lampLevel = 0;
   private lampKey = '';
   private lampLit = false;
+  /** 새 자리에서 켜지는 정도(0~1) */
+  private lampFade = 1;
   /** 방별 전등 밝기(0~1, 깜빡임 포함)와 마지막으로 바뀐 뒤 시간 */
   private readonly litLv = new Map<string, { on: boolean; t: number; lv: number }>();
   /** 리그에 넣는 지금 방 전등 밝기(방을 옮길 때는 약 0.3s로 넘어간다) */
@@ -316,7 +318,8 @@ export class FloorWorld {
     let best: { key: string; pos: THREE.Vector3; int: number; range: number; decay: number; col: THREE.Color } | null = null, bestD: number = LAMP.near;
     const warmK = art.rig.current.warmK;
     const consider = (key: string, pos: THREE.Vector3, d: number, int: number, range: number, decay: number, col: THREE.Color) => {
-      if (d < bestD) { bestD = d; best = { key, pos, int, range, decay, col }; }
+      const dd = key === this.lampKey ? d * 0.85 : d;     // 지금 자리를 조금 더 붙든다: 두 등 한가운데에 서면 번갈아 깜빡인다
+      if (dd < bestD) { bestD = dd; best = { key, pos, int, range, decay, col }; }
     };
     const spots = [...this.build.ctx.lampSpots, ...this.litSpots.map((q) => ({ ...q, always: false as const, k: undefined, kOut: undefined, range: undefined, warm: false, hidden: false }))];
     spots.forEach((s, i) => {
@@ -338,22 +341,21 @@ export class FloorWorld {
       else consider(`a${i}`, s.pos, d, LAMP.intensity * k * (s.warm ? warmK : 1), s.range ?? LAMP.range, LAMP.decay, s.warm ? LAMP_WARM : LAMP_C);
     });
     const b = best as { key: string; pos: THREE.Vector3; int: number; range: number; decay: number; col: THREE.Color } | null;
-    const target = b ? b.int : 0;
-    // 같은 자리에서 켜고 끌 때는 litLv 가 이미 0.15s 곡선이라 바로 따른다. 자리가 바뀔 때만 부드럽게.
-    //   켠 방 불빛이 꺼져 다른 자리로 넘어갈 때는 남은 빛이 방에 번지지 않게 0에서 새로 시작한다
+    // 등은 온 건물이 하나를 나눠 쓴다. 다른 층이 쓰다 왔으면 처음부터
+    if (this.lamp.userData.by !== this) { this.lamp.userData.by = this; this.lampLevel = 0; this.lampKey = ''; }
+    // 켠 방 불빛이 꺼져 다른 자리로 넘어갈 때는 남은 빛이 방에 번지지 않게 바로 끈다
     if (this.lampLit && (!b || b.key !== this.lampKey)) this.lampLevel = 0;
-    this.lampLit = !!b && b.col === LAMP_COOL;
-    const same = !!b && (b.key === this.lampKey || this.lampLevel < 0.05);
-    if (b) {
-      const jump = this.lampLevel < 0.05;
-      const kk = jump ? 1 : 1 - Math.exp(-dt * 6);
-      this.lamp.distance += (b.range - this.lamp.distance) * kk;
-      this.lamp.decay += (b.decay - this.lamp.decay) * kk;
-      this.lamp.color.lerp(b.col, same ? 1 : kk);
-      if (jump) this.lamp.position.copy(b.pos); else this.lamp.position.lerp(b.pos, 1 - Math.exp(-dt * 8));
-      this.lampKey = b.key;
+    // 자리를 옮길 때는 그 자리에서 끄고 → 옮기고 → 켠다. 켜진 채로 옮기면 빛 웅덩이가 복도를 휙 쓸고 지나간다(12/23 선생님 제보: 5층에만 여섯 곳, 길게는 74m)
+    if (b && b.key !== this.lampKey) {
+      if (b.col === LAMP_COOL && b.int > LIT.out) this.lampLevel = 0;      // 지금 방의 전등을 막 켰다: 기다리지 않는다
+      else if (this.lampLevel >= 0.03) this.lampLevel = Math.max(0, this.lampLevel - Math.max(this.lampLevel, 0.4) * dt * 7);
+      if (this.lampLevel < 0.03) { this.lampKey = b.key; this.lampLevel = 0; this.lampFade = b.col === LAMP_COOL ? 1 : 0; }      // 켠 방은 켜지는 곡선(litLv)이 따로 있어 바로 따른다
     }
-    this.lampLevel = same ? target : this.lampLevel + (target - this.lampLevel) * (1 - Math.exp(-dt * 6));
+    if (b && b.key === this.lampKey) {      // 같은 자리에서 켜고 끌 때는 litLv 가 이미 0.15s 곡선이라 바로 따른다
+      this.lampFade = Math.min(1, this.lampFade + dt * 2.6);
+      this.lamp.distance = b.range; this.lamp.decay = b.decay; this.lamp.color.copy(b.col); this.lamp.position.copy(b.pos);
+      this.lampLevel = b.int * this.lampFade * this.lampFade * (3 - 2 * this.lampFade); this.lampLit = b.col === LAMP_COOL;
+    } else if (!b) { this.lampLevel = this.lampLevel < 0.01 ? 0 : this.lampLevel * Math.exp(-dt * 6); this.lampLit = false; if (!this.lampLevel) this.lampKey = ''; }
     this.lamp.intensity = this.lampLevel;
 
     this.objects.update(dt);
