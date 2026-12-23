@@ -1,5 +1,10 @@
 # STATUS (자율 진행 현황)
 
+## 지금 (12/24) — 조별로 따로(T5-104)·열쇠 셋 뒤 '한 명 더 찾기'(T5-103). 다음: 선생님 실기
+- 더 자주/덜 오게: `shared/constants.ts CHASER.ROAM_TEAM_W`·`ROAM_STAY_S`. 모의는 `tools/escape-times.ts`(shared), 조별 방식은 거기에 `admin mode separate` 를 보낸 것(이번 측정 도구는 저장소 밖).
+- 혼자 하기도 separate 라 교무부장님은 `room.chasers.get(1)`(0 아님) — 시험 스크립트에서 자주 틀린다.
+- 관전 3D 는 교사 = 밤 시작 때 미리 지음(`spectatorScene.ts buildStage`), 탈출한 학생 = 자기 게임의 것을 빌림(`stage` 를 넘김, 판이 끝나면 캔버스를 돌려줌).
+
 ## 지금 (12/23 밤) — '한 명 더' 이야기(T5-102) 1~3차를 한 번에 넣음. 다음: 선생님 실기
 - 이야기 글·그림을 고치려면: `data/story.json`(증거·혼잣말·괴담·결말), 그림 `client/public/img/story/`(원본 `tools/out/story/diary/`, 저장소 밖). 고친 뒤 `npx tsx tools/fonts.ts` → `validate-data`.
 - 이해되는지 보려면: 이야기를 모르는 새 검수자에게 게임에서 보게 될 화면만 순서대로 보여 주고 물어본다(이번에 세 번, 매번 진짜 구멍을 찾았다).
