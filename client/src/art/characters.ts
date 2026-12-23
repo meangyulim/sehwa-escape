@@ -7,7 +7,7 @@ import { mergeColored, type Part } from './props';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, contactShadowMaterial } from './materials';
 import { hairShell, hairTail } from './hair';
-import { chaserHair, strandTexture } from './chaserHair';
+import { bangsTexture, chaserBangs, chaserHair, strandTexture } from './chaserHair';
 import { STYLE_BIT } from '@sehwa/shared/protocol';
 
 export type CharKind = 'student' | 'chaser';
@@ -81,7 +81,7 @@ let outlineMat: THREE.MeshBasicMaterial | null = null, hairOutlineMat: THREE.Mes
 /** 뒤집힌 껍질 외곽선. 멀수록 얇아지다 7~12m에서 사라진다(원거리 점선·깜박임 방지) */
 function getOutlineMat(hair = false): THREE.MeshBasicMaterial {
   const had = hair ? hairOutlineMat : outlineMat; if (had) return had;
-  const W = hair ? 0.0062 : OUTLINE_W, m = new THREE.MeshBasicMaterial({ color: hair ? 0x120b09 : 0x0a0f1c, side: THREE.BackSide, fog: true });   // 교무부장님 머리: 겹가닥 사이 선이 남색으로 굵게 뜨지 않게 가늘고 갈색으로
+  const W = hair ? 0.0062 : OUTLINE_W, m = new THREE.MeshBasicMaterial({ color: hair ? 0x08090c : 0x0a0f1c, side: THREE.BackSide, fog: true });   // 교무부장님 머리: 겹가닥 사이 선이 남색으로 굵게 뜨지 않게 가늘고 검게(T5-86)
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = 'varying float vOlFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float olD = -(modelViewMatrix * vec4(transformed, 1.0)).z;
@@ -173,7 +173,7 @@ function drawFace(f: FaceFrame): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = FPX;
   const g = c.getContext('2d')!;
   g.lineCap = 'round'; g.lineJoin = 'round';
-  const INK = '#241713', BROW = '#6a5144', EY = 0.3;
+  const INK = '#241713', BROW = '#4f4540', EY = 0.3;
   const M = (x: number, y: number) => g.moveTo(fx(x), fy(y)), Q = (a: number, b: number, x: number, y: number) => g.quadraticCurveTo(fx(a), fy(b), fx(x), fy(y)), B = (a: number, b: number, c2: number, d: number, x: number, y: number) => g.bezierCurveTo(fx(a), fy(b), fx(c2), fy(d), fx(x), fy(y));
   // 홍조
   g.fillStyle = f === 'eyesmile' ? 'rgba(240,128,118,0.34)' : 'rgba(240,136,124,0.24)';
@@ -262,6 +262,7 @@ function buildChaserFace(head: THREE.Group, skin: THREE.BufferGeometry, cy: numb
   const m = characterMaterial(PAL.warm, 0, 2.6, 0.5, CHASER_TOD.face);
   m.map = frames.get('smile')!; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
   const mesh = new THREE.Mesh(g, m);
+  mesh.receiveShadow = true;     // 피부처럼 건물 그늘을 받는다: 안 받으면 실내에서도 달빛이 닿아 눈썹·눈매 한쪽이 보랏빛으로 떴다(T5-86)
   mesh.renderOrder = 2;
   head.add(mesh);
   return { set(f) { const t = frames.get(f)!; if (m.map !== t) { m.map = t; } } };
@@ -582,6 +583,13 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
   // 학생 머리카락만 달빛 림을 조금 더(T3-58): 어두운 머리가 등 뒤에서 윤곽 없이 검은 공이 되던 것. 머리는 원래 따로 그리는 메시라 드로콜 그대로
   const hairGeo = cached ?? mergeColored(hp); if (!chaser && !cached) hairCache.set(hairKey, hairGeo);
   head.add(geoMesh(hairGeo, chaser ? hairMat : characterMaterial(PAL.moon, 0.15, 2.4), true, chaser));
+  if (chaser) {     // 아주 살짝 비치는 앞머리(T5-86): 가는 가닥 그림 한 겹. 머리와 같은 재질 값이라 낮밤 색이 같이 움직인다
+    const m = characterMaterial(PAL.warm, 0.012, 3.0, 1.0, CHASER_TOD.hair);
+    m.map = bangsTexture(); m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide;
+    const bangs = new THREE.Mesh(chaserBangs(hr, cy, KX), m);
+    bangs.renderOrder = 3; bangs.receiveShadow = true;     // 얼굴 그림(2) 위. 그늘은 머리와 같이 받는다(안 받으면 실내에서도 달빛에 푸르게 뜬다)
+    head.add(bangs);
+  }
   head.scale.setScalar(HEAD);
 
   // 얼굴: 점 눈 + 입 (표면에 접한 납작한 원·관). 외곽선 없이 별도 메시
@@ -778,7 +786,7 @@ const WARM_COOL = new THREE.Color(0xffd6a0), WARM_HOT = new THREE.Color(0xffbb5c
 const CHASER_TOD = {
   body: { dayFill: 0.55, tintDay: 0xffeed6 },                        // 낮 재킷이 남색으로 뜨지 않고 진회색으로
   face: { dayFill: 0.3, tintDay: 0xf8dac4, tintNight: 0xfff0dc },    // 낮 잿빛·밤 라벤더 → 복숭아빛
-  hair: { dayFill: 0.55, tintDay: 0x9a9a9a, tintNight: 0xffffff },   // 짙은 흑갈색(밤은 랜턴이 밑에서 밝혀 조금만)
+  hair: { dayFill: 0.55, tintDay: 0xd2d2d8, tintNight: 0xffffff },   // 검은 머리(T5-86): 바탕이 이미 어두워 낮에는 조금만 누른다(더 누르면 결이 사라져 검은 덩어리)
 } as const;
 
 export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
