@@ -92,7 +92,7 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   rotate.className = 'stage-rotate';
   rotate.textContent = ui.rotate;
   document.body.append(root, rotate);
-  mountFullscreenButton();
+  mountFullscreenButton(!teacher);
   engine.setRole(teacher ? 'teacher' : 'student');
   if (!teacher) engine.startOff();   // T5-70: students turn the sound on themselves (the sound button says so in words)
   mountSoundButton();

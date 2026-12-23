@@ -1,3 +1,4 @@
+import { mountIosView } from './iosView';
 import { ui } from './session';
 
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -10,7 +11,7 @@ const standalone = () =>
   matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const isIPhone = () => /iPhone|iPod/.test(navigator.userAgent);
-/** iPhone, iPad (iPadOS reports itself as a Mac with touch). Safari there cannot hold fullscreen, so the game runs with the toolbars visible (T5-29). */
+/** iPhone, iPad (iPadOS reports itself as a Mac with touch). Safari there cannot hold fullscreen, so the game runs with the toolbars visible (T5-29) and iosView.ts shows how to put them away (T5-99). */
 export const isIOS = () => isIPhone() || /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const supported = () => !!(root.requestFullscreen || root.webkitRequestFullscreen);
 const active = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement);
@@ -54,12 +55,6 @@ const css = `
   font:700 15px/1.45 'Sehwa Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif; word-break:keep-all; touch-action:manipulation }
 .fs-note::before { content:''; position:absolute; top:-11px; left:50%; width:70px; height:22px; margin-left:-35px; transform:rotate(-3deg);
   background:rgba(232,216,172,.86); box-shadow:0 1px 2px rgba(60,40,10,.18) }
-.fs-card { text-align:left; width:min(360px,86vw); max-height:calc(100vh - 80px); max-height:calc(100dvh - 80px); overflow:auto; font-size:14px }
-.fs-card b { display:block; font-size:16px; margin-bottom:6px }
-.fs-card p { margin:0 0 6px } .fs-card .fs-sub { opacity:.72; font-size:13px }
-.fs-close { display:block; margin:6px 0 0 auto; min-width:44px; height:44px; padding:0 18px; border:2px solid #1e2a44; border-radius:22px;
-  background:transparent; color:#1e2a44; font:inherit; cursor:pointer; touch-action:manipulation }
-@media (max-height:480px) { .fs-card { top:calc(max(8px,env(safe-area-inset-top)) + 52px); font-size:13px; width:min(420px,60vw) } }
 /* Fullscreen was dropped by the browser (edge swipe etc.): the way back stays visible and labelled. */
 .fs-btn.fs-back { opacity:1; padding:0 16px 0 12px; border-color:#ffc878; background:rgba(30,42,68,.92) }
 .fs-btn.fs-back span { display:inline }
@@ -67,12 +62,13 @@ const css = `
 `;
 
 let mounted = false;
-/** A single toggle button for every screen. Hidden when already running as a home-screen app. */
-export function mountFullscreenButton() {
+/** A single toggle button for every screen (iPhone, iPad: a guide instead, guide = open it by itself for students). Hidden when already running as a home-screen app. */
+export function mountFullscreenButton(guide = false) {
   guardGestures();
-  if (isIOS()) { document.documentElement.classList.add('ios'); return; }
+  if (isIOS()) document.documentElement.classList.add('ios');
   if (mounted || standalone()) return;
   mounted = true;
+  if (isIOS()) return mountIosView({ css, icon: ICON_ON, iPhone: isIPhone(), auto: guide && isIPhone() });
   const style = document.createElement('style');
   style.textContent = css;
   const button = document.createElement('button');
@@ -101,36 +97,16 @@ export function mountFullscreenButton() {
     if (active()) { userExit = true; return void exitFullscreen(); }
     if (supported()) return void tryFullscreen();
     if (note?.isConnected) return void closeNote();
-    const hide = ui.iosHide;
     note = document.createElement('div');
-    if (isIPhone()) {
-      note.className = 'fs-note fs-card';
-      note.setAttribute('role', 'dialog');
-      note.innerHTML = `<b></b><p></p><p></p><p class="fs-sub"></p><button type="button" class="fs-close"></button>`;
-      const [t, q, best, land] = [...note.querySelectorAll('b,p')] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
-      t.textContent = hide.title;
-      q.textContent = `1. ${hide.quick}`;
-      best.textContent = `2. ${hide.best}`;
-      land.textContent = hide.landscape;
-      const close = note.querySelector('button') as HTMLButtonElement;
-      close.textContent = hide.close;
-      close.onclick = closeNote;
-      document.addEventListener('pointerdown', outside, true);
-    } else {
-      note.className = 'fs-note';
-      note.textContent = ui.addToHome;
-      note.onclick = closeNote;
-      timer = window.setTimeout(closeNote, 7000);
-    }
+    note.className = 'fs-note';
+    note.textContent = ui.addToHome;
+    note.onclick = closeNote;
+    timer = window.setTimeout(closeNote, 7000);
     document.body.append(note);
   };
   function closeNote() {
     note?.remove();
     clearTimeout(timer);
-    document.removeEventListener('pointerdown', outside, true);
-  }
-  function outside(e: Event) {
-    if (note && !note.contains(e.target as Node) && e.target !== button && !button.contains(e.target as Node)) closeNote();
   }
 }
 

@@ -48,7 +48,7 @@ export interface FinaleOpts {
   morning(buns: boolean, done: () => void): void;
   /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
   afterDoor?(): void;
-  /** button on the last card of the credits (solo: back to the first screen) */
+  /** button on the last card of the credits (solo: play again) */
   home?(): void;
   signal: AbortSignal;
 }
