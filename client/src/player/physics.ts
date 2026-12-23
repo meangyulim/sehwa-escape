@@ -94,7 +94,12 @@ export class BoxGrid {
   private readonly segs: Segment[][];
   private readonly stamp: Uint32Array;
   private tick = 0;
-  constructor(readonly boxes: readonly BoxLike[], private readonly cell = 2) {
+  readonly boxes: readonly BoxLike[];
+  /** slack = 가구를 사방으로 이만큼 작게 본다(몸 반지름 0.3 은 벽에만 그대로): 책상 사이 0.4m 틈이면 지나간다(T5-94, 12/23 선생님: "사이즈 때문에 좀 못지나가는 불편한 구간들") */
+  constructor(src: readonly BoxLike[], private readonly cell = 2, slack = 0) {
+    const cut = (a: number, b: number) => Math.max(0, Math.min(slack, (b - a) / 2 - 0.04));
+    const boxes = slack > 0 ? src.map((b) => { const x = cut(b.min.x, b.max.x), z = cut(b.min.z, b.max.z); return { min: { x: b.min.x + x, y: b.min.y, z: b.min.z + z }, max: { x: b.max.x - x, y: b.max.y, z: b.max.z - z } }; }) : src;
+    this.boxes = boxes;
     this.segs = boxes.map((b) => rectSegments({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z }));
     this.stamp = new Uint32Array(boxes.length);
     boxes.forEach((b, i) => {

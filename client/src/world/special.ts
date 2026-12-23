@@ -709,7 +709,7 @@ function* buildLibrary(rm: Rm): Generator<void, void, void> {
 /** 컴퓨터실 모니터 몸체 가운데 높이(책상 윗면 0.76 기준 위치 y = base + 0.74 에서) */
 const MON_Y = 0.27;
 function buildComputer(rm: Rm): void {
-  const rowsX = 5, per = 6, pitch = Math.min(2.0, (rm.w - 3.4) / (rowsX - 1));
+  const rowsX = 4, per = 6, pitch = Math.min(2.62, (rm.w - 3.4) / (rowsX - 1));   // 다섯 줄 2.0m → 네 줄 2.6m: 의자를 빼고도 1.2m 남는다(T5-94, 12/23 선생님: "너무 촘촘해서 이동하기가 힘드네")
   const monitors: { x: number; y: number; z: number; ry?: number }[] = [], chairs: { x: number; y: number; z: number; ry?: number }[] = [];
   const zA = rm.cz - ((per - 1) * 0.9) / 2;   // 좌석 간격 0.9: 책상 줄 끝에 0.8m 이상 남아 줄 사이로 들어갈 수 있다(T3-34)
   for (let i = 0; i < rowsX; i++) {

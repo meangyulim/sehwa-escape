@@ -379,9 +379,9 @@ function* desks(rm: Rm, p: Plan, paper: THREE.BufferGeometry[], shades: THREE.Bu
   yield;
   // 의자: 자리마다 조금씩 돌아가 있다(회색 방석 / 파란 방석)
   const local = (t: Required<Xf>, lx: number, lz: number): [number, number] => { const s = Math.cos(t.ry) > 0 ? 1 : -1; return [t.x + s * lx, t.z + s * lz]; };
-  const chairs = xfs.map((t, k) => { const [x, z] = local(t, 0.7 + (k % 4) * 0.03, 0.1 + rm.rnd() * 0.1); return { x, y: rm.base, z, ry: t.ry + (rm.rnd() - 0.5) * 0.9 }; });
+  const chairs = xfs.map((t, k) => { const [x, z] = local(t, 0.6 + (k % 4) * 0.02, 0.1 + rm.rnd() * 0.1); return { x, y: rm.base, z, ry: t.ry + (rm.rnd() - 0.5) * 0.9 }; });
   inst(rm, officeChair(), chairs.filter((_, k) => k % 5 !== 2 && k % 5 !== 4)); inst(rm, officeChair(0x2f6d9c), chairs.filter((_, k) => k % 5 === 2 || k % 5 === 4));
-  for (const t of chairs) solid(rm, t.x, t.z, 0.5, 0.5, 1.0);
+  // 바퀴 달린 책상 의자는 막지 않는다(T5-94): 책상과 5~15cm 틈으로 서른 개가 늘어서 몸이 계속 걸렸다(12/23 선생님). 대기석 여덟 자리와 책상은 그대로 막는다
   yield;
   // 겉옷 몇 벌, 책상마다 다른 살림(방 묶음 한 메시에 합친다 — 그리기 횟수를 늘리지 않는다)
   chairs.forEach((t, k) => { if (k % 9 === 3 || k % 11 === 6) P.place(rm.b, k % 9 === 3 ? chairCoat(0x24262b, 0x17181c) : chairCoat(0xe9dcc0, 0xc9b994), t.x, t.y, t.z, t.ry); });

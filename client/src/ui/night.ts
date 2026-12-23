@@ -5,7 +5,7 @@ import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, getFloor, segmentsBlock } from '@sehwa/shared/layout';
 import { startRoomOf } from '@sehwa/shared/memo';
-import { CHASER_STATE, NO_TARGET, STATE_CODE } from '@sehwa/shared/protocol';
+import { CHASER_STATE, NO_TARGET, STATE_CODE, STYLE_MASK } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import building from '../../../data/building.json';
@@ -69,11 +69,15 @@ const CSS = `
  box-shadow:0 4px 0 rgba(4,8,18,.62),0 9px 14px -6px rgba(4,8,18,.7);-webkit-tap-highlight-color:transparent}
 .nt-rescue span{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;background:var(--grain),var(--paper);filter:brightness(.9)}
 .nt-rescue.on{display:flex}
+.nt-rescue span{flex-direction:column;gap:3px}.nt-rescue small{font:600 11px/1 Pretendard,system-ui,"Malgun Gothic",sans-serif;opacity:.65}
+.nt-rescue.going span{filter:brightness(1.04)}
 `;
 
 const holdRoom: RoomLayout | undefined = layout.floors.flatMap(f => f.rooms).find(r => r.id === (building as BuildingDef).holdRoomId);
 /** 메모의 잡힌 조원 줄 '2층 교무실: 별명'(Q-18 ①): 대기 방이 있는 층. 지하는 '지하' */
 const holdFloor = holdRoom ? (holdRoom.floor === 'B1' ? ui.basement : fillN(ui.floorNumber, FLOOR_INDEX[holdRoom.floor] + 1)) : '';
+/** 구하기 단추를 이보다 짧게 누르면 '톡 누름' = 손을 떼도 이어서 구한다(ms) */
+const TAP_MS = 450;
 const CHALK_HINT_S = 4;
 const FLASH_HINT_S = 7;
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
@@ -97,7 +101,7 @@ export function createNight(c: NightCtx) {
   let clock = 0;
   const sayAt: Record<string, number> = {};
   let humAt = 8, seenOnce = false, prevMode = -1, prevTarget = 0;
-  let rescueTarget = 0, holding = 0, holdSince = 0;
+  let rescueTarget = 0, holding = 0, holdSince = 0, pressedAt = 0, latched = false, holdSentAt = 0;
   // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
   let lockerDone = false, hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
   // T5-44: 사물함을 푼 뒤 종이를 내리면 '숨어 보세요' 한 줄(hints[3-1]) — 처음 숨거나, 복도로 나서거나, 15초 뒤 사라진다. 권유지 관문이 아니다
@@ -305,7 +309,7 @@ export function createNight(c: NightCtx) {
   );
   const rescue = document.createElement('button');
   rescue.className = 'nt-rescue'; rescue.type = 'button';
-  rescue.innerHTML = `<span>${(ui.act as Record<string, string>)['rescue.hold']}</span>`;
+  rescue.innerHTML = `<span>${(ui.act as Record<string, string>)['rescue.hold']}${matchMedia('(pointer: fine)').matches ? '<small>R 키</small>' : ''}</span>`;
   c.root.append(rescue);
 
   function place(s: Spawn) {
@@ -451,14 +455,17 @@ export function createNight(c: NightCtx) {
   // ---------- rescue button (hold) ----------
   function sendHold(target: number, down: boolean) { if (target) net.send({ t: 'rescue', target, hold: down }); }
   function press() {
-    if (holding || !rescueTarget) return;
-    holding = rescueTarget; holdSince = performance.now();
+    if (holding) { if (latched) stopHold(); return; }      // 톡 눌러 이어 가던 것을 다시 누르면 그만둔다
+    if (!rescueTarget) return;
+    holding = rescueTarget; holdSince = pressedAt = holdSentAt = performance.now(); latched = false;
     sendHold(holding, true);
   }
-  function release() {
+  /** 손을 뗐다: 짧게 톡 눌렀으면 계속 구한다(T5-92, 12/23 선생님: "구하기가 안눌리는 버그" — 5초를 꾹 눌러야 하는 줄 모르고 한 번 누르면 아무 일도 없었다) */
+  function release() { if (holding && performance.now() - pressedAt < TAP_MS) latched = true; else stopHold(); }
+  function stopHold() {
     if (!holding) return;
     sendHold(holding, false);
-    holding = 0;
+    holding = 0; latched = false; rescue.classList.remove('going');
     rescue.style.setProperty('--p', '0');
   }
   rescue.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); rescue.setPointerCapture(e.pointerId); press(); });
@@ -504,7 +511,7 @@ export function createNight(c: NightCtx) {
     const snap = remote.snapshot;
     if (!active || caught || !snap || !holdRoom || player.floorId !== holdRoom.floor || player.hiddenIn) return 0;
     const inRoom = world.roomAt(player.pos.x, player.pos.z).id === holdRoom.id;
-    return pickRescueTarget(snap.p, me, team(), id => c.players().find(p => p.id === id)?.team, player.pos, inRoom);
+    return pickRescueTarget(snap.p, me, team(), id => c.players().find(p => p.id === id)?.team, player.pos, inRoom, holding);
   }
 
   // ---------- chaser lines, first sight ----------
@@ -647,9 +654,15 @@ export function createNight(c: NightCtx) {
       chaserLinesStep();
 
       const target = findRescueTarget();
-      if (holding && holding !== target) release();
+      if (holding && holding !== target) stopHold();
       rescueTarget = target;
       rescue.classList.toggle('on', !!target);
+      if (holding) {
+        const t = performance.now();
+        if ((c.players().find(p => p.id === holding)?.style ?? 0) & STYLE_MASK) holdSince = t;      // 아직 화장을 지우는 중: 다 지우면 그때부터 센다(서버와 같다)
+        if (t - holdSentAt > 700) { holdSentAt = t; sendHold(holding, true); }      // 문턱에서 눌러 서버가 아직 방 밖으로 알았거나 메시지가 빠졌어도 이어지게 다시 알린다(이미 세고 있으면 그대로)
+        rescue.classList.toggle('going', latched);
+      }
       if (holding) rescue.style.setProperty('--p', String(Math.min(1, (performance.now() - holdSince) / (RULES.RESCUE_HOLD_S * 1000))));
     },
   };

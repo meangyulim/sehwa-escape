@@ -6,6 +6,7 @@ import { sightWalls } from '@sehwa/shared/interactables';
 import type { BuildingDef, InteractableDef, Segment, Vec2 } from '@sehwa/shared/types';
 import { PlayerController } from './controller';
 import { InputState } from './input';
+import { FEEL } from './tuning';
 import { LocalObjects } from './objects';
 import { closestOnSegment, deskSegments } from './physics';
 
@@ -171,8 +172,8 @@ describe('furniture boxes from the world (T3-49)', () => {
     const { pc, objs, input } = make(out, east);
     pc.setTerrain(terrain([cab]));
     input.kbY = 1; run(pc, objs, 2);
-    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + 0.02);
-    expect(pc.pos.x).toBeGreaterThan(cab.min.x - PLAYER.RADIUS - 0.05);
+    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + FEEL.BODY_SLACK + 0.02);
+    expect(pc.pos.x).toBeGreaterThan(cab.min.x - PLAYER.RADIUS - 0.05);      // 가구에는 몸을 BODY_SLACK 만큼 작게 본다(T5-94)
   });
 
   it('rugs (low) and things above head height do not block', () => {
@@ -189,9 +190,9 @@ describe('furniture boxes from the world (T3-49)', () => {
     run(pc, objs, 0.2);
     expect(pc.pos).toEqual(inBox);                     // not moved by escapeOverlap
     input.kbY = 1; run(pc, objs, 1.5);                 // walks out east
-    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS);
+    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS - FEEL.BODY_SLACK);
     input.kbY = -1; run(pc, objs, 1.5);                // and back west: now it is solid
-    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS - 0.02);
+    expect(pc.pos.x).toBeGreaterThan(cab.max.x + PLAYER.RADIUS - FEEL.BODY_SLACK - 0.02);
     input.kbY = 0; pc.teleport('3F', inBox); run(pc, objs, 0.1);   // teleport (caught → hold seat) into it again
     expect(pc.pos).toEqual(inBox);
   });
@@ -214,6 +215,6 @@ describe('furniture boxes from the world (T3-49)', () => {
     run(pc, objs, 0.1);
     list = [cab];
     input.kbY = 1; run(pc, objs, 2);
-    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + 0.02);
+    expect(pc.pos.x).toBeLessThan(cab.min.x - PLAYER.RADIUS + FEEL.BODY_SLACK + 0.02);
   });
 });

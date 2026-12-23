@@ -2,6 +2,7 @@
 //  사물함 = 숫자 바퀴 자물쇠 · 교무실 열쇠함 = 불 켜진 전자 번호판 · 도서관 서랍 = 분류 카드 뽑기 · 카페 금고 = 다이얼(오른쪽·왼쪽)
 //  음악실 = 소리 나는 건반 · 화학실 = 시험관에 시약 떨어뜨리기 · 물리실 = 스위치를 닫는 회로 · 두 교실 = 벽 스위치와 짝 교실 표시등
 // 장치는 답 글자만 만들어 submit 한다(판정은 서버, 답의 모양은 예전 그대로). 그림은 SVG 라 화면 크기에 맞춰 저절로 커지고 작아진다(viewBox 560×300, 누르는 곳은 되도록 50 이상).
+import { isTap, onPress } from './press';
 import lines from '../../../data/lines.json';
 import { drawCircuit } from '../art/clueArt';
 import type { GameAudio } from '../audio/gameAudio';
@@ -58,7 +59,7 @@ function tap(e: SVGElement, name: string, on: () => void): SVGElement {
 function key(label: string, on: () => void): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'pz-key go dv-go'; b.textContent = label;
-  b.addEventListener('click', on);
+  onPress(b, on);
   return b;
 }
 const shake = (e: Element, px = 6): void => {
@@ -91,18 +92,19 @@ function padlock(c: DeviceCtx): Device {
       digits.forEach((t, k) => { const q = base + k - 2; t.textContent = String(wheelDigit(q)); t.setAttribute('y', String(CY + (q - n) * ROW)); });
       wheel.setAttribute('aria-valuenow', String(d));
     };
-    let from: { y: number; v: number; moved: boolean } | null = null;
-    wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); wheel.setPointerCapture(e.pointerId); from = { y: spotOf(svg, e).y, v: v[i]!, moved: false }; });
+    let from: { y: number; v: number; at: number; dy: number } | null = null;
+    wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); wheel.setPointerCapture(e.pointerId); from = { y: spotOf(svg, e).y, v: v[i]!, at: performance.now(), dy: 0 }; });
     wheel.addEventListener('pointermove', (e) => {
       if (!from) return;
-      const dy = spotOf(svg, e).y - from.y;
-      if (Math.abs(dy) > 6) from.moved = true;
-      if (from.moved) set(from.v - dy / ROW);
+      from.dy = spotOf(svg, e).y - from.y;
+      if (Math.abs(from.dy) > 6) set(from.v - from.dy / ROW);
     });
     wheel.addEventListener('pointerup', () => {
       if (!from) return;
       const f = from; from = null;
-      set(f.moved ? Math.round(v[i]!) : Math.round(v[i]!) + (f.y < CY ? -1 : 1));   // 톡 누르면 위·아래로 한 칸
+      const to = Math.round(v[i]!);
+      // 톡 누르면 위·아래로 한 칸(누르며 손이 떨려도). 끌었는데 반 칸이 안 되면 끈 쪽으로 한 칸: 누르거나 끌면 늘 움직인다(T5-92)
+      set(isTap(performance.now() - f.at, f.dy, ROW) ? f.v + (f.y < CY ? -1 : 1) : to === f.v ? f.v - Math.sign(f.dy) : to);
     });
     wheel.addEventListener('pointercancel', () => { from = null; set(Math.round(v[i]!)); });
     wheel.addEventListener('wheel', (e) => { e.preventDefault(); set(Math.round(v[i]!) + Math.sign(e.deltaY)); }, { passive: false });
@@ -243,9 +245,12 @@ function safe(c: DeviceCtx): Device {
     if (had === null && s.first !== null) c.audio.sample('hide-latch', undefined, { db: -10, rate: 1.6 });
     paint();
   };
-  dial.addEventListener('pointerdown', (e) => { e.preventDefault(); dial.setPointerCapture(e.pointerId); prev = angle(e); });
-  dial.addEventListener('pointermove', (e) => { if (prev === null) return; const a = angle(e); let d = a - prev; if (d > 180) d -= 360; else if (d < -180) d += 360; prev = a; turn(d); });
-  for (const ev of ['pointerup', 'pointercancel']) dial.addEventListener(ev, () => { prev = null; });
+  let pressed: { x: number; at: number; sum: number } | null = null;
+  dial.addEventListener('pointerdown', (e) => { e.preventDefault(); dial.setPointerCapture(e.pointerId); prev = angle(e); pressed = { x: spotOf(svg, e).x, at: performance.now(), sum: 0 }; });
+  dial.addEventListener('pointermove', (e) => { if (prev === null) return; const a = angle(e); let d = a - prev; if (d > 180) d -= 360; else if (d < -180) d += 360; prev = a; if (pressed) pressed.sum += d; turn(d); });
+  // 톡 누르면 누른 쪽(오른쪽 = 시계 방향)으로 한 눈금. 전에는 끌기·휠만 받아 클릭이 먹지 않았다(T5-92)
+  dial.addEventListener('pointerup', () => { if (pressed && isTap(performance.now() - pressed.at, pressed.sum, SAFE_STEP)) turn((pressed.x >= CX ? SAFE_STEP : -SAFE_STEP) - pressed.sum); prev = null; pressed = null; });
+  dial.addEventListener('pointercancel', () => { prev = null; pressed = null; });
   dial.addEventListener('wheel', (e) => { e.preventDefault(); turn(Math.sign(e.deltaY) * SAFE_STEP); }, { passive: false });
   svg.append(tap(handle, D.handle, () => { const code = safeCode(s); if (code) c.submit(code); else shake(wins[1]!.g, 4); }));
   paint();

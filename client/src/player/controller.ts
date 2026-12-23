@@ -148,7 +148,7 @@ export class PlayerController {
     const src = this.terrain?.colliders?.() ?? null;
     if (src === this.boxSrc) return;
     this.boxSrc = src;
-    this.grid = src ? new BoxGrid(src) : null;
+    this.grid = src ? new BoxGrid(src, 2, FEEL.BODY_SLACK) : null;
     const own = new Set(this.floor.walls);
     this.extraWalls = (this.terrain?.walls?.() ?? []).filter((w) => !own.has(w));
     this.seenVersion = -1;

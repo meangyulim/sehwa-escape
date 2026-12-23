@@ -2,6 +2,7 @@
 // 판정은 전부 서버 몫이다: 여기서는 서버가 준 `puzzle`(문제·단서·보기)을 종이에 그리고, 학생이 고른 답을 `puzzleTry`로 보낼 뿐이다.
 // 어느 방에서 열 수 있는지는 welcome.memo(MemoStep: kind·room·clueRoom·syncRooms·requires — 정답 없음)에서 안다.
 // 종이는 paperSheet.ts 규칙(게임이 멈추지 않음, 조이스틱·밖을 누르면 0.2초 안에 내려감). 적던 답은 퍼즐마다 남는다.
+import { onPress } from './press';
 import { stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
@@ -40,7 +41,7 @@ function button(cls: string, text: string, on: () => void): HTMLButtonElement {
   const b = h('button', `pz-key ${cls}`, text);
   b.type = 'button';
   b.dataset.sfx = 'paper';
-  b.addEventListener('click', on);
+  onPress(b, on);
   return b;
 }
 
@@ -256,7 +257,12 @@ export function createPuzzle(o: PuzzleOpts) {
     return cv;
   }
 
-  const submit = (id: string, answer: string | string[] | number[]) => { feedback = ''; note(); net.send({ t: 'puzzleTry', id, answer }); };
+  // 서버는 한 학생의 답을 0.8초에 한 번만 받는다(SRV.PUZZLE_TRY_MS). 그 안에 다시 누르면 거절돼 '한 번에 안 눌린' 것처럼 보였다 → 모자란 만큼 기다렸다 보낸다(T5-92)
+  const TRY_GAP = 900; let triedAt = -TRY_GAP, tryTimer = 0;
+  const submit = (id: string, answer: string | string[] | number[]) => {
+    feedback = ''; note(); clearTimeout(tryTimer);
+    tryTimer = window.setTimeout(() => { triedAt = performance.now(); net.send({ t: 'puzzleTry', id, answer }); }, Math.max(0, triedAt + TRY_GAP - performance.now()));
+  };
 
   function renderCode(text: HTMLElement, input: HTMLElement, id: string, len = 0) {
     const d = draft(id);
