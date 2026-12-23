@@ -75,6 +75,7 @@ const holdRoom: RoomLayout | undefined = layout.floors.flatMap(f => f.rooms).fin
 /** 메모의 잡힌 조원 줄 '2층 교무실: 별명'(Q-18 ①): 대기 방이 있는 층. 지하는 '지하' */
 const holdFloor = holdRoom ? (holdRoom.floor === 'B1' ? ui.basement : fillN(ui.floorNumber, FLOOR_INDEX[holdRoom.floor] + 1)) : '';
 const CHALK_HINT_S = 4;
+const FLASH_HINT_S = 7;
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
@@ -105,6 +106,9 @@ export function createNight(c: NightCtx) {
   // 손에 든 것(GDD 4-1): 분필 하나. 서버의 loot 가 정하고(재접속 때도 다시 온다), 던지면 비운다. 처음 주웠을 때만 한 줄
   let held = false, throwSentAt = 0, lastInteractAt = -99;
   let chalkHint: 'idle' | 'pending' | 'shown' | 'done' = 'idle', chalkHintEnd = 0;
+  // 손전등(T5-89): 조가 얻었는가 · 내가 켜 두었는가. 처음 얻었을 때만 한 줄 안내, 한 번 눌러 보면 사라진다
+  let flashHave = false, flashOn = welcome.flash !== false;
+  let flashHint: 'idle' | 'pending' | 'shown' | 'done' = 'idle', flashHintEnd = 0;
   // own footsteps (SOUND.md): one step per stride, none while crouching, hidden or in the air; tension music while hiding or chased
   let stepAt: { x: number; z: number } | null = null, stepAcc = 0, wasCrouch = false, escapedHeard = false;
 
@@ -173,6 +177,8 @@ export function createNight(c: NightCtx) {
       if (!held || nightT >= chalkHintEnd) chalkHint = 'done';
       else if (want === '') want = lines.ui.puzzle.itemHint.chalk;
     } else if (chalkHint === 'pending' && !held) chalkHint = 'done';
+    if (flashHint === 'pending' && want === '' && !puzzle.open && (corridorAt >= 0 || hideHintAt >= 0 && nightT - hideHintAt > HINT_HIDE_S)) { flashHint = 'shown'; flashHintEnd = nightT + FLASH_HINT_S; }
+    if (flashHint === 'shown') { if (want !== '') flashHintEnd = nightT + FLASH_HINT_S; else if (nightT >= flashHintEnd) flashHint = 'done'; else want = lines.ui.puzzle.itemHint.flashlight + (matchMedia('(pointer: fine)').matches ? lines.ui.puzzle.itemHint.flashKey : ''); }
     if (c.hint.textContent !== want) c.hint.textContent = want;
   }
 
@@ -235,8 +241,17 @@ export function createNight(c: NightCtx) {
     if (team()) c.world.setLockerSolved(startRoomOf(team()), st.solved.includes('p-5f-locker'));
     // 손전등 = 조 공동 보상(TeamStatus.items). items 가 없으면 옛 서버라 그대로 켜 둔다
     const on = st.items ? st.items.includes('flashlight') : true;
-    if (on !== hadFlash) { if (on && hadFlash === false) c.audio.sample('switch-on', undefined, { db: -4 }); hadFlash = on; c.art.setFlashlight(on); }
+    if (on !== hadFlash) {
+      const fresh = on && (hadFlash === false || nightT > 3);      // 방금 얻었다. 첫 진행 상황이 화면보다 먼저 와서 놓쳤어도(hadFlash = null) 밤이 3초 넘게 흘렀으면 새로 얻은 것(재접속은 바로 온다)
+      if (fresh) { c.audio.sample('switch-on', undefined, { db: -4 }); flashHint = 'pending'; }
+      hadFlash = on; flashHave = on; flashApply();
+    }
   };
+  function flashApply() { c.art.setFlashlight(flashHave && flashOn); c.touch.setFlash(flashHave ? (flashOn ? 'on' : 'off') : 'none'); }
+  function toggleFlash() {      // 켜면 잘 보이고, 끄면 교무부장님이 조금 더 가까이 와야 알아본다(서버, CHASER.DARK_SIGHT)
+    if (!flashHave || ended) return;
+    flashOn = !flashOn; c.audio.sample(flashOn ? 'switch-on' : 'switch-off', undefined, { db: -4 }); net.send({ t: 'flash', on: flashOn }); flashApply(); flashHint = 'done';
+  }
   if (welcome.memo?.length) c.art.setFlashlight(false);     // 새 서버: 첫 퍼즐(사물함)을 풀어 손전등을 얻기 전까지 꺼져 있다
   net.on('teamStatus', ({ status: st }) => status(st));
   net.on('board', m => { const t = m.teams.find(x => x.team === team()); if (t) status(t); });
@@ -574,7 +589,7 @@ export function createNight(c: NightCtx) {
         memoStep();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true, seated: cocoa.isShown });
         c.touch.sync(1, false);
-        c.input.takeThrow(); c.touch.setThrow(throwState());
+        c.input.takeThrow(); c.input.takeFlash(); c.touch.setThrow(throwState());
         c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.setSolo(!c.players().some(p => p.id !== me && !!p.team && p.team === team())); cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
@@ -585,7 +600,7 @@ export function createNight(c: NightCtx) {
         return;
       }
       if (spareUntil > serverNow()) {      // 틴트 봐주기 중: 제자리에서 닦는 중
-        c.input.takeThrow(); player.frozen = true; player.update(dt); c.worldPrompt.hide();
+        c.input.takeThrow(); c.input.takeFlash(); player.frozen = true; player.update(dt); c.worldPrompt.hide();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: false });
         c.touch.sync(player.stamina, false, c.audio.volume); c.touch.setThrow('dim'); c.touch.setPrompt(null);
         rescue.classList.remove('on');
@@ -593,6 +608,7 @@ export function createNight(c: NightCtx) {
       }
       player.frozen = false; player.seated = false;
       if (c.input.takeThrow()) throwChalk();
+      if (c.input.takeFlash()) toggleFlash();
       flights.update(dt, player.floorId);
       player.update(dt);
       hintsStep(dt);

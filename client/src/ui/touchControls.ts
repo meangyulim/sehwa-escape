@@ -1,5 +1,5 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱, 오른쪽 빈 곳 = 한 손가락 드래그 시점,
-// 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
+// 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글)·손전등(토글, 얻은 뒤에만, T5-89). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
 import { breathe, unlockHudAudio } from './hudAudio';
 import './theme.css';
@@ -11,7 +11,7 @@ if (query.get('mode') === 'player' && query.get('world') === '1') {
   void import('./offlineMap').then(({ mountOfflineMap }) => mountOfflineMap());
 }
 
-export interface UiLines { interact: string; run: string; crouch: string; stand: string; stamina: string; act: Record<string, string> }
+export interface UiLines { interact: string; run: string; crouch: string; stand: string; stamina: string; flash?: string; act: Record<string, string> }
 
 const CSS = `
 .tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
@@ -38,6 +38,13 @@ const CSS = `
 .tc-throw.in{opacity:1;transform:scale(1)}
 .tc-throw.in:active{transform:translateY(3px)}
 .tc-throw.in.dim{opacity:.45;pointer-events:none}
+/* 손전등(T5-89): 조가 손전등을 얻은 뒤에만. 조사 버튼 왼쪽 빈자리. 켜짐 = 찬 흰빛으로 차고 빛살이 있다, 꺼짐 = 어두운 판에 빛살 없이 빗금 */
+.tc-flash{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(40 12 12)'%3E%3Cpath d='M7.6 7.4h8.8l-1.9 4.8H9.5z'/%3E%3Crect x='9.7' y='13' width='4.6' height='9.6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E");right:126px;bottom:26px;width:64px;height:64px;font-size:11px;display:none;border-color:rgba(205,222,248,.5);color:#b9c6dd}
+.tc-flash.show{display:flex}
+.tc-flash::before{width:26px;height:26px}
+.tc-flash::after{content:"";position:absolute;left:50%;top:21px;width:32px;height:2.5px;margin:-1px 0 0 -16px;border-radius:2px;background:currentColor;transform:rotate(-42deg);box-shadow:0 0 0 2px rgba(14,22,38,.8)}
+.tc-flash.lit{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(40 12 12)'%3E%3Cpath d='M7.6 7.4h8.8l-1.9 4.8H9.5z'/%3E%3Crect x='9.7' y='13' width='4.6' height='9.6' rx='1.5'/%3E%3Crect x='11.2' y='.6' width='1.6' height='4.6' rx='.8'/%3E%3Crect x='11.2' y='.6' width='1.6' height='4.6' rx='.8' transform='rotate(-38 12 9)'/%3E%3Crect x='11.2' y='.6' width='1.6' height='4.6' rx='.8' transform='rotate(38 12 9)'/%3E%3C/g%3E%3C/svg%3E");background:rgba(205,222,248,.3);border-color:#dce6ff;color:#f4f8ff}
+.tc-flash.lit::after{display:none}
 .tc-breath{position:absolute;inset:0;opacity:0;backdrop-filter:blur(5px);mask-image:radial-gradient(ellipse closest-side,transparent 72%,#000 135%)}
 `;
 
@@ -47,6 +54,7 @@ export class TouchControls {
   private readonly bRun = btn('tc-run');
   private readonly bCrouch = btn('tc-crouch');
   private readonly bThrow = btn('tc-throw');
+  private readonly bFlash = btn('tc-flash');
   private readonly blur = div('tc-breath');
   private readonly base = document.createElement('div');
   private readonly knob = document.createElement('div');
@@ -58,11 +66,11 @@ export class TouchControls {
     this.base.className = 'tc-base'; this.base.append(this.knob); this.knob.className = 'tc-knob'; zl.append(this.base);
     window.addEventListener('pointerdown', unlockHudAudio, { once:true });
     window.addEventListener('keydown', unlockHudAudio, { once:true });
-    this.bAct.textContent = lines.interact; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? '';
-    this.root.append(this.blur, zl, zr, this.bAct, this.bRun, this.bCrouch, this.bThrow);
+    this.bAct.textContent = lines.interact; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? ''; this.bFlash.textContent = lines.flash ?? '';
+    this.root.append(this.blur, zl, zr, this.bAct, this.bRun, this.bCrouch, this.bThrow, this.bFlash);
     parent.append(this.root);
     this.bindJoystick(zl); this.bindLook(zr);
-    tap(this.bAct, () => input.pressInteract()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow());
+    tap(this.bAct, () => input.pressInteract()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow()); tap(this.bFlash, () => input.pressFlash());
     tap(this.bRun, () => { input.runLatched = !input.runLatched; });
     this.setPrompt(null);
   }
@@ -82,6 +90,10 @@ export class TouchControls {
     this.bThrow.classList.toggle('in', on);
     this.bThrow.classList.toggle('dim', state === 'dim');
     if (!on && this.bThrow.classList.contains('show')) window.setTimeout(() => { if (!this.bThrow.classList.contains('in')) this.bThrow.classList.remove('show'); }, 320);
+  }
+  /** 손전등 버튼(T5-89): none = 아직 없음, on / off = 켜 둠 / 꺼 둠 */
+  setFlash(state: 'none' | 'on' | 'off'): void {
+    this.bFlash.classList.toggle('show', state !== 'none'); this.bFlash.classList.toggle('lit', state === 'on'); this.bFlash.setAttribute('aria-pressed', String(state === 'on'));
   }
   /** 움직이려고 미는 세기(0..1) */
   get pushMag(): number { return Math.min(1, Math.hypot(this.input.moveX, this.input.moveY)); }

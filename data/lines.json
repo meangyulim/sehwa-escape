@@ -241,6 +241,7 @@
     "doorLocked": "잠겨 있어요",
     "run": "달리기",
     "crouch": "웅크리기",
+    "flash": "손전등",
     "stand": "일어서기",
     "stamina": "체력",
     "stamp": "확인",
@@ -315,7 +316,7 @@
         "floors": { "6F": "6층", "5F": "5층", "4F": "4층", "3F": "3층", "2F": "2층", "1F": "1층", "B1": "지하" }
       },
       "item": { "flashlight": "손전등", "officePass": "출입증", "safeHint": "열쇠함 전원", "broadcastKey": "방송실 열쇠" },
-      "itemHint": { "chalk": "분필을 던지면 '톡' 소리가 나요. 교무부장님이 그쪽으로 가요." }
+      "itemHint": { "chalk": "분필을 던지면 '톡' 소리가 나요. 교무부장님이 그쪽으로 가요.", "flashlight": "손전등을 끄면 어두운 대신 교무부장님 눈에 조금 덜 띄어요.", "flashKey": " (Q 키)" }
     },
     "memo": {
       "title": "할 일",
