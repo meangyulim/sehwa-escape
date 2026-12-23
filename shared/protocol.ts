@@ -43,6 +43,8 @@ export type C2S =
   // 화면 준비(T5-85): 대기 화면에서 3D 를 미리 짓는 정도(0~100 정수). 0 = 짓기 시작, 100 = 다 됐다. 한 번이라도 보낸 기기만 '시작' 때 기다린다
   //   (RULES.READY_WAIT_S 까지) — 안 보내는 옛 클라·봇은 기다리지 않는다. 대기(lobby) 밖에서는 버린다
   | { t: 'load'; pct: number }
+  // 손전등 켜고 끄기(T5-89): 조가 손전등을 얻은 뒤 사람마다 따로. 끄면 교무부장님이 알아보는 거리가 CHASER.DARK_SIGHT 만큼 짧다. 언제 보내도 받는다
+  | { t: 'flash'; on: boolean }
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
   // peek(T5-74): 단서 방에 들어서면 클라가 조용히 묻는다 — 3D 소품에 단서 그림을 그리려고. 순서(requires)·풀었는지·잡혔는지와 무관하게 card(그림 없는 시작 교실 주번은 clue)만. 그 방이 아니면 아무 답도 없음
@@ -96,7 +98,7 @@ export type S2C =
 // memo(T4-0 ⑥): 할 일 메모 뼈대 = memoSkeleton(puzzles.json) — 학생 welcome 에 늘(단계 무관, 판 내내 같은 값, 정답·단서 없음). 교사는 없음.
 //   클라는 이것과 자기 조 TeamStatus 로 shared/memo.ts memoView 를 부른다(클라는 puzzles.json 을 싣지 않는다)
   // ts(T5-85): 보낸 서버 시각(ms). 대기 중에는 snap 이 없어 이것으로 시계를 맞춘다(교실 전체의 음악을 같은 박자로). 없으면 옛 서버
-  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; ts?: number; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[] }
+  | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; ts?: number; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; late?: true; clue?: string; memo?: MemoStep[]; flash?: false }
   | { t: 'roster'; players: PlayerInfo[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
   // 곧 시작(T5-85): 교사가 시작을 눌렀는데 아직 준비 중인 기기가 있어 잠깐 기다리는 중. left = 준비 중인 기기 수, until = 기다림이 끝나는 서버 시각(ms).

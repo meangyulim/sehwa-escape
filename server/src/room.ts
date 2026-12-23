@@ -63,6 +63,7 @@ export interface Player {
   wipeSince: number | null;                              // 잡혀서 저절로 지우기 시작한 서버 시각(T5-34, officeWipeMs 동안). 지울 게 없으면 null
   spare: { since: number; until: number } | null;        // 틴트 봐주기로 그 자리에서 닦는 중(T5-34): until 에 틴트를 끈다. 그동안 이동·조작 불가, 무적
   spares: number;                                        // 이번 판에 쓴 봐주기 수(STYLE.SPARE_MAX 까지)
+  flash: boolean;                                        // 손전등을 켜 두었는가(C flash, T5-89). 조가 손전등을 얻기 전에는 뜻이 없다
   load: number | null;                                   // 화면 준비 정도 0~100(C load, T5-85). null = 알린 적 없음(옛 클라·봇·다시 붙은 연결) — 시작 때 기다리지 않는다
   mirror: { style: number; at: number } | null;          // 거울에서 다시 하는 중: at(서버 시각)에 style 로 바뀐다(T4-7, STYLE.MIRROR_S)
 }
@@ -279,7 +280,7 @@ export class Room {
       chalk: null, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
       graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, tryAt: -Infinity, seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
-      wipeSince: null, spare: null, spares: 0, mirror: null, load: null,
+      wipeSince: null, spare: null, spares: 0, mirror: null, load: null, flash: true,
     };
     this.players.set(id, p);
     this.attach(p, sess, now, !lobby && !intro);
@@ -304,7 +305,7 @@ export class Room {
     // 밤(playing·paused)의 welcome 에는 자기 조 주번 clue(T3-21b) — 컷을 못 본 늦은 입장·새로고침 재접속·밤에 옮겨진 학생도 사물함 단서를 갖게
     const night = this.phase === 'playing' || this.phase === 'paused';
     const clue = night && p.team >= 1 ? startClue(PUZZLES, this.code, p.team) : '';
-    this.send(sess, { ...w, ...(late ? { late: true as const } : {}), ...(clue ? { clue } : {}), memo: MEMO });
+    this.send(sess, { ...w, ...(late ? { late: true as const } : {}), ...(clue ? { clue } : {}), ...(p.flash ? {} : { flash: false as const }), memo: MEMO });
     // 밤 welcome 바로 다음 본인에게 자기 조 진행(T4-0 ⑦ ③) — 메모·손전등이 처음부터 맞게
     if (night && p.team >= 1) this.send(sess, { t: 'teamStatus', status: this.statusOf(p.team) });
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
@@ -350,6 +351,7 @@ export class Room {
     if (m.t === 'team') return this.onTeam(p, m.team);
     if (m.t === 'load') return this.onLoad(p, m.pct, now);
     if (m.t === 'style') return this.onStyle(p, m.style, m.at, now);
+    if (m.t === 'flash') { p.flash = m.on; return; }
     if (this.phase !== 'playing') return;   // 대기·낮 컷·일시정지·끝: 위치·조작은 버린다(T3-20)
     // 잡힌 학생은 '일어나기'만(T4-0 ④). pose 는 조용히 버리고 나머지는 notAllowed
     if (m.t === 'puzzleOpen' && m.peek) return this.onPuzzlePeek(p, m.id);   // 조용한 물음: 어떤 상태에서도 오류를 보내지 않는다(T5-74)
@@ -990,7 +992,7 @@ export class Room {
       const k = next.get(p.team) ?? 0;
       next.set(p.team, k + 1);
       p.desk = k;
-      p.chalk = null; p.tryAt = -Infinity; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null; p.spare = null; p.spares = 0;
+      p.chalk = null; p.tryAt = -Infinity; p.eatingUntil = 0; p.graceUntil = 0; p.rescue = null; p.hideSpot = null; p.spare = null; p.spares = 0; p.flash = true;
       if (p.state === 'hidden') p.state = 'free';
       this.place(p, this.restSpot(p.team, k, p.id), 'spawn', now);
     }
@@ -1346,6 +1348,7 @@ export class Room {
     const c: ChaserPlayer = { id: p.id, floor: p.f, pos: { x: p.x, z: p.z }, lvl: p.lvl, state: p.state, run: p.run, crouch: p.crouch, immune: now < p.graceUntil };
     if (p.state === 'hidden' && p.hideSpot) { c.hide = p.hideSpot; c.hideAt = p.hideAt; }
     if (p.style & STYLE_MASK) c.style = p.style & STYLE_MASK;   // 멋 부린 학생은 더 멀리서 보인다(T4-7, 멋마다 STYLE.SIGHT)
+    if (!p.flash && p.team >= 1 && this.prog(p.team).items.includes('flashlight')) c.dark = true;   // 손전등을 껐다: 조금 더 가까이 와야 알아본다(T5-89)
     if (canSpare(p.style, p.spares)) c.spare = true;             // 틴트 봐주기가 남았다 → 잡으면 짧게 멈춤(T5-34)
     return c;
   }

@@ -89,6 +89,12 @@ describe('chaser — 시야', () => {
   const s0 = createChaser(F, { x: 42, z: 0 }, 1, Math.PI / 2);   // 2-4반 쪽(+Z)을 본다
   const inside = center('2-4');
 
+  it('손전등을 끈 학생은 1.5m 더 가까이 와야 알아본다(T5-89). 켜면 그대로', () => {
+    const s = createChaser(F, { x: 40, z: 0 }, 1, 0), at = (d: number, o = {}) => chaserSees(layout, s, P(1, 40 + d, 0, o));
+    expect(at(CHASER.SIGHT - 0.2)).toBe(true);
+    expect(at(CHASER.SIGHT - 0.2, { dark: true })).toBe(false);
+    expect(at(CHASER.SIGHT - CHASER.DARK_SIGHT - 0.2, { dark: true })).toBe(true);
+  });
   it('창(블라인드 없음, T5-54)으로 서 있는 사람은 보이고, 웅크리면 안 보인다', () => {
     expect(chaserSees(layout, s0, P(1, inside.x, inside.z))).toBe(true);
     expect(chaserSees(layout, s0, P(1, inside.x, inside.z, { crouch: true }))).toBe(false);

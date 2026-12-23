@@ -1642,6 +1642,24 @@ describe('first five minutes: code puzzle, team rewards, teamStatus, exit (T4-1a
     expect(n[0]).toMatchObject({ f: SRV.NIGHT_FLOOR, x: player(t.room, a.id).x });
   });
 
+  it('flashlight on/off is per student, counts only once the team has it, survives a reload, and a new night starts lit (T5-89)', () => {
+    const { t, a, b } = night(), dark = (id: number) => t.room.chaserPlayer(player(t.room, id), now).dark;
+    send(a.s, { t: 'flash', on: false });
+    expect(dark(a.id)).toBeUndefined();                       // 아직 손전등이 없다: 지금까지와 같다
+    now += SRV.PUZZLE_TRY_MS;
+    send(a.s, { t: 'puzzleTry', id: LOCKER.id, answer: answerOf(t.code, 1) });
+    expect(dark(a.id)).toBe(true);
+    expect(dark(b.id)).toBeUndefined();                       // 조원은 켜 둔 채
+    const r = connect();
+    send(r.s, { t: 'hello', name: 'a', role: 'student', token: a.w.token });
+    expect(r.c.last('welcome')!.flash).toBe(false);
+    send(r.s, { t: 'flash', on: true });
+    expect(dark(a.id)).toBeUndefined();
+    send(r.s, { t: 'flash', on: 1 } as never);                // 모양이 틀린 값은 버린다
+    expect(dark(a.id)).toBeUndefined();
+    expect(b.w.flash).toBeUndefined();
+  });
+
   it('late joiner 3 minutes into the night and token reconnect get the team status right after welcome', () => {
     const { t, a } = night();
     now += SRV.PUZZLE_TRY_MS;

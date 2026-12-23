@@ -35,6 +35,7 @@ export function parseC2S(raw: unknown): C2S | null {
     case 'team':
       return isInt(m.team) ? { t: 'team', team: m.team } : null;
     case 'load': return isInt(m.pct) && m.pct >= 0 && m.pct <= 100 ? { t: 'load', pct: m.pct } : null;   // 화면 준비(T5-85)
+    case 'flash': return typeof m.on === 'boolean' ? { t: 'flash', on: m.on } : null;   // 손전등 켜고 끄기(T5-89)
     case 'pose':
       if (!isFloor(m.f) || !isNum(m.x) || !isNum(m.z) || !isNum(m.yaw) || !isBit(m.run) || !isBit(m.crouch)) return null;
       return { t: 'pose', f: m.f, x: m.x, z: m.z, yaw: m.yaw, run: m.run, crouch: m.crouch };

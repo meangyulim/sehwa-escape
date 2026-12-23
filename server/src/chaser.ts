@@ -60,6 +60,7 @@ export interface ChaserPlayer {
   hide?: string;             // 숨은 은신처 id(state hidden 일 때, T3-69)
   hideAt?: number;           // 그 은신처에 들어간 시각(아무 시계, 클수록 늦게 들어옴) — 수색 열기에서 '가장 늦게 들어온 학생'
   style?: number;            // PlayerInfo.style(T4-7, GDD 4-2): 멋마다 이 학생에 대한 시야 거리 +STYLE.SIGHT(T5-34)
+  dark?: boolean;            // 손전등을 껐다(T5-89): 이 학생에 대한 시야 거리 −CHASER.DARK_SIGHT
   spare?: boolean;           // 틴트 봐주기가 남았다(T5-34): 잡으면 caught.spare, 멈춤은 STYLE.SPARE_PAUSE_S(평소 CATCH_PAUSE_S)
   lvl?: number;              // 그 층 바닥에서 잰 발 높이(서버 Room 이 따라감, T5-31). 계단실 위·아래 층참을 가른다. 없으면 자리로 짐작
 }
@@ -298,10 +299,10 @@ function seenPoint(layout: Layout, p: ChaserPlayer): PathPoint {
   return p.lvl !== undefined && inStairs(layout, p.floor, p.pos) ? { floor: p.floor, pos: { ...p.pos }, dy: p.lvl } : { floor: p.floor, pos: { ...p.pos } };
 }
 
-/** 원뿔 시야(FOV_DEG, SIGHT + 멋 보정) + 벽·닫힌 문 가림 + 창 엿보기. 숨은 사람은 보이지 않는다 — 숨는 걸 봤으면 와서 열고(T3-69 ①), 수색 중 한 곳을 연다(②) */
+/** 원뿔 시야(FOV_DEG, SIGHT + 멋·손전등 보정) + 벽·닫힌 문 가림 + 창 엿보기. 숨은 사람은 보이지 않는다 — 숨는 걸 봤으면 와서 열고(T3-69 ①), 수색 중 한 곳을 연다(②) */
 function sees(s: ChaserState, p: ChaserPlayer, v: View): boolean {
   if (p.state !== 'free' || !sameSpace(v.layout, me(s), p, SEE_DY)) return false;   // 계단실은 층 라벨 경계 양쪽·발 높이로(T5-31)
-  if (dist(s.pos, p.pos) > styleSight(s.tune.SIGHT, p.style ?? 0) || !inFov(s, p.pos)) return false;   // 멋 부린 학생은 더 멀리서 보인다(T4-7)
+  if (dist(s.pos, p.pos) > styleSight(s.tune.SIGHT, p.style ?? 0) - (p.dark ? CHASER.DARK_SIGHT : 0) || !inFov(s, p.pos)) return false;   // 멋 부린 학생은 더 멀리서(T4-7), 손전등을 끈 학생은 조금 더 가까이서(T5-89) 보인다
   if (furnitureBlocksSight(v.layout, v.fl.id, s.pos, p.pos)) return false;   // 키 큰 가구(T3-52) — 창 엿보기로도 못 본다
   if (!segmentsBlock(v.walls, s.pos, p.pos)) return true;
   // 창 엿보기: 웅크리면 창턱에 가려진다
