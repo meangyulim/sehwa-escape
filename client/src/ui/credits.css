@@ -1,0 +1,40 @@
+/* 크레딧 (T5-98): 에필로그·아침 뒤의 검은 화면. 밤 학교 그림이 아주 어둡게 깔리고 글과 사진이 천천히 올라간다. 글씨 = 손글씨 + 명조(다른 엔딩 화면과 같은 부품) */
+.fin.credits { display: block; background: #05080f; color: var(--chalk); touch-action: none; user-select: none }
+.cr-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 40% 65%; opacity: .17; filter: saturate(.8); pointer-events: none }
+.cr-roll { position: absolute; left: 0; right: 0; top: 0; will-change: transform; transform: translateY(100vh) }
+.cr-sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(46vw, 480px)) minmax(0, 1fr); align-items: center; column-gap: clamp(14px, 3vw, 48px); padding: 0 clamp(14px, 3vw, 48px); margin-bottom: clamp(64px, 17vh, 150px) }
+.cr-col { grid-column: 2; grid-row: 1; text-align: center }
+.cr-col :is(h2, h3, p, dl, dd, dt) { margin: 0 }
+.cr-col h2 { font: var(--hand-bold) clamp(36px, 5.4vw, 70px)/1.1 var(--hand); color: #fff; white-space: nowrap }
+.cr-col { min-width: 0; display: grid; justify-items: center }
+.cr-col h3 { margin-bottom: 14px; font: 700 clamp(15px, 1.7vw, 20px)/1.3 var(--serif); color: var(--amber); letter-spacing: .06em }
+.cr-col p { font: 400 clamp(19px, 2.2vw, 27px)/1.5 var(--hand) }
+.cr-col p.cr-big { font: var(--hand-bold) clamp(24px, 2.9vw, 36px)/1.4 var(--hand) }
+.cr-col p.cr-note { margin-top: 8px; font-size: clamp(15px, 1.6vw, 19px); color: var(--chalk-soft) }
+.cr-col dl { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 4px 20px; white-space: nowrap; font: 400 clamp(19px, 2.2vw, 27px)/1.45 var(--hand) }
+.cr-col dt { text-align: right; color: var(--chalk-soft) }
+.cr-col dd { text-align: left }
+.cr-team { margin-bottom: 14px }
+.cr-team b { font: var(--hand-bold) clamp(20px, 2.3vw, 28px)/1.3 var(--hand); color: var(--amber) }
+.cr-col .cr-names { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px }
+.cr-names .nickname { font: 500 clamp(17px, 1.9vw, 23px)/1.5 var(--sys) }
+.cr-pic { grid-row: 1; margin: 0; width: 100%; max-width: 330px; box-sizing: border-box; padding: 7px 7px 22px; background: #efeadd; box-shadow: 0 6px 22px rgba(0, 0, 0, .5) }
+.cr-pic.l { grid-column: 1; justify-self: end; transform: rotate(-2.4deg) }
+.cr-pic.r { grid-column: 3; justify-self: start; transform: rotate(2deg) }
+.cr-pic img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5 }
+.cr-last { margin-bottom: 0 }
+.cr-last h2 { margin-top: 26px }
+.cr-col p.cr-bow { font: 700 clamp(20px, 2.5vw, 31px)/1.6 var(--serif) }
+.cr-home { margin-top: 26px; padding: 10px 26px; border: 1.5px solid var(--chalk-soft); border-radius: 6px; background: transparent; color: var(--chalk); font: 700 18px/1.3 var(--sans); cursor: pointer; opacity: 0; transition: opacity 1s; pointer-events: none }
+.credits:is(.done, .still) .cr-home { opacity: 1; pointer-events: auto }
+.cr-tip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); margin: 0; font: 400 14px/1.3 var(--sans); color: var(--chalk-soft); opacity: 0; animation: cr-tip 7s 2s ease both; pointer-events: none }
+.credits.done .cr-tip, .credits.still .cr-tip { display: none }
+@keyframes cr-tip { 15%, 75% { opacity: .75 } to { opacity: 0 } }
+.credits.still { overflow-y: auto; touch-action: pan-y }
+.credits.still .cr-roll { position: relative; transform: none; padding: 12vh 0 }
+/* 세로 화면: 사진이 글 위로 */
+@media (max-aspect-ratio: 1/1) {
+  .cr-sec { grid-template-columns: minmax(0, 1fr) }
+  .cr-col { grid-column: 1; grid-row: 2 }
+  .cr-pic:is(.l, .r) { grid-column: 1; grid-row: 1; justify-self: center; width: min(66vw, 300px); margin-bottom: 26px }
+}

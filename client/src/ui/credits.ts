@@ -1,0 +1,83 @@
+// The credits (T5-98): what used to be a black screen after the morning cut (STORY B7) is a slow roll over the night school.
+// Names on it are the ones already on this device (the roster of the round); the rest is data/lines.json `credits`.
+// A finger or the mouse button held down makes it faster. It stops on the last card and stays there.
+import type { PlayerInfo, TeamStatus } from '@sehwa/shared/protocol';
+import lines from '../../../data/lines.json';
+import './credits.css';
+
+const C = lines.credits;
+const ROLL_S = 46;                    // the ending tune has about 58 s left when the roll starts (scenes.ts endingMusic)
+const MIN_PX_S = 34, MAX_PX_S = 130;  // a short list does not crawl, a long one can still be read
+const FAST = 4;
+const img = (n: string) => `${import.meta.env.BASE_URL}img/${n}.webp`;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+export interface CreditTeam { team: number; names: string[] }
+/** teams in the order they got out (the rest by number), names as on the roster; empty teams are left out */
+export function creditTeams(teams: readonly TeamStatus[], players: readonly PlayerInfo[]): CreditTeam[] {
+  const rank = (t: number) => teams.find((q) => q.team === t)?.escapedRank ?? Infinity;
+  return [...new Set(players.map((p) => p.team))].filter((t) => t > 0).sort((a, b) => (rank(a) === rank(b) ? a - b : rank(a) - rank(b)))
+    .map((team) => ({ team, names: players.filter((p) => p.team === team).map((p) => p.name) }));
+}
+/** px per second so that the whole way takes about ROLL_S */
+export const rollSpeed = (px: number): number => Math.min(MAX_PX_S, Math.max(MIN_PX_S, px / ROLL_S));
+
+/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only) */
+export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void): void {
+  layer.classList.add('credits'); layer.setAttribute('aria-live', 'off');
+  const back = el('img', 'cr-back'); back.src = img('title'); back.alt = ''; back.draggable = false;
+  const roll = el('div', 'cr-roll');
+  let pics = 0;
+  const section = (cls: string, head: string | null, body: (Node | string)[], pic = true) => {
+    const s = el('section', `cr-sec ${cls}`), col = el('div', 'cr-col');
+    if (head) col.append(el('h3', undefined, head));
+    for (const b of body) col.append(typeof b === 'string' ? el('p', undefined, b) : b);
+    s.append(col);
+    if (pic && pics < 6) {
+      const f = el('figure', `cr-pic ${pics % 2 ? 'r' : 'l'}`), i = el('img');
+      i.src = img(`credits-${++pics}`); i.alt = ''; i.draggable = false;
+      f.append(i); s.append(f);
+    }
+    roll.append(s);
+  };
+  const rows = (list: readonly (readonly string[])[]) => {
+    const d = el('dl');
+    for (const [a, b] of list) d.append(el('dt', undefined, a), el('dd', undefined, b));
+    return d;
+  };
+  section('cr-title', null, [el('h2', undefined, C.title), el('p', undefined, C.sub)], false);
+  section('', C.castHead, [rows(C.cast)]);
+  if (teams.length) section('cr-teams', C.teamsHead, teams.map((t) => {
+    const d = el('div', 'cr-team'), n = el('p', 'cr-names');
+    d.append(el('b', undefined, C.team.replace('{n}', String(t.team))));
+    for (const name of t.names) n.append(el('span', 'nickname', name));
+    d.append(n);
+    return d;
+  }));
+  section('', C.madeHead, [rows(C.made)]);
+  section('', C.musicHead, [el('p', 'cr-big', C.musicBy), ...C.albums, el('p', 'cr-note', C.musicNote)]);
+  section('', C.soundHead, [...C.sounds, el('p', 'cr-note', C.soundNote)]);
+  section('', C.toolsHead, [rows(C.tools)]);
+  section('cr-thanks', null, [...C.thanks]);
+  const last = el('section', 'cr-sec cr-last'), card = el('div', 'cr-col');
+  card.append(...C.last.map((t, i) => el('p', i ? 'cr-bow' : undefined, t)), el('h2', undefined, C.title));
+  if (home) { const b = el('button', 'cr-home', C.home); b.type = 'button'; b.addEventListener('click', home); card.append(b); }
+  last.append(card); roll.append(last);
+  const tip = el('p', 'cr-tip', C.faster);
+  layer.replaceChildren(back, roll, tip);
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); return; }
+  const h = layer.clientHeight, end = last.offsetTop + last.offsetHeight / 2 - h / 2, way = h + end;
+  const run = roll.animate([{ transform: `translateY(${h}px)` }, { transform: `translateY(${-end}px)` }], { duration: (way / rollSpeed(way)) * 1000, fill: 'forwards' });
+  const fast = (on: boolean) => () => { if (run.playState === 'running') run.playbackRate = on ? FAST : 1; };
+  layer.addEventListener('pointerdown', fast(true), { signal });
+  for (const e of ['pointerup', 'pointercancel', 'pointerleave'] as const) layer.addEventListener(e, fast(false), { signal });
+  signal.addEventListener('abort', () => run.cancel(), { once: true });
+  run.finished.then(() => layer.classList.add('done'), () => { /* cancelled */ });
+}

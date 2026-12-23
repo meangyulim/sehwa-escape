@@ -3,13 +3,14 @@
 //      The ending lines depend on how many notes the team found (lines.ending low / mid / full).
 //   B6 the end of the round: one sheet of the chaser's checklist with everyone's name, the escape order in the margin,
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
-//   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts).
+//   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts) and the credits (credits.ts).
 // Nothing here judges anything: the server says who escaped (teamStatus.escapedRank) and when it is over (S end).
 import { STYLE_SCORED, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { endingMusic } from '../audio/scenes';
 import { checkMark, penSound } from './check';
+import { creditTeams, rollCredits, type CreditTeam } from './credits';
 import { SHEET, epilogueAfterMs } from './sheetTime';
 import { ui, label, type RoundNet } from './session';
 import './finale.css';
@@ -47,6 +48,8 @@ export interface FinaleOpts {
   morning(buns: boolean, done: () => void): void;
   /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
   afterDoor?(): void;
+  /** button on the last card of the credits (solo: back to the first screen) */
+  home?(): void;
   signal: AbortSignal;
 }
 
@@ -56,6 +59,7 @@ export function createFinale(o: FinaleOpts) {
   let teams: TeamStatus[] = [];
   let layer: HTMLElement | null = null;
   let escapedShown = false, resultsShown = false, doorUntil = 0;
+  let cast: CreditTeam[] = [];    // names for the credits, taken when the sheet opens
   let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
   const clock = () => net.live?.serverTime() ?? Date.now();
   const timers = new Set<number>();
@@ -156,6 +160,7 @@ export function createFinale(o: FinaleOpts) {
     const got = me?.escapedRank != null;
     const players = ps ?? o.players();
     markCaught(players);
+    cast = creditTeams(final, players);
     const order = [...new Set([...final.map(t => t.team), ...players.map(p => p.team)])]
       .sort((a, b) => {
         const ra = final.find(t => t.team === a)?.escapedRank ?? Infinity, rb = final.find(t => t.team === b)?.escapedRank ?? Infinity;
@@ -222,9 +227,12 @@ export function createFinale(o: FinaleOpts) {
     later(9800, () => {
       l.remove(); layer = null;
       const buns = notesOf(mine()) >= MORNING_MIN_NOTES;
-      o.morning(buns, () => later(300, () => { const f = open(); f.classList.add('epilogue'); }));
+      o.morning(buns, () => later(300, credits));
     });
   }
+
+  /** T5-98: the roll over what used to stay black */
+  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o)); }
 
   return {
     /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */
@@ -232,7 +240,7 @@ export function createFinale(o: FinaleOpts) {
     /** this tab came back after my team got out: no B5 */
     skipDoor() { escapedShown = true; },
     /** ?debug=1 / captures: show the screens with fake data */
-    debug: { door, sheet, epilogue, setTeams(t: TeamStatus[]) { teams = t; }, caught },
+    debug: { door, sheet, epilogue, credits, setTeams(t: TeamStatus[]) { teams = t; }, caught },
   };
 }
 
