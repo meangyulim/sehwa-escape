@@ -170,3 +170,15 @@ button.team-tag.open-place:active { background:rgba(255,200,120,.2) }
 .lobbyboard .board.many .team-tag { padding:10px 10px 12px 18px } .lobbyboard .board.many .tt-head b { font-size:23px } .lobbyboard .board.many .tt-head b.long { font-size:18px }
 @media (max-width:1100px) { .lobbyboard .board.many { grid-template-columns:repeat(3,minmax(0,1fr)) } }
 @media (max-height:460px) { .board.many { gap:6px } .wait2d .board.many .team-tag { min-height:58px; padding:5px 8px 6px 14px } .wait2d .board.many .tt-head b, .wait2d .board.many .tt-head b.long { font-size:17px } .board.many .tt-head em { font-size:11.5px } .board.many .tt-tap { display:none } }
+/* phones: names run on like writing, no empty seats, the hint sits beside the classroom - a full class and the paper below fit without scrolling */
+@media (max-height:460px) {
+  .wait2d .board { gap:8px }
+  .wait2d .seat { display:none }
+  .wait2d .tt-names, .wait2d .board.many .tt-names { display:flex; flex-wrap:wrap; align-content:flex-start; gap:0 9px; font-size:13px }
+  .wait2d .tt-names>*, .wait2d .board.many .tt-names>* { height:auto; padding:0; border:0; line-height:1.45 }
+  .tt-names small { margin-left:.3em; font-size:11px }
+  .wait2d .tt-tap { position:absolute; right:12px; top:34px; margin:0 }
+  .wait2d .tt-stamp { top:26px; bottom:auto; right:10px; padding:1px 6px; font-size:12px }
+  .wait2d .board.many .tt-head i { font-size:12px } .wait2d .board.many .full .tt-head i { padding:0 4px; border-width:1.5px }
+}
+@media (max-height:380px) { .wait2d .board { gap:5px } .wait2d .team-tag { padding:4px 10px 5px 16px } .wait2d .tt-tap { top:30px } }
