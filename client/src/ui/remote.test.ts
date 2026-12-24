@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { STYLE } from '@sehwa/shared/constants';
 import { POSTURE_CODE, wipeCode } from '@sehwa/shared/protocol';
-import { bodyYaw, looksOf, sparkleLevel, wipeView } from './remote';
+import { bodyYaw, looksOf, sparkleLevel, studentY, wipeView } from './remote';
 
 describe('remote student looks (T3-58)', () => {
   it('is stable per id and in range', () => {
@@ -20,6 +20,16 @@ describe('remote student looks (T3-58)', () => {
       expect(styles.size, `teams=${teams} team=${t + 1}`).toBeGreaterThanOrEqual(2);
     }
   });
+});
+
+describe('where another student stands (T5-106)', () => {
+  const hall = (_x: number, _z: number, near?: number) => (near === undefined ? 12.6 : near);
+  it('is the ground under them, not the height of the floor', () => {
+    expect(studentY(hall, 16, -13, 10.8, null)).toBe(12.6);        // just walked in: the auditorium floor
+    expect(studentY(hall, 16, -13, 10.8, 12.6)).toBe(12.6);        // already there
+    expect(studentY(undefined, 16, -13, 10.8, 12.6)).toBe(10.8);
+  });
+  it('a height left over from another storey is not trusted', () => { expect(studentY(hall, 16, -13, 10.8, 3.6)).toBe(12.6); });
 });
 
 describe('remote wipe view (T5-5a)', () => {

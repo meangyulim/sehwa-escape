@@ -21,7 +21,7 @@ function infoOf(f: FloorId, s: Rect): StairInfo {
 }
 
 /** a → b 로 걸으며 층을 바꾼다. 반환: 도착 층, 층 바닥 기준 발 높이 */
-function walk(f: FloorId, rel: number, a: { x: number; z: number }, b: { x: number; z: number }): { f: FloorId; rel: number } {
+function walk(f: FloorId, rel: number, a: { x: number; z: number }, b: { x: number; z: number }, arrive?: (f: FloorId, s: Rect, x: number, z: number, rel: number) => void): { f: FloorId; rel: number } {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05));
   for (let i = 1; i <= n; i++) {
     const x = a.x + ((b.x - a.x) * i) / n, z = a.z + ((b.z - a.z) * i) / n;
@@ -32,6 +32,7 @@ function walk(f: FloorId, rel: number, a: { x: number; z: number }, b: { x: numb
     const link = stairLinkRel(info, x, z, rel);
     if (link === 'up') { f = neighbour(f, 1)!.id; rel -= WORLD.FLOOR_H; }
     else if (link === 'down') { f = neighbour(f, -1)!.id; rel += WORLD.FLOOR_H; }
+    if (link) arrive?.(f, s, x, z, rel);
   }
   return { f, rel };
 }
@@ -43,7 +44,9 @@ describe('stair nav nodes match the world stairLink (T3-1c)', () => {
   });
 
   it('walking every stair path up and down changes floor exactly where the nav path does', () => {
-    let checked = 0;
+    let checked = 0, seen = 0;
+    // 그 층에 있던 조원에게는 방금 나타난 학생이다: 앞선 발 높이를 몰라도 같은 높이에 그려야 한다(T5-106)
+    const arrive = (f: FloorId, s: Rect, x: number, z: number, rel: number) => { seen++; expect(stairGroundRel(infoOf(f, s), x, z), `first seen on ${f} @${x.toFixed(1)},${z.toFixed(1)}`).toBeCloseTo(rel, 1); };
     for (let i = 0; i + 1 < byIndex.length; i++) {
       const lo = byIndex[i]!, hi = byIndex[i + 1]!;
       for (const s of lo.stairs) {
@@ -57,7 +60,7 @@ describe('stair nav nodes match the world stairLink (T3-1c)', () => {
           expect(p.length).toBeLessThanOrEqual(7);   // 시작 · S → U → L → D → S ·끝 (계단 밖으로 돌아가지 않음)
           let cur = { f: from.floor as FloorId, rel: 0 };
           for (let k = 1; k < p.length; k++) {
-            cur = walk(cur.f, cur.rel, p[k - 1]!.pos, p[k]!.pos);
+            cur = walk(cur.f, cur.rel, p[k - 1]!.pos, p[k]!.pos, arrive);
             expect(cur.f, `${from.floor}->${to.floor} @${a.pos.x} point ${k}`).toBe(p[k]!.floor);
           }
           expect(Math.abs(cur.rel)).toBeLessThan(1e-6);   // 도착 층 바닥에 선다
@@ -66,6 +69,7 @@ describe('stair nav nodes match the world stairLink (T3-1c)', () => {
       }
     }
     expect(checked).toBeGreaterThan(20);
+    expect(seen).toBe(checked);
   });
 
   it('top-floor stair (no up flight) never raises or drops the player on the closed west side (T3-51)', () => {

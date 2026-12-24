@@ -71,7 +71,11 @@ export function stairGroundRel(s: StairInfo, x: number, z: number, rel = NaN): n
   // 층참 구역
   // 맨 위층(올라가는 계단 없음): 서쪽 반쪽 입구는 벽으로 막혀 있지만, 혹시 층 바닥 높이로 들어와도 구덩이로 떨어지지 않게 한다(T3-51)
   if (!s.hasUp && s.hasDown && west && rel > -0.5 * dy) return 0;
-  if (s.hasUp && s.hasDown) return Number.isNaN(rel) || Math.abs(rel - dy) <= Math.abs(rel + dy) ? dy : -dy;
+  if (s.hasUp && s.hasDown) {
+    // 발 높이를 모를 때(방금 이 층에 나타난 다른 학생, T5-106): 이 층 몫의 층참이 하나면 그것, 둘 다(2층)면 어느 쪽 계단에서 올라섰는가로 안다
+    if (Number.isNaN(rel)) return s.upSelf !== !!s.downSelf ? (s.upSelf ? dy : -dy) : west ? -dy : dy;
+    return Math.abs(rel - dy) <= Math.abs(rel + dy) ? dy : -dy;
+  }
   return s.hasUp ? dy : s.hasDown ? -dy : 0;
 }
 

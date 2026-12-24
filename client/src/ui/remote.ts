@@ -17,7 +17,7 @@ export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null; c
 export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId;
   /** 화면 1px 이 1m 거리에서 차지하는 월드 크기(2·tan(fov/2)/화면 높이) — 귀걸이 반짝임 최소 크기(STYLE.SPARKLE.MIN_PX)용. 없으면 반짝임 없음 */
   pxWorld?: number;
-  spectator?: { student?: number; groundAt: (x: number, z: number, nearY: number) => number } }
+  spectator?: { student?: number; groundAt: (x: number, z: number, nearY?: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
 interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null; spark: THREE.Sprite | null }
@@ -46,6 +46,14 @@ export function looksOf(id: number): { hair: 0 | 1 | 2; hoodie: number } {
 /** PoseTuple yaw (forward = (-sin yaw, -cos yaw), camera convention) → model rotation.y. The model faces +Z, so turn it half a
  *  circle. T5-49: this used to be applied only in the spectator view, so in play every other student walked backwards (moonwalk). */
 export const bodyYaw = (yaw: number): number => yaw + Math.PI;
+
+/** Where another student stands (T5-106): the ground under them, not the floor's own height. The auditorium and both cafeterias are 1.8 m above it, so a
+ *  teammate in there was drawn under the floor, and on the stairs they floated. prevY = their height a frame ago (which of two landings they are on);
+ *  null = just appeared, or jumped: the stairs know from where one comes in (world/stairs.ts) */
+export function studentY(groundAt: ((x: number, z: number, nearY?: number) => number) | undefined, x: number, z: number, floorY: number, prevY: number | null): number {
+  if (!groundAt) return floorY;
+  return groundAt(x, z, prevY !== null && Math.abs(prevY - floorY) <= 2 ? prevY : undefined);
+}
 
 /** 남이 보는 물티슈(T5-5a): k = 그릴 닦은 정도, hold = 손이 입가에 있음 */
 export interface WipeView { k: number; hold: boolean }
@@ -98,7 +106,7 @@ export class RemoteView {
   private clock = 0;
 
   constructor(private readonly art: Art, private readonly scene: THREE.Scene, private readonly audio: GameAudio, private readonly floorY: (f: FloorId) => number,
-    groundAt?: (x: number, z: number, nearY?: number) => number) {
+    private readonly groundAt?: (x: number, z: number, nearY?: number) => number) {
     this.chaser = new ChaserView(art, scene, audio, floorY, groundAt);
   }
 
@@ -215,7 +223,8 @@ export class RemoteView {
     }
     const cur = snap && snap.f === v.floor ? snap : null;
     this.last = cur;
-    for (const r of this.others.values()) r.seen = false;
+    const was = new Set<number>();
+    for (const [id, r] of this.others) { if (r.seen) was.add(id); r.seen = false; }
     this.clock += dt;
     const me = v.spectator ? undefined : players.find(p => p.id === v.self);
     let miss: PlayerInfo | null = null, missDist = Infinity;
@@ -240,8 +249,7 @@ export class RemoteView {
         const speed = dt > 0 && step < JUMP_M ? step / dt : 0;
         r.x = x; r.z = z;
         const { ch } = r;
-        const nearY = step < JUMP_M && Math.abs(ch.root.position.y-v.floorY) <= 2 ? ch.root.position.y : v.floorY;
-        ch.root.position.set(x, v.spectator?.groundAt(x,z,nearY) ?? v.floorY, z);
+        ch.root.position.set(x, studentY(v.spectator?.groundAt ?? this.groundAt, x, z, v.floorY, was.has(id) && step < JUMP_M ? ch.root.position.y : null), z);
         ch.root.rotation.y = bodyYaw(yaw);
         let seat: typeof seats[number] | undefined;
         if (state === STATE_CODE.caught && holdRoom && v.floor === holdRoom.floor) {
