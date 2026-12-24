@@ -31,6 +31,7 @@ button.minimap {
   filter: brightness(.85);
   transform-origin: top right;
 }
+button.minimap > * { pointer-events: none }
 .night .minimap, body > .minimap, body > .paper.floor-sign { filter: brightness(.78) }
 .minimap:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
 .minimap::after {

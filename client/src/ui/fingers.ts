@@ -10,8 +10,10 @@ interface Finger { side: Side; /** 닿은 자리 = 조이스틱의 가운데 */ 
 export const FINGER = {
   /** 다른 손가락이 조이스틱을 넘겨받으려면 이만큼(px) 밀어야 한다 */
   TAKE: 12,
-  /** 잡고 있던 손가락이 이만큼(ms) 가만히 있었으면 넘겨준다 */
+  /** 잡지 않은 손가락이 이만큼(ms) 가만히 있었으면 있던 자리부터 다시 잰다 */
   REST_MS: 400,
+  /** 내가 아는 자리와 터치 목록의 자리가 이만큼(px) 안이면 같은 손가락이다 */
+  NEAR: 120,
   /** 이만큼(px) 떨어진 손가락은 다른 손이다 */
   APART: 120,
 } as const;
@@ -42,28 +44,29 @@ export class Fingers {
       if (f.slop) { if (Math.hypot(x - f.cx, y - f.cy) < f.slop) return null; f.slop = 0; f.x = x; f.y = y; f.at = now; return null; }
       const d = { dx: x - f.x, dy: y - f.y }; f.x = x; f.y = y; f.at = now; return d;
     }
+    if (id !== this.holder && now - f.at > FINGER.REST_MS) { f.cx = f.x; f.cy = f.y; }      // 가만히 있던 손가락은 있던 자리부터 다시 잰다: 조금씩 밀린 손바닥이 엄지에게서 넘겨받지 않게
     if (x !== f.x || y !== f.y) f.at = now;
     f.x = x; f.y = y;
     const w = this.walker();
-    if (id !== this.holder && Math.hypot(x - f.cx, y - f.cy) >= FINGER.TAKE && (!w || !this.pushing(w) || now - w.at > FINGER.REST_MS)) this.holder = id;
+    if (id !== this.holder && Math.hypot(x - f.cx, y - f.cy) >= FINGER.TAKE && (!w || !this.pushing(w))) this.holder = id;      // 밀고 있는 엄지에게서는 빼앗지 않는다: 앞으로 걷는 엄지는 몇 초씩 가만히 있다
     return null;
   }
   up(id: number): void {
     this.all.delete(id);
-    if (this.holder === id) this.holder = this.next();
+    if (this.holder !== id) return;
+    this.holder = null;      // 남은 손가락이 저절로 이어받지 않는다: 그 자리에서 새로 밀어야 걷는다(엄지를 떼었는데 손바닥 때문에 계속 걷지 않게)
+    for (const f of this.all.values()) if (f.side === 'walk') { f.cx = f.x; f.cy = f.y; }
   }
   clear(): void { this.all.clear(); this.holder = null; }
-  /** 지금 화면에 정말 닿아 있는 자리들(터치 이벤트의 목록)보다 많이 알고 있으면 떠난 신호를 놓친 것이다: 어느 자리와도 가장 먼 것부터 버린다 */
+  /** 지금 화면에 정말 닿아 있는 자리들(터치 이벤트의 목록)과 가까운 것부터 하나씩 짝짓고, 짝이 없는 손가락은 버린다: 떠난 신호를 놓친 것이다. 같은 자리면 나중에 댄 손가락이 진짜다 */
   sync(points: readonly { x: number; y: number }[]): void {
     if (!points.length) return this.clear();
-    while (this.all.size > points.length) {
-      let far = -1, d = -1;
-      for (const [id, f] of this.all) { const near = Math.min(...points.map(p => Math.hypot(p.x - f.x, p.y - f.y))); if (near > d) { d = near; far = id; } }
-      this.up(far);
-    }
+    const pairs: { d: number; id: number; i: number; n: number }[] = []; let n = 0;
+    for (const [id, f] of this.all) { n++; points.forEach((p, i) => { const d = Math.hypot(p.x - f.x, p.y - f.y); if (d <= FINGER.NEAR) pairs.push({ d: d < 2 ? 0 : d, id, i, n }); }); }
+    const kept = new Set<number>(), used = new Set<number>();
+    for (const q of pairs.sort((a, b) => a.d - b.d || b.n - a.n)) if (!kept.has(q.id) && !used.has(q.i)) { kept.add(q.id); used.add(q.i); }
+    for (const id of [...this.all.keys()]) if (!kept.has(id)) this.up(id);
   }
   /** 조이스틱: 가운데와 민 만큼(px). 잡은 손가락이 없으면 null */
   get stick(): { cx: number; cy: number; dx: number; dy: number } | null { const w = this.walker(); return w && { cx: w.cx, cy: w.cy, dx: w.x - w.cx, dy: w.y - w.cy }; }
-  /** 잡고 있던 손가락이 떠났다: 남은 걷기 손가락 중 밀고 있는 것 */
-  private next(): number | null { for (const [id, f] of this.all) if (f.side === 'walk' && this.pushing(f)) return id; return null; }
 }

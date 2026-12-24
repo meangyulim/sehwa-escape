@@ -159,15 +159,19 @@ export class TouchControls {
       e.preventDefault(); e.stopPropagation();
       const { pointerId: id, clientX: x, clientY: y } = e, off = new AbortController(), opt = { capture: true, passive: true, signal: off.signal } as const;
       this.fingers.down(id, 'look', x, y, e.timeStamp, innerWidth, SLOP);
-      let done = false;
-      const fire = (): void => { if (!done) { done = true; fn(); } }, timer = window.setTimeout(fire, KEY_MS);
+      let on = false, slid = false;
+      const flip = (): void => { on = !on; fn(); }, timer = window.setTimeout(flip, KEY_MS), far = (m: PointerEvent): number => Math.hypot(m.clientX - x, m.clientY - y);
       off.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
       addEventListener('pointermove', (m) => {
-        if (m.pointerId !== id || Math.hypot(m.clientX - x, m.clientY - y) < SLOP) return;
-        if (done && toggle) fn();
-        done = true; off.abort();
+        if (m.pointerId !== id || slid || far(m) < SLOP) return;
+        slid = true; clearTimeout(timer);
+        if (on && toggle && m.timeStamp - e.timeStamp < UNDO_MS) flip();      // 한참 누르고 있다가 미는 것은 켠 채로 둘러보는 것이다
       }, opt);
-      addEventListener('pointerup', (u) => { if (u.pointerId === id) { fire(); off.abort(); } }, opt);
+      addEventListener('pointerup', (u) => {
+        if (u.pointerId !== id) return;
+        if (!on && (!slid || (u.timeStamp - e.timeStamp < FLICK_MS && far(u) < FLICK_PX))) flip();
+        off.abort();
+      }, opt);
       addEventListener('pointercancel', (u) => { if (u.pointerId === id) off.abort(); }, opt);
       this.off.signal.addEventListener('abort', () => off.abort(), { once: true });
     });
@@ -178,6 +182,10 @@ export class TouchControls {
 const SLOP = 18;
 /** 단추를 이만큼(ms) 누르고 있으면 뗄 때까지 기다리지 않는다 */
 const KEY_MS = 150;
+/** 누른 지 이만큼(ms) 안에 밀기 시작했으면 둘러보려고 엄지를 얹은 것이다: 켜고 끄는 단추를 도로 돌려놓는다. 더 오래 누르고 있었으면 일부러 켠 것 */
+const UNDO_MS = 700;
+/** 이보다 짧게(ms) 이만큼(px)도 안 밀고 뗐으면 톡 누르다 미끄러진 것이다 */
+const FLICK_MS = 200, FLICK_PX = 40;
 
 function div(cls: string): HTMLDivElement { const d = document.createElement('div'); d.className = cls; return d; }
 function btn(cls: string): HTMLButtonElement { const b = document.createElement('button'); b.className = `tc-btn ${cls}`; b.type = 'button'; return b; }

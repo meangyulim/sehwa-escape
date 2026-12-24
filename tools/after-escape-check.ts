@@ -291,7 +291,9 @@ try {
   // ④ the round ends: all three tabs go to B6 together
   admin('end');
   check(await until('end on all', async () => tabs.every(t => t.ended), 8000), '④ server sent end to all three tabs');
-  await sleep(3500);
+  // a team that got out a moment ago finishes its own door scene first (talk, names; T5-106), then the same checklist
+  const onSheet = async () => (await Promise.all(tabs.map(t => t.page.evaluate(`!!document.querySelector('.fin.sheet:not(.door)')`)))).every(Boolean), t1 = Date.now();
+  await until('checklist on all', onSheet, 40000); log(`checklist on all three after ${((Date.now() - t1) / 1000).toFixed(1)} s`); await sleep(1200);
   const fin = await Promise.all(tabs.map(t => t.page.evaluate(`(document.querySelector('.fin')?.className ?? '') + '|after:' + (document.querySelector('.after.on') ? 'on' : 'off')`) as Promise<string>));
   check(fin.every(f => f.includes('sheet') && f.includes('after:off')), `④ B6 checklist on all three tabs, follow screen gone: ${fin.join(' ; ')}`);
   for (const t of tabs) await t.page.screenshot({ path: join(out, `${t.name}-B6.png`) });

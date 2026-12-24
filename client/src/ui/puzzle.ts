@@ -2,7 +2,7 @@
 // 판정은 전부 서버 몫이다: 여기서는 서버가 준 `puzzle`(문제·단서·보기)을 종이에 그리고, 학생이 고른 답을 `puzzleTry`로 보낼 뿐이다.
 // 어느 방에서 열 수 있는지는 welcome.memo(MemoStep: kind·room·clueRoom·syncRooms·requires — 정답 없음)에서 안다.
 // 종이는 paperSheet.ts 규칙(게임이 멈추지 않음, 조이스틱·밖을 누르면 0.2초 안에 내려감). 적던 답은 퍼즐마다 남는다.
-import { onPress } from './press';
+import { onPress, onPushAway } from './press';
 import { memoView, stepRooms, type MemoStep } from '@sehwa/shared/memo';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import { RULES } from '@sehwa/shared/constants';
@@ -139,16 +139,19 @@ export function createPuzzle(o: PuzzleOpts) {
     keep: () => [pins],
   });
   // 손에 든 단서(T5-106): 문제를 푸는 동안 종이 왼쪽에 붙어 있다. 번갈아 펴 보지 않는다
-  const pins = h('div', 'pz-pins'); root.append(pins);
+  const pins = h('div', 'pz-pins'); root.append(pins); let pinned = 0;
+  onPushAway(sheet.el, sheet);
   function pin(list: readonly HeldClue[]) {
     sheet.el.classList.toggle('pinned', list.length > 0); pins.classList.toggle('two', list.length > 1); pins.classList.toggle('on', list.length > 0);
-    pins.replaceChildren(...list.map(c => { const f = h('figure', 'pz-pinned'); f.append(clueCanvas(c.kind, c.card, c.alt)); onPress(f, () => f.classList.toggle('big')); return f; }));      // 누르면 크게(작은 폰에서는 색 이름이 5px 였다), 다시 누르면 제자리
+    pinned = list.length;
+    if (pinned) pins.replaceChildren(...list.map(c => { const f = h('figure', 'pz-pinned'); f.append(clueCanvas(c.kind, c.card, c.alt)); onPushAway(f, sheet, () => f.classList.toggle('big')); return f; }));      // 누르면 크게(작은 폰에서는 색 이름이 5px 였다), 다시 누르면 제자리
   }
   let opened: Book | null = null;      // 펴 있는 노트
   const noteSheet: PaperSheet = createPaperSheet(root, {
     className: 'note-sheet', label: '', signal: o.signal, keep: () => o.keep?.() ?? [],
     onChange: open => { if (open) { o.audio.sample('paper', undefined, { db: -8 }); o.onOpen?.(); } else opened = null; },
   });
+  onPushAway(noteSheet.el, noteSheet);
 
   /** 문제를 푸는 자리에서 편 종이인가(단서 소품 앞·아직 잠긴 물건이 아니다) */
   const atDevice = () => !!cur && !cur.locked && (!!cur.force || (!!cur.atPuzzle && stepRooms(cur.step, o.team()).puzzle.includes(o.roomId())));
@@ -156,7 +159,7 @@ export function createPuzzle(o: PuzzleOpts) {
   function repin() {
     if (!cur || special || opening || !sheet.isOpen || !atDevice()) return;
     const list = cluesFor(cur.step);
-    if (list.length > pins.childElementCount) { pin(list); o.audio.sample('paper', undefined, { db: -4 }); }
+    if (list.length > pinned) { pin(list); o.audio.sample('paper', undefined, { db: -4 }); }
   }
 
   // ---------- 어디서 열 수 있나 ----------

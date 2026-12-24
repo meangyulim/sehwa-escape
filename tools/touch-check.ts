@@ -1,6 +1,6 @@
 // T5-111 두 손 조작: 어떤 상황에서도 왼손은 걷고 오른손은 둘러본다(12/24 선생님: "왼쪽 오른쪽 동시 조작시 한쪽이 먹통", "지도나 작동키를 누르고 나면 또 먹통이돼").
-// 크롬에서 진짜 터치 두셋(CDP)으로 걸은 거리와 돈 각도를 재고, 아이폰 엔진(WebKit)에서는 종이를 톡 누른 뒤 조이스틱이 풀려 있는지 본다(그 엔진은 뗀 신호를 조이스틱이 아니라 종이로 보낸다).
-//   npx tsx tools/touch-check.ts [--base http://localhost:5173/]      공용 5173 을 쓴다(켜거나 끄지 않음)
+// 종이를 펴 둔 채(노트·문제·붙은 단서) 밀 때, 단추를 누른 채 밀 때, 일시정지도 본다. 크롬에서 진짜 터치 두셋(CDP)으로 걸은 거리와 돈 각도를 재고, 아이폰 엔진(WebKit)에서는 종이를 톡 누른 뒤 조이스틱이 풀려 있는지 본다(그 엔진은 뗀 신호를 조이스틱이 아니라 종이로 보낸다).
+//   npx tsx tools/touch-check.ts [--base http://localhost:5173/] [--size 844x390]      공용 5173 을 쓴다(켜거나 끄지 않음)
 import { chromium, webkit, type Page } from 'playwright';
 import { PUZZLES } from '../server/src/data';
 
@@ -12,7 +12,7 @@ const night = async (p: Page) => { await p.waitForFunction('window.__sehwa && wi
 type Pt = { x: number; y: number; id: number };
 
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'] });
-for (const [W, H] of [[874, 293], [1180, 820]] as const) {      // 앞은 사파리 막대가 떠 있는 아이폰
+for (const [W, H] of (arg('size', '') ? [arg('size', '').split('x').map(Number) as [number, number]] : [[874, 293], [1180, 820]] as const)) {      // 앞은 사파리 막대가 떠 있는 아이폰
   const p = await (await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true })).newPage(); await p.addInitScript('window.__name = (f) => f;'); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`${base}?mode=solo&intro=0&debug=1&chaser=0&difficulty=easy&q=low`); await night(p);
   const cdp = await p.context().newCDPSession(p), ev = (s: string) => p.evaluate(s) as Promise<never>; let down = new Map<number, Pt>();
@@ -21,13 +21,13 @@ for (const [W, H] of [[874, 293], [1180, 820]] as const) {      // 앞은 사파
   const mv = async (...a: [number, number, number][]) => { for (const [id, x, y] of a) down.set(id, { id, x: Math.round(x), y: Math.round(y) }); await send('touchMove'); };
   const up = async (id: number) => { const q = down.get(id); if (q) { down.delete(id); await lift([q]); } };
   const tap = async (x: number, y: number) => { await put(5, x, y); await sleep(70); await up(5); await sleep(350); };
-  const reset = async () => { if (down.size) { const q = [...down.values()]; down = new Map(); await lift(q); } await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0], g = window.__sehwa; g.input.runLatched = false; if (g.player.crouching) g.input.pressCrouch(); r.place(q, { f: '5F', x: 60, z: 0, yaw: -1.57 }, 'spawn', Date.now()); g.player.pitch = 0; })()`); await sleep(700); };
+  const reset = async () => { if (down.size) { const q = [...down.values()]; down = new Map(); await lift(q); } if (await ev('window.__sehwa.player.crouching')) { await ev('window.__sehwa.input.pressCrouch()'); await sleep(200); } await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0], g = window.__sehwa; g.input.runLatched = false; r.place(q, { f: '5F', x: 60, z: 0, yaw: -1.57 }, 'spawn', Date.now()); g.player.pitch = 0; })()`); await sleep(700); };
   const at = () => ev(`(() => { const g = window.__sehwa, q = g.player; return { x: q.pos.x, z: q.pos.z, yaw: q.yaw, run: g.input.runLatched, cr: q.crouching }; })()`) as Promise<{ x: number; z: number; yaw: number; run: boolean; cr: boolean }>;
   const L = { x: W * .2, y: H * .74 }, R = { x: W * .6, y: H * .4 };
   /** 왼손(1)은 위로 밀고 오른손(2)은 옆으로 1초 */
   const both = async (what: string, o: { rx?: number; ry?: number; lx?: number } = {}) => {
     const { rx = R.x, ry = R.y, lx = L.x } = o, a = await at(); let turned = 0, last = a.yaw; await put(1, lx, L.y); await put(2, rx, ry);
-    for (let i = 1; i <= 22; i++) { await mv([1, lx, L.y - Math.min(55, i * 9)], [2, rx - i * 4, ry]); await sleep(45); const c = await at(); turned += Math.abs(c.yaw - last); last = c.yaw; }
+    for (let i = 1; i <= 22; i++) { await mv([1, lx, L.y - Math.min(55, i * 9)], [2, rx - i * 8, ry]); await sleep(45); const c = await at(); turned += Math.abs(c.yaw - last); last = c.yaw; }
     const c = await at(); await up(1); await up(2); const m = Math.hypot(c.x - a.x, c.z - a.z), deg = turned * 57.3;
     ok(`${W}x${H} ${what}`, m > 2.4 && deg > 12 && c.run === a.run && c.cr === a.cr, `${m.toFixed(1)} m, ${deg.toFixed(0)}°`);
   };
@@ -44,7 +44,28 @@ for (const [W, H] of [[874, 293], [1180, 820]] as const) {      // 앞은 사파
   const [ox, oy] = await mid('.mo'); await put(1, ox, oy); await mv([1, ox, oy - 25]); await sleep(60); await mv([1, ox, oy]); await p.waitForFunction(`!document.querySelector('.mo.on')`, null, { timeout: 20000 }); await sleep(1100);
   const kept = await ev(`document.querySelectorAll('.mo').length`), o1 = await at(); for (let i = 1; i <= 20; i++) { await mv([1, ox, oy - Math.min(55, i * 9)]); await sleep(45); } const o2 = await at(); await up(1); await sleep(500); const o3 = await at(); await sleep(500); const o4 = await at();
   ok(`${W}x${H} walks on when the picture under the thumb goes away, stops when it lifts`, Number(kept) === 1 && Math.hypot(o2.x - o1.x, o2.z - o1.z) > 2 && Math.hypot(o4.x - o3.x, o4.z - o3.z) < .2 && await ev(`!document.querySelector('.mo') && !document.querySelector('.note-sheet.open')`), `${Math.hypot(o2.x - o1.x, o2.z - o1.z).toFixed(1)} m`);
+  // 종이를 펴 둔 채: 왼손 엄지 자리에서 밀면 종이를 덮고 걷는다(폰에서는 종이가 조이스틱을 덮는다). 오른손은 종이가 덮인 뒤 둘러본다
+  const shut = () => ev(`!document.querySelector('.paper-sheet.open')`) as Promise<boolean>, push = async (what: string, need = 2.4) => {
+    const a = await at(); let turned = 0, last = a.yaw; await put(1, L.x, L.y); await put(2, R.x, R.y);
+    for (let i = 1; i <= 24; i++) { await mv([1, L.x, L.y - Math.min(55, i * 9)], [2, R.x - i * 8, R.y]); await sleep(45); const c = await at(); turned += Math.abs(c.yaw - last); last = c.yaw; }
+    const joy = Number(await ev('window.__sehwa.input.joyY')), c = await at(), m = Math.hypot(c.x - a.x, c.z - a.z); await up(1); await up(2); ok(`${W}x${H} ${what}`, await shut() && joy > .9 && m > need && turned * 57.3 > 8, `${m.toFixed(1)} m, ${(turned * 57.3).toFixed(0)}°`); await sleep(400);
+  };
+  await reset(); await p.locator('.memo-book').tap(); await sleep(500); await p.locator('.nb-chip:not(.on)').first().tap(); await sleep(400); await push('pushing with the notebook open, after a button in it');
+  const spot = async (id: string, f: string, room: string, dx: number, dz: number) => {
+    const go = (x: number, z: number) => ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.place(q, { f: '${f}', x: ${x}, z: ${z}, yaw: 0 }, 'spawn', Date.now()); })()`);
+    await go(40, .5); await p.waitForFunction(`window.__sehwa.world.floorId === '${f}'`, null, { timeout: 30000 }); const s = await ev(`(() => { const q = window.__sehwa.world.puzzleSpot('${id}|${room}').at; return { x: q.x, z: q.z }; })()`) as { x: number; z: number };
+    await go(s.x + dx, s.z + dz); await sleep(900); await ev(`(() => { const q = window.__sehwa.player; q.yaw = Math.atan2(-(${s.x} - q.pos.x), -(${s.z} - q.pos.z)); q.pitch = -.1; })()`); await sleep(700); await p.locator('.tc-act').tap(); await p.waitForSelector('.puzzle-sheet.open .dv', { timeout: 6000 }); await sleep(500);
+  };
+  const solve = (id: string) => ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZZLES.find((q) => q.id === id))}); })()`);
+  await spot('p-b1-circuit', 'B1', 'b1-physics', -1.4, 0); { const [dx, dy] = await mid('.puzzle-sheet.open .dv canvas'); await put(1, dx, dy); for (let i = 1; i < 8; i++) { await mv([1, dx - i * 8, dy]); await sleep(30); } await up(1); await sleep(300); ok(`${W}x${H} a drag on the device keeps the paper`, !(await shut())); }
+  await push('pushing with a puzzle open', .5);
+  await solve('p-4f-piano'); await sleep(9500); await spot('p-4f-hall', '4F', 'm45-hall', 0, 1.0); { const [cx2, cy2] = await mid('.pz-pinned'); await tap(cx2, cy2); ok(`${W}x${H} a tap on the pinned clue makes it large`, await ev(`!!document.querySelector('.pz-pinned.big')`) && !(await shut())); await tap(cx2, cy2); }
+  await push('pushing with a clue pinned over the stick', .3);
+  // 멈춰 둔 동안 화면을 문질러도 이어 할 때 시점이 튀지 않는다
+  await reset(); { const y0 = (await at()).yaw; await ev(`window.__solo.room.setPhase('paused')`); await sleep(500); await p.evaluate(`(() => { const i = window.__sehwa.input; for (let k = 0; k < 20; k++) i.addLook(.1, .05); i.pressCrouch(); })()`); await sleep(300); await ev(`window.__solo.room.setPhase('playing')`); await sleep(700); const y1 = await at(); ok(`${W}x${H} no jump after a pause`, Math.abs(y1.yaw - y0) < .02 && !y1.cr); }
   await reset(); const [rx, ry] = await mid('.tc-run'); await tap(rx, ry); ok(`${W}x${H} a tap on run`, (await at()).run); await tap(rx, ry); ok(`${W}x${H} and again`, !(await at()).run);
+  await put(5, rx, ry); await sleep(1300); { const y0 = (await at()).yaw; for (let i = 1; i <= 10; i++) { await mv([5, rx - i * 7, ry]); await sleep(30); } const q = await at(); await up(5); ok(`${W}x${H} hold run, then slide to look: still running`, q.run && Math.abs(q.yaw - y0) > .1); } await sleep(300); if ((await at()).run) await tap(rx, ry);
+  await put(5, rx, ry); await mv([5, rx - 14, ry + 6]); await mv([5, rx - 25, ry + 10]); await up(5); await sleep(300); ok(`${W}x${H} a tap that slips 27 px still presses`, (await at()).run); await tap(rx, ry);
   const [cx, cy] = await mid('.tc-crouch'); await put(5, cx, cy); await sleep(330); ok(`${W}x${H} crouch while the button is held`, (await at()).cr); await up(5); await sleep(250); ok(`${W}x${H} it stays`, (await at()).cr); await tap(cx, cy);
   await reset(); const [ax, ay] = await mid('.tc-act'); await p.evaluate(`(() => { const i = window.__sehwa.input, f = i.pressInteract.bind(i); window.__n = 0; i.pressInteract = () => { window.__n++; f(); }; })()`); await put(1, L.x, L.y); for (let i = 1; i < 6; i++) { await mv([1, L.x, L.y - i * 10]); await sleep(40); } const a = await at(); for (let k = 0; k < 5; k++) { await put(3, ax, ay); await sleep(60); await up(3); await sleep(140); } const c = await at(); await up(1); ok(`${W}x${H} five taps on the hand while walking`, await ev('window.__n === 5') && Math.hypot(c.x - a.x, c.z - a.z) > 1.6, `${await ev('window.__n')} presses, ${Math.hypot(c.x - a.x, c.z - a.z).toFixed(1)} m`);
   await p.close();

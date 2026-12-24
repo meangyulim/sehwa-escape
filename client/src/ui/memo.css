@@ -14,7 +14,7 @@
 .lobby.memo-on .memo-bar:not(.empty) { display: flex; opacity: 1; translate: 0 0 }
 @starting-style { .lobby.memo-on .memo-bar { opacity: 0; translate: 0 -6px } }
 .lobby.dismissed .memo-bar { display: none }
-.memo-bar > .paper { pointer-events: auto; box-sizing: border-box; height: 44px; border: 0; border-radius: 2px; color: var(--ink); filter: brightness(.8); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.memo-bar > .paper { pointer-events: auto; box-sizing: border-box; height: 44px; border: 0; border-radius: 2px; color: var(--ink); filter: brightness(.8); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent }
 .memo-bar > .paper:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
 .memo-bar > .memo-band { flex: 0 1 auto; display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 430px; padding: 4px 12px 6px 10px; text-align: left; font: 400 22px/1.1 var(--hand); transform: rotate(-.6deg) }
 .memo-bar > .memo-book { flex: none; display: grid; place-items: center; width: 44px; padding: 0; transform: rotate(1.2deg) }

@@ -133,7 +133,7 @@
 .pz-pins.on { visibility: visible; opacity: 1; transform: none; transition-delay: 0s }
 .pz-pinned { position: relative; margin: 0; padding: 6px; background: #fffdf4; transform: rotate(-1.8deg); box-shadow: 0 14px 26px -8px rgba(4, 8, 18, .8); filter: brightness(.94) }
 .pz-pinned:nth-child(2) { transform: rotate(1.4deg) }
-.pz-pins.on .pz-pinned { pointer-events: auto; cursor: zoom-in; touch-action: manipulation }
+.pz-pins.on .pz-pinned { pointer-events: auto; cursor: zoom-in; touch-action: none }
 /* 누르면 크게: 읽는 동안 푸는 종이 위로 펴진다 */
 .pz-pins:has(.big) { z-index: 31; width: min(66vw, 640px) }
 .pz-pins:has(.big) .pz-pinned:not(.big) { display: none }

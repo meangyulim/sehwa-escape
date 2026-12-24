@@ -186,7 +186,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     firstSeen: start.firstSeen, phase: start.phase, intro: start.intro, seat: start.seat, story: start.story,
     myTeam: team, stateOf: id => states.get(id)!,
     onNight: (spawnMsg, late) => {
-      input.takeEdges(); input.consumeLook();     // whatever the fingers did during the cut is not the player's move
+      input.drop();     // whatever the fingers did during the cut is not the player's move
       if (after.active) return;      // reloaded after my team got out, and the pause ended only now: the follow view owns the 3D
       night.start(spawnMsg, late);
     },
@@ -244,7 +244,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       return;
     }
     if (after.active) return;     // T4-10: only the follow view draws (afterEscape.ts)
-    if (flow.paused) { if (night.active && minimap.isOpen) { night.still(); minimap.update(now, player); } return; }      // the paused sound is handled by the flow (pauseSound); the map still opens (T5-110)
+    if (flow.paused) { input.drop(); if (night.active && minimap.isOpen) { night.still(); minimap.update(now, player); } return; }      // the paused sound is handled by the flow (pauseSound); the map still opens (T5-110)
     if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
     time += dt;

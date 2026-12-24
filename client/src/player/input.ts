@@ -16,13 +16,16 @@ export class InputState {
   addLook(dx: number, dy: number): void { this.lookX += dx; this.lookY += dy; }
   consumeLook(): { yaw: number; pitch: number } { const r = { yaw: this.lookX, pitch: this.lookY }; this.lookX = 0; this.lookY = 0; return r; }
   pressInteract(): void { this.edgeInteract = true; }
-  pressCrouch(): void { this.edgeCrouch = true; }
+  /** 켜고 끄는 것: 한 프레임에 두 번이면 없던 일이다 */
+  pressCrouch(): void { this.edgeCrouch = !this.edgeCrouch; }
   pressThrow(): void { this.edgeThrow = true; }
-  pressFlash(): void { this.edgeFlash = true; }
+  pressFlash(): void { this.edgeFlash = !this.edgeFlash; }
   /** 손전등 켜고 끄기 한 번 눌림(T5-89). 읽으면 지워진다 */
   takeFlash(): boolean { const t = this.edgeFlash; this.edgeFlash = false; return t; }
   /** 던지기 한 번 눌림(분필을 든 때만 night.ts 가 쓴다). 읽으면 지워진다 */
   takeThrow(): boolean { const t = this.edgeThrow; this.edgeThrow = false; return t; }
+  /** 지금까지 쌓인 것을 버린다: 장면이 흐르거나 멈춰 둔 동안 화면을 만진 것은 그 학생의 움직임이 아니다 */
+  drop(): void { this.consumeLook(); this.takeEdges(); this.takeThrow(); this.takeFlash(); }
   takeEdges(): { interact: boolean; crouch: boolean } {
     const e = { interact: this.edgeInteract, crouch: this.edgeCrouch };
     this.edgeInteract = this.edgeCrouch = false;

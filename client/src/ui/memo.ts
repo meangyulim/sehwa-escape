@@ -8,7 +8,7 @@ import lines from '../../../data/lines.json';
 import story from '../../../data/story.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { checkMark, penSound } from './check';
-import { onPress } from './press';
+import { onTapThrough } from './press';
 import './memo.css';
 
 const L = lines.ui.memo;
@@ -65,7 +65,7 @@ export function createMemo(o: MemoOpts) {
   bar.append(band, book); root.append(bar);
 
   const open = (b: boolean) => { if (shown) o.onOpen(b); };
-  onPress(band, () => open(false)); onPress(book, () => open(true));
+  onTapThrough(band, () => open(false)); onTapThrough(book, () => open(true));      // 낮은 폰에서는 띠가 조이스틱 바로 위다: 거기서 밀어도 걷는다(T5-111)
   root.querySelector<HTMLElement>('.team')?.addEventListener('click', () => open(false), { signal: o.signal });
   addEventListener('keydown', e => { if (e.code === 'Tab' && !e.repeat && shown) { e.preventDefault(); open(false); } }, { signal: o.signal });
 
