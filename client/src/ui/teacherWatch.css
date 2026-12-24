@@ -95,7 +95,10 @@
 .team-tools .rename { margin-left:auto; border-style:dashed }
 .team-tools button:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
 .desk.spectating .team-tools { display:none }
-.desk td .chip { display:inline-block; max-width:7.6em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle }
+.desk td .chip { display:inline-block; max-width:7.6em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; line-height:30px }
+/* a few rooms: rows keep a hand's height instead of filling the sheet */
+.desk .ranks table:not(:has(tbody tr:nth-child(5))) { height:auto }
+.desk .ranks table:not(:has(tbody tr:nth-child(5))) td { height:88px }
 .desk td .lv-of { display:block; margin-top:3px; font:600 12.5px/1 var(--sans); color:var(--ink-soft) }
 .team-tabs .tab, .desk td .chip { font-family:var(--sys) }      /* names are typed by students (theme.css rule) */
 .team-tabs .tab { max-width:11em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
