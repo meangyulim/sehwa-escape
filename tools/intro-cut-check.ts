@@ -3,6 +3,7 @@
 // Checks: 4 cut scenes captured (tools/out/intro-cut/), caption time gap between the two tabs (<= 0.5s),
 // fps during the cut, time to build the 3D after the start signal (<= 3s), night hints, console errors 0.
 // The local test server gets a random throwaway pin per run (TEACHER_PIN in the environment is ignored).
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -131,7 +132,7 @@ try {
   await sleep(800);
   await A.screenshot({ path: join(out, 'wait-A.png') });
   for (const p of [A, B]) {   // students pick team 1 on their own waiting screen (P-26)
-    await p.click('.wait2d .team-tag >> nth=0');
+    await pickTeam(p, 1);
     await sleep(400);
   }
   const tStart = Date.now();

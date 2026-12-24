@@ -1,5 +1,10 @@
 # STATUS (자율 진행 현황)
 
+## 지금 (12/24 밤) — 주소 하나·학생이 만드는 방·조마다 난이도·방 1~10개(T5-105). 다음: 선생님 실기
+- 시험 도구에서 조에 들어갈 때는 카드 누르기 대신 `tools/lib/pickTeam.ts`(방이 없으면 만들고 있으면 들어간다).
+- 난이도 숫자는 `shared/constants.ts DIFFICULTY`, 별은 `STARS`. 밤에 교사가 바꾸면 그 조의 교무부장님·체력이 바로 바뀐다.
+- 기억한 기기를 모두 끊으려면 미니PC 의 `server/.data/teacher-key` 를 지우고 서버를 다시 켜거나 PIN 을 바꾼다.
+
 ## 지금 (12/24) — 조별로 따로(T5-104)·열쇠 셋 뒤 '한 명 더 찾기'(T5-103). 다음: 선생님 실기
 - 더 자주/덜 오게: `shared/constants.ts CHASER.ROAM_TEAM_W`·`ROAM_STAY_S`. 모의는 `tools/escape-times.ts`(shared), 조별 방식은 거기에 `admin mode separate` 를 보낸 것(이번 측정 도구는 저장소 밖).
 - 혼자 하기도 separate 라 교무부장님은 `room.chasers.get(1)`(0 아님) — 시험 스크립트에서 자주 틀린다.

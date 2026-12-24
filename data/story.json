@@ -81,5 +81,5 @@
     "full": { "name": "대답", "before": [ { "who": "chaser", "text": "찾았다~" }, { "who": "chaser", "text": "…대답해 준 건 너희가 처음이네." }, { "who": "me", "text": "명단에 한 명이 더 있어요. 초승달, 선생님이죠?" }, { "who": "chaser", "text": "어머, 다 읽었구나. 비밀이야~" }, { "who": "me", "text": "선생님도 이제 집에 가셔야죠." } ], "again": "…너희도 대답해 주는구나.", "tap": "초승달 줄에 ✓를 그어 주세요", "after": [ { "who": "chaser", "text": "…그래. 오늘은 같이 나가자." } ] }
   },
   "moonRow": "나도 퇴근",
-  "moonBy": "{team}조가 그어 줌"
+  "moonBy": "{team}가 그어 줌"
 }

@@ -1,0 +1,35 @@
+/* 방 만들기 종이(T5-105) */
+.room-form { width: min(560px, 94vw); max-height: 96dvh; margin: auto; padding: 22px 26px 24px; border: 0; border-radius: 4px; overflow: auto; color: var(--ink); touch-action: pan-y }
+.room-form::backdrop { background: rgba(8, 13, 23, .66) }
+.room-form h2 { display: flex; align-items: center; margin: 0 0 10px; padding-left: 14px; border-left: 8px solid var(--c); font: var(--hand-bold) 32px/1.2 var(--hand) }
+.rf-x { width: 48px; height: 48px; margin: -8px -10px -8px auto; border: 0; background: none; color: var(--ink-soft); font: 400 30px/1 var(--sans); cursor: pointer }
+.rf-name { display: block; font: 700 14px/1.3 var(--sans); color: var(--ink-soft) }
+.rf-name input { display: block; box-sizing: border-box; width: 100%; height: 50px; margin-top: 2px; padding: 0 6px; border: 0; border-bottom: 2px solid var(--ink-faint); border-radius: 0; outline: 0; background: transparent; color: var(--ink); font: 600 22px/1 var(--sys); user-select: text }
+.rf-name input:focus { border-bottom-color: var(--ink); background: linear-gradient(transparent 50%, var(--marker) 50% 80%, transparent 80%) }
+.rf-name input::placeholder { color: rgba(30, 42, 68, .42); font-weight: 500; font-size: 17px }
+.room-form fieldset { margin: 16px 0 0; padding: 0; border: 0; min-width: 0 }
+.room-form legend { padding: 0; font: 700 14px/1.3 var(--sans); color: var(--ink-soft) }
+.rf-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px }
+.rf-level input { position: absolute; opacity: 0; pointer-events: none }
+.rf-level span { display: block; min-height: 58px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--ink-faint); border-radius: 6px; background: rgba(255, 255, 255, .35); cursor: pointer }
+.rf-level b { display: block; font: 800 18px/1.25 var(--sans) }
+.rf-level b i { font-style: normal; color: #b8892a }
+.rf-level small { font: 500 13.5px/1.3 var(--sans); color: var(--ink-soft); word-break: keep-all }
+.rf-level :checked + span { border-color: var(--ink); background: linear-gradient(var(--marker), var(--marker)) }
+.rf-level :checked + span small { color: var(--ink) }
+.rf-level :focus-visible + span { outline: 3px solid var(--amber-deep); outline-offset: 2px }
+.rf-star { margin: 8px 0 0; font: 500 13.5px/1.35 var(--sans); color: var(--ink-soft) }
+.room-form [role=alert]:not(:empty) { margin: 12px 0 0; color: var(--stamp); font: 700 16px/1.4 var(--sans) }
+.room-form .key { width: 100%; height: 56px; margin-top: 16px; font-size: 19px }
+@media (max-height: 460px) {
+  .room-form { width: min(720px, 96vw); padding: 10px 18px 12px }
+  .room-form h2 { margin-bottom: 2px; font-size: 24px }
+  .rf-name input { height: 40px; font-size: 19px }
+  .room-form fieldset { margin-top: 8px }
+  .rf-levels { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 3px }
+  .rf-level span { min-height: 62px; padding: 6px 8px }
+  .rf-level b { font-size: 16px }
+  .rf-level small { font-size: 12.5px }
+  .rf-star { margin-top: 4px; font-size: 12.5px }
+  .room-form .key { height: 48px; margin-top: 8px }
+}

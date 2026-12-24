@@ -3,7 +3,7 @@
 import { DIFFICULTIES, DIFFICULTY_DEFAULT, NET, RULES, WORLD, type Difficulty } from '@sehwa/shared/constants';
 import { nextState } from '@sehwa/shared/interactables';
 import lines from '../../../data/lines.json';
-import type { C2S, PlayerInfo, PoseTuple, S2C, TeamStatus } from '@sehwa/shared/protocol';
+import type { C2S, PlayerInfo, PoseTuple, S2C, TeamRoom, TeamStatus } from '@sehwa/shared/protocol';
 import { duration, floor, full, label, members, ui, type Message, type Net, type Phase } from './session';
 
 type DemoEvent = Message<'phase' | 'roster' | 'intro'> | { t: 'count'; count: number; difficulty: Difficulty } |
@@ -18,8 +18,10 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   const events = new EventTarget();
   let players = sample();
   let phase: Phase = 'lobby', endsAt: number | null = null, remaining = duration * 1000;
-  let teacher = false, mode: 'shared' | 'separate' = 'shared', introTimer = 0;
+  let teacher = false, mode: 'shared' | 'separate' = 'separate', introTimer = 0;
   let difficulty: Difficulty = DIFFICULTY_DEFAULT;
+  let list: TeamRoom[] = ['별똥별 수비대', '', '야자파', '', '교지편집부'].map((name, i) => ({ team: i+1, name, level: DIFFICULTIES[(i+1) % 4]!, head: players.find(p => p.team === i+1)?.id ?? 0 }));
+  players = players.map(p => p.team === 6 ? { ...p, team: 0 } : p);
   let room = '3026';
   let point: PoseTuple = [1, spawn.x, spawn.z, spawn.yaw, 0, 0];
   const objects = new Map(floor.objects.map(o => [o.id, { ...o }]));
@@ -33,7 +35,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
       team: i+1, keys: [], solved: [], score: 0, escapedRank: null
     }));
   }
-  const setup = (): Message<'setup'> => ({ t: 'setup', teams: net.count, mode, difficulty });
+  const setup = (): Message<'setup'> => ({ t: 'setup', teams: net.count, mode, difficulty, rooms: list });
   function sync() {
     post({ t: 'count', count: net.count, difficulty });
     post({ t: 'roster', players });
@@ -42,7 +44,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   function finish() { emit({ t: 'end', teams: board() }); }
   function welcome() {
     emit({ t: 'welcome', players, role: teacher ? 'teacher' : 'student', room, token: '', phase, endsAt,
-      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count, mode, difficulty });
+      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count, mode, difficulty, rooms: list });
     emit({ t: 'board', teams: board() });
   }
   function newRound(next: string) {
@@ -73,7 +75,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   function move(id: number, team: number) {
     const p = players.find(p => p.id === id);
     if (!p || phase !== 'lobby' || team < 1 || team > net.count || p.team === team) return;
-    if (full(players, team, net.count)) {
+    if (full(players, team)) {
       emit({ t: 'error', code: 'full', msg: ui.teamFull });
       return;
     }
@@ -88,11 +90,16 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
       return;
     }
     if (cmd === 'teams' && phase === 'lobby') {
-      net.count = Math.min(RULES.MAX_TEAMS, Math.max(4, Number(arg) || RULES.MAX_TEAMS));
+      net.count = Math.min(RULES.MAX_TEAMS, Math.max(1, Number(arg) || RULES.MAX_TEAMS));
       players = players.map(p => p.team > net.count ? { ...p, team: 0 } : p);
       post({ t: 'count', count: net.count, difficulty });
       emit(setup());
       publish({ t: 'roster', players });
+      return;
+    }
+    if (cmd === 'rooms' && phase === 'lobby') {
+      for (let n = 1; n <= net.count; n++) if ((arg === undefined || arg === n) && !list.some(r => r.team === n)) list = [...list, { team: n, name: '', level: difficulty, head: 0 }];
+      list = [...list].sort((a, b) => a.team - b.team); emit(setup());
       return;
     }
     if (cmd === 'mode' && phase === 'lobby') {
@@ -147,7 +154,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     emit({ t: 'snap', f: floor.id, ts: Date.now(), p, c: [x, 0, Math.cos(t / 24 - 1) > 0 ? Math.PI/2 : -Math.PI/2, 0, 0] });
   }
   const net = {
-    count: Number(RULES.MAX_TEAMS), move,
+    count: 6, move,
     connect() {},
     on<K extends S2C['t']>(type: K, handler: (m: Message<K>) => void) {
       const listener = (e: Event) => handler((e as CustomEvent).detail);
@@ -164,6 +171,14 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
           setInterval(snapshot, 1000 / NET.TICK_HZ);
           break;
         case 'team': move(1, m.team); break;
+        case 'makeTeam': {
+          const team = m.team && !list.some(r => r.team === m.team) ? m.team : Array.from({ length: net.count }, (_, i) => i+1).find(n => !list.some(r => r.team === n));
+          if (!team) { emit({ t: 'error', code: 'full', msg: '' }); break; }
+          if (m.name && list.some(r => r.name === m.name)) { emit({ t: 'error', code: 'nameTaken', msg: '' }); break; }
+          list = [...list, { team, name: m.name, level: m.level, head: 1 }].sort((a, b) => a.team - b.team);
+          emit(setup()); move(1, team); break;
+        }
+        case 'editTeam': list = list.map(r => r.team === m.team ? { ...r, name: m.name ?? r.name, level: m.level ?? r.level } : r); emit(setup()); break;
         case 'admin': admin(m.cmd, m.arg); break;
         case 'pose':
           point = [1, m.x, m.z, m.yaw, 0, 0];

@@ -12,7 +12,7 @@ import { createAmbience } from '../audio/ambience';
 import { awayMusic, nightFloor } from '../audio/scenes';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
-import { colors, label, layout, ui, type RoundNet, type Message, type Phase } from './session';
+import { colors, layout, rooms, teamName, ui, type RoundNet, type Message, type Phase } from './session';
 import { startFlow } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
@@ -77,10 +77,11 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const hint = root.querySelector<HTMLElement>('.hint')!;
   function roster() {
     panel.style.setProperty('--color', colors[team()]!);
-    panel.querySelector('b')!.textContent = team() ? label(ui.teamName, team()) : ui.unset;
+    panel.querySelector('b')!.textContent = teamName(team());
   }
   roster();
   net.on('roster', m => { players = m.players; roster(); });
+  net.on('setup', roster);      // the teacher renamed the team in the night (T5-105)
 
   // T5-23: one-line caption (3s) on every elevator call press, including during the cooldown.
   let elevatorTimer = 0;
@@ -166,8 +167,13 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   player.hideView.attach();
   signal.addEventListener('abort', () => player.hideView.detach(), { once:true });
   // T3-28: stamina follows the room's difficulty (fixed once the class starts); a missing value = an old server = normal
-  const tune = DIFFICULTY[start.difficulty ?? welcome.difficulty ?? 'normal'];
-  player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
+  //  T5-105: with a school per team it is the team's own, and the teacher may ease it in the night; moving to another team changes it too
+  function tuneStamina() {
+    const tune = DIFFICULTY[(separate ? rooms.get(team())?.level : undefined) ?? start.difficulty ?? welcome.difficulty ?? 'normal'];
+    player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
+  }
+  tuneStamina();
+  net.on('setup', tuneStamina); net.on('roster', tuneStamina);
 
   let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
   net.on('chaserHint', m => { chaserFloor = m.floor; });

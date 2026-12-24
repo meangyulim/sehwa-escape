@@ -23,6 +23,8 @@ export interface HubOptions {
   newToken: () => string;
   pinEquals?: (a: string, b: string) => boolean;
   random?: () => number;
+  /** 선생님이 '이 기기 기억하기'를 고른 기기(T5-105): issue = 새 기억 표, ok = 아직 쓸 수 있는 표인가. 없으면 기억하지 않는다 */
+  trust?: { issue(now: number, device: string): string; ok(pass: string, now: number, device: string): boolean };
 }
 
 export class Hub {
@@ -36,6 +38,9 @@ export class Hub {
   private readonly probes: Probe[] = [];
   private readonly pinFails = new Map<string, Fails>();
   private readonly globalFails: Fails = { n: 0, since: 0, lockUntil: 0 };
+  private readonly dayFails = new Map<string, Fails>();      // IP 마다 하루치
+  /** 한 번이라도 맞는 PIN(이나 기억 표)으로 들어온 기기 표시. 이 기기는 자기 실패만 센다 — 같은 와이파이의 누가 계속 틀려도 안 잠긴다(T5-105 검수) */
+  private readonly goodDevices = new Set<string>();
   private prunedAt = 0;
 
   constructor(private readonly opts: HubOptions) {}
@@ -99,7 +104,8 @@ export class Hub {
     }
     if (now - this.prunedAt > SRV.PIN_WINDOW_MS) {
       this.prunedAt = now;
-      for (const [ip, f] of this.pinFails) if (now - f.since > SRV.PIN_WINDOW_MS && now >= f.lockUntil) this.pinFails.delete(ip);
+      for (const [k, f] of this.pinFails) if (now - f.since > SRV.PIN_WINDOW_MS && now >= f.lockUntil) this.pinFails.delete(k);
+      for (const [k, f] of this.dayFails) if (now - f.since > SRV.PIN_DAY_MS && now >= f.lockUntil) this.dayFails.delete(k);
     }
   }
 
@@ -146,7 +152,7 @@ export class Hub {
       this.probes.push({ next: s, old, hello: m, until: now + SRV.NAME_PROBE_MS });
       return;
     }
-    if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
+    if (room.players.size >= RULES.MAX_PLAYERS) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
     const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
     this.tokens.set(token, { code: room.code, pid: p.id });
@@ -171,29 +177,34 @@ export class Hub {
     }
   }
 
-  /** 교사 PIN(T2-5a ②): IP 하나가 PIN_WINDOW_MS 안에 PIN_FAIL_MAX 번, 서버 전체가 PIN_GLOBAL_MAX 번 틀리면 PIN_LOCK_MS 동안 잠근다
-   *  (잠긴 동안은 맞는 PIN 도 받지 않는다). 교사 token 재접속은 PIN 을 묻지 않으므로 잠금과 상관없다. */
+  /** 교사 PIN(T2-5a ②, T5-105): 기기마다 PIN_WINDOW_MS 안에 PIN_FAIL_MAX 번 틀리면 그 기기만 PIN_LOCK_MS 동안 잠근다(IP·전체·하루 상한은 tuning).
+   *  잠긴 동안은 맞는 PIN 도 받지 않는다. 기억한 기기(pass)와 교사 token 재접속은 PIN 을 묻지 않으므로 잠금과 상관없다. */
   private teacherHello(s: Link, m: Extract<C2S, { t: 'hello' }>, now: number): void {
-    const ip = s.conn.ip ?? '';
-    const own = this.pinFails.get(ip);
-    if ((own && now < own.lockUntil) || now < this.globalFails.lockUntil) {
-      this.reply(s, { t: 'error', code: 'badPin', msg: 'PIN을 여러 번 틀렸어요. 1분 뒤에 다시 해 보세요' });
-      s.conn.close(CLOSE.BAD_PIN);
-      return;
+    const known = !!m.pass && !!m.device && !!this.opts.trust?.ok(m.pass, now, m.device);
+    if (!known) {
+      const ip = s.conn.ip ?? '', dev = m.device ? `d:${m.device}` : `n:${ip}`;      // 표시가 없는 기기끼리는 한 묶음
+      const locked = (f: Fails | undefined) => !!f && now < f.lockUntil, good = !!m.device && this.goodDevices.has(m.device);
+      const refuse = (code: 'badPin' | 'pinLocked' | 'pinClosed', msg: string) => { this.reply(s, { t: 'error', code, msg }); s.conn.close(CLOSE.BAD_PIN); };
+      if (m.pin !== undefined) {
+        if (!good && locked(this.dayFails.get(ip))) return refuse('pinClosed', '이 와이파이에서는 오늘 PIN으로 들어올 수 없어요');
+        if (locked(this.pinFails.get(dev)) || (!good && (locked(this.pinFails.get(`i:${ip}`)) || locked(this.globalFails)))) return refuse('pinLocked', 'PIN을 여러 번 틀렸어요. 1분 뒤에 다시 해 보세요');
+      }
+      const pin = this.opts.teacherPin;
+      const eq = this.opts.pinEquals ?? ((a, b) => a === b);
+      if (!pin || m.pin === undefined || !eq(m.pin, pin)) {
+        if (pin && m.pin !== undefined) this.pinFailed(dev, ip, now);
+        return refuse('badPin', '교사 PIN이 맞지 않아요');
+      }
+      this.pinFails.delete(dev);
     }
-    const pin = this.opts.teacherPin;
-    const eq = this.opts.pinEquals ?? ((a, b) => a === b);
-    if (!pin || m.pin === undefined || !eq(m.pin, pin)) {
-      if (pin && m.pin !== undefined) this.pinFailed(ip, now);
-      this.reply(s, { t: 'error', code: 'badPin', msg: '교사 PIN이 맞지 않아요' });
-      s.conn.close(CLOSE.BAD_PIN);
-      return;
-    }
-    this.pinFails.delete(ip);
+    if (m.device) { if (this.goodDevices.size >= 200) this.goodDevices.clear(); this.goodDevices.add(m.device); }
+    // 기억한 기기로 주소만 열었을 때(PIN 을 넣지 않음), 학생들이 아직 결과를 보고 있으면 그 판에 붙는다. 새 수업은 '새 판'을 눌러야 열린다
+    const cur = this.current;
+    if (known && m.pin === undefined && cur?.phase === 'ended' && [...cur.players.values()].some((p) => p.sess)) return this.addTeacher(cur, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined);
     // 끝나지 않은 지금 수업이 있으면 거기에 붙고, 없으면 새로 연다(T3-17). hello.room 은 무시
     const room = this.openClass(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
     if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '지금은 수업을 열 수 없어요. 잠시 뒤에 다시 해 보세요' });
-    this.addTeacher(room, s, now);
+    this.addTeacher(room, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined);
   }
 
   /** 교사 admin new(T3-17): 끝난 판 다음 새 판. 지금 수업의 끝난 판에서만 */
@@ -220,7 +231,7 @@ export class Hub {
     this.dropRoom(old);
     for (const t of teachers) this.addTeacher(room, t, now);
     for (const st of students) {
-      if (room.players.size >= RULES.MAX_TEAMS * RULES.MAX_PER_TEAM) { st.sess.conn.close(CLOSE.TIMEOUT); continue; }
+      if (room.players.size >= RULES.MAX_PLAYERS) { st.sess.conn.close(CLOSE.TIMEOUT); continue; }
       const token = this.opts.newToken();
       const p = room.addPlayer(st.name, token, st.sess, now);
       this.tokens.set(token, { code: room.code, pid: p.id });
@@ -228,19 +239,22 @@ export class Hub {
     return room;
   }
 
-  private addTeacher(room: Room, s: Session, now: number): void {
+  private addTeacher(room: Room, s: Session, now: number, pass?: string): void {
     const token = this.opts.newToken();
     this.tokens.set(token, { code: room.code, pid: TEACHER_ID });
-    room.addTeacher(s, token, now);
+    room.addTeacher(s, token, now, pass);
   }
 
-  private pinFailed(ip: string, now: number): void {
-    let f = this.pinFails.get(ip);
-    if (!f) this.pinFails.set(ip, (f = { n: 0, since: now, lockUntil: 0 }));
-    for (const [g, max] of [[f, SRV.PIN_FAIL_MAX], [this.globalFails, SRV.PIN_GLOBAL_MAX]] as const) {
-      if (now - g.since > SRV.PIN_WINDOW_MS) { g.n = 0; g.since = now; }
-      if (++g.n >= max) { g.lockUntil = now + SRV.PIN_LOCK_MS; g.n = 0; g.since = now; }
-    }
+  private pinFailed(dev: string, ip: string, now: number): void {
+    const of = (map: Map<string, Fails>, k: string) => { let f = map.get(k); if (!f) map.set(k, (f = { n: 0, since: now, lockUntil: 0 })); return f; };
+    const hit = (g: Fails, max: number, window: number, lock: number) => {
+      if (now - g.since > window) { g.n = 0; g.since = now; }
+      if (++g.n >= max) { g.lockUntil = now + lock; g.n = 0; g.since = now; }
+    };
+    hit(of(this.pinFails, dev), SRV.PIN_FAIL_MAX, SRV.PIN_WINDOW_MS, SRV.PIN_LOCK_MS);
+    hit(of(this.pinFails, `i:${ip}`), SRV.PIN_IP_MAX, SRV.PIN_WINDOW_MS, SRV.PIN_LOCK_MS);
+    hit(this.globalFails, SRV.PIN_GLOBAL_MAX, SRV.PIN_WINDOW_MS, SRV.PIN_LOCK_MS);
+    hit(of(this.dayFails, ip), SRV.PIN_DAY_MAX, SRV.PIN_DAY_MS, SRV.PIN_DAY_MS);
   }
 
   /** 4자리 숫자 방 코드 (ARCHITECTURE 4절, T3-17부터는 서버 안쪽 판 번호). 방이 MAX_ROOMS 개면 null. 무작위로 몇 번 뽑고 안 되면 빈 코드를 차례로 찾는다 */

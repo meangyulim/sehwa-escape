@@ -4,6 +4,7 @@
 // Solo parts need the shared dev server on 5173 (never started/stopped here). Part m (two bots + teacher) runs a private server (8799) and Vite (5181+).
 //   a = start-room lockers (T5-45) + blackboards (T5-24)     c = caught while hidden (T5-41)     f = prologue / hide hint / new-note band / locked paper (T5-43/44/46)
 //   h = 1F central entrance hall (T5-30)                     m = remote walking direction (T5-49) + teacher QR (T5-47)
+import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -274,7 +275,7 @@ if (parts.includes('m')) {
       await p.fill('[name=nickname]', name);
       await p.click('form .key');
       await p.waitForSelector('.wait2d');
-      await p.click('.wait2d .team-tag >> nth=0');
+      await pickTeam(p, 1);
       return p;
     };
     const A = await enter('A'), B = await enter('B');

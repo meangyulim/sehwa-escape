@@ -14,11 +14,11 @@ const LOCKER = byId('p-5f-locker');
 
 describe('puzzles (T4-1a)', () => {
   it('@start room = that team classroom; clue room falls back to the puzzle room', () => {
-    expect(START_ROOMS).toEqual(['3-1', '3-2', '3-3', '3-4', '3-5', '3-6']);
+    expect(START_ROOMS).toEqual(Array.from({ length: RULES.MAX_TEAMS }, (_, i) => `3-${i + 1}`));
     expect(puzzleRoomId(LOCKER, 3, START_ROOMS)).toBe('3-3');
     expect(clueRoomId(LOCKER, 3, START_ROOMS)).toBe('3-3');
     expect(clueRoomId(byId('p-4f-piano'), 1, START_ROOMS)).toBe('4f-council');
-    expect(puzzleRoomId(LOCKER, 9, START_ROOMS)).toBeUndefined();
+    expect(puzzleRoomId(LOCKER, 11, START_ROOMS)).toBeUndefined();
   });
 
   it('variant pick matches the clue the start signal sends', () => {

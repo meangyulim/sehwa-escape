@@ -3,7 +3,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { constants, setPriority } from 'node:os';
 import { performance, PerformanceObserver } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { NET, RULES } from '@sehwa/shared/constants';
 import { LAYOUT } from './data';
@@ -12,6 +12,7 @@ import { Hub } from './hub';
 import type { IoInit, IoOp, IoOut } from './io';
 import { Outbox } from './outbox';
 import type { Session } from './room';
+import { createTrust, loadSecret } from './trust';
 import { SRV } from './tuning';
 import { clientIp } from './validate';
 
@@ -38,10 +39,11 @@ export function warmUp(): void {
   for (let i = 0; i < 40; i++) hub.tick((now += 100));
 }
 
-export function startServer(opts: { port: number; teacherPin?: string; log?: (s: string) => void }): Promise<Server> {
+export function startServer(opts: { port: number; teacherPin?: string; log?: (s: string) => void; /** 선생님 기기를 기억하는 열쇠 파일(T5-105). 없으면 기억하지 않는다 */ keyFile?: string }): Promise<Server> {
   const log = opts.log ?? ((s: string) => console.log(s));
   warmUp();
-  const hub = new Hub({ teacherPin: opts.teacherPin || undefined, newToken: () => randomBytes(16).toString('hex'), pinEquals });
+  const secret = opts.keyFile && opts.teacherPin ? loadSecret(opts.keyFile) : null;
+  const hub = new Hub({ teacherPin: opts.teacherPin || undefined, newToken: () => randomBytes(16).toString('hex'), pinEquals, ...(secret ? { trust: createTrust(secret, opts.teacherPin!) } : {}) });
   // 소켓은 소켓 스레드(io.ts)가 맡는다. 메인은 보낼 것을 모아 차례(틱·메시지 묶음)마다 postMessage 한 번(T3-10 ⑤)
   const io = new Worker(new URL('./io.ts', import.meta.url), { workerData: { port: opts.port, maxPayload: SRV.MAX_PAYLOAD } satisfies IoInit });
   const sessions = new Map<number, Session>();
@@ -124,5 +126,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   // 같은 PC 의 다른 프로그램(터널·브라우저)에 틱이 밀리지 않게 한 단계 높인다(T3-10 ⑤). 권한이 없으면 그대로
   try { setPriority(constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* 그대로 */ }
   if (!pin) console.warn('TEACHER_PIN 이 없어 교사 접속을 모두 거부합니다');
-  void startServer({ port, teacherPin: pin }).then((s) => console.log(`listening ${s.port}`));
+  const keyFile = process.env.TEACHER_KEY_FILE ?? fileURLToPath(new URL('../.data/teacher-key', import.meta.url));
+  void startServer({ port, teacherPin: pin, keyFile }).then((s) => console.log(`listening ${s.port}`));
 }

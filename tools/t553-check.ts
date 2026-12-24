@@ -4,6 +4,7 @@
 //   m = multi rehearsal: teacher + 4 Playwright students (3 on team 1, 1 on team 2) + 26 bots (tools/bots.ts --room). Rescue hand (1), re-catch timing (2), fps, errors, end of round
 //   a = solo start classrooms: locker hand button / name tag (4)
 //   h = solo hiding in storage / cleaning cabinet (3)   s = solo caught + stand up (solo variant of 1)
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -73,7 +74,7 @@ try {
     const enter = async (name: string, teamIdx: number) => {
       const p = await tab('?mode=lobby&debug=1');
       await p.fill('[name=nickname]', name); await p.click('form .key'); await p.waitForSelector('.wait2d');
-      await p.click(`.wait2d .team-tag >> nth=${teamIdx}`);
+      await pickTeam(p, teamIdx + 1);
       return p;
     };
     const S1 = await enter('A', 0), S2 = await enter('B', 0), S3 = await enter('C', 0), S4 = await enter('D', 1);

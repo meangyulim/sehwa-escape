@@ -6,7 +6,7 @@ import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant, QuizItem } from '@seh
 import { hash32, variantIndex } from './variant';
 
 /** 조 하나의 진행(TeamStatus 의 keys·solved·items·notes·escapedRank 원본). 점수는 방이 따로 센다 */
-export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true }
+export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true; /** 나간 조의 별(T5-105) */ stars?: 1 | 2 }
 
 export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], escapedRank: null }; }
 

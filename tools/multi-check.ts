@@ -2,6 +2,7 @@
 // npx tsx tools/multi-check.ts [--base https://host/path/] [--server wss://host/] [--out DIR]
 // --seen-hide checks the T3-72 segment instead: hide in the chaser's sight -> hideOpen(seen) -> caught -> waiting room.
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -216,7 +217,7 @@ try {
   await sleep(800);
   await A.screenshot({ path: join(out, 'a-wait.png') });
   for (const p of [A, B]) {   // both students press the team 1 card on their own screen (P-26)
-    await p.click('.wait2d .team-tag >> nth=0');
+    await pickTeam(p, 1);
     await sleep(400);
   }
   check(await until('team 1 cards', async () => (await A.locator('.wait2d .team-tag').first().getAttribute('aria-pressed')) === 'true' &&

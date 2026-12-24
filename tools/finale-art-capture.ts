@@ -2,6 +2,7 @@
 // 엔딩 아트 검수 캡처 (T4-3 art-director 확인): 가짜 네트워크(학생 여러 명)로 밤까지 간 뒤 디버그 훅으로
 // B5 문(✓ 다 그은 뒤) / B6 체크리스트(6조·코코아) / B6 한 조 / B7 불 끄기(전·후) / 아침 컷을 찍는다. 공용 5173 을 쓴다(꺼져 있으면 멈춘다).
 //   npx tsx tools/finale-art-capture.ts [--out tools/out/finale-art] [--size 1280x800]
+import { pickTeam } from './lib/pickTeam.ts';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -28,7 +29,7 @@ try {
   await student.goto(`${base}?mode=lobby&fake=1&debug=1`);
   await student.waitForSelector('.wait2d');
   await sleep(1200);
-  await student.locator('button.team-tag', { hasText: '3조' }).click();
+  await pickTeam(student, 3);
   await sleep(600);
   await student.screenshot({ path: join(out, 'lobby.png') });
   await teacher.bringToFront();

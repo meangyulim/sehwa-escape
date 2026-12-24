@@ -1,7 +1,7 @@
 {
   "name": "세하여고 탈출하기",
   "short_name": "세하 탈출",
-  "start_url": "./?mode=lobby",
+  "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],

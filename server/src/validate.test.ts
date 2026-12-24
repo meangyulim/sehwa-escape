@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getFloor, getRoom, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { FLOORS, LAYOUT } from './data';
 import { SRV } from './tuning';
-import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeacherMove, checkTeam, cleanName, freshMove, parseC2S, teamCapacity } from './validate';
+import { MAX_BUDGET, MAX_SPEED, autoAssign, canReach, checkMove, checkTeacherMove, checkTeam, cleanName, cleanTeamName, freshMove, parseC2S } from './validate';
 
 describe('parseC2S', () => {
   it('accepts well-formed messages and copies only known fields', () => {
@@ -96,10 +96,15 @@ describe('checkMove', () => {
 });
 
 describe('teams (GDD 3-1)', () => {
-  it('capacity = max(4, ceil(players / teams))', () => {
-    expect(teamCapacity(30, 6)).toBe(5);
-    expect(teamCapacity(10, 6)).toBe(4);
-    expect(teamCapacity(31, 6)).toBe(6);
+  it('team names (T5-105): trimmed, one space between words, TEAM_NAME_MAX letters, no bad words; empty = no name of its own', () => {
+    expect(cleanTeamName('  별똥별   수비대 ')).toBe('별똥별 수비대');
+    expect(cleanTeamName('\u3164별\u115f')).toBe('별'); expect(cleanTeamName('번개'.normalize('NFD'))).toBe('번개'); expect(cleanName('\u3164')).toBeNull();
+    expect(cleanTeamName('')).toBe(''); expect(cleanTeamName('   ')).toBe('');
+    expect(cleanTeamName('가나다라마바사아자차')).toBe('가나다라마바사아자차'); expect(cleanTeamName('가나다라마바사아자차카')).toBeNull();
+    expect(cleanTeamName('별\u0007똥')).toBeNull();
+    expect(cleanTeamName('야자 지킴이')).toBe('야자 지킴이'); expect(cleanTeamName('야자자지')).toBeNull(); expect(cleanName('야자지옥')).toBe('야자지옥');
+    expect(parseC2S({ t: 'makeTeam', name: '별', level: 'easy', team: 3 })).toEqual({ t: 'makeTeam', name: '별', level: 'easy', team: 3 });
+    expect(parseC2S({ t: 'makeTeam', name: '별', level: 'super' })).toBeNull(); expect(parseC2S({ t: 'editTeam', team: 1, level: 'gentle' })).toEqual({ t: 'editTeam', team: 1, level: 'gentle' });
   });
   it('auto-assigns to the smallest team first, lower number on ties', () => {
     expect(autoAssign([2, 0, 1], 4)).toEqual([2, 2, 3, 1]);
@@ -109,12 +114,12 @@ describe('teams (GDD 3-1)', () => {
     for (const id of SRV.TEAM_ROOMS) expect(getRoom(LAYOUT, id)?.floor).toBe(SRV.LOBBY_FLOOR);
   });
   it('team card (T3-20): any position, only the team range and the capacity; teacher moves ignore capacity', () => {
-    expect(checkTeam(3, 6, 0, 10)).toEqual({ ok: true });
-    expect(checkTeam(3, 6, 4, 10)).toEqual({ ok: false, code: 'full' });
-    expect(checkTeam(3, 6, 4, 30)).toEqual({ ok: true });              // 정원 = max(4, 올림(30/6)) = 5
-    expect(checkTeam(7, 6, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
-    expect(checkTeam(3, 2, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });   // 조 수 밖
-    expect(checkTeam(1.5, 6, 0, 10)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(3, 6, 0)).toEqual({ ok: true });
+    expect(checkTeam(3, 6, 5)).toEqual({ ok: true });
+    expect(checkTeam(3, 6, 6)).toEqual({ ok: false, code: 'full' });   // 정원 = RULES.MAX_PER_TEAM
+    expect(checkTeam(7, 6, 0)).toEqual({ ok: false, code: 'notAllowed' });
+    expect(checkTeam(3, 2, 0)).toEqual({ ok: false, code: 'notAllowed' });   // 조 수 밖
+    expect(checkTeam(1.5, 6, 0)).toEqual({ ok: false, code: 'notAllowed' });
     expect(checkTeacherMove(3, 6)).toEqual({ ok: true });
     expect(checkTeacherMove(0, 6)).toEqual({ ok: false, code: 'notAllowed' });
     expect(checkTeacherMove(5, 4)).toEqual({ ok: false, code: 'notAllowed' });

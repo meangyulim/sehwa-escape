@@ -5,6 +5,7 @@ client/public/private/
 *.log
 tools/out/
 logs/
+server/.data/
 
 # third-party Claude Code skills (not ours to publish)
 .claude/skills/

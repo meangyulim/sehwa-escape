@@ -121,6 +121,9 @@ const NORMAL_TUNE: DifficultyTune = {
   SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S, HIDE_SEEN_S: CHASER.HIDE_SEEN_S, SEARCH_OPEN_R: CHASER.SEARCH_OPEN_R, SWITCH_R: CHASER.SWITCH_R,
 };
 export const DIFFICULTY = {
+  // ★ 아주 쉬움(T5-105): 자꾸 잡히는 조를 위한 한 단계 아래. 걷는 것보다 조금 빠르게만 쫓고, 코앞이라야 알아보고, 숨은 곳은 열어 보지 않는다
+  gentle: { CHASE: 3.4, SIGHT: 7.5, FOV_DEG: 50, HEAR_RUN: 6, MAX_CHASE_SAME_S: 8, SPEEDUP_MAX: 0, CATCH_DIST: 0.9, STAMINA_S: 12, STAMINA_REGEN_S: 6, SPOT_PAUSE_S: 1.6,
+    HIDE_SEEN_S: 0.3, SEARCH_OPEN_R: 0, SWITCH_R: 2 },
   // ★ 쉬움: 추격 3.9 = 학생 달리기 4.2의 0.93배(들켜도 달아날 수 있게), 시야·청각 좁게, 같은 대상 12초면 포기, 체력 9초·7초에 다 참, 들킨 순간 1초 멈칫(T3-29),
   //   숨는 걸 '봤다' 0.5초·수색 중 여는 은신처 3m 안(T3-68 — 시뮬 1인당 잡힘이 2.0을 넘으면 SEARCH_OPEN_R 만 0으로)
   easy: { CHASE: 3.9, SIGHT: 10, FOV_DEG: 60, HEAR_RUN: 9, MAX_CHASE_SAME_S: 12, SPEEDUP_MAX: 0.15, CATCH_DIST: 1.0, STAMINA_S: 9, STAMINA_REGEN_S: 7, SPOT_PAUSE_S: 1.0,
@@ -130,7 +133,11 @@ export const DIFFICULTY = {
   hard: { ...NORMAL_TUNE, CHASE: 4.6, SIGHT: 16, FOV_DEG: 80, STAMINA_S: 5, SEARCH_OPEN_R: 6, SWITCH_R: 5 },
 } as const satisfies Record<string, DifficultyTune>;
 export type Difficulty = keyof typeof DIFFICULTY;
-export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
+export const DIFFICULTIES: readonly Difficulty[] = ['gentle', 'easy', 'normal', 'hard'];
+/** 이 난이도로 끝까지 간 조가 나가면 결과 종이에 붙는 별(T5-105): 보통 하나, 어려움 둘. 밤에 낮췄으면 가장 낮았던 난이도로 친다 */
+export const STARS: Partial<Record<Difficulty, 1 | 2>> = { normal: 1, hard: 2 };
+/** 조 이름 길이(글자). 비우면 'N조' */
+export const TEAM_NAME_MAX = 10;
 export const DIFFICULTY_DEFAULT: Difficulty = 'easy';   // ★ 새 수업의 난이도(선생님 결정: 기본 쉬움)
 export const RULES = {
   GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,
@@ -139,10 +146,11 @@ export const RULES = {
   INTRO_LATE_S: 10,                    // 컷이 이만큼 넘게 지났으면 컷 없이 밤부터(클라 판정, GDD 3-2). 그 안이면 지금 초부터 이어서 본다. 3 → 10(T5-85): 3초를 넘긴 느린 태블릿이 컷을 통째로 놓치고 17초를 대기 화면에서 보냈다 ★
   READY_WAIT_S: 12,                    // '시작'을 눌렀을 때 아직 3D 를 준비하는 기기(C load)를 기다려 주는 최대 시간(T5-85). 다 되면 바로, 넘으면 그대로 시작. 다시 누르면 기다리지 않고 시작 ★
   SELF_RELEASE_S: 60,                  // 잡힌 사람 개인: 코코아를 다 마시면(이 시간 뒤) C standUp 으로 스스로 일어남 ★ (P-23). 풀려난 뒤 무적은 CHASER.RESCUE_GRACE_S
-  BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, HINT_AFTER_FAILS: 3, MAX_TEAMS: 6, MAX_PER_TEAM: 6,
+  BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, HINT_AFTER_FAILS: 3, MAX_TEAMS: 10, MAX_PER_TEAM: 6,   // 방 10개까지(T5-105, 12/24 선생님: "방 개수를 더 늘려야할 것 같네") = 시작 교실 5층 3-1~3-10반. 몇 개 열지는 교사가 정한다
+  MAX_PLAYERS: 40,                     // 한 수업 접속 상한(한 반 30명 + 여유). 서버 부하 시험은 30명
   BROADCASTS_PER_TEAM: 2,              // 전교 방송은 조마다 이만큼(Q-9, GDD 5절 '방송'). 남은 횟수는 board 의 TeamStatus.broadcastsLeft ★
 } as const;
-export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450], PUZZLE: 100, CAUGHT: -50, RESCUE: 30,
+export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450, 420, 400, 380, 360], PUZZLE: 100, CAUGHT: -50, RESCUE: 30,
   STYLE: 50,                           // 멋을 유지한 채 탈출: 항목(PlayerInfo.style & STYLE_MASK 의 비트) 하나당 조 점수 ★ (GDD 4-2, T4-7)
 } as const;
 // 멋 부리기와 단속(GDD 4-2, T4-7). 판정은 server/src/style.ts

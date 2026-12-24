@@ -2,6 +2,7 @@
 // Names on it are the ones already on this device (the roster of the round); the rest is data/lines.json `credits`.
 // A finger or the mouse button held down makes it faster. It stops on the last card and stays there.
 import type { PlayerInfo, TeamStatus } from '@sehwa/shared/protocol';
+import { teamName } from './session';
 import lines from '../../../data/lines.json';
 import './credits.css';
 
@@ -55,7 +56,7 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   section('', C.castHead, [rows(C.cast)]);
   if (teams.length) section('cr-teams', C.teamsHead, teams.map((t) => {
     const d = el('div', 'cr-team'), n = el('p', 'cr-names');
-    d.append(el('b', undefined, C.team.replace('{n}', String(t.team))));
+    d.append(el('b', undefined, teamName(t.team)));
     for (const name of t.names) n.append(el('span', 'nickname', name));
     d.append(n);
     return d;

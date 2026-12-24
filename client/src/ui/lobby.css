@@ -34,8 +34,7 @@
 .wait2d .tt-names>* { display:block; height:2.1em; padding-top:.5em; border-bottom:1px solid var(--rule); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .wait2d .tt-names .seat { width:auto; border-bottom:2px dashed var(--ink-faint) }
 
-.board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:minmax(0,1fr); gap:14px; min-height:0 }
-.board[data-n="4"] { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.board { display:grid; grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)); grid-auto-rows:minmax(0,1fr); gap:14px; min-height:0 }
 .team-tag { position:relative; display:flex; flex-direction:column; gap:8px; min-height:84px; padding:12px 16px 14px 22px; text-align:left;
   color:var(--ink); font:inherit; border:0; border-radius:3px;
   background:var(--grain), linear-gradient(176deg, #f7f3e9, var(--paper) 55%, #ece5d4);
@@ -65,7 +64,33 @@ button.team-tag:focus-visible { outline:3px solid var(--amber); outline-offset:3
 .team-tag.full { background:var(--grain), linear-gradient(176deg, #ebe5d6, var(--paper-2)) }
 .team-tag.full :is(.tt-head b,.tt-head em,.tt-names) { opacity:.5 }
 .team-tag.full .tt-head i { padding:2px 8px; border:2px solid var(--stamp); border-radius:5px; color:var(--stamp); font-family:var(--serif); transform:rotate(-6deg); mix-blend-mode:multiply }
+/* rooms the students make (T5-105). A name can be ten letters: it has a line of its own, the classroom and the difficulty go under it */
+.wait2d .tt-head, .lobbyboard .tt-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:0 10px }
+.wait2d .tt-head em, .lobbyboard .tt-head em { grid-row:2; grid-column:1/-1 }
+.wait2d .tt-stamp { top:auto; bottom:12px; right:14px }
+.tt-head b { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.team-tag .tt-head b.long { font-size:26px }
+.wait2d .team-tag .tt-head b.long { font-size:clamp(22px,2.3vw,32px) }
+.tt-head em { white-space:nowrap }
+.tt-head i { flex:none }
+button.tt-head { width:100%; min-height:48px; padding:0; border:0; background:none; color:inherit; text-align:left; cursor:pointer; font:inherit }
+button.tt-head:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
+button.tt-head b { text-decoration:underline dotted var(--ink-faint) 2px; text-underline-offset:6px }
+.tt-names small { margin-left:.4em; font:700 12px/1 var(--sans); color:var(--stamp) }
+.tt-tap { align-self:flex-end; margin-top:auto; font:600 13px/1.2 var(--sans); color:var(--ink-soft); text-decoration:underline; text-underline-offset:3px }
+.team-tag.open-place { align-items:center; justify-content:center; gap:2px; color:var(--paper); background:rgba(243,238,226,.06); box-shadow:inset 0 0 0 2px rgba(243,238,226,.32); border-radius:6px }
+.team-tag.open-place b { font:var(--hand-bold) clamp(24px,2.6vw,34px)/1.2 var(--hand) }
+.team-tag.open-place em { font:normal 500 15px var(--sans); opacity:.72 }
+button.team-tag.open-place:active { background:rgba(255,200,120,.2) }
+.lobbyboard .team-tag.open-place { color:var(--ink-soft); background:rgba(255,255,255,.28); box-shadow:inset 0 0 0 1.5px var(--ink-faint) }
+
 @media (max-height:460px) {
+  .team-tag .tt-head b.long, .wait2d .team-tag .tt-head b.long { font-size:19px }
+  .tt-head em { font-size:12.5px } .tt-tap { font-size:11.5px; line-height:1 }
+  .wait2d .tt-names { grid-template-columns:repeat(auto-fill,minmax(5em,1fr)) }
+  .wait2d .tt-names>* { height:1.6em; padding-top:.2em }
+  .wait2d .tt-stamp { bottom:5px; right:8px }
+  .team-tag.open-place b { font-size:21px } .team-tag.open-place em { font-size:13px }
   .wait2d { gap:6px; padding-top:max(8px,env(safe-area-inset-top)); padding-bottom:8px; font-size:16px }
   .wait2d h2 { font-size:24px }
   .wait2d .wait-note { min-height:22px; font-size:19px }
@@ -92,7 +117,7 @@ button.team-tag:focus-visible { outline:3px solid var(--amber); outline-offset:3
   .wait2d .tt-names { font-size:13px }
   .wait2d .tt-names>* { height:1.6em; padding-top:.25em }
 }
-@media (max-width:640px) and (orientation:portrait) { .board, .board[data-n="4"] { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media (max-width:640px) and (orientation:portrait) { .board { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media (prefers-reduced-motion:reduce) { .team-tag { transition:none } }
 
 .wait2d, .lobbyboard { --brush:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 26' preserveAspectRatio='none'%3E%3Cpath d='M5 17C48 9 120 6 200 9' stroke='black' stroke-width='8' stroke-linecap='round' fill='none'/%3E%3Cpath d='M150 18C178 15 208 15 234 17' stroke='black' stroke-width='3' stroke-linecap='round' fill='none' opacity='.7'/%3E%3C/svg%3E") }
@@ -121,3 +146,27 @@ button.team-tag:focus-visible { outline:3px solid var(--amber); outline-offset:3
 .lobbyboard .join-qr small { font:500 14px var(--sans); color:var(--ink-soft) }
 .lobbyboard .join-qr .qr-art { width:clamp(180px,32vh,340px); aspect-ratio:1 }
 .lobbyboard .join-qr .qr-art svg { display:block; width:100%; height:100% }
+@media (max-height:380px) { .wait2d h2 { font-size:19px } .wait2d .tt-names>* { height:1.45em; padding-top:.12em } }
+/* teacher: the QR stands beside the rooms, not above them (T5-105: the rooms are what the teacher watches while waiting) */
+@media (min-width:900px) {
+  .lobbyboard { display:grid !important; grid-template-columns:minmax(0,1fr) clamp(220px,25vw,340px); align-content:start; column-gap:26px }
+  .lobbyboard>* { grid-column:1 }
+  .lobbyboard>h2 { grid-column:1/-1 }
+  .lobbyboard>.join-qr { grid-column:2; grid-row:2/span 3; align-self:start; float:none; margin:0 }
+  .lobbyboard .join-qr .qr-art { width:100% }
+}
+.lobbyboard .board { gap:12px }
+.lobbyboard .room-count { min-width:3.2em; text-align:center; font:800 22px/1 var(--serif); color:var(--ink) }
+.lobbyboard .key.step { min-width:52px; font-size:24px }
+/* more than six rooms: only the people, no empty seats, so that ten cards still fit one tablet screen */
+.board.many .seat { display:none }
+.board.many { gap:10px }
+.wait2d .board.many .team-tag { padding:10px 12px 12px 20px }
+.wait2d .board.many .tt-head b { font-size:clamp(20px,2.2vw,30px) } .wait2d .board.many .tt-head b.long { font-size:clamp(17px,1.7vw,23px) }
+.wait2d .board.many .tt-names { grid-template-columns:repeat(auto-fill,minmax(4.6em,1fr)); gap:0 10px; font-size:clamp(14px,1.4vw,18px) }
+.wait2d .board.many .tt-names>* { height:1.75em; padding-top:.3em }
+.board.many .tt-head em { font-size:13px }
+.board.many .open-place b { font-size:clamp(18px,1.9vw,24px) }
+.lobbyboard .board.many .team-tag { padding:10px 10px 12px 18px } .lobbyboard .board.many .tt-head b { font-size:23px } .lobbyboard .board.many .tt-head b.long { font-size:18px }
+@media (max-width:1100px) { .lobbyboard .board.many { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+@media (max-height:460px) { .board.many { gap:6px } .wait2d .board.many .team-tag { min-height:58px; padding:5px 8px 6px 14px } .wait2d .board.many .tt-head b, .wait2d .board.many .tt-head b.long { font-size:17px } .board.many .tt-head em { font-size:11.5px } .board.many .tt-tap { display:none } }

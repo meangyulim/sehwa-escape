@@ -17,7 +17,7 @@ import { creditTeams, rollCredits, type CreditTeam } from './credits';
 import { mark, storyImage } from './notebook';
 import { onPress } from './press';
 import { SHEET, epilogueAfterMs } from './sheetTime';
-import { solo, ui, label, type RoundNet } from './session';
+import { solo, teamCall, teamName, ui, type RoundNet } from './session';
 import './finale.css';
 
 const E = lines.ending;
@@ -118,7 +118,9 @@ export function createFinale(o: FinaleOpts) {
   function block(t: number, members: readonly PlayerInfo[], rank: number | null) {
     const b = el('div', 'fin-team');
     const head = el('div', 'fin-head');
-    head.append(el('span', 'fin-rank', rank != null ? String(rank) : ''), el('span', 'fin-tname', t ? label(ui.teamName, t) : ui.unset));
+    head.append(el('span', 'fin-rank', rank != null ? String(rank) : ''), el('span', 'fin-tname', t ? teamName(t) : ui.unset));
+    const stars = teams.find(q => q.team === t)?.stars;
+    if (stars) head.append(el('span', 'fin-stars', '\u2605'.repeat(stars)));      // got out at a harder difficulty (T5-105)
     const ul = el('ul', 'fin-names');
     const boxes: HTMLElement[] = [];
     for (const p of members) {
@@ -222,12 +224,13 @@ export function createFinale(o: FinaleOpts) {
     const blocks = order.map(t => block(t, players.filter(p => p.team === t), final.find(x => x.team === t)?.escapedRank ?? null)).filter(b => b.count > 0);
     for (const b of blocks) grid.append(b.el);
     if (blocks.length <= 2) paper.classList.add('few');
-    grid.style.setProperty('--n', String(Math.min(blocks.length, 6)));   // phone: one row of up to 6 columns (T5-8)
+    grid.style.setProperty('--n', String(blocks.length > 6 ? 5 : Math.min(blocks.length, 6)));   // phone: one row of up to 6 columns (T5-8); seven to ten teams = two rows of five (T5-105)
+    paper.classList.toggle('many', blocks.length > 6);
     const last = el('p', 'fin-last');
     const lastBox = el('span', 'fr-box');
     last.append(lastBox, el('span', 'fr-name', E.checklistLast.replace(/^□\s*/, '')));
     // the moon's box counts too: with nobody's answer the sheet stays one short until she fills it herself (B7)
-    const kind = final.some(t => t.answered), moon = moonRow(kind ? story.moonBy.replace('{team}', final.filter(t => t.answered).map(t => t.team).sort((a, b) => a - b).join('조·')) : '');
+    const kind = final.some(t => t.answered), moon = moonRow(kind ? story.moonBy.replace('{team}', () => final.filter(t => t.answered).map(t => t.team).sort((a, b) => a - b).map(teamCall).join('·')) : '');
     const total = blocks.reduce((n, b) => n + b.count, 0) + 2;
     const title = el('h3', 'fin-title', titled(0, total));
     paper.append(title, grid, last, moon.el);

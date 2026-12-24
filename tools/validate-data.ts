@@ -3,6 +3,7 @@
 // 검사: JSON 파싱 / lines.json 빈 문자열·코드가 쓰는 키(client·server 소스의 lines.* 사용처 대조)·_note 규칙 /
 //       puzzles.json id·kind·roomId·memoLine·goal·변형·requires·보상 / quiz.json / notes.json / story.json(증거·그림일기·괴담) / 글꼴 subset에 없는 글자(npx tsx tools/fonts.ts 필요).
 // 한계: 키 사용처는 정규식으로 찾는다(`lines.a.b`, `LINES.a`, `const x = lines.a.b` 한 단계 별칭). 동적 키(`lines.chaser[key]`)는 앞부분까지만 본다.
+import { RULES } from '@sehwa/shared/constants';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -233,7 +234,7 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
     const roomOk = (id: string): boolean => id === '@start' || rooms.has(id);
 
     const sr = raw.startRooms;
-    if (!Array.isArray(sr) || sr.length !== 6) err(P, 'startRooms', '조 6개(1조~6조) 교실 id 배열이어야 한다');
+    if (!Array.isArray(sr) || sr.length !== RULES.MAX_TEAMS) err(P, 'startRooms', `조 ${RULES.MAX_TEAMS}개의 교실 id 배열이어야 한다`);
     else sr.forEach((r, i) => { if (typeof r !== 'string' || !rooms.has(r)) err(P, `startRooms[${i}]`, `building.json 에 없는 방 '${String(r)}'`); });
     if (Array.isArray(raw.specials)) {
       for (const s of raw.specials) {

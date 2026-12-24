@@ -1,5 +1,5 @@
-import { RULES } from '@sehwa/shared/constants';
-import { label, roundNet, ui, type Net, type Hello } from './session';
+import './fonts/names.css';
+import { label, roundNet, setRooms, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
 import { mountFullscreenButton, tryFullscreen } from './fullscreen';
@@ -109,7 +109,9 @@ export async function enterWith(net: GameNet, hello: Hello, query: URLSearchPara
   const { showLobby } = await import('./lobby');
   let round: AbortController | undefined;
   let room: string | undefined;
+  net.on('setup', m => setRooms(m.rooms));
   net.on('welcome', m => {
+    setRooms(m.rooms);
     if (m.role !== 'student' || room === m.room) return;
     round?.abort();
     round = new AbortController();
@@ -122,6 +124,27 @@ export async function enterWith(net: GameNet, hello: Hello, query: URLSearchPara
   net.send(hello);
 }
 
+// ---------- 이 기기(T5-105): PIN 잠금은 기기마다, 선생님이 고르면 기억 표를 둔다 ----------
+const DEVICE = 'sehwa.device', PASS = 'sehwa.teacher', ROOM_COUNT = 'sehwa.rooms';
+const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const store = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저: 기억만 안 된다 */ } };
+function deviceId(): string {
+  let v = stored(DEVICE);
+  if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); store(DEVICE, v); }
+  return v;
+}
+/** 선생님이 지난번에 정한 방 개수: 새 수업을 그 수로 연다 */
+export const keepRoomCount = (n: number) => store(ROOM_COUNT, String(n));
+export const remembered = () => !!stored(PASS);
+export const forgetDevice = () => store(PASS, null);
+/** 같은 주소에서 학생 ↔ 선생님. 새로고침해도 그 화면이 남게 주소에 적는다 */
+function otherDoor(teacher: boolean): string {
+  const q = new URLSearchParams(location.search);
+  q.delete('mode'); q.delete('teacher');
+  if (teacher) q.set('teacher', '1');
+  return `${location.pathname}${q.size ? `?${q}` : ''}`;
+}
+
 export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const teacher = mode === 'teacher';
   const fake = query.get('fake') === '1';
@@ -131,9 +154,6 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   // The lobby keeps the same declaration, so moving on to the waiting screen neither cuts it nor restarts it.
   waitMusic(true);
 
-  const choice = (name: string, values: string[], texts: string[], initial: string) =>
-    values.map((v,i) => `<label><input type="radio" name="${name}" value="${v}" ${v === initial ? 'checked' : ''}><span><em>${texts[i]}</em></span></label>`).join('');
-  const counts = ['4','5','6'];
   const titleLines = ui.title.split(' ').map(w => `<span aria-hidden="true">${w}</span>`).join('');
   root.innerHTML = `<div class="entry">
     <div class="scene" aria-hidden="true"><img src="${import.meta.env.BASE_URL}img/title.webp" alt="" fetchpriority="high" draggable="false"><i class="lit"></i></div>
@@ -142,10 +162,10 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     <div class="gate-wrap"><form class="paper ruled tape two gate" autocomplete="off">
       <h2>${teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
       ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>
-      <div class="options"><fieldset><legend>${ui.mode}</legend>${choice('mode',['separate','shared'],[ui.separate,ui.shared],'separate')}</fieldset>
-      <fieldset><legend>${ui.teamCount}</legend>${choice('count', counts, counts.map(n => label(ui.teamName,+n)), '6')}</fieldset></div>`
+      <label class="keep"><input type="checkbox" name="keep" id="keep-device"><span>${ui.who.keep}<small>${ui.who.keepNote}</small></span></label>`
       : `<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
       <p role="alert"></p><p role="status"></p><button class="key ink" data-sfx="paper">${ui.enter} <span>→</span></button>
+      <a class="other-door" href="${otherDoor(!teacher)}">${teacher ? ui.who.student : ui.who.teacher}</a>
       <details>
         <summary>${ui.serverOverride}<small></small></summary>
         <div>
@@ -190,8 +210,8 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     if (nickname) nickname.readOnly = true;
     const hello: Hello = teacher
       ? { t: 'hello', role: 'teacher', name: ui.teacher,
-          mode: data.get('mode') === 'shared' ? 'shared' : 'separate', pin: String(data.get('pin')),
-          teams: Number(data.get('count') || RULES.MAX_TEAMS) }
+          mode: 'separate', ...(data.get('pin') ? { pin: String(data.get('pin')) } : {}),
+          ...(Number(stored(ROOM_COUNT)) ? { teams: Number(stored(ROOM_COUNT)) } : {}), device: deviceId(), ...(data.get('keep') ? { keep: true as const } : {}), ...(auto && stored(PASS) ? { pass: stored(PASS)! } : {}) }
       : { t: 'hello', role: 'student', name: fake ? label(ui.demoStudent,1) : String(data.get('nickname')).trim() };
     if (teacher) (form.elements.namedItem('pin') as HTMLInputElement).value = '';
     try {
@@ -201,7 +221,6 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       let url = '';
       if (fake) {
         demo = (await import('./fakeNet')).fakeNet();
-        demo.count = Number(data.get('count') || RULES.MAX_TEAMS);
         net = demo;
       } else {
         const mod = await modules['../net/index.ts']?.();
@@ -211,6 +230,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       }
       const offError = net.on('error', m => {
         // a dead teacher token tried without a pin (server restarted): just show the form, no "wrong PIN" scolding
+        if (teacher && auto && m.code === 'badPin') forgetDevice();      // 기한이 지났거나 PIN 이 바뀌었다: 다시 PIN 을 묻는다
         if (m.code !== 'noClass' || teacher) return fail(auto && m.code === 'badPin' ? '' : ui[m.code]);
         // The network layer keeps retrying hello. Announce the wait just once.
         if (!status.textContent) {
@@ -221,7 +241,10 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       });
       let round: AbortController | undefined;
       let room: string | undefined;
+      net.on('setup', m => setRooms(m.rooms));      // 조 이름은 어느 화면보다 먼저 바뀌어 있어야 한다
       const offWelcome = net.on('welcome', m => {
+        setRooms(m.rooms);
+        if (teacher && m.pass) store(PASS, m.pass);
         if (m.role !== hello.role || room === m.room) return;
         offError();
         round?.abort();
@@ -237,7 +260,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     } catch {
       fail(ui.connectionError);
     } finally {
-      delete hello.pin;
+      delete hello.pin; delete hello.pass;
       data.delete('pin');
     }
   }
@@ -248,8 +271,8 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   } else if (!fake) {
     // T5-3: a refresh or a restored tab takes its seat back with the token kept in this tab (net.savedSession), no form to fill
     const saved = (await modules['../net/index.ts']?.())?.net.savedSession();
-    if (saved && saved.role === (teacher ? 'teacher' : 'student')) {
-      if (nickname) nickname.value = saved.name;
+    if ((saved && saved.role === (teacher ? 'teacher' : 'student')) || (teacher && remembered())) {
+      if (nickname && saved) nickname.value = saved.name;
       auto = true;
       await login();
     }

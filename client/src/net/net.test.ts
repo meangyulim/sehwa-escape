@@ -215,6 +215,13 @@ describe('net (CONTRACTS 1)', () => {
     last().push(welcome({ you: 0, role: 'teacher', token: 'tok-t2', room: '6666', pos: null }));
     expect(last().sent.filter((m) => m.t === 'watch')).toHaveLength(0);
   });
+  it('teacher hello (T5-105): PIN, device mark, keep and pass go out once; a reconnect uses the token only', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', role: 'teacher', name: 'T', pin: '1', device: 'd', keep: true });
+    expect(last().sent.at(-1)).toMatchObject({ t: 'hello', role: 'teacher', pin: '1', device: 'd', keep: true });
+    net.send({ t: 'hello', role: 'teacher', name: 'T', pass: 'p' });
+    expect(last().sent.at(-1)).toMatchObject({ pass: 'p' }); expect(last().sent.at(-1)).not.toHaveProperty('pin');
+  });
   it('teacher watch/unwatch: sends watch, snaps feed getInterpolated, resent after reconnect, gone clears it (T3-16)', async () => {
     const p = net.connect('ws://t'); last().open(); await p;
     net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999' });

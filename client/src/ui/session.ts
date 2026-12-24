@@ -1,6 +1,6 @@
 import { RULES } from '@sehwa/shared/constants';
 import { buildLayout } from '@sehwa/shared/layout';
-import type { C2S, PlayerInfo, S2C } from '@sehwa/shared/protocol';
+import type { C2S, PlayerInfo, S2C, TeamRoom } from '@sehwa/shared/protocol';
 import type { BuildingDef } from '@sehwa/shared/types';
 import type { GameNet } from '../net';
 import building from '../../../data/building.json';
@@ -36,17 +36,23 @@ export const solo = typeof location !== 'undefined' && new URLSearchParams(locat
 export const ui = lines.ui;
 export const layout = buildLayout(building as BuildingDef);
 export const floor = layout.floors.find(f => f.id === '3F')!;
-export const colors = ['#9DB8FF', '#E0463C', '#F08A2C', '#F2C94C', '#3FAE5A', '#3A78D8', '#8A58C8'];
+export const colors = ['#9DB8FF', '#E0463C', '#F08A2C', '#F2C94C', '#3FAE5A', '#3A78D8', '#8A58C8', '#1D9C9C', '#E86A9A', '#8A5A3C', '#5F7086'];
 export const label = (template: string, n: number) => template.replace('{n}', String(n));
-export const teamName = (n: number) => n ? label(ui.teamName, n) : ui.unset;
+/** 열려 있는 방(조)들(T5-105): S welcome·setup 이 올 때마다 바뀐다(entry.ts 가 가장 먼저 받는다). 이름은 어디서나 teamName 으로 */
+export const rooms = new Map<number, TeamRoom>();
+export function setRooms(list: readonly TeamRoom[] | undefined) { rooms.clear(); for (const r of list ?? []) rooms.set(r.team, r); }
+/** 지은 이름, 없으면 'N조' */
+export const teamName = (n: number) => n ? rooms.get(n)?.name || label(ui.teamName, n) : ui.unset;
+/** 학생이 지은 글을 innerHTML 에 넣기 전에 */
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** 문장 속에서: '별똥별 조'·'3조' — 뒤에 오는 조사가 늘 '조'에 붙는다 */
+export const teamCall = (n: number) => { const s = rooms.get(n)?.name; return s && !s.endsWith('조') ? `${s} 조` : teamName(n); };
 export const teamOf = (id: string, count: number) => {
-  const n = Number(/^2-([1-6])$/.exec(id)?.[1]);
-  return n <= count ? n : 0;
+  const n = Number(/^3-(\d+)$/.exec(id)?.[1]);      // the classrooms the teams wake up in (5F 3-1 .. 3-10)
+  return n >= 1 && n <= count ? n : 0;
 };
 export const members = (players: PlayerInfo[], n: number) => players.filter(p => p.team === n);
-export const capacity = (players: PlayerInfo[], count: number) => Math.max(4, Math.ceil(players.length / count));
-export const full = (players: PlayerInfo[], n: number, count: number) =>
-  members(players, n).length >= capacity(players, count);
+export const full = (players: PlayerInfo[], n: number) => members(players, n).length >= RULES.MAX_PER_TEAM;
 
 export function clock(seconds: number) {
   const s = Math.max(0, Math.ceil(seconds));

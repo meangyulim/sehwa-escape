@@ -145,7 +145,7 @@ export function createNet(deps: NetDeps): GameNet {
         break;
       case 'error':
         // A reconnect into a room that is gone (server restart, room cleaned up): forget the dead token so the next hello is fresh.
-        if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin' || m.code === 'noClass')) {
+        if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin' || m.code === 'pinLocked' || m.code === 'pinClosed' || m.code === 'noClass')) {
           save(null);
           if (hello?.token) hello = { t: 'hello', name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams };
         }
@@ -223,7 +223,8 @@ export function createNet(deps: NetDeps): GameNet {
         const saved = load();
         const token = m.token ?? (saved && saved.role === m.role ? saved.token : undefined);
         hello = { t: 'hello', name: m.name, role: m.role, token, mode: m.mode, teams: m.teams };
-        m = { ...hello, ...(m.pin !== undefined ? { pin: m.pin } : {}) };
+        // the PIN and the remembered-device pass go out once and are not kept here; the device mark only matters together with them (T5-105)
+        m = { ...hello, ...(m.pin !== undefined ? { pin: m.pin } : {}), ...(m.device ? { device: m.device } : {}), ...(m.keep ? { keep: true as const } : {}), ...(m.pass ? { pass: m.pass } : {}) };
       }
       if (ws && ws.readyState === OPEN) ws.send(JSON.stringify(m));
     },

@@ -11,6 +11,7 @@
 //   ⑦ T5-9: a tablet that died with its socket still open (a ws client that never answers ping) → a new tab with the same nickname
 //      takes that seat within about NAME_PROBE_MS (no 10–20 s 'badName'), one roster line
 //   console errors 0
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -108,7 +109,7 @@ try {
     `① refresh in the waiting screen → waiting screen, same id (${welcomes.join(',')}), students on server ${students().length}`);
   await page.screenshot({ path: join(out, '1-wait-refresh.png') });
 
-  await page.click('.wait2d .team-tag >> nth=0');
+  await pickTeam(page, 1);
   await sleep(300);
   admin('start');
   if (!(await until(() => nightActive(page), 60000))) throw Error('night did not start');

@@ -88,3 +88,17 @@
 .desk td i:is(.caught,.asleep) { margin-left:4px; padding:1px 5px 2px; border-radius:3px; font:700 12px/1.2 var(--sans); color:#fff; background:#a3331f }
 .desk td i.asleep { background:var(--ink-soft) }
 .desk td .moon { width:18px; height:18px; margin-left:6px; fill:#b8892a; vertical-align:middle }
+/* the picked team's difficulty and name (T5-105) */
+.team-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0 2px; font:700 14px/1 var(--sans); color:var(--ink-soft) }
+.team-tools button { min-height:44px; padding:0 12px; border:1.5px solid var(--ink-faint); border-radius:4px; background:rgba(255,255,255,.35); color:var(--ink); font:700 15px/1 var(--sans); cursor:pointer; touch-action:manipulation }
+.team-tools .lv[aria-pressed=true] { background:linear-gradient(var(--marker),var(--marker)); border-color:var(--ink) }
+.team-tools .rename { margin-left:auto; border-style:dashed }
+.team-tools button:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
+.desk.spectating .team-tools { display:none }
+.desk td .chip { display:inline-block; max-width:7.6em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle }
+.desk td .lv-of { display:block; margin-top:3px; font:600 12.5px/1 var(--sans); color:var(--ink-soft) }
+.team-tabs .tab, .desk td .chip { font-family:var(--sys) }      /* names are typed by students (theme.css rule) */
+.team-tabs .tab { max-width:11em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.lobbyboard .open-all { height:48px; padding:0 16px }
+.lobbyboard .device { margin:14px 0 0; text-align:right; font:500 14px var(--sans); color:var(--ink-soft) }
+.lobbyboard .forget { min-height:44px; padding:0 6px; border:0; background:none; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer }

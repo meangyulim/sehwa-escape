@@ -8,7 +8,8 @@ if (query.get('mode') === 'player') {
   for (const k of ['floor', 'chaser']) { const v = query.get(k); if (v !== null) next.set(k, v); }
   location.replace(`${location.pathname}?${next}${location.hash}`);
 }
-const mode = query.get('teacher') === '1' ? 'teacher' : query.get('mode') ?? 'lookdev';
+// 주소 하나(T5-105): 아무것도 안 붙은 주소 = 학생 입장(거기서 선생님도 들어간다). 기준 장면은 ?mode=lookdev, 또는 그 도구들이 쓰는 ?view=
+const mode = query.get('teacher') === '1' ? 'teacher' : query.get('mode') ?? (query.has('view') || query.has('shot') ? 'lookdev' : 'lobby');
 if (mode === 'teacher' || mode === 'lobby') void import('./ui/entry').then(m => m.enter(mode, query));
 if (mode === 'solo') void import('./solo').then(m => m.enterSolo(query));
 if (mode === 'sound') void import('./audio/soundTest').then(m => m.soundTest());

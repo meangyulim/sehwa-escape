@@ -6,6 +6,7 @@
 //   chase : (2) local server, two browser students, chaser follows a fleeing student across floors via stairs
 //   load  : (3) 30 bots + 2 browser students for N minutes of night, tick avg/max from the server's own stats lines
 // (4) console errors are collected from every page of every step. Only the processes started here are stopped.
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -280,7 +281,7 @@ async function startStack(step: string): Promise<Stack> {
     },
     async pickTeam1(...pages) {   // each student presses the team 1 card on their own waiting screen (P-26)
       for (const p of pages) {
-        await p.click('.wait2d .team-tag >> nth=0');
+        await pickTeam(p, 1);
         await sleep(400);
       }
     },

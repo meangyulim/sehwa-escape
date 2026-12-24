@@ -7,6 +7,7 @@
 //   k = chalk throw flight (T5-25)   f = floor colors: stair number plates / landings, 3F-4F corridor, 4F music anteroom (T5-36)
 //   r = 6F hall / cheer band / cafe counter + safe, 5F study, 1F west entrance, cafeteria 2F/3F, elevator card-key sign (T5-38/39)
 //   g = earring glint (same team only, hidden behind a wall) + friend's view of the wipe (T5-34)
+import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -276,7 +277,7 @@ if (parts.includes('g')) {
     const enter = async (name: string, teamIdx: number) => {
       const p = await tab('?mode=lobby&debug=1');
       await p.fill('[name=nickname]', name); await p.click('form .key'); await p.waitForSelector('.wait2d');
-      await p.click(`.wait2d .team-tag >> nth=${teamIdx}`);
+      await pickTeam(p, teamIdx + 1);
       return p;
     };
     const A = await enter('A', 0), B = await enter('B', 0), C = await enter('C', 1);   // A,B same team; C other team

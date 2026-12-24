@@ -18,8 +18,11 @@ export const SRV = {
   HARD_BUF: 1024 * 1024,     // 보내지 못한 데이터가 이만큼 쌓인 연결은 끊는다(클라는 token 으로 재접속)
   ENDED_KEEP_MS: 10 * 60_000, // 끝난 방은 연결이 남아 있어도 이 시간 뒤 정리한다(CLOSE.TIMEOUT)
   MAX_ROOMS: 20,             // 서버 전체 방 개수 상한(교사가 새 방을 만들 때)
-  PIN_FAIL_MAX: 5,           // 한 IP 의 교사 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 PIN_LOCK_MS 동안 잠금
-  PIN_GLOBAL_MAX: 20,        // 서버 전체 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 모두 잠금(IP 를 바꿔 가며 대입하는 것 막기)
+  PIN_FAIL_MAX: 5,           // 한 기기(hello.device, 표시가 없으면 그 IP 의 표시 없는 기기끼리)의 교사 PIN 실패가 PIN_WINDOW_MS 안에 이만큼이면 PIN_LOCK_MS 동안 그 기기만 잠금
+  // 학교는 모두 한 IP 다(T5-105): 주소가 하나가 되어 학생이 장난으로 PIN 을 눌러도 선생님까지 잠기지 않게 IP·전체 상한은 넉넉히. 대신 하루 상한으로 대입을 막는다
+  PIN_IP_MAX: 30,            // 한 IP 전체가 창 안에 이만큼이면 그 IP 잠금(기기 표시를 바꿔 가며 대입하는 것 막기)
+  PIN_GLOBAL_MAX: 60,        // 서버 전체가 창 안에 이만큼이면 모두 잠금
+  PIN_DAY_MAX: 2000, PIN_DAY_MS: 86_400_000,   // 한 IP 에서 하루에 이만큼 틀리면 그 IP 의 PIN 입장을 그날은 닫는다(6자리를 다 넣어 보려면 500일). 한 번 들어온 적 있는 기기와 기억한 기기는 IP·전체·하루 잠금과 상관없다
   PIN_WINDOW_MS: 60_000,
   PIN_LOCK_MS: 60_000,
   ASLEEP_MOVE_S: 30,         // 끊긴 사람(졸음)을 밤 시작 층으로 옮기는 시간 (ARCHITECTURE 4절)
@@ -29,13 +32,14 @@ export const SRV = {
   MSG_ABUSE: 200,            // 버린 메시지가 이만큼 쌓이면 연결을 끊는다
   MAX_PAYLOAD: 4096,         // 메시지 최대 바이트
   ROOM_IDLE_MS: 30 * 60_000, // 연결이 하나도 없는 방을 지우는 시간
-  TEAMS_DEFAULT: 6,          // 조 수 기본값 (GDD 3-1: 4~6, 교사가 방을 만들 때 정함)
-  TEAMS_MIN: 4,
-  TEAM_CAP_MIN: 4,           // 조 정원 = max(이 값, 올림(인원 ÷ 조 수)) (GDD 3-1)
+  TEAMS_DEFAULT: 6,          // 방(조) 수 기본값. 교사가 대기 화면에서 1~RULES.MAX_TEAMS 로 정한다(T5-105)
+  TEAMS_MIN: 1,
+  SEATS_FULL: 5,             // 시작 때 방을 안 고른 학생을 넣을 때 한 방에 이만큼까지(넘으면 방을 더 연다, T5-105). 스스로 들어가는 정원은 RULES.MAX_PER_TEAM
+  HEAD_AWAY_MS: 20_000,      // 방장이 이만큼 끊겨 있으면 다른 조원이 방장(T5-105)
   TEAM_ROOMS: ['2-1', '2-2', '2-3', '2-4', '2-5', '2-6'], // 대기(lobby) 중 welcome.pos 자리 표시용 복도 범위(3층 2-n반 앞). 대기 화면은 3D 가 없어 의미 없음(T3-20)
   LOBBY_FLOOR: '3F' as FloorId,  // 대기(lobby) 중 welcome.pos 자리 표시 층
   NIGHT_FLOOR: '5F' as FloorId,  // 밤 시작
-  NIGHT_ROOMS: ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6'], // n조 시작 교실 = 5층 3-n반 (GDD 3-2·6절, P-26). 좌석 = classroomSeats 의 조 안 순번째
+  NIGHT_ROOMS: ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6', '3-7', '3-8', '3-9', '3-10'], // n조 시작 교실 = 5층 3-n반 (GDD 3-2·6절, P-26). 좌석 = classroomSeats 의 조 안 순번째
   LATE_OUT: 0.8,             // 밤 중 첫 입장(T3-20): 시작 교실 앞문에서 복도 쪽으로
   LATE_SPREAD: 0.3,          // 밤 중 첫 입장 자리 x 퍼짐
   SPAWN_EDGE: 3,             // 시작 위치를 복도 양 끝에서 떨어뜨리는 거리

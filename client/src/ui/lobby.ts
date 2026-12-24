@@ -3,7 +3,8 @@
 // Only the hand-over at the bottom is load-bearing for the start flow: when the class starts, call startGame(root, net, welcome, {...}, ready).
 import type { fakeNet } from './fakeNet';
 import type { GameStart } from './game';
-import { full, label, ui, type Message, type RoundNet } from './session';
+import { landed, roomForm, type RoomForm } from './roomForm';
+import { full, label, rooms, ui, type Message, type RoundNet } from './session';
 import type { S2C } from '@sehwa/shared/protocol';
 import { renderBoard } from './teamBoard';
 import { createStyleToggles } from './styleUi';
@@ -42,7 +43,23 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     if (phase === 'ended') return ui.phase.ended;
     if (entering) return ui.ready.enter;
     if (starting) return ui.ready.soon;
-    return mine() ? ui.waitStart : ui.pickTeam;
+    return mine() ? ui.waitStart : rooms.size < count() ? ui.pickTeam : ui.pickRoom;
+  }
+  // ---------- make a room, or change the one I lead (T5-105) ----------
+  let form: RoomForm | null = null, waiting: (() => boolean) | null = null;      // what tells that the server took it
+  const levels = () => mode === 'separate';
+  function openForm(team: number, own: boolean) {
+    if (phase !== 'lobby' || form?.open) return;
+    const r = own ? rooms.get(team) : undefined;
+    form = roomForm({
+      host: root, signal, team, title: own ? ui.room.edit : ui.room.make, ok: own ? ui.room.save : ui.room.ok, name: r?.name ?? '', level: r?.level ?? difficulty ?? 'easy', levels: levels(),
+      submit: (name, level) => {
+        const lv = levels() ? level : null;
+        waiting = () => own ? landed(rooms.get(team), name, lv) : [...rooms.values()].some(r => r.head === welcome.you && landed(r, name, lv));
+        if (own && waiting()) { waiting = null; form?.done(); return; }      // nothing changed
+        net.send(own ? { t: 'editTeam', team, name, ...(levels() ? { level } : {}) } : { t: 'makeTeam', name, level, team });
+      },
+    });
   }
   function renderReady() {
     const done = built >= 1;
@@ -66,10 +83,11 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     noteEl.textContent = note || (starting && !entering ? label(ui.ready.wait, starting) : '');
     toggles.render(players.find(p => p.id === welcome.you)?.style ?? 0, phase === 'lobby');
     renderBoard(board, {
-      count: count(), players, mine: mine(),
+      count: count(), players, mine: mine(), me: welcome.you, levels: levels(),
+      make: n => openForm(n, false), edit: n => openForm(n, true),
       pick: n => {
         if (phase !== 'lobby') return;
-        if (mine() !== n && full(players, n, count())) { say(ui.teamFull); return; }
+        if (mine() !== n && full(players, n)) { say(ui.teamFull); return; }
         if (mine() !== n) net.send({ t: 'team', team: n });
       },
     });
@@ -78,8 +96,13 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   render();
   renderReady();
   net.on('roster', m => { players = m.players; engine.setCrowd(players.length); render(); });
-  net.on('setup', m => { teams = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; render(); });
-  net.on('error', m => { if (m.code === 'full') say(ui.teamFull); });
+  net.on('setup', m => { teams = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; if (waiting?.()) { waiting = null; form?.done(); } render(); });
+  net.on('error', m => {
+    const text = m.code === 'full' ? (rooms.size >= count() && waiting ? ui.room.none : ui.teamFull) : m.code === 'nameTaken' || m.code === 'badTeamName' ? ui[m.code] : m.code === 'notAllowed' && waiting ? ui.room.gone : '';
+    if (!text) return;
+    waiting = null;
+    if (form?.open) form.fail(text); else say(text);
+  });
 
   // ---------- build the 3D behind this screen (T5-85) ----------
   const report = (pct: number) => { if (phase === 'lobby') net.send({ t: 'load', pct }); };
@@ -117,6 +140,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   async function begin() {
     if (started || phase === 'lobby' || phase === 'ended') return;
     started = entering = true;
+    form?.done();
     render();
     const firstSeen = performance.now();
     const game = await loading, ready = await (await prep).finish();     // already built for whoever waited; the rest finish here, the bar still moving

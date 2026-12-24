@@ -1,7 +1,9 @@
 import { DIFFICULTIES, RULES } from '@sehwa/shared/constants';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
-import { clock, colors, duration, label, members, teamName, ui, type Message, type Phase, type RoundNet } from './session';
+import { clock, colors, duration, esc, label, members, rooms, teamName, ui, type Message, type Phase, type RoundNet } from './session';
+import { landed, roomForm, type RoomForm } from './roomForm';
+import { forgetDevice, keepRoomCount, remembered } from './entry';
 import { renderBoard } from './teamBoard';
 import { engine } from '../audio/engine';
 import { broadcastChime, dayCut, endingMusic, nightClock, nightOpen, pauseSound, results, stopAllScenes, waitMusic } from '../audio/scenes';
@@ -13,7 +15,7 @@ import { teacherWatch } from './teacherWatch';
 import { memoView } from '@sehwa/shared/memo';
 import { canAnswer } from '@sehwa/shared/story';
 
-const badge = (n: number) => `<span class="chip" style="--color:${colors[n]}">${teamName(n)}</span>`;
+const badge = (n: number) => `<span class="chip" style="--color:${colors[n]}">${esc(teamName(n))}</span>`;
 const MOON = `<svg class="moon" viewBox="0 0 24 24" role="img" aria-label="${ui.desk.one}"><title>${ui.desk.one}</title><path d="M15 3a9.5 9.5 0 1 0 6 13A8 8 0 0 1 15 3z"/></svg>`;
 /** a team that solved nothing for this long is marked: it may need a word from the teacher */
 const STUCK_MIN = 4;
@@ -23,8 +25,8 @@ const keyIcons = (n: number) => Array.from({ length: RULES.KEYS_TO_WIN }, (_, i)
 /** 학생 입장 주소: 지금 열린 주소에서 교사 표시만 빼고 로비로(서버 지정 등 다른 값은 그대로). 코드에 박지 않는다 */
 function joinUrl(): string {
   const q = new URLSearchParams(location.search);
-  q.delete('teacher'); q.delete('pin'); q.set('mode', 'lobby');
-  return `${location.origin}${location.pathname}?${q}`;
+  q.delete('teacher'); q.delete('pin'); q.delete('mode');
+  return `${location.origin}${location.pathname}${q.size ? `?${q}` : ''}`;      // 주소 하나(T5-105)
 }
 
 export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
@@ -47,14 +49,17 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     <section class="paper tape two lobbyboard" hidden>
       <h2><span class="attendance"></span><span class="loading"></span><span class="unassigned"></span><span role="alert"></span></h2>
       <aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div><small>${ui.joinQr.hint}</small></aside>
-      <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend>${[4,5,6].map(n => `<button type="button" class="key" data-teams="${n}">${label(ui.teamName,n)}</button>`).join('')}</fieldset>
+      <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend><button type="button" class="key step" data-step="-1" aria-label="${ui.room.fewer}">−</button><output class="room-count" aria-live="polite"></output><button type="button" class="key step" data-step="1" aria-label="${ui.room.more}">＋</button></fieldset>
       <fieldset class="mode"><legend>${ui.mode}</legend>${(['separate','shared'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset>
-      <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}</fieldset></div>
+      <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}</fieldset>
+      <button type="button" class="key open-all" data-sfx="paper">${ui.room.openAll}</button></div>
       <div class="lobby-board"></div>
+      <p class="device"><button type="button" class="forget">${ui.who.forget}</button></p>
     </section>
     <section class="paper tape two map">
       <h2>${ui.section}<span class="attendance"></span><span class="status">${ui.noPositions}</span></h2>
       <div class="team-tabs" role="group" aria-label="${ui.desk.pick}" hidden></div>
+      <div class="team-tools" hidden></div>
       <div class="storeys"></div>
     </section>
     <section class="paper ranks">
@@ -115,17 +120,44 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     });
   }
   function count1() { for (const s of board) if (since.get(s.team)?.n !== s.solved.length) since.set(s.team, { n: s.solved.length, at: serverNow() }); }
+  // ---------- rooms: names and difficulty (T5-105) ----------
+  let form: RoomForm | null = null, sent: (() => boolean) | null = null;
+  const separate = () => mode === 'separate';
+  function edit(team: number) {
+    const r = rooms.get(team);
+    if (!net.live && !demo || form?.open || phase === 'ended') return;
+    if (!r) { net.send({ t:'admin', cmd:'rooms', arg:team }); return; }
+    form = roomForm({ host: root, signal: net.signal, team, title: ui.room.edit, ok: ui.room.save, name: r.name, level: r.level, levels: separate(),
+      submit: (name, level) => { sent = () => landed(rooms.get(team), name, separate() ? level : null); if (sent()) { sent = null; form?.done(); return; } net.send({ t:'editTeam', team, name, ...(separate() ? { level } : {}) }); } });
+  }
+  /** under the tabs: the picked team's difficulty, changed at once even in the night */
+  function tools() {
+    const box = get('.team-tools'), r = rooms.get(only);
+    box.hidden = !only || !r || !separate() || phase === 'ended';
+    const key = box.hidden ? '' : JSON.stringify(r);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    if (!r || box.hidden) return box.replaceChildren();
+    const name = document.createElement('button'); name.type = 'button'; name.className = 'rename'; name.textContent = ui.room.edit; name.onclick = () => edit(r.team);
+    box.replaceChildren(Object.assign(document.createElement('span'), { textContent: ui.difficulty }), ...DIFFICULTIES.map(d => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'lv'; b.textContent = ui[d]; b.setAttribute('aria-pressed', String(d === r.level));
+      b.onclick = () => { if (d !== r.level) net.send({ t:'editTeam', team: r.team, level: d }); };
+      return b;
+    }), name);
+  }
   function pick(team: number) { only = team; tabs(); map?.draw(); render(); }
   function tabs() {
     const box = get('.team-tabs'), on = mode === 'separate' && phase !== 'lobby', live = teams().filter(t => members(players, t).length);
     box.hidden = !on;
     if (!on || (only && !live.includes(only))) only = 0;
-    const key = `${live.join()}|${only}`;
+    tools();
+    const key = `${live.map(teamName).join('\n')}|${only}`;
     if (!on || box.dataset.key === key) return;
     box.dataset.key = key;
     box.replaceChildren(...[0, ...live].map(t => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'tab'; b.textContent = t ? label(ui.teamName, t) : ui.allTeams;
+      b.type = 'button'; b.className = 'tab'; b.textContent = t ? teamName(t) : ui.allTeams;
       b.setAttribute('aria-pressed', String(t === only)); b.style.setProperty('--color', t ? colors[t]! : 'var(--ink-soft)');
       b.onclick = () => pick(t);
       return b;
@@ -155,17 +187,20 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     const unset = label(ui.teamUnset,members(players,0).length);
     root.querySelectorAll('.attendance').forEach(e => e.textContent = label(ui.connected,players.length));
     root.querySelectorAll('.unassigned').forEach(e => e.textContent = unset);
-    root.querySelectorAll<HTMLButtonElement>('[data-teams]').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.teams! === count)); b.disabled = phase !== 'lobby'; });
+    get('.room-count').textContent = label(ui.room.count, count);
+    root.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => { const n = count + Number(b.dataset.step); b.disabled = phase !== 'lobby' || n < 1 || n > RULES.MAX_TEAMS; });
     root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); b.disabled = phase !== 'lobby'; });
-    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.difficulty === difficulty)); b.disabled = phase !== 'lobby'; });
-    if (lobby) renderBoard(get('.lobby-board'), { count, players, pickPlayer: student, ignoreLimit: true });
-    const rows = teams().map(team => board.find(t => t.team === team) ??
+    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(b => { b.setAttribute('aria-pressed', String(separate() && rooms.size ? [...rooms.values()].every(r => r.level === b.dataset.difficulty) : b.dataset.difficulty === difficulty)); b.disabled = phase !== 'lobby'; });
+    if (lobby) renderBoard(get('.lobby-board'), { count, players, pickPlayer: student, ignoreLimit: true, edit, make: n => net.send({ t:'admin', cmd:'rooms', arg:n }), levels: separate() });
+    get<HTMLButtonElement>('.open-all').disabled = rooms.size >= count;
+    get('.device').hidden = !remembered();
+    const rows = teams().filter(t => phase === 'lobby' || members(players, t).length || board.some(b => b.team === t && b.solved.length)).map(team => board.find(t => t.team === team) ??
       { team, score:0, keys:[], solved:[], escapedRank:null });
     const compare = (a:TeamStatus,b:TeamStatus) =>
       (a.escapedRank ?? Infinity) - (b.escapedRank ?? Infinity) || b.score - a.score;
     rows.sort(compare);
     const tbody = get<HTMLTableSectionElement>('tbody');
-    const key = JSON.stringify([phase, rows, mode, only, players.map(p => [p.id,p.name,p.team,p.state === 'caught' || p.state === 'asleep' ? p.state : ''])]), same = key === ranksKey;
+    const key = JSON.stringify([phase, rows, mode, only, [...rooms.values()], players.map(p => [p.id,p.name,p.team,p.state === 'caught' || p.state === 'asleep' ? p.state : ''])]), same = key === ranksKey;
     ranksKey = key;
     if (!same) tbody.replaceChildren();
     if (!same) for (const row of rows) {
@@ -174,6 +209,8 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       if (row.team === only) tr.className = 'picked';
       tr.innerHTML = `<td>${phase === 'lobby' ? '–' : row.escapedRank ?? rank}</td><td>${badge(row.team)}</td>
         <td></td><td><span class="keys" aria-label="${row.keys.length} / ${RULES.KEYS_TO_WIN}">${keyIcons(row.keys.length)}</span>${canAnswer(row.solved) ? MOON : ''}</td><td>${row.solved.length}</td><td>${row.score}</td>`;
+      const lv = rooms.get(row.team)?.level;
+      if (separate() && lv && members(players,row.team).length) { const s = document.createElement('small'); s.className = 'lv-of'; s.textContent = ui[lv]; tr.cells[1]!.append(s); }
       const cell = tr.cells[2]!;
       for (const p of members(players,row.team)) {
         const el = document.createElement((spectator && phase !== 'ended') || (demo && phase === 'lobby') ? 'button' : 'span');
@@ -215,10 +252,12 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   let map: ReturnType<typeof teacherMap> | null = null;
   const ensureMap = () => map ??= teacherMap(get('.map'), count, phase === 'lobby' ? 'playing' : phase, () => players, spectator?.watch, () => only);
   if (phase !== 'lobby') ensureMap();
-  root.querySelectorAll<HTMLElement>('[data-teams]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'teams', arg:+b.dataset.teams! }));
+  root.querySelectorAll<HTMLElement>('[data-step]').forEach(b => b.onclick = () => { const n = Math.min(RULES.MAX_TEAMS, Math.max(1, count + Number(b.dataset.step))); net.send({ t:'admin', cmd:'teams', arg:n }); });
   root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'mode', arg:b.dataset.mode! }));
   root.querySelectorAll<HTMLElement>('[data-difficulty]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'difficulty', arg:b.dataset.difficulty! }));
-  net.on('setup', m => { count = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; render(); });
+  net.on('setup', m => { if (m.teams !== count) keepRoomCount(m.teams); count = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; if (sent?.()) { sent = null; form?.done(); } root.querySelectorAll('.desk-sheets [role=alert]').forEach(e => { e.textContent = ''; }); render(); map?.draw(); });
+  get<HTMLButtonElement>('.open-all').onclick = () => net.send({ t:'admin', cmd:'rooms' });
+  get<HTMLButtonElement>('.forget').onclick = () => { forgetDevice(); const p = get('.device'); p.textContent = ui.who.forgot; };
   net.on('overview', m => ensureMap().update(m));
   // Only fakeNet sends single-floor snapshots to a teacher.
   if (new URLSearchParams(location.search).get('fake') === '1') {
@@ -235,7 +274,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     phase = m.phase; endsAt = m.endsAt; left = 0; tick(); render();
   });
   net.on('board', m => { board = m.teams; count1(); render(); });
-  net.on('error', m => { get('[role=alert]').textContent = ui[m.code]; });
+  net.on('error', m => { if (form?.open && sent) { sent = null; form.fail(m.code === 'notAllowed' ? ui.room.gone : ui[m.code]); } else root.querySelectorAll('.desk-sheets [role=alert]').forEach(e => { e.textContent = ui[m.code]; }); });
   // class speaker: the day cut's bell and air, the five-minute chime, then the result sheet's pen (SOUND.md; no music at the end)
   let stopCut = () => {};
   net.on('intro', m => { stopCut(); stopCut = dayCut((m.ts - m.at) / 1000, m.at); });

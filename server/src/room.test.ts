@@ -127,7 +127,7 @@ describe('student join', () => {
   });
   it('rejects joins past the room limit and after the game ended', () => {
     const t = teacher();
-    for (let i = 0; i < RULES.MAX_TEAMS * RULES.MAX_PER_TEAM; i++) student(t.code, `s${i}`);
+    for (let i = 0; i < RULES.MAX_PLAYERS; i++) student(t.code, `s${i}`);
     const x = connect();
     send(x.s, { t: 'hello', room: t.code, name: '늦음', role: 'student' });
     expect(x.c.last('error')?.code).toBe('full');
@@ -285,15 +285,15 @@ describe('team cards in the waiting screen (GDD 3-1, T3-20)', () => {
     expect(a.c.last('error')?.code).toBe('notAllowed');
     expect(player(t.room, a.id).team).toBe(5);
   });
-  it('full card → error full (capacity = max(4, ceil(players/teams)))', () => {
+  it('full card → error full (capacity = RULES.MAX_PER_TEAM, T5-105)', () => {
     const t = teacher();
-    const ss = Array.from({ length: 5 }, (_, i) => student(t.code, `s${i}`));
-    for (const s of ss.slice(0, 4)) send(s.s, { t: 'team', team: 1 });
-    send(ss[4]!.s, { t: 'team', team: 1 });
-    expect(ss[4]!.c.last('error')?.code).toBe('full');
-    expect(player(t.room, ss[4]!.id).team).toBe(0);
+    const ss = Array.from({ length: 7 }, (_, i) => student(t.code, `s${i}`));
+    for (const s of ss.slice(0, 6)) send(s.s, { t: 'team', team: 1 });
+    send(ss[6]!.s, { t: 'team', team: 1 });
+    expect(ss[6]!.c.last('error')?.code).toBe('full');
+    expect(player(t.room, ss[6]!.id).team).toBe(0);
   });
-  it('start auto-assigns the unassigned (fewest first) and opens the day cut; team is fixed afterwards', () => {
+  it('start puts the unassigned into the open rooms (fewest first), opening more so that nobody sits six to a room; team is fixed afterwards', () => {
     const t = teacher();
     const ss = Array.from({ length: 8 }, (_, i) => student(t.code, `s${i}`));
     send(ss[0]!.s, { t: 'team', team: 1 });
@@ -303,10 +303,100 @@ describe('team cards in the waiting screen (GDD 3-1, T3-20)', () => {
     expect(t.c.last('phase')).toMatchObject({ phase: 'intro', endsAt: null });
     const teams = [...t.room.players.values()].map((p) => p.team);
     expect(teams.every((x) => x >= 1 && x <= 6)).toBe(true);
-    expect(teams.filter((x) => x === 1)).toHaveLength(2);    // 1조(이미 1명) + 마지막 1명
+    expect(teams.filter((x) => x === 1)).toHaveLength(4); expect(teams.filter((x) => x === 2)).toHaveLength(4);    // 8명 = 방 둘에 넷씩
     for (const s of ss) expect(s.c.last('correct')).toMatchObject({ why: 'spawn', f: SRV.NIGHT_FLOOR });
     send(ss[0]!.s, { t: 'team', team: 3 });
     expect(ss[0]!.c.last('error')?.code).toBe('notAllowed');
+  });
+});
+
+describe('students make the rooms (T5-105)', () => {
+  const setup = (c: { last(t: 'setup'): Extract<S2C, { t: 'setup' }> | undefined }) => c.last('setup')!;
+  it('makeTeam: name and difficulty, the maker leads and is inside; the pressed place if it is free; an empty room closes; the lead passes on', () => {
+    const t = teacher('separate'), a = student(t.code, 'a'), b = student(t.code, 'b'), c = student(t.code, 'c');
+    expect(a.w.rooms).toEqual([]);
+    send(a.s, { t: 'makeTeam', name: ' 별똥별 ', level: 'normal', team: 3 });
+    expect(player(t.room, a.id).team).toBe(3);
+    expect(setup(t.c).rooms).toEqual([{ team: 3, name: '별똥별', level: 'normal', head: a.id }]);
+    send(c.s, { t: 'makeTeam', name: '별똥별', level: 'easy' }); expect(c.c.last('error')?.code).toBe('nameTaken');
+    send(c.s, { t: 'makeTeam', name: '3조', level: 'easy' }); expect(c.c.last('error')?.code).toBe('nameTaken');
+    send(c.s, { t: 'makeTeam', name: '아주아주아주긴이름이에요', level: 'easy' }); expect(c.c.last('error')?.code).toBe('badTeamName');
+    send(c.s, { t: 'makeTeam', name: '', level: 'gentle', team: 3 });                 // 누른 자리가 찼다 → 가장 앞의 빈 자리
+    expect(player(t.room, c.id).team).toBe(1);
+    send(b.s, { t: 'team', team: 3 });
+    send(b.s, { t: 'editTeam', team: 3, name: '달' }); expect(b.c.last('error')?.code).toBe('notAllowed');   // 방장만
+    send(a.s, { t: 'editTeam', team: 3, name: '달', level: 'hard' });
+    expect(setup(b.c).rooms).toContainEqual({ team: 3, name: '달', level: 'hard', head: a.id });
+    send(a.s, { t: 'team', team: 1 });                                                // 방장이 나갔다
+    expect(setup(b.c).rooms).toContainEqual({ team: 3, name: '달', level: 'hard', head: b.id });
+    send(b.s, { t: 'makeTeam', name: '해', level: 'easy', team: 5 });                 // 혼자 있던 방은 닫힌다
+    expect(setup(b.c).rooms!.map((r) => r.team)).toEqual([1, 5]);
+    hub.close(b.s, now); now += SRV.HEAD_AWAY_MS + 2000;                              // 혼자면 넘길 사람이 없다
+    ticks(20); expect(setup(a.c).rooms!.find((r) => r.team === 5)!.head).toBe(b.id);
+  });
+  it('the teacher opens rooms ahead (they stay when empty), renames any, and at most `teams` rooms exist', () => {
+    const t = teacher('separate', 4), a = student(t.code, 'a');
+    send(t.s, { t: 'admin', cmd: 'rooms' });
+    expect(setup(a.c).rooms!.map((r) => r.team)).toEqual([1, 2, 3, 4]);
+    send(a.s, { t: 'makeTeam', name: '별', level: 'easy' }); expect(a.c.last('error')?.code).toBe('full');
+    send(a.s, { t: 'team', team: 2 }); send(a.s, { t: 'team', team: 1 });
+    expect(setup(a.c).rooms).toHaveLength(4); expect(setup(a.c).rooms![0]!.head).toBe(a.id);
+    send(t.s, { t: 'editTeam', team: 4, name: '넷째' }); expect(setup(a.c).rooms![3]).toMatchObject({ name: '넷째', head: 0 });
+    send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'gentle' }); expect(setup(a.c).rooms!.every((r) => r.level === 'gentle')).toBe(true);
+  });
+  it('each team plays against a chaser of its own difficulty; the teacher eases one in the night; stars count the easiest it was', () => {
+    const t = teacher('separate'), a = student(t.code, 'a'), b = student(t.code, 'b');
+    send(a.s, { t: 'makeTeam', name: '별', level: 'hard' }); send(b.s, { t: 'makeTeam', name: '달', level: 'hard' });
+    begin(t.s);
+    expect(t.room.chasers.get(1)!.tune).toEqual(DIFFICULTY.hard);
+    send(b.s, { t: 'editTeam', team: 2, level: 'gentle' }); expect(b.c.last('error')?.code).toBe('notAllowed');   // 시작한 뒤에는 학생이 못 바꾼다
+    send(t.s, { t: 'editTeam', team: 2, level: 'easy' });
+    expect(t.room.chasers.get(2)!.tune).toEqual(DIFFICULTY.easy); expect(t.room.chasers.get(1)!.tune).toEqual(DIFFICULTY.hard);
+    expect(setup(b.c).rooms).toContainEqual({ team: 2, name: '달', level: 'easy', head: b.id });
+    send(t.s, { t: 'editTeam', team: 2, level: 'hard' });
+    chaserAway(t.room, 1); chaserAway(t.room, 2);
+    const e = roomCenter(getRoom(LAYOUT, '1f-door-main')!);
+    for (const x of [a, b]) { t.room.prog(player(t.room, x.id).team).keys.push('A', 'B', 'C'); t.room.place(player(t.room, x.id), { f: '1F', x: e.x, z: e.z, yaw: 0 }, 'spawn', now); send(x.s, { t: 'useExit' }); }
+    expect(t.room.statusOf(1)).toMatchObject({ escapedRank: 1, stars: 2 }); expect(t.room.statusOf(2).stars).toBeUndefined();
+    expect(t.c.of('announce').filter((m) => m.kind === 'escape')[0]!.text).toBe('별 조가 중앙현관을 열었다!');
+  });
+  it('names (review): any N조 is taken, my own room does not block its name when I start over, "$" and a name ending in 조 read right', () => {
+    const t = teacher('separate', 10), a = student(t.code, 'a');
+    send(a.s, { t: 'makeTeam', name: '10조', level: 'easy', team: 3 }); expect(a.c.last('error')?.code).toBe('nameTaken');
+    send(a.s, { t: 'makeTeam', name: '별', level: 'easy', team: 3 }); send(a.s, { t: 'makeTeam', name: '별', level: 'hard', team: 5 });
+    expect(setup(a.c).rooms).toEqual([{ team: 5, name: '별', level: 'hard', head: a.id }]);
+    const say = (name: string) => { t.room.teamRooms.get(5)!.name = name; (t.room as unknown as { escape(n: number, at: number): void }).escape(5, now); return t.c.of('announce').filter((m) => m.kind === 'escape').at(-1)!.text; };
+    expect(say('$&$$')).toBe('$&$$ 조가 중앙현관을 열었다!'); expect(say('번개조')).toBe('번개조가 중앙현관을 열었다!');
+  });
+  it('fewer rooms (review): a room with students keeps its name and level in a free place; not fewer than the rooms in use', () => {
+    const t = teacher('separate', 6), a = student(t.code, 'a'), b = student(t.code, 'b');
+    send(t.s, { t: 'admin', cmd: 'rooms' });
+    send(a.s, { t: 'team', team: 6 }); send(b.s, { t: 'team', team: 2 }); send(t.s, { t: 'editTeam', team: 6, name: '별', level: 'hard' });
+    send(t.s, { t: 'admin', cmd: 'teams', arg: 2 });
+    expect(player(t.room, a.id).team).toBe(1); expect(player(t.room, b.id).team).toBe(2);
+    expect(setup(a.c)).toMatchObject({ teams: 2, rooms: [{ team: 1, name: '별', level: 'hard', head: a.id }, { team: 2, name: '' }] });
+    send(t.s, { t: 'admin', cmd: 'teams', arg: 1 }); expect(t.c.last('error')?.code).toBe('roomsInUse'); expect(t.room.teams).toBe(2);
+  });
+  it('nobody is left alone (review): one late student takes a sixth seat instead of a room of their own; a class that chose nothing is spread out', () => {
+    const count = (sizes: number[], none: number) => {
+      freshHub(); const t = teacher('separate', 10);
+      sizes.forEach((n, i) => { for (let k = 0; k < n; k++) send(student(t.code, `s${i}${k}`).s, { t: 'team', team: i + 1 }); });
+      for (let k = 0; k < none; k++) student(t.code, `n${k}`);
+      begin(t.s);
+      const c = Array(10).fill(0) as number[]; for (const p of t.room.players.values()) c[p.team - 1]!++;
+      return c.filter(Boolean);
+    };
+    expect(count([6, 6, 6, 6, 5], 1)).toEqual([6, 6, 6, 6, 6]);
+    expect(count([6, 6, 6, 6, 6], 1)).toEqual([6, 6, 6, 6, 6, 1]);                        // 자리가 정말 없으면 연다
+    expect(count([], 27)).toEqual([5, 5, 5, 4, 4, 4]); expect(count([], 2)).toEqual([2]);
+    expect(count([4], 6)).toEqual([5, 5]);
+  });
+  it('stars count the night only: a difficulty raised during the day cut is the difficulty (review)', () => {
+    const t = teacher('separate'), a = student(t.code, 'a');
+    send(a.s, { t: 'makeTeam', name: '별', level: 'easy' });
+    send(t.s, { t: 'admin', cmd: 'start' }); send(t.s, { t: 'editTeam', team: 1, level: 'hard' }); expect(t.room.teamRooms.get(1)!.low).toBe('easy');
+    now += RULES.INTRO_S * 1000 + 200; ticks(2);
+    expect(t.room.phase).toBe('playing'); expect(t.room.teamRooms.get(1)!.low).toBe('hard');
   });
 });
 
@@ -444,9 +534,9 @@ describe('teacher contracts (T2-2n)', () => {
     expect(t.room.teams).toBe(4);
     expect(t.c.last('welcome')?.teams).toBe(4);
     expect(student(t.code).w.teams).toBe(4);
-    expect(teacher('shared', 9).room.teams).toBe(4);   // 지금 수업에 붙는 교사의 teams 는 무시(T3-17)
-    freshHub(); expect(teacher('shared', 9).room.teams).toBe(RULES.MAX_TEAMS);
-    freshHub(); expect(teacher('shared', 1).room.teams).toBe(SRV.TEAMS_MIN);
+    expect(teacher('shared', 99).room.teams).toBe(4);   // 지금 수업에 붙는 교사의 teams 는 무시(T3-17)
+    freshHub(); expect(teacher('shared', 99).room.teams).toBe(RULES.MAX_TEAMS);
+    freshHub(); expect(teacher('shared', 0).room.teams).toBe(SRV.TEAMS_MIN);
     freshHub(); expect(teacher().room.teams).toBe(SRV.TEAMS_DEFAULT);
     const bad = connect();
     send(bad.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', teams: 4.5 });
@@ -1537,18 +1627,20 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     expect(a.c.last('correct')).toMatchObject({ why: 'spawn', ...seatSpot(3, 1)! });
     expect(a.c.last('intro')?.clue).toBe(startClue(PUZZLES, t.code, 3));
   });
-  it('teacher changes the team count and mode while waiting (setup to all); removed teams go back to unassigned; fixed after start', () => {
+  it('teacher changes the room count and mode while waiting (setup to all); a room with students moves to a free place; fixed after start', () => {
     const t = teacher('shared', 6);
     const a = student(t.code, '가'), b = student(t.code, '나');
     send(a.s, { t: 'team', team: 6 }); send(b.s, { t: 'team', team: 2 });
     send(t.s, { t: 'admin', cmd: 'teams', arg: 4 });
     expect(t.room.teams).toBe(4);
-    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 4, mode: 'shared', difficulty: 'easy' });
-    expect(a.c.last('roster')!.players.map((p) => p.team)).toEqual([0, 2]);
+    expect(a.c.last('setup')).toMatchObject({ t: 'setup', teams: 4, mode: 'shared', difficulty: 'easy' });
+    expect(a.c.last('roster')!.players.map((p) => p.team)).toEqual([1, 2]);      // 6번 방 → 앞의 빈자리 1번(T5-105)
+    send(t.s, { t: 'admin', cmd: 'teams', arg: 1 });                                // 학생이 있는 방보다 적게는 못 줄인다
+    expect(t.c.last('error')?.code).toBe('roomsInUse'); expect(t.room.teams).toBe(4);
     send(t.s, { t: 'admin', cmd: 'teams', arg: 99 });                // 범위 밖은 가까운 값
     expect(t.room.teams).toBe(RULES.MAX_TEAMS);
     send(t.s, { t: 'admin', cmd: 'mode', arg: 'separate' });
-    expect(b.c.last('setup')).toEqual({ t: 'setup', teams: RULES.MAX_TEAMS, mode: 'separate', difficulty: 'easy' });
+    expect(b.c.last('setup')).toMatchObject({ t: 'setup', teams: RULES.MAX_TEAMS, mode: 'separate', difficulty: 'easy' });
     send(t.s, { t: 'admin', cmd: 'mode', arg: 'both' });
     expect(t.c.last('error')?.code).toBe('notAllowed');
     send(a.s, { t: 'admin', cmd: 'teams', arg: 4 });
@@ -1568,7 +1660,7 @@ describe('start flow: waiting → day cut INTRO_S → night (T3-20, P-26)', () =
     expect(t.c.last('welcome')).toMatchObject({ difficulty: 'easy' });
     expect(a.w).toMatchObject({ difficulty: 'easy' });
     send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'hard' });
-    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 6, mode: 'shared', difficulty: 'hard' });
+    expect(a.c.last('setup')).toEqual({ t: 'setup', teams: 6, mode: 'shared', difficulty: 'hard', rooms: [] });
     send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'insane' });
     expect(t.c.last('error')?.code).toBe('notAllowed');
     send(a.s, { t: 'admin', cmd: 'difficulty', arg: 'easy' });

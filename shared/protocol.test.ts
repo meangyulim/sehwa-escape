@@ -113,7 +113,7 @@ describe('difficulty contract (T3-28)', () => {
     const w: S2C = { t: 'welcome', you: 1, role: 'student', token: 't', room: '1', phase: 'lobby', players: [], endsAt: null, pos: null, teams: 6, difficulty: 'normal' };
     expect([cmd.t, w.t]).toEqual(['admin', 'welcome']);
     expect(DIFFICULTY_DEFAULT).toBe('easy');
-    expect(DIFFICULTIES).toEqual(['easy', 'normal', 'hard']);
+    expect(DIFFICULTIES).toEqual(['gentle', 'easy', 'normal', 'hard']);
     expect(DIFFICULTY.normal).toMatchObject({ CHASE: CHASER.CHASE, SIGHT: CHASER.SIGHT, FOV_DEG: CHASER.FOV_DEG, HEAR_RUN: CHASER.HEAR_RUN,
       MAX_CHASE_SAME_S: CHASER.MAX_CHASE_SAME_S, SPEEDUP_MAX: CHASER.SPEEDUP_MAX, CATCH_DIST: CHASER.CATCH_DIST, STAMINA_S: PLAYER.STAMINA_S, STAMINA_REGEN_S: PLAYER.STAMINA_REGEN_S, SPOT_PAUSE_S: CHASER.SPOT_PAUSE_S,
       HIDE_SEEN_S: CHASER.HIDE_SEEN_S, SEARCH_OPEN_R: CHASER.SEARCH_OPEN_R });

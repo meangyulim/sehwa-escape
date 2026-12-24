@@ -12,7 +12,10 @@ function squash(s: string): string {
   return s.toLowerCase().replace(/[\s\d\p{P}\p{S}_]/gu, '');
 }
 
+/** 이 게임에서 흔한 말인데 뒷글자와 이어지면 금칙어로 읽히는 것(T5-105: '야자 지킴이'·'야자지옥') → 지우고 본다. '야자자지' 같은 우회는 그대로 걸린다 */
+const FINE = ['야자'];
+
 export function hasBadWord(name: string): boolean {
-  const s = squash(name);
+  const s = FINE.reduce((t, w) => t.replaceAll(w, '·'), squash(name));
   return BADWORDS.some((w) => s.includes(w));
 }

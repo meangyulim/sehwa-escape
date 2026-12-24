@@ -278,3 +278,24 @@ for (const job of jobs) {
   console.log(`${job.out}: ${(data.length / 1024).toFixed(1)} KB, ${characters.length} chars${missing.length ? `, missing ${missing.join('')}` : ''}`);
 }
 console.log(`total ${(total / 1024).toFixed(1)} KB`);
+
+// T5-105: students type team names and nicknames, so any syllable can turn up in the hand font. The other syllables of the everyday
+// 2,350 (KS X 1001) and a few signs go into separate files that a browser fetches only when a name needs one (unicode-range).
+const everyday: number[] = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ♡♥☆★♪'].map(c => c.codePointAt(0)!);
+const ksx = new TextDecoder('euc-kr', { fatal: true });
+for (let a = 0xb0; a <= 0xc8; a++) for (let b = 0xa1; b <= 0xfe; b++) everyday.push(ksx.decode(Uint8Array.of(a, b)).codePointAt(0)!);
+const have = new Set(handChars), rest = [...new Set(everyday)].filter(c => !have.has(c)).sort((a, b) => a - b);
+let css = '/* made by tools/fonts.ts (T5-105): the syllables the UI itself never uses, fetched only when a team name or nickname has one */\n';
+const PARTS = 6, partOf = (i: number) => rest.slice(Math.floor(rest.length * i / PARTS), Math.floor(rest.length * (i + 1) / PARTS));      // a name fetches only the part it needs
+for (const [src, out, weight] of [['Gaegu-Regular.ttf', 'gaegu-regular-names', 400], ['Gaegu-Bold.ttf', 'gaegu-bold-names', 700]] as const) {
+  let bytes = 0;
+  for (let i = 0; i < PARTS; i++) {
+    const want = partOf(i), { tables, missing } = subset(readSfnt(readFileSync(join(HAND_FONTS, src))), want);
+    const data = woff2(tables), gone = new Set(missing.map(c => c.codePointAt(0)!)), ranges: [number, number][] = [];
+    for (const c of want) { if (gone.has(c)) continue; const last = ranges.at(-1); if (last && c === last[1] + 1) last[1] = c; else ranges.push([c, c]); }
+    writeFileSync(join(OUT, `${out}-${i}.woff2`), data); bytes += data.length;
+    css += `@font-face { font-family: 'Gaegu'; src: url('./${out}-${i}.woff2') format('woff2'); font-weight: ${weight}; font-display: swap; unicode-range: ${ranges.map(([a, b]) => `U+${a.toString(16)}${b > a ? `-${b.toString(16)}` : ''}`).join(',')}; }\n`;
+  }
+  console.log(`${out}-0..${PARTS - 1}.woff2: ${(bytes / 1024).toFixed(1)} KB, ${rest.length} chars, on demand`);
+}
+writeFileSync(join(OUT, 'names.css'), css);

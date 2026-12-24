@@ -173,26 +173,68 @@ describe('① half-open sockets, back-pressure, room cleanup', () => {
 
 // ---------------- ② 교사 PIN·방 개수 ----------------
 describe('② teacher PIN limits and room cap', () => {
-  it('PIN_FAIL_MAX wrong pins from one IP lock that IP for PIN_LOCK_MS (even the right pin); other IPs unaffected', () => {
+  it('PIN_FAIL_MAX wrong pins without a device mark lock the unmarked ones of that IP for PIN_LOCK_MS (even the right pin), not a marked device or another IP', () => {
     for (let i = 0; i < SRV.PIN_FAIL_MAX; i++) send(connect('1.1.1.1').s, { t: 'hello', room: '', name: '', role: 'teacher', pin: String(i) });
     const x = connect('1.1.1.1');
     send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321' });
-    expect(x.c.last('error')?.code).toBe('badPin');
+    expect(x.c.last('error')?.code).toBe('pinLocked');
     expect(x.c.code).toBe(CLOSE.BAD_PIN);
     expect(hub.rooms.size).toBe(0);
+    const me = connect('1.1.1.1'); send(me.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'mine' });
+    expect(me.c.last('welcome')?.role).toBe('teacher');
     expect(teacher(undefined, '2.2.2.2').code).toMatch(/^\d{4}$/);
     now += SRV.PIN_LOCK_MS + 1;
     expect(teacher(undefined, '1.1.1.1').code).toMatch(/^\d{4}$/);
+  });
+  it('one school = one IP (T5-105): a student guessing on a tablet locks that tablet only; a remembered device needs no PIN even then', () => {
+    const wrong = (device: string, k: number) => { for (let i = 0; i < k; i++) send(connect('7.7.7.7').s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '1111', device }); };
+    wrong('kid', SRV.PIN_FAIL_MAX);
+    const kid = connect('7.7.7.7'); send(kid.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'kid' });
+    expect(kid.c.last('error')?.code).toBe('pinLocked');
+    const me = connect('7.7.7.7'); send(me.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'mine' });
+    expect(me.c.last('welcome')?.role).toBe('teacher'); expect(me.c.last('welcome')?.pass).toBeUndefined();
+    for (let d = 0; d < SRV.PIN_IP_MAX; d++) wrong(`d${d}`, 1);                          // 기기 표시를 바꿔 가며 대입하면 그 IP 가 잠긴다
+    const other = connect('7.7.7.7'); send(other.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'new' });
+    expect(other.c.last('error')?.code).toBe('pinLocked');
+    const meAgain = connect('7.7.7.7'); send(meAgain.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'mine' });
+    expect(meAgain.c.last('welcome')?.role).toBe('teacher');                               // 한 번 들어온 적 있는 기기는 남이 틀린 것과 상관없다
+    hub = new Hub({ teacherPin: '4321', newToken: () => `tok${++tok}`, trust: { issue: () => 'good', ok: (p, _n, d) => p === 'good' && d === 'mine' } });
+    const k = connect('7.7.7.7'); send(k.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'mine', keep: true });
+    expect(k.c.last('welcome')?.pass).toBe('good');
+    for (let d = 0; d < SRV.PIN_GLOBAL_MAX; d++) wrong(`e${d}`, 1);
+    const again = connect('7.7.7.7'); send(again.s, { t: 'hello', room: '', name: '', role: 'teacher', pass: 'good', device: 'mine' });
+    expect(again.c.last('welcome')?.role).toBe('teacher');
+    const forged = connect('7.7.7.7'); send(forged.s, { t: 'hello', room: '', name: '', role: 'teacher', pass: 'good', device: 'kid2' });
+    expect(forged.c.last('error')?.code).toBe('badPin');
   });
   it('PIN_GLOBAL_MAX failures across many IPs lock teacher logins for everyone; token reconnect still works', () => {
     const t = teacher(undefined, '9.9.9.9');
     for (let i = 0; i < SRV.PIN_GLOBAL_MAX; i++) send(connect(`5.5.${i}.1`).s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '0000' });
     const x = connect('8.8.8.8');
     send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321' });
-    expect(x.c.last('error')?.code).toBe('badPin');
+    expect(x.c.last('error')?.code).toBe('pinLocked');
     const back = connect('9.9.9.9');
     send(back.s, { t: 'hello', room: t.code, name: '', role: 'teacher', token: t.c.last('welcome')!.token });
     expect(back.c.last('welcome')?.role).toBe('teacher');
+  });
+  it('PIN_DAY_MAX a day is per IP: that Wi-Fi is told so (pinClosed), a phone on mobile data still opens the class (T5-105)', () => {
+    for (let i = 0; i < SRV.PIN_DAY_MAX; i++) { send(connect('7.7.7.7').s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '1111', device: `x${i}` }); if (i % 25 === 24) now += SRV.PIN_LOCK_MS + SRV.PIN_WINDOW_MS; }
+    now += 3_600_000;
+    const x = connect('7.7.7.7'); send(x.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'mine' });
+    expect(x.c.last('error')?.code).toBe('pinClosed');
+    const phone = connect('8.8.8.8'); send(phone.s, { t: 'hello', room: '', name: '', role: 'teacher', pin: '4321', device: 'phone' });
+    expect(phone.c.last('welcome')?.role).toBe('teacher');
+  });
+  it('a remembered device that only opens the address joins the ended round while its students are still reading the result (T5-105)', () => {
+    hub = new Hub({ teacherPin: '4321', newToken: () => `tok${++tok}`, trust: { issue: () => 'good', ok: (p) => p === 'good' } });
+    const t = teacher(), a = student(t.code, '가');
+    send(t.s, { t: 'admin', cmd: 'start' }); send(t.s, { t: 'admin', cmd: 'end' });
+    const room = hub.current;
+    const again = connect('2.2.2.2'); send(again.s, { t: 'hello', room: '', name: '', role: 'teacher', pass: 'good', device: 'mine' });
+    expect(again.c.last('welcome')).toMatchObject({ role: 'teacher', phase: 'ended' }); expect(hub.current).toBe(room);
+    a.s.conn.close(); hub.close(a.s, now);
+    const later = connect('2.2.2.2'); send(later.s, { t: 'hello', room: '', name: '', role: 'teacher', pass: 'good', device: 'mine' });
+    expect(later.c.last('welcome')).toMatchObject({ role: 'teacher', phase: 'lobby' }); expect(hub.current).not.toBe(room);
   });
   it('one class per server (T3-17): many PIN teachers share one room; a stuck random source still yields a new code for the next game', () => {
     hub = new Hub({ teacherPin: '4321', newToken: () => `tok${++tok}`, random: () => 0 });

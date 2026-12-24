@@ -2,6 +2,7 @@
 //   npx tsx tools/memo-capture.ts [--out tools/out/memo] [--sizes tablet,phone]
 // 찍는 것(크기마다 4장): band(띠만) / check(✓가 그어지는 중) / full(10줄이 다 찬 메모) / keys(열쇠 3개).
 // 확인도 같이 한다: 메모를 편 채 조이스틱 자리를 누르면 0.2초 안에 내려가는지, 띠와 메모가 다른 HUD와 겹치지 않는지(콘솔에 출력).
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -42,7 +43,7 @@ try {
     await student.goto(`${base}?mode=lobby&fake=1&debug=1`);
     await student.waitForSelector('.wait2d');
     await sleep(1200);
-    await student.locator('button.team-tag', { hasText: '3조' }).click();
+    await pickTeam(student, 3);
     await sleep(500);
     await teacher.bringToFront();
     for (let i = 0; i < 5 && !(await teacher.locator('header .key.amber').isVisible()); i++) { await teacher.fill('[name=pin]', '0000').catch(() => {}); await teacher.click('form .key').catch(() => {}); await sleep(1500); }

@@ -32,7 +32,7 @@ const startAfter = Number(args['start-after'] ?? Math.max(60, duration / 1000 - 
 const pin = args.local ? randomBytes(6).toString('hex') : process.env.TEACHER_PIN;
 if (!args.room && !pin) throw Error('Set TEACHER_PIN in the environment');
 if (args.local && (args.url || args.room)) throw Error('--local creates its own room and server');
-if (!Number.isInteger(count) || count < 1 || count > RULES.MAX_TEAMS * RULES.MAX_PER_TEAM ||
+if (!Number.isInteger(count) || count < 1 || count > RULES.MAX_PLAYERS ||
     !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(startAfter) || startAfter < 0) throw Error('Invalid load parameters');
 
 const def = building as unknown as BuildingDef;

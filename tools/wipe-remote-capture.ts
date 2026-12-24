@@ -2,6 +2,7 @@
 // T5-5a capture: two student tabs on a private in-process server. A (tint on) is caught; B stands next to A's seat in the
 // waiting room and watches A rub with the wet tissue (hand up, tint fading) and let go (hand down, tint kept where it was).
 //   npx tsx tools/wipe-remote-capture.ts [--out tools/out/t5-5a]   (own server port 8799 and own Vite port; touches neither 8787 nor 5173)
+import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -44,7 +45,7 @@ try {
     await p.fill('[name=nickname]', name);
     await p.click('form .key');
     await p.waitForSelector('.wait2d');
-    await p.click('.wait2d .team-tag >> nth=0');
+    await pickTeam(p, 1);
     return p;
   };
   const A = await enter('A'), B = await enter('B');

@@ -3,6 +3,7 @@
 // 자기 서버(PORT 8799, 임의 PIN)와 자기 Vite 를 띄우고 끝에 PID 로 끈다(8787·5173 은 건드리지 않음). 서버 코드는 그대로.
 // 탭 3개: T1(1조) S2(2조) S3(3조, 가만히 있음). 교사는 ws. 1조·2조 학생이 퍼즐을 걸어가며 푼다(정답은 서버 데이터로 계산 = fullrun 과 같은 방식,
 // 동시 스위치는 연결된 조원 1명뿐이라 혼자 풀림 T4-10) → 열쇠 3개 → 현관. 그 뒤 ①~⑥ 확인.
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -209,7 +210,7 @@ try {
   };
   const T1 = await newTab('T1', 1), S2 = await newTab('S2', 2), S3 = await newTab('S3', 3);
   await sleep(800);
-  for (const t of tabs) { await t.page.click(`.wait2d .team-tag >> nth=${t.team - 1}`); await sleep(300); }
+  for (const t of tabs) { await pickTeam(t.page, t.team); await sleep(300); }
   admin('start');
   check(await until('night', async () => (await Promise.all(tabs.map(t => state(t.page)))).every(s => s?.active), 90000), 'lobby -> start -> night on 3 tabs (teams 1, 2, 3, one student each)');
   await sleep(1500);

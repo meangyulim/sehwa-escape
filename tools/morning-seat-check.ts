@@ -3,6 +3,7 @@
 // Starts its own game server on PORT 8799 (never 8787) with a random teacher PIN and its own Vite; both are stopped at the end (own PIDs only).
 // Teacher = a plain ws client (hello + setTeam-free start). Students pick team cards in the real UI. The teacher ends the night
 // (admin end -> timeout ending -> checklist -> epilogue -> morning), which is the same morning cut as after an escape.
+import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -81,7 +82,7 @@ try {
   }
   await sleep(800);
   // two teams: first half team card 1, the rest card 2
-  for (let i = 0; i < n; i++) { await tabs[i]!.click(`.wait2d .team-tag >> nth=${i < n / 2 ? 0 : 1}`); await sleep(300); }
+  for (let i = 0; i < n; i++) { await pickTeam(tabs[i]!, i < n / 2 ? 1 : 2); await sleep(300); }
   admin('start');
   check(await until('night', async () => (await Promise.all(tabs.map(p => dbg(p, d => d?.night?.active === true)))).every(Boolean), 90000), `start -> day cut -> night on all ${n} tabs`);
   await sleep(1500);

@@ -1,5 +1,5 @@
 // 입력 검증 — 순수 함수만. 클라가 보낸 값은 여기를 거쳐야 방 상태에 들어간다 (CONTRACTS 4절).
-import { PLAYER } from '@sehwa/shared/constants';
+import { DIFFICULTIES, PLAYER, RULES, TEAM_NAME_MAX, type Difficulty } from '@sehwa/shared/constants';
 import type { ObjAction, FloorId, FloorLayout, Rect, Segment, Vec2, InteractableDef } from '@sehwa/shared/types';
 import { FLOOR_INDEX, segmentsBlock } from '@sehwa/shared/layout';
 import type { C2S } from '@sehwa/shared/protocol';
@@ -9,13 +9,14 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode', 'difficulty'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode', 'difficulty', 'rooms'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isBit = (v: unknown): v is 0 | 1 => v === 0 || v === 1;
+const isLevel = (v: unknown): v is Difficulty => typeof v === 'string' && (DIFFICULTIES as readonly string[]).includes(v);
 const isFloor = (v: unknown): v is FloorId => typeof v === 'string' && (FLOOR_IDS as string[]).includes(v);
 
 /** 받은 JSON 이 C2S 모양이면 그 값(필요한 필드만 복사), 아니면 null. 숫자 범위·권한은 방에서 따로 본다. */
@@ -30,10 +31,17 @@ export function parseC2S(raw: unknown): C2S | null {
       if (m.pin !== undefined && !isStr(m.pin, 64)) return null;
       if (m.mode !== undefined && m.mode !== 'shared' && m.mode !== 'separate') return null;
       if (m.teams !== undefined && !isInt(m.teams)) return null;
-      return { t: 'hello', name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined };
+      if ((m.device !== undefined && !isStr(m.device, 40)) || (m.pass !== undefined && !isStr(m.pass, 128)) || (m.keep !== undefined && typeof m.keep !== 'boolean')) return null;
+      return { t: 'hello', name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined,
+        ...(m.device ? { device: m.device as string } : {}), ...(m.keep === true ? { keep: true as const } : {}), ...(m.pass ? { pass: m.pass as string } : {}) };
     }
     case 'team':
       return isInt(m.team) ? { t: 'team', team: m.team } : null;
+    case 'makeTeam':
+      return isStr(m.name, 40) && isLevel(m.level) && (m.team === undefined || isInt(m.team)) ? { t: 'makeTeam', name: m.name, level: m.level, ...(m.team !== undefined ? { team: m.team as number } : {}) } : null;
+    case 'editTeam':
+      if (!isInt(m.team) || (m.name !== undefined && !isStr(m.name, 40)) || (m.level !== undefined && !isLevel(m.level))) return null;
+      return { t: 'editTeam', team: m.team, ...(m.name !== undefined ? { name: m.name as string } : {}), ...(m.level !== undefined ? { level: m.level as Difficulty } : {}) };
     case 'load': return isInt(m.pct) && m.pct >= 0 && m.pct <= 100 ? { t: 'load', pct: m.pct } : null;   // 화면 준비(T5-85)
     case 'flash': return typeof m.on === 'boolean' ? { t: 'flash', on: m.on } : null;   // 손전등 켜고 끄기(T5-89)
     case 'pose':
@@ -89,14 +97,23 @@ export function parseC2S(raw: unknown): C2S | null {
 }
 
 // ---------------- 닉네임 ----------------
+/** 공백과, 눈에 안 보이는 한글 채움 문자·점자 빈칸 */
+const BLANK = /[\s\u115f\u1160\u3164\uffa0\u2800]+/gu;
 /** 공백 제거, 1~8자(코드포인트), 제어문자 없음, 금칙어 없음 → 정리된 이름. 아니면 null. */
 export function cleanName(raw: string): string | null {
-  const s = raw.replace(/\s+/gu, '');
+  const s = raw.normalize('NFC').replace(BLANK, '');
   if (/\p{C}/u.test(s)) return null;
   const n = [...s].length;
   if (n < 1 || n > 8) return null;
   if (hasBadWord(s)) return null;
   return s;
+}
+
+/** 조 이름(T5-105): 앞뒤 공백을 떼고 사이 공백은 하나로, TEAM_NAME_MAX 글자까지, 제어문자·금칙어 없음. '' = 이름을 안 지음('N조'). 안 되면 null */
+export function cleanTeamName(raw: string): string | null {
+  const s = raw.normalize('NFC').replace(BLANK, ' ').trim();
+  if (/\p{C}/u.test(s) || [...s].length > TEAM_NAME_MAX) return null;
+  return hasBadWord(s.replace(/\s+/gu, '')) ? null : s;
 }
 
 // ---------------- 이동 ----------------
@@ -200,17 +217,12 @@ export function checkMove(floors: ReadonlyMap<FloorId, FloorLayout>, prev: MoveS
 }
 
 // ---------------- 조 정하기 (GDD 3-1) ----------------
-/** 조 정원 = max(4, 올림(접속 인원 ÷ 조 수)) */
-export function teamCapacity(players: number, teams: number): number {
-  return Math.max(SRV.TEAM_CAP_MIN, Math.ceil(players / teams));
-}
-
 export type TeamVerdict = { ok: true } | { ok: false; code: 'notAllowed' | 'full' };
 
-/** 대기 화면 조 카드(GDD 3-1, T3-20): 1~teams 조, 그 조 인원(본인 제외)이 정원 미만. 자리(위치)는 보지 않는다 — 대기 중에는 위치가 없다 */
-export function checkTeam(team: number, teams: number, members: number, players: number): TeamVerdict {
+/** 대기 화면 방 카드(GDD 3-1): 1~teams 번 방, 그 방 인원(본인 제외)이 정원(RULES.MAX_PER_TEAM, T5-105) 미만. 자리(위치)는 보지 않는다 — 대기 중에는 위치가 없다 */
+export function checkTeam(team: number, teams: number, members: number): TeamVerdict {
   if (!Number.isInteger(team) || team < 1 || team > teams) return { ok: false, code: 'notAllowed' };
-  if (members >= teamCapacity(players, teams)) return { ok: false, code: 'full' };
+  if (members >= RULES.MAX_PER_TEAM) return { ok: false, code: 'full' };
   return { ok: true };
 }
 
