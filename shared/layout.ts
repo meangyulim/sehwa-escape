@@ -121,8 +121,21 @@ function placeNorth(widths: number[], desired: number[], obstacles: Interval[], 
 
 /** 은신처 정원 기본값(GDD 4절 Q-8). BuildingDef.hideCapacity 에 없는 종류는 이 값 */
 export const HIDE_CAPACITY_DEFAULT = 1;
-/** 강당 커튼 은신처: 서쪽 벽에서 / 북쪽 벽에서(무대 깊이 5.6m + 1m, 월드 mezz.ts 무대 옆 계단 서쪽 커튼 통로 가운데) */
-const HALL_CURTAIN_DX = 0.45, HALL_CURTAIN_DZ = 6.6;
+/** 강당 무대 막 틈 은신처(T5-106): 양쪽 벽에서 / 북쪽 벽에서 = 무대(5.6m) 옆 계단(1.6m)의 발치. 여기서 '숨기'를 누르면 계단을 올라 막 틈으로 들어간다(눈 자리는 player/hideView.ts, 틈은 world/hallStage.ts SLIT) */
+const HALL_CURTAIN_DX = 1.29, HALL_CURTAIN_DZ = 7.75;
+/** 강당에 불이 켜져 보러 온 교무부장님의 걸음(T5-106): 문 안(enter) → 무대 앞(stage, 달 moon 을 본다) → 숨은 학생이 있는 막 앞(spots, 막 틈 face 를 본다) → 문 밖(out).
+ *  서버(두뇌의 할 일)와 클라(그 자리에서 하는 말)가 같은 자리를 쓴다 */
+export interface HallTour { enter: PathPoint; stage: PathPoint; moon: Vec2; spots: { id: string; at: PathPoint; face: Vec2 }[]; out: PathPoint }
+export function hallTour(layout: Layout, roomId: string): HallTour | null {
+  const fl = layout.floors.find((f) => f.rooms.some((r) => r.id === roomId)), r = fl?.rooms.find((q) => q.id === roomId), door = r?.doors[0]?.pos;
+  if (!fl || !r || !door) return null;
+  const { x0, x1, z0, z1 } = r.rect, cx = (x0 + x1) / 2, front = z0 + 0.09 + 5.6, dy = r.dy ?? 0;
+  const at = (x: number, z: number): PathPoint => ({ floor: fl.id, pos: { x, z }, dy });
+  return {
+    enter: at(door.x, z1 - 1.4), stage: at(cx - 1.2, front + 1.55), moon: { x: cx + 2.4, z: front - 2.9 }, out: at(door.x, z1 + 0.55),
+    spots: fl.hideSpots.filter((h) => h.roomId === roomId).map((h) => { const e = h.pos.x < cx ? 1 : -1; return { id: h.id, at: at(h.pos.x + e * 2.9, h.pos.z - 0.4), face: { x: h.pos.x + e * 0.12, z: front - 0.6 } }; }),
+  };
+}
 /** 화장실 칸(art/prefabs.ts wcRoom 과 같은 식, 북쪽 줄 방 전용): 칸 3개 중 문이 조금 열린 둘째·셋째 칸 가운데. 벽 두께 절반 0.09 */
 const WC_STALL_X = 1.0;   // 동쪽 벽에서(칸 문판은 1.55 안쪽)
 function wcStallZ(r: Rect, i: number): number {
@@ -132,8 +145,10 @@ function wcStallZ(r: Rect, i: number): number {
 /** 도서관 서가 줄(world/special.ts buildLibrary): 서가 끝에서 이만큼 들어간 통로 안(양옆 서가가 길게 보이게) */
 const LIBRARY_AISLE_DEPTH = 2.3;
 
-/** 숨을 수 있는 식탁 [줄(문 쪽부터), 칸(서쪽부터)] */
-const CAFE_HIDE = [[1, 2], [3, 0], [3, 2]] as const;
+/** 숨을 수 있는 식탁 [줄(문 쪽부터), 칸(서쪽부터), 어느 끝(−1 서쪽, 1 동쪽)]. 셋 다 가운데 통로 쪽 끝이다: 거기서 문이 바로 보인다(T5-106, 전에는 식탁 한가운데라 의자 등받이만 보였다) */
+const CAFE_HIDE = [[1, 2, -1], [3, 1, 1], [3, 2, -1]] as const;
+/** 식당 가운데 통로의 x(방 서쪽 벽에서): 식탁 둘째 칸과 셋째 칸 사이 */
+export const CAFE_AISLE_DX = 0.09 + 3.3 + 1.5 * 7.0;
 
 function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideCapacity']): HideSpot[] {
   const { x0, x1, z0, z1 } = room.rect;
@@ -146,9 +161,9 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
     case 'wc': pts.push({ x: x1 - WC_STALL_X, z: wcStallZ(room.rect, 1) }, { x: x1 - WC_STALL_X, z: wcStallZ(room.rect, 2) }); break;   // 칸 2(열린 칸)
     case 'lab': pts.push({ x: x0 + w / 3, z: mid }, { x: x0 + (2 * w) / 3, z: mid }); break;              // 실험대 밑 2
     case 'library': for (let k = 1; k <= 3; k++) pts.push({ x: x0 + (w * k) / 4, z: deep(LIBRARY_AISLE_DEPTH) }); break;   // 서가 사이 3(문 쪽이 트인 통로, 안쪽 깊이)
-    case 'hall': pts.push({ x: x0 + HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }); break;                   // 무대 옆 커튼 1(정원 4, Q-8). 무대는 북쪽 끝
+    case 'hall': pts.push({ x: x0 + HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }, { x: x1 - HALL_CURTAIN_DX, z: deep(HALL_CURTAIN_DZ) }); break;   // 무대 좌우 막 틈 2(정원 4씩, Q-8). 무대는 북쪽 끝
     // 식탁 밑 3(T5-102): 식탁 5줄 × 4 중 셋(world/mezz.ts buildCafeteria 와 같은 식). 넓게 트인 방이라 숨을 곳이 없었다
-    case 'cafeteria': for (const [r, c] of CAFE_HIDE) pts.push({ x: x0 + 0.09 + 3.3 + c * 7.0, z: z1 - 0.09 - 3.8 - r * 2.7 }); break;
+    case 'cafeteria': for (const [r, c, e] of CAFE_HIDE) pts.push({ x: x0 + 0.09 + 3.3 + c * 7.0 + e * 2.35, z: z1 - 0.09 - 3.8 - r * 2.7 }); break;
     default: break;
   }
   const capacity = caps?.[room.type] ?? HIDE_CAPACITY_DEFAULT;

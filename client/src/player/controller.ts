@@ -351,7 +351,7 @@ export class PlayerController {
   private enterHide(def: InteractableDef): void {
     const from = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, yaw: this.yaw, pitch: this.pitch };
     this.hideView.begin(hideProfile(def, this.floor.rooms.find((r) => r.id === def.roomId)), from, this.yaw);
-    this.yaw = this.hideView.base; this.pitch = 0;      // 들어가며 틈(열린 쪽)을 향해 돈다(카메라는 from 에서 섞여 돈다)
+    this.yaw = this.hideView.base; this.pitch = this.hideView.basePitch;      // 들어가며 틈(열린 쪽)을 향해 돈다(카메라는 from 에서 섞여 돈다)
     this.hiddenIn = def.id; this.enterPos = { ...this.pos };
     this.pos = { ...def.pos }; this.crouching = false; this.input.runLatched = false;
     this.hooks.onHide?.(def.id);

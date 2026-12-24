@@ -147,7 +147,7 @@ function buildCafeteria(rm: Rm): void {
   else spot(rm, `p-2f-tray|${rm.r.id}`, tray.x, tray.z + 1.0, 1.9, [tray.x, 0.98, tz]);
   clueLamp(rm, 'p-2f-tray', tray.x, 1.75, tray.z + 0.3, 0.6, 3.0);
   floorGlow(rm, tray.x, rm.base + 0.772, tray.z, 2.6, 0.78, 0xbcd0ff, top3 ? 0.3 : 0.2, 1.3);
-  // 식탁 밑 은신처(T5-102): 꼬리표는 그 식탁 위에
+  // 식탁 밑 은신처(T5-102, 가운데 통로 쪽 끝 T5-106): 꼬리표는 그 식탁 끝 위에
   for (const hs of rm.ctx.floor.hideSpots) if (hs.roomId === rm.r.id) rm.ctx.puzzleSpots.set(`tag|${hs.id}`, { x: hs.pos.x, z: hs.pos.z, r: 0, at: { x: hs.pos.x, h: 0.84, z: hs.pos.z } });
   // 흰 원기둥(하단 연두) + TV
   for (let c = 0; c < cols - 1; c++) for (const r of [1, 3]) {
@@ -195,15 +195,8 @@ function buildHall(rm: Rm): void {
   solid(rm, rm.cx, sz, rm.w, sd, 1.1);
   for (const e of [-1, 1]) for (let k = 0; k < 4; k++) blk(rm, 1.0, 0.27 * (k + 1), 0.4, rm.cx + e * (rm.w / 2 - 1.2), 0, rm.z0 + sd + 0.2 + (3 - k) * 0.4, STAGE_D, STAGE);
   for (const e of [-1, 1]) solid(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.z0 + sd + 0.2 + 0.6, 1.0, 1.6, 1.08);   // 무대 옆 계단(T3-30)
-  // 붉은 커튼(뒤·양옆): 주름 = 폭이 다른 세로 판 교대. T5-2a r3: 한 단 밝게(차가운 대기 화면 빛 아래 검은 남색으로 가라앉았다, Neon 3단계)
-  const n = Math.floor(rm.w / 0.5);
-  for (let k = 0; k < n; k++) rm.b.add('props', at(paint(box(0.52, H - 1.3, k % 2 ? 0.16 : 0.22), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), rm.x0 + 0.3 + k * 0.5, rm.base + 1.1 + (H - 1.3) / 2, rm.z0 + 0.14));
-  for (const e of [-1, 1]) for (let k = 0; k < 8; k++) rm.b.add('props', at(paint(box(0.16, H - 1.6, 0.42), k % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), e < 0 ? rm.x0 + 0.14 : rm.x1 - 0.14, rm.base + 1.1 + (H - 1.6) / 2, rm.z0 + 0.4 + k * 0.5));
-  // 무대 옆 커튼 통로(은신처 m45-hall-h1, T3-59): 서쪽 벽과 무대 계단 사이 좁은 틈을 바닥까지 닿는 주름 커튼 두 줄로 감싼다. 트인 쪽은 남쪽 홀(통로 길이 2.6m)
-  for (const [cxp, off] of [[rm.x0 + 0.06, 0], [rm.x0 + 0.64, 1]] as const) for (let k = 0; k < 6; k++) {
-    rm.b.add('props', at(paint(box(0.06, 2.8, 0.42), (k + off) % 2 ? 0xc8383a : 0x9e2628, 0x6a1a1c), cxp, rm.base + 1.4, rm.z0 + sd + 0.21 + k * 0.5));
-  }
-  floorGlow(rm, rm.x0 + 0.5, rm.base + 0.008, rm.z0 + sd + 2.6, 2.6, 5.0, 0xffb870, 0.1, 1.3);      // 커튼 통로 어귀의 옅은 빛(T5-102): 막이 내려와 대기 화면 빛이 닿지 않는다
+  // 막(뒤·양옆·다리막·갈라지는 막)과 막 틈의 숨는 곳은 hallStage.ts. 여기는 그리로 올라가는 옆 계단 발치의 옅은 빛(T5-106): 어두운 강당에서 숨을 곳이 어디인지
+  for (const e of [-1, 1]) floorGlow(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.base + 0.008, rm.z0 + sd + 2.2, 3.4, 2.6, 0xffb870, 0.16, 1.4);
   // 대형 스크린(희미한 대기 화면)
   rm.b.add('props', at(paint(rbox(10.2, 5.0, 0.08, 0.02), 0x15171a), rm.cx, rm.base + 4.6, rm.z0 + 0.55));
   const scr = glowPlane(rm, 9.8, 4.6, new THREE.Vector3(rm.cx, rm.base + 4.6, rm.z0 + 0.6), 0, 0xffffff, 1);
@@ -212,18 +205,19 @@ function buildHall(rm: Rm): void {
   const blue = [floorGlow(rm, rm.cx, rm.base + 1.1 + 0.006, rm.z0 + 1.2, 17, 8, 0x6a88c8, 0.3, 1.4),
     floorGlow(rm, rm.cx, rm.base + 0.006, rm.z0 + sd + 2.5, 28, 12, 0x6a88c8, 0.12, 1.6)];
   rm.ctx.stage = buildHallStage(rm, { H, sd, screen: scr, screenGlow: blue });      // 막·조명·달·조작대(T5-102)
-  // 회색 접이식 의자: 좌우 두 블록 × 12줄
-  // 374개라 각진 상자만(의자 하나 72삼각형, T3-1d: 둥근 상자·원기둥 다리였을 때 296)
+  // 회색 접이식 의자(각진 상자만, 하나 72삼각형 T3-1d)
   const chair = (): P.Part[] => [
     at0(pp(box(0.44, 0.04, 0.42), 0x8a9098), 0, 0.46, 0), at0(pp(box(0.03, 0.4, 0.42), 0x8a9098, 0x70767e), 0.2, 0.7, 0),
     ...[[0.17, 0.17], [0.17, -0.17], [-0.17, 0.17], [-0.17, -0.17]].map(([x, z]) => at0(pp(box(0.022, 0.46, 0.022), 0x3a3f47), x!, 0.23, z!)),
   ];
   const cx: Xf[] = [];
-  const perRow = 17, pitchX = 0.5, rowsN = 11, pitchZ = 0.9, zA = rm.z0 + sd + 2.0;
-  for (const side of [-1, 1]) {
-    const xs = rm.cx + side * (2.6 + (perRow * pitchX) / 2);
-    for (let r = 0; r < rowsN; r++) for (let k = 0; k < perRow; k++) cx.push({ x: xs - (perRow * pitchX) / 2 + (k + 0.5) * pitchX, y: rm.base, z: zA + r * pitchZ, ry: -Math.PI / 2 });
-    solid(rm, xs, zA + ((rowsN - 1) * pitchZ) / 2, perRow * pitchX, rowsN * pitchZ, 0.9);
+  // 줄 사이로도 가운데로도 지나간다(T5-106, 12/24 선생님: "너무 촘촘해서 중간을 지나갈 수가"). 한 줄 7개씩 둘 사이에 세로 통로 1.3m,
+  // 앞 3줄과 뒤 4줄 사이에 가로 통로 2.3m(조작대와 같은 줄: 불을 켜고 곧장 옆으로 뛴다), 줄 간격 1.2m(의자 사이 0.74m). 막히는 것은 의자 줄뿐
+  const N = 7, pitchX = 0.5, W7 = N * pitchX, SPAN = 1.3, rowZ = [2.0, 3.2, 4.4, 7.3, 8.5, 9.7, 10.9].map((d) => rm.z0 + sd + d);
+  for (const side of [-1, 1]) for (const off of [2.6 + W7 / 2, 2.6 + W7 + SPAN + W7 / 2]) for (const z of rowZ) {
+    const xs = rm.cx + side * off;
+    for (let k = 0; k < N; k++) cx.push({ x: xs - W7 / 2 + (k + 0.5) * pitchX, y: rm.base, z, ry: -Math.PI / 2 });
+    solid(rm, xs, z, W7, 0.44, 0.9);
   }
   inst(rm, chair(), cx);
   // 아래쪽 벽 나무 패널 + 스피커 + 비상 유도등 · 무대 조명
@@ -283,6 +277,13 @@ export function buildMezzRoom(ctx: FloorCtx, r: RoomLayout): MezzBuild {
   mb.add(r.type === 'hall' ? 'floorWood' : 'floorCorr', at(box(r.rect.x1 - r.rect.x0, 0.2, r.rect.z1 - r.rect.z0), (r.rect.x0 + r.rect.x1) / 2, base - 0.1, (r.rect.z0 + r.rect.z1) / 2));
   mb.add('ceiling', at(box(r.rect.x1 - r.rect.x0, 0.12, r.rect.z1 - r.rect.z0), (r.rect.x0 + r.rect.x1) / 2, base + H + 0.06, (r.rect.z0 + r.rect.z1) / 2));
   if (r.type === 'cafeteria') buildCafeteria(rm); else if (r.type === 'hall') buildHall(rm);
+  // 문 쪽 벽의 안쪽 면 한 장(T5-106): 천장이 본관 한 층보다 높아서, 옆 방 위로 벽이 비어 밖이 비치던 동남 모서리와 청크 이음새를 덮는다. 문 구멍만 비운다
+  {
+    const face = (y0: number, y1: number, xa: number, xb: number) => mb.add('wall', at(box(xb - xa, y1 - y0, 0.02), (xa + xb) / 2, base + (y0 + y1) / 2, rm.z1 - 0.004));
+    let cur = rm.x0;
+    for (const gx of [...r.doors.map((d) => d.pos.x).sort((p, q) => p - q), Infinity]) { const end = Math.min(rm.x1, gx - 0.5); if (end - cur > 0.02) face(0, DOOR_H, cur, end); cur = gx + 0.5; }
+    face(DOOR_H, H, rm.x0, rm.x1);
+  }
   // 문틀(계단실 뒷벽 z1 의 문 구멍)과 문짝
   const dz = r.rect.z1;
   r.doors.forEach((d, i) => {

@@ -407,13 +407,15 @@ describe('single-loaded corridor (P-10)', () => {
 
 describe('T3-10 계단·반층', () => {
   const DY = LAYOUT.MEZZ_DY;
-  it('④ 반층 강당 무대 커튼 뒤 은신처(정원 4)가 생긴다', () => {
+  it('④ 반층 강당 무대 좌우 막 틈 은신처 둘(정원 4씩)이 생긴다', () => {
     const f4 = layout.floors.find((f) => f.id === '4F')!;
     const hall = f4.rooms.find((r) => r.type === 'hall' && r.dy)!;
     expect(hall).toBeDefined();
     const spots = f4.hideSpots.filter((h) => { const p = h.pos; const r = hall.rect; return p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1; });
-    expect(spots.length).toBeGreaterThan(0);
+    expect(spots.length).toBe(2);
     expect(spots.every((h) => h.capacity === 4)).toBe(true);
+    const mid = (hall.rect.x0 + hall.rect.x1) / 2;
+    expect(spots[0]!.pos.x - hall.rect.x0).toBeCloseTo(hall.rect.x1 - spots[1]!.pos.x); expect(spots[0]!.pos.x).toBeLessThan(mid);
   });
   it('⑥ 계단 길(노드 사이 선)은 중앙 벽 끝에서 0.3m(추격자 반지름) 넘게 떨어진다', () => {
     const segDist = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }) => {

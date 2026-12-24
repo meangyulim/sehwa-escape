@@ -11,12 +11,13 @@ const fp = JSON.parse(readFileSync(join(root, 'data', 'footprints.json'), 'utf8'
 type Box = number[];   // x0 z0 x1 z1 h
 const inside = (b: Box, x: number, z: number, m = 0): boolean => x >= b[0]! - m && x <= b[2]! + m && z >= b[1]! - m && z <= b[3]! + m;
 
-/** (x,z)에서 방향 (dx,dz) 으로 첫 상자(h≥0.5) 또는 방 벽까지 거리 */
-function openAhead(boxes: Box[], rect: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number, dx: number, dz: number): number {
+/** (x,z)·눈높이 eye 에서 방향 (dx,dz) 으로 눈높이에 닿는 첫 상자 또는 방 벽까지 거리. 숨어 있는 그 가구는 뺀다(T5-106) */
+function openAhead(all: Box[], rect: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number, dx: number, dz: number, eye: number): number {
+  const boxes = all.filter((b) => b[4]! >= Math.max(0.5, eye - 0.1) && !inside(b, x, z));
   for (let d = 0.05; d < 12; d += 0.05) {
     const px = x + dx * d, pz = z + dz * d;
     if (px < rect.x0 || px > rect.x1 || pz < rect.z0 || pz > rect.z1) return d;
-    if (boxes.some((b) => b[4]! >= 0.5 && inside(b, px, pz))) return d;
+    if (boxes.some((b) => inside(b, px, pz))) return d;
   }
   return 12;
 }
@@ -49,11 +50,12 @@ for (const f of layout.floors) {
         const r = near.find((q) => q[4]! >= 1.7 && q[0]! >= x && q[0]! - x < 0.9 && z > q[1]! + 1.0 && z < q[3]! - 0.4);
         ok = !!l && !!r; what = ok ? `서가 사이(양옆 ${(x - l!.at(2)!).toFixed(2)}/${(r!.at(0)! - x).toFixed(2)} 길이 ${(l!.at(3)! - l!.at(1)!).toFixed(1)})` : '서가 사이 아님'; break;
       }
-      case 'hall': { const st = near.find((q) => q[4]! >= 1 && q[3]! <= z + 0.3 && q[3]! > z - 1.4 && q[2]! > room.rect.x1 - 3); const stairs = near.find((q) => q[4]! >= 1 && q[0]! > x && q[0]! - x < 0.6); ok = !!st && !!stairs; what = ok ? '무대 앞 계단 옆 통로(커튼 통로)' : '통로 아님'; break; }
+      case 'hall': { const st = near.find((q) => q[4]! >= 1 && q[0]! < x - 0.3 && q[2]! > x + 0.3 && q[3]! < z && z - q[3]! < 0.8 && q[2]! - q[0]! < 2); ok = !!st; what = ok ? '무대 옆 계단 발치(위 = 막 틈)' : '계단 앞 아님'; break; }
+      case 'cafeteria': { const b = near.find((q) => q[4]! >= 0.7 && inside(q, x, z)); ok = !!b; what = b ? `식탁 끝 h${b[4]}` : '식탁 없음'; break; }
       default: what = '(종류 미지정)'; ok = true;
     }
     const p = hideProfile({ id: h.id, pos: h.pos } as never, room);
-    rows.push({ floor: f.id, id: h.id, type: room.type, what, ok, ahead: openAhead(boxes, room.rect, p.x, p.z, -Math.sin(p.yaw), -Math.cos(p.yaw)) });
+    rows.push({ floor: f.id, id: h.id, type: room.type, what, ok, ahead: openAhead(boxes, room.rect, p.x, p.z, -Math.sin(p.yaw), -Math.cos(p.yaw), p.eye) });
   }
 }
 const bad = rows.filter((r) => !r.ok);

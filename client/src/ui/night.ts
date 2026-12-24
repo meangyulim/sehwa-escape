@@ -3,7 +3,7 @@
 // Day (낮 대기실) stays in lobby.ts. Single-player practice (?mode=player) does not use this at all.
 import { CHASER, NET, RULES } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, getFloor, segmentsBlock } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, getFloor, hallTour, segmentsBlock } from '@sehwa/shared/layout';
 import { startRoomOf } from '@sehwa/shared/memo';
 import { CHASER_STATE, NO_TARGET, STATE_CODE, STYLE_MASK } from '@sehwa/shared/protocol';
 import type { FloorId, ObjState, BuildingDef, RoomLayout } from '@sehwa/shared/types';
@@ -263,12 +263,26 @@ export function createNight(c: NightCtx) {
   // 강당(T5-102): 조명 퍼즐을 푼 뒤 교무부장님이 보러 오면 하는 말 둘(한 번씩). 커튼 뒤에서도 들린다
   const HALL = 'p-4f-hall', HALL_ROOM = 'm45-hall', HALL_HEAR = 18;
   const inHall = () => world.roomAt(player.pos.x, player.pos.z).id === HALL_ROOM;
-  /** 불을 켠 뒤 교무부장님이 들어올 때까지 숨을 커튼을 가리킨다: 어두운 강당에서 '커튼 뒤로 숨자'가 어디인지 */
-  const CURTAIN = getFloor(layout, '4F').hideSpots.find(s => s.roomId === HALL_ROOM);
+  /** 불을 켠 뒤 교무부장님이 들어올 때까지 숨을 커튼을 가리킨다: 어두운 강당에서 '커튼 뒤로 숨자'가 어디인지. 좌우 막 틈 가운데 가까운 쪽(T5-106) */
+  const CURTAINS = getFloor(layout, '4F').hideSpots.filter(s => s.roomId === HALL_ROOM);
+  const slitAt = () => CURTAINS.map(s => world.puzzleSpot(`tag|${s.id}`)?.at).filter(a => !!a).sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0];
   let hideCueEnd = -1;
-  /** 바빠서 못 왔을 때(다른 조를 쫓는 중): 숨어 기다린 조에게 끝을 알려 준다(T5-104) */
-  const hallPassed = () => { if (hideCueEnd < 0 || clock < hideCueEnd) return; hideCueEnd = -1; if (hallSaid === 0 && inHall()) speak(lines.place.passed); };
-  const hideCue = () => (CURTAIN && clock < hideCueEnd && hallSaid === 0 && !player.hiddenIn && inHall() ? [{ text: lines.place.hideHere, at: { x: CURTAIN.pos.x, z: CURTAIN.pos.z, h: 1.7 }, n: 0, now: true, done: false }] : []);
+  /** 강당에서 교무부장님이 서는 자리(shared/layout.ts hallTour, 서버 두뇌와 같은 곳): 무대 앞에서 첫마디, 숨은 막 앞에서 둘째 마디(T5-106) */
+  const TOUR = hallTour(layout, HALL_ROOM);
+  /** 불을 켠 뒤의 방문: wait = 숨어 기다리는 중, in = 강당 안, null = 끝났다(나갔거나 못 왔거나 내가 강당을 떠났다). 끝나야 그림 한 장이 뜬다 */
+  let hallVisit: 'wait' | 'in' | null = null, hallGone = 0;
+  function hallVisitStep(dt: number) {
+    if (!hallVisit) return;
+    const ci = remote.chaserInfo, here = !!ci && world.roomAt(ci.x, ci.z).id === HALL_ROOM;
+    if (here) { hallVisit = 'in'; hallGone = 0; } else if (hallVisit === 'in' && (hallGone += dt) > 1.2) hallVisit = null;
+    if (!inHall() || (hallVisit === 'wait' && hideCueEnd < 0)) hallVisit = null;
+  }
+  /** 바빠서 못 왔을 때(다른 조를 쫓는 중): 숨어 기다린 조에게 끝을 알려 준다(T5-104). 이 층에 와서 다가오는 중이면 조금 더 기다린다 */
+  const hallPassed = () => {
+    if (hideCueEnd < 0 || clock < hideCueEnd || hallVisit === 'in' || (remote.chaserInfo?.mode === CHASER_STATE.SUSPECT && clock < hideCueEnd + 25)) return;
+    hideCueEnd = -1; if (hallSaid === 0 && inHall()) speak(lines.place.passed);
+  };
+  const hideCue = () => { const at = clock < hideCueEnd && hallSaid === 0 && !player.hiddenIn && inHall() ? slitAt() : undefined; return at ? [{ text: lines.place.hideHere, at, n: 0, now: true, done: false }] : []; };
   let hallSolved: boolean | null = null, hallSaid = 0, hallAt = 0, cafeAt = -99, cocoaSayAt = 0;
   type Status = Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0];
   /** the last status of every team seen, and the team whose status is on screen */
@@ -282,7 +296,7 @@ export function createNight(c: NightCtx) {
     keysSeen = st.keys.length;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
     lockerDone = st.solved.includes('p-5f-locker');
-    if (hallSolved === false && st.solved.includes(HALL) && active && inHall()) { hallSong(puzzle.tune()); hideCueEnd = clock + CHASER.VISIT_WAIT_S + CHASER.VISIT_S; }      // 그날 못 한 곡(T5-102): 강당에 있는 조원에게
+    if (hallSolved === false && st.solved.includes(HALL) && active && inHall()) { hallSong(puzzle.tune()); hideCueEnd = clock + CHASER.VISIT_WAIT_S + CHASER.VISIT_S; hallVisit = 'wait'; }      // 그날 못 한 곡(T5-102): 강당에 있는 조원에게
     hallSolved = st.solved.includes(HALL);
     c.world.setPuzzlesSolved(st.solved);        // T5-46: 푼 퍼즐의 단서 빛을 끈다(재접속도 teamStatus 가 다시 와서 같다)
     if (team()) c.world.setLockerSolved(startRoomOf(team()), st.solved.includes('p-5f-locker'));
@@ -294,9 +308,12 @@ export function createNight(c: NightCtx) {
       hadFlash = on; flashHave = on; flashApply();
     }
   };
-  function flashApply() { c.art.setFlashlight(flashHave && flashOn && lastStatus.get(team())?.escapedRank == null); c.touch.setFlash(flashHave ? (flashOn ? 'on' : 'off') : 'none'); }
+  /** 숨어 있는 동안은 저절로 꺼지고, 나오면 켜 두었던 대로 돌아온다(T5-106): 막 안쪽 천만 하얗게 비췄다 */
+  let hidDark = false;
+  function flashApply() { c.art.setFlashlight(flashHave && flashOn && !hidDark && lastStatus.get(team())?.escapedRank == null); c.touch.setFlash(flashHave && !hidDark ? (flashOn ? 'on' : 'off') : 'none'); }
+  function flashStep() { if (!!player.hiddenIn !== hidDark) { hidDark = !hidDark; flashApply(); } }
   function toggleFlash() {      // 켜면 잘 보이고, 끄면 교무부장님이 조금 더 가까이 와야 알아본다(서버, CHASER.DARK_SIGHT)
-    if (!flashHave || ended) return;
+    if (!flashHave || ended || hidDark) return;
     flashOn = !flashOn; c.audio.sample(flashOn ? 'switch-on' : 'switch-off', undefined, { db: -4 }); net.send({ t: 'flash', on: flashOn }); flashApply(); flashHint = 'done';
   }
   if (welcome.memo?.length) c.art.setFlashlight(false);     // 새 서버: 첫 퍼즐(사물함)을 풀어 손전등을 얻기 전까지 꺼져 있다
@@ -307,11 +324,11 @@ export function createNight(c: NightCtx) {
   function edgeStep() {
     const ci = remote.chaserInfo;
     let l = 0, r = 0;
-    if ((puzzle.open || memo.open) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+    if ((puzzle.open || memo.open || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
       const dx = ci.x - player.pos.x, dz = ci.z - player.pos.z, d = Math.hypot(dx, dz);
       if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
     }
-    setEdgeGlow(c.root, l, r);
+    setEdgeGlow(c.root, l, r); player.hideView.light(l, r);
   }
   /** ids just freed (clock s): the interpolated snapshot still says 'caught' for a moment, so the "office N" chip must not count them (T5-55) */
   const freed = new Map<number, number>();
@@ -383,8 +400,8 @@ export function createNight(c: NightCtx) {
         const hp = hideProfile(def, fl.rooms.find(r => r.id === def.roomId));
         // 화장실 칸: 시선은 경첩 틈 쪽으로 비껴 있고 그 옆은 칸막이라, 서는 방향은 틈에서 문 가운데 쪽으로 조금(0.16rad) 돌린다
         const fy = hp.kind === 'stall' ? hp.yaw - 0.16 : hp.yaw;
-        remote.openSpot(hp.x, hp.z, -Math.sin(fy), -Math.cos(fy), hp.kind === 'podium' || hp.kind === 'bench',
-          m.why === 'seen' ? Math.max(0, (m.doneAt - serverNow()) / 1000 - 0.25) : Infinity, hp.kind === 'stall' ? 1.85 : undefined);
+        remote.openSpot(hp.x, hp.z, -Math.sin(fy), -Math.cos(fy), hp.kind === 'podium' || hp.kind === 'bench' || hp.kind === 'table',
+          m.why === 'seen' ? Math.max(0, (m.doneAt - serverNow()) / 1000 - 0.25) : Infinity, hp.stand ?? (hp.kind === 'stall' ? 1.85 : undefined));
       }
     } else {
       doors.end(m.spot, serverNow());
@@ -575,9 +592,10 @@ export function createNight(c: NightCtx) {
     // 장소에 맞는 말(T5-102): 처음엔 무섭고, 알고 나면 다르게 들린다. 쫓는 중에는 하지 않는다
     if (ci.mode !== CHASER_STATE.CHASE && (c.chaserFloor() ?? player.floorId) === player.floorId) {
       const room = world.roomAt(player.pos.x, player.pos.z);
-      if (hallSolved && hallSaid < 2 && room.id === HALL_ROOM && d <= HALL_HEAR && world.roomAt(ci.x, ci.z).id === HALL_ROOM && clock >= hallAt) {
+      const stands = (q: { pos: { x: number; z: number } }) => Math.hypot(ci.x - q.pos.x, ci.z - q.pos.z) < 0.8;
+      if (hallSolved && hallSaid < 2 && room.id === HALL_ROOM && d <= HALL_HEAR && clock >= hallAt && TOUR && (hallSaid === 0 ? stands(TOUR.stage) : TOUR.spots.some(q => stands(q.at)))) {
         speak(hallSaid === 0 ? lines.place.song : lines.place.curtain);
-        hallSaid++; hallAt = clock + 5.5; humAt = Math.max(humAt, clock + 14); prevMode = ci.mode;
+        hallSaid++; hallAt = clock + 3; humAt = Math.max(humAt, clock + 14); prevMode = ci.mode;
         return;
       }
       if (room.type === 'cafeteria' && near && world.roomAt(ci.x, ci.z).id === room.id && clock - cafeAt > 45) { cafeAt = clock; humAt = Math.max(humAt, clock + 10); prevMode = ci.mode; speak(lines.place.cafe); return; }
@@ -680,7 +698,7 @@ export function createNight(c: NightCtx) {
       }
       player.frozen = exitAsk.open; player.seated = false; cocoaSayAt = 0;
       if (c.input.takeThrow()) throwChalk();
-      if (c.input.takeFlash()) toggleFlash();
+      flashStep(); if (c.input.takeFlash()) toggleFlash();
       flights.update(dt, player.floorId);
       player.update(dt);
       hintsStep(dt);
@@ -714,7 +732,7 @@ export function createNight(c: NightCtx) {
       const depth = heart.update(dt, mode, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       edge.set(chasedMe && !player.hideLocked);
       edge.depth(depth);
-      hallPassed();
+      hallVisitStep(dt); hallPassed();
       oneMoreStep(!chasedMe && !puzzle.open && !memo.open && !exitAsk.open && speech.textContent === '');
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       ownSteps();

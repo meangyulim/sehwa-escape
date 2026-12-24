@@ -6,7 +6,7 @@
 import { CHASER, DIFFICULTIES, DIFFICULTY, DIFFICULTY_DEFAULT, NET, PLAYER, RULES, SCORE, STARS, STYLE, WORLD, type Difficulty } from '@sehwa/shared/constants';
 import type { NoiseKind } from '@sehwa/shared/interactables';
 import { sightWalls } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, annexEdge, classroomSeats, floorExtent, getRoom, hideCapacity, holdSeats, roomCenter, stairZone, type PathPoint } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, annexEdge, classroomSeats, floorExtent, getRoom, hallTour, hideCapacity, holdSeats, roomCenter, stairZone, type HallTour, type PathPoint } from '@sehwa/shared/layout';
 import {
   CLOSE, NO_TARGET, POSTURE_CODE, STATE_CODE, STYLE_MASK, TEACHER_ID,
   type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type Phase, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamRoom, type TeamStatus, type WatchTarget,
@@ -231,7 +231,7 @@ export class Room {
   /** '조|퍼즐 id' → 보낸 동시 스위치 기다림(S syncWait, T4-1b). 마감이 지나면 틱에서 취소 한 번, 풀리면 취소 없이 지움 */
   private readonly syncWaits = new Map<string, SyncWait>();
   private lures = new Map<number, FloorId>();
-  private rushes = new Map<number, { team: number; wait: number; left: number; at?: PathPoint }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
+  private rushes = new Map<number, { team: number; wait: number; left: number; tour?: HallTour }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
   private asked = new Set<number>();   // 현관에서 한 번 물은 조(T5-102): 무적은 처음 물을 때 한 번만
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
@@ -795,20 +795,21 @@ export class Room {
     this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: CHASER.RUSH_S });
     this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
   }
-  /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방 가운데로 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다 */
+  /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방을 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다.
+   *  들어와서는 무대 앞에서 달을 보고, 숨은 학생이 있으면 그 막 앞까지 왔다가 나간다(T5-106, hallTour) */
   private startVisit(p: Player, q: PuzzleDef): void {
-    const wk = this.worldKey(p), c = this.chasers.get(wk), r = getRoom(LAYOUT, q.roomId);
-    if (!c || c.mode === 'DAY' || !r || this.rushes.has(wk)) return;
-    this.rushes.set(wk, { team: p.team, wait: CHASER.VISIT_WAIT_S, left: CHASER.VISIT_S, at: { floor: r.floor, pos: { x: (r.rect.x0 + r.rect.x1) / 2, z: (r.rect.z0 + r.rect.z1) / 2 } } });
+    const wk = this.worldKey(p), c = this.chasers.get(wk), tour = hallTour(LAYOUT, q.roomId);
+    if (!c || c.mode === 'DAY' || !tour || this.rushes.has(wk)) return;
+    this.rushes.set(wk, { team: p.team, wait: CHASER.VISIT_WAIT_S, left: CHASER.VISIT_S, tour });
   }
-  /** 이번 틱에 교무부장님이 달려갈 자리(보러 가는 방이 있으면 그 방 한가운데): 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
+  /** 이번 틱에 교무부장님이 달려갈 자리(보러 가는 방이 있으면 그 방 문 안): 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
   private rushAims(wk: number, players: readonly ChaserPlayer[], dt: number): PathPoint[] | undefined {
     const r = this.rushes.get(wk);
     if (!r) return undefined;
     if (r.wait > 0) { r.wait -= dt; return undefined; }
     r.left -= dt;
     if (r.left <= 0) { this.rushes.delete(wk); return undefined; }
-    if (r.at) return [r.at];
+    if (r.tour) return [r.tour.enter];
     return players.filter((q) => q.state === 'free' && !q.immune && this.players.get(q.id)?.team === r.team).map((q) => ({ floor: q.floor, pos: q.pos }));
   }
 
@@ -1316,7 +1317,7 @@ export class Room {
         layout: LAYOUT, players, dt, speedMul: speedMul(wk), objs: w.states,
         noises: this.noises.filter((n) => n.world === wk),
         broadcast: lures.get(wk), calls: calls.get(wk), hid: hides.get(wk),
-        rush: this.rushAims(wk, players, dt),
+        rush: this.rushAims(wk, players, dt), tour: this.rushes.get(wk)?.tour,
         hold: players.some((q) => q.state === 'caught') ? { floor: HOLD.floor, x0: HOLD.rect.x0, x1: HOLD.rect.x1 } : null,
         avoid: this.elapsed(now) * RULES.GAME_MIN * 60 < CHASER.OPENING_S ? SRV.NIGHT_FLOOR : undefined,
       });

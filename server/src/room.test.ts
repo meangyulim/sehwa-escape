@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHASER, DIFFICULTY, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
 import { STYLE_BIT } from '@sehwa/shared/protocol';
-import { getRoom, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
+import { getRoom, hallTour, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
@@ -2148,6 +2148,34 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
       if (here && inside < 0) inside = i; else if (!here && inside >= 0) left = i;
     }
     expect(inside).toBeGreaterThan(0); expect(left).toBeGreaterThan(inside);
+  });
+
+  it('the visit walks past the stage and up to the slit where students hide, opens nothing and leaves (T5-106)', () => {
+    const { t, a, b } = night();
+    const HALL = byId('p-4f-hall'), hall = getRoom(LAYOUT, 'm45-hall')!, tour = hallTour(LAYOUT, 'm45-hall')!;
+    t.room.prog(1).solved.push('p-5f-locker', PIANO.id);
+    into(t.room, a.id, 'm45-hall');
+    const east = tour.spots.find((q) => q.id.endsWith('-h2'))!, spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === east.id)!;
+    send(a.s, { t: 'puzzleTry', id: HALL.id, answer: pickVariant(HALL, t.code, 1)!.answer });
+    for (const x of [a, b]) { t.room.place(player(t.room, x.id), { f: hall.floor, x: spot.pos.x, z: spot.pos.z, yaw: 0 }, 'spawn', now); now += 400; send(x.s, { t: 'hide', spot: east.id }); }
+    expect(player(t.room, a.id).state).toBe('hidden'); expect(player(t.room, b.id).state).toBe('hidden');      // 한 막 틈에 넷까지
+    const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+    let inAt = -1, outAt = -1, stage = 0, near = 0, closest = 99, west = 99;
+    for (let i = 0; i < 2400 && outAt < 0; i++) {
+      ticks(1);
+      const c = t.room.chasers.get(0)!, here = c.floor === hall.floor && c.pos.x > hall.rect.x0 && c.pos.x < hall.rect.x1 && c.pos.z > hall.rect.z0 && c.pos.z < hall.rect.z1;
+      if (!here) { if (inAt >= 0) outAt = i; continue; }
+      if (inAt < 0) inAt = i;
+      if (d(c.pos, tour.stage.pos) < 0.3) stage++;
+      if (d(c.pos, east.at.pos) < 0.3) near++;
+      closest = Math.min(closest, d(c.pos, spot.pos)); west = Math.min(west, d(c.pos, tour.spots[0]!.at.pos));
+    }
+    const S = 10;      // ticks() 는 1초에 열 번
+    expect(stage / S).toBeGreaterThan(CHASER.VISIT_STAGE_S - 0.3); expect(near / S).toBeGreaterThan(CHASER.VISIT_PEEK_S - 0.3);      // 무대 앞과 막 앞에 머문다
+    expect(closest).toBeGreaterThan(2.4); expect(west).toBeGreaterThan(6);                                                          // 코앞까지이되 열 만큼은 아니고, 빈 막에는 안 간다
+    expect((outAt - inAt) / S).toBeGreaterThan(18); expect((outAt - inAt) / S).toBeLessThan(34);
+    expect(player(t.room, a.id).state).toBe('hidden'); expect(player(t.room, b.id).state).toBe('hidden');
+    expect(a.c.of('hideOpen')).toHaveLength(0);
   });
 
   it('the door asks a team that knows who the crescent is; the others simply leave', () => {

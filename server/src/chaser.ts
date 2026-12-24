@@ -37,7 +37,7 @@
 //  윗면 1.2m 이상 가구는 시선·잡기를 가린다(낮은 가구 너머는 보인다).
 import { CHASER, DIFFICULTY, PLAYER, STYLE, WORLD, type DifficultyTune } from '@sehwa/shared/constants';
 import { NOISE_RADIUS, OBJ, isTrace, panelSegment, type NoiseKind } from '@sehwa/shared/interactables';
-import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, hasCorridorWindow, pointLevel, roomCenter, segmentsBlock, stairGeom, type PathPoint } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, hasCorridorWindow, pointLevel, roomCenter, segmentsBlock, stairGeom, type HallTour, type PathPoint } from '@sehwa/shared/layout';
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, InteractableDef, Layout, NavNode, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { detour, furnitureBlocksSight } from './furniture';
@@ -78,6 +78,7 @@ export interface ChaserInput {
   avoid?: FloorId;           // 층 고르기에서 뺄 층. main: 밤 첫 OPENING_S 동안 밤 시작 층 / helper: 교무부장님이 있는 층
   hold?: { floor: FloorId; x0: number; x1: number } | null;   // 잡힌 학생이 앉아 있는 대기 방(교무실)의 층과 복도 방향 구간. 앉은 학생이 없으면 비운다(T5-93)
   rush?: readonly PathPoint[];   // 열쇠 셋을 막 모은 조의 free 학생 자리(T5-96). 받아들이면 가장 가까운 자리로 한 번 뛰어가고 state.rushAt = 지금. main 만
+  tour?: HallTour;           // rush 가 강당을 보러 오는 것일 때(T5-106): 달려온 뒤 걸으며 무대와 막 앞을 들렀다 나간다
   hid?: readonly number[];   // 지난 틱 뒤로 새로 숨은 플레이어 id(T3-69). 숨는 걸 봤는지는 두뇌가 정한다
 }
 export type ChaserEvent =
@@ -93,6 +94,8 @@ export type ChaserEvent =
 export type ChaserTask =
   | { k: 'go'; to: PathPoint; fast: boolean; path: PathPoint[] | null; ifIn?: string; hop?: true }   // ifIn: 그 방 안에 있을 때만 간다(아니면 건너뜀) / hop: 층 옮기기
   | { k: 'look'; left: number }
+  | { k: 'gaze'; at: Vec2; left: number }                      // 서서 그쪽을 바라본다(T5-106). look 과 달리 돌지 않는다
+  | { k: 'peek'; spots: HallTour['spots']; left: number }      // 숨은 학생이 가장 많은 은신처 앞으로 걸어가 left 초 바라본다(T5-106). 열지 않는다. 숨은 학생이 없으면 건너뛴다
   | { k: 'revert'; id: string; left: number }
   | { k: 'tidy'; roomId: string }      // 그 방의 흔적을 되돌리는 작업들로 바뀐다
   | { k: 'arm' }                       // 놓친 지점 도착 → (대상이 계단으로 다른 층에 갔으면 따라가고) 수색 타이머 시작
@@ -620,7 +623,9 @@ function stepRush(s: ChaserState, inp: ChaserInput, ev: ChaserEvent[]): void {
   if (s.mode !== 'SUSPECT') ev.push({ t: 'say', key: 'suspect' });
   s.rushAt = s.t;
   s.mode = 'SUSPECT'; s.target = null; s.chaseS = 0; s.searchLeft = null; s.lastSeen = null; s.suspectAt = best;
-  s.tasks = [go(best, true), { k: 'arrive' }, { k: 'look', left: CHASER.SUSPECT_LOOK_S }];
+  const q = inp.tour;
+  s.tasks = q ? [go(q.enter, true), { k: 'arrive' }, { k: 'gaze', at: q.moon, left: CHASER.VISIT_ENTER_S }, go(q.stage, false), { k: 'gaze', at: q.moon, left: CHASER.VISIT_STAGE_S },
+    { k: 'peek', spots: q.spots, left: CHASER.VISIT_PEEK_S }, go(q.out, false)] : [go(best, true), { k: 'arrive' }, { k: 'look', left: CHASER.SUSPECT_LOOK_S }];
   s.lure = { floor: best.floor, until: null }; s.leaving = null;
 }
 
@@ -901,6 +906,19 @@ function runTasks(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, Ob
         task.left -= dt;
         if (task.left <= EPS) s.tasks.shift();
         return;
+      case 'gaze': {
+        const d = wrap(Math.atan2(task.at.z - s.pos.z, task.at.x - s.pos.x) - s.yaw), turn = CHASER.LOOK_SPIN * 2 * dt;
+        s.yaw = wrap(s.yaw + Math.max(-turn, Math.min(turn, d)));
+        task.left -= dt;
+        if (task.left <= EPS) s.tasks.shift();
+        return;
+      }
+      case 'peek': {
+        const n = (id: string) => inp.players.filter((p) => p.state === 'hidden' && p.hide === id).length;
+        const to = [...task.spots].sort((a, b) => n(b.id) - n(a.id))[0];
+        s.tasks.splice(0, 1, ...(to && n(to.id) ? [go(to.at, false), { k: 'gaze', at: to.face, left: task.left } as const] : []));
+        continue;
+      }
       case 'revert': {
         task.left -= dt;
         if (task.left > EPS) return;
