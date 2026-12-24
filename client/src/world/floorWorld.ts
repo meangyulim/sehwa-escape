@@ -155,6 +155,7 @@ export class FloorWorld {
     this.build.ctx.stage?.open(ids.includes('p-4f-hall'));
   }
   setStage(lights: readonly string[]): void { this.build.ctx.stage?.lights(lights); }
+  setHallSeat(on: boolean): void { this.build.ctx.stage?.seat(on); }
   setClueCard(id: string, card: ClueCard | null): void { this.build.ctx.clueBoards.get(id)?.set(card); }
 
   roomAt(x: number, z: number): RoomInfo {

@@ -697,10 +697,10 @@ export class Room {
   }
 
   /** 조용한 물음(T5-74): 단서 방 안이면 그 조의 단서 그림만(그림 없는 시작 교실 주번은 글 — 밤에 조를 옮긴·다른 층에서 새로고침한 학생의 칠판).
-   *  순서·풀었는지와 무관(달력의 동그라미는 늘 있다). 대기석에 앉은 학생도. 그 방이 아니면 답하지 않는다 */
+   *  순서·풀었는지와 무관(달력의 동그라미는 늘 있다). 대기석에 앉은 학생도, 숨어 있는 학생도(조원이 찾은 단서가 숨은 동안 노트에 안 들어왔다, T5-106). 그 방이 아니면 답하지 않는다 */
   private onPuzzlePeek(p: Player, id: string): void {
     const q = PUZZLES.find((x) => x.id === id);
-    const v = q && p.team >= 1 && (p.state === 'free' || p.state === 'caught') ? pickVariant(q, this.code, p.team) : undefined;
+    const v = q && p.team >= 1 && (p.state === 'free' || p.state === 'caught' || p.state === 'hidden') ? pickVariant(q, this.code, p.team) : undefined;
     if (p.sess && q && v && this.seesClue(p, q)) this.send(p.sess, { t: 'puzzle', id, prompt: '', ...(v.card ? { card: v.card } : q.roomId === '@start' ? { clue: v.clue } : {}), peek: true });
   }
 
@@ -788,7 +788,7 @@ export class Room {
     const team = p.team, r = q.reward;
     const had = keyCount(this.prog(team).keys);
     this.progress.set(team, applySolve(this.prog(team), q));
-    if (had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN) this.startRush(p);
+    if (had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN) this.startRush(p, q);
     else if (q.visit) this.startVisit(p, q);
     this.addScore(team, puzzleScore(q));
     this.syncs.delete(`${team}|${q.id}`); this.syncWaits.delete(`${team}|${q.id}`);
@@ -798,11 +798,12 @@ export class Room {
     if (r.key) this.toAll({ t: 'board', teams: this.teamStatus() }); else this.boardDue = true;
   }
 
-  /** 열쇠 셋이 모였다(T5-96): 조마다 한 번, 그 세계의 교무부장님이 RUSH_WAIT_S 뒤 그 조에게 달려온다. 알림은 그 조에게만(지금 있는 층까지) */
-  private startRush(p: Player): void {
-    const wk = this.worldKey(p), c = this.chasers.get(wk);
+  /** 열쇠 셋이 모였다(T5-96): 조마다 한 번, 그 세계의 교무부장님이 RUSH_WAIT_S 뒤 그 조에게 달려온다. 알림은 그 조에게만(지금 있는 층까지).
+   *  강당 조명이 셋째 열쇠였으면(칠판 순서가 강당으로 끝나는 조, T5-106) 불 켜진 강당으로 달려와 보러 오는 길(hallTour)을 돈다: 숨은 조가 그 장면을 놓치지 않게 */
+  private startRush(p: Player, q: PuzzleDef): void {
+    const wk = this.worldKey(p), c = this.chasers.get(wk), tour = q.visit ? hallTour(LAYOUT, q.roomId) : null;
     if (!c || c.mode === 'DAY') return;
-    this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: CHASER.RUSH_S });
+    this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: tour ? CHASER.VISIT_S : CHASER.RUSH_S, ...(tour ? { tour } : {}) });
     this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
   }
   /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방을 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다.

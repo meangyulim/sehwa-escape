@@ -2,7 +2,8 @@
 //   B5 my team gets out: the door opens on the night air (ending.webp) and my team's names are checked off one by one.
 //      The ending depends on what the team found out (shared/story.ts endingTier): out / noticed / answered (T5-102, texts in data/story.json).
 //      Whoever answered draws the ✓ on the crescent moon's line - the last one in the school goes home with them.
-//      Then that night in eight pictures, in the order it happened (recap.ts, T5-106): each team solved it in another order.
+//      Then that night in eight pictures, in the order it happened (recap.ts, T5-106): each team solved it in another order. The last team out (the class is
+//      already on the checklist) and whoever never got out see them right before the credits instead: every device sees them once.
 //   B6 the end of the round: one sheet of the chaser's checklist with everyone's name, the escape order in the margin,
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts) and the credits (credits.ts).
@@ -68,6 +69,7 @@ export function createFinale(o: FinaleOpts) {
   let layer: HTMLElement | null = null;
   let escapedShown = false, resultsShown = false, doorOpen = false, afterDoors: (() => void) | null = null;
   let cast: CreditTeam[] = [];    // names for the credits, taken when the sheet opens
+  let nightSeen = false;          // that night's pictures have passed on this device
   let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
   const clock = () => net.live?.serverTime() ?? Date.now();
   const timers = new Set<number>();
@@ -160,8 +162,8 @@ export function createFinale(o: FinaleOpts) {
     }, done)();
     const hush = () => { for (const p of [chaser, students]) p.classList.remove('show'); };
     const doorDone = () => { doorOpen = false; if (afterDoors) afterDoors(); else o.afterDoor?.(); };
-    /** the pictures in between; the last team out (the class is already on the checklist) goes straight on and sees them in the credits. Alone nobody waits */
-    const recap = (list: readonly Scene[], then: () => void) => { const stop = () => !!afterDoors && !solo; if (stop()) then(); else playRecap({ layer: l, audio, signal: o.signal, scenes: list, stop, done: then }); };
+    /** the pictures in between; the last team out (the class is already on the checklist) goes straight on and sees them before the credits. Alone nobody waits */
+    const recap = (list: readonly Scene[], then: () => void) => { const stop = () => !!afterDoors && !solo; if (stop()) then(); else playRecap({ layer: l, audio, signal: o.signal, scenes: list, stop, done: whole => { nightSeen = whole; then(); } }); };
     const nights = nightOf(status);
     const paper = el('div', 'paper fin-paper fin-small');
     const blk = block(o.team(), mates, status.escapedRank), moon = moonRow();
@@ -286,7 +288,12 @@ export function createFinale(o: FinaleOpts) {
     later(9800, () => {
       l.remove(); layer = null;
       const buns = notesOf(mine()) >= MORNING_MIN_NOTES;
-      o.morning(buns, () => later(300, credits));
+      o.morning(buns, () => later(300, () => {
+        const list = nightOf(mine());
+        if (nightSeen || !list.some(s => s.art)) { credits(); return; }
+        const n = open(); n.classList.add('epilogue');
+        playRecap({ layer: n, audio, signal: o.signal, scenes: list, stop: () => false, done: credits });
+      }));
     });
   }
 

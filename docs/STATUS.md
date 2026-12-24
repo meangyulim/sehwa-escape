@@ -1,5 +1,11 @@
 # STATUS (자율 진행 현황)
 
+## 지금 (12/24 밤 2) — 강당·은신처·그림 한 장과 노트 두 쪽(T5-106), 처음부터 소리(T5-107), 아이폰 안내(T5-108), 조작 연습(T5-109). 다음: 선생님 실기
+- 이야기 글은 `data/story.json`: 푼 순간에 뜨는 것 = `moments`, 노트의 장면 = `diary`·`papers`·`tales`. 어느 종이가 어느 장면에 붙는지는 `ui/storyScenes.ts`.
+- 세 친구 이름(윤선율·송아나·정이온)을 바꾸려면 story.json 과 `lines.json ui.clue.program.names`, STORY 0-1절.
+- 강당에서 교무부장님이 도는 길·머무는 시간: `shared/layout.ts hallTour`, `CHASER.VISIT_*`. 은신처 자리를 바꾸면 집 서버와 Pages 를 같이 올린다.
+- 화면을 바꾼 뒤 볼 것: `device-check`(장치) · `coach-check`(조작 연습) · `ios-guide-check` · `t516-audio-check`.
+
 ## 지금 (12/24 밤) — 주소 하나·학생이 만드는 방·조마다 난이도·방 1~10개(T5-105). 다음: 선생님 실기
 - 시험 도구에서 조에 들어갈 때는 카드 누르기 대신 `tools/lib/pickTeam.ts`(방이 없으면 만들고 있으면 들어간다).
 - 난이도 숫자는 `shared/constants.ts DIFFICULTY`, 별은 `STARS`. 밤에 교사가 바꾸면 그 조의 교무부장님·체력이 바로 바뀐다.

@@ -14,6 +14,8 @@ export const FEEL = {
   PITCH_MAX: 1.25,        // 위아래 시선 한계(rad)
   LOOK_MOUSE: 0.0022,      // rad / px
   LOOK_TOUCH: 0.0045,
+  LEVEL_AFTER: 0.9,        // 조이스틱으로 앞으로 걷는 동안 이만큼(초) 시점을 안 건드리면 고개가 천천히 수평으로 돌아온다(T5-109)
+  LEVEL_RATE: 1.1,         // 그 빠르기(1/초)
   FACE_COS: 0.34,          // 사물 조작: 시선 앞쪽 판정(cos 70°)
   NEAR_ANY: 0.25,          // 이 거리 안(몸 바로 밑)이면 방향 무관. 등 뒤 사물은 고르지 않는다(T5-11)
   DOOR_FIRST_DIST: 1.0,    // 문을 정면으로 보고 이 거리 안이면 문이 먼저(T3-66)

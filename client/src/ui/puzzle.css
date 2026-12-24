@@ -133,6 +133,12 @@
 .pz-pins.on { visibility: visible; opacity: 1; transform: none; transition-delay: 0s }
 .pz-pinned { position: relative; margin: 0; padding: 6px; background: #fffdf4; transform: rotate(-1.8deg); box-shadow: 0 14px 26px -8px rgba(4, 8, 18, .8); filter: brightness(.94) }
 .pz-pinned:nth-child(2) { transform: rotate(1.4deg) }
+.pz-pins.on .pz-pinned { pointer-events: auto; cursor: zoom-in; touch-action: manipulation }
+/* 누르면 크게: 읽는 동안 푸는 종이 위로 펴진다 */
+.pz-pins:has(.big) { z-index: 31; width: min(66vw, 640px) }
+.pz-pins:has(.big) .pz-pinned:not(.big) { display: none }
+.pz-pins .pz-pinned.big { transform: none; cursor: zoom-out; filter: none }
+.pz-pins .pz-pinned.big .pz-card { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px) }
 .pz-pinned::before { content: ''; position: absolute; z-index: 2; left: 50%; top: -8px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8d7a, #c4452f 60%, #7d2414); box-shadow: 0 3px 4px rgba(0, 0, 0, .45) }
 .pz-pinned .pz-card { width: 100%; max-height: min(66vh, 480px); max-height: min(66dvh, 480px); margin: 0; box-shadow: none; object-fit: contain }
 .pz-pins.two .pz-card { max-height: min(33vh, 250px); max-height: min(33dvh, 250px) }
@@ -142,6 +148,7 @@
   .pz-pinned { padding: 4px }
   .pz-pinned .pz-card { max-height: calc(100vh - 92px); max-height: calc(100dvh - 92px) }
   .pz-pins.two .pz-card { max-height: calc(50vh - 50px); max-height: calc(50dvh - 50px) }
+  .pz-pins .pz-pinned.big .pz-card { max-height: calc(100vh - 78px); max-height: calc(100dvh - 78px) }
   .paper.puzzle-sheet.pinned { left: 52.8vw; width: 51vw }
 }
 @media (orientation: portrait) and (pointer: coarse) { .pz-pins { display: none } }

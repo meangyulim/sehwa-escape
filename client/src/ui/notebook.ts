@@ -99,7 +99,7 @@ function photo(id: string, alt: string): HTMLImageElement {
 }
 /** 오늘 밤 남은 사람: 우리 조 별명들 + 이름 대신 달 그림 한 줄 */
 export function roster(mates: readonly string[]): HTMLElement {
-  const d = h('div', 'nb-roster');
+  const d = h('div', mates.length > 4 ? 'nb-roster many' : 'nb-roster');
   for (const name of [...mates, null]) {
     const r = h('p', name === null ? 'nb-row moon' : 'nb-row'), who = h('span'), box = h('span', 'nb-home');
     if (name === null) who.append(mark('moon')); else who.textContent = name;
@@ -172,8 +172,8 @@ export interface Book {
   /** 조의 진행이 바뀌었다: 펴 있는 쪽을 그대로 다시 그린다 */
   refresh(): void;
 }
-/** 노트를 body 에 그린다. first = 펴는 쪽, scene = 그날 밤에서 펼 장면(없으면 가장 나중에 찾은 장면), seen(id) = 그 장면을 봤다 */
-export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: string | null, isNew: (id: string) => boolean, seen: (id: string) => void): Book {
+/** 노트를 body 에 그린다. first = 펴는 쪽, scene = 그날 밤에서 펼 장면(없으면 가장 나중에 찾은 장면), seen(id) = 그 장면을 봤다. only = 그 쪽만 있다(나간 뒤에는 할 일이 없다) */
+export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: string | null, isNew: (id: string) => boolean, seen: (id: string) => void, only = false): Book {
   body.className = 'nb';
   const nav = h('nav', 'nb-tabs'), page = h('div', 'nb-main');
   let tab = first, at = scene, doc = 0, clue = 0;
@@ -203,7 +203,7 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
       b.disabled = !on; b.setAttribute('aria-pressed', String(q === s)); b.setAttribute('aria-label', `${q.time} ${on ? q.place : ''}`);
       const thumb = h('i');
       if (q.art === 'roster') thumb.append(mark('moon')); else if (q.art) thumb.append(photo(q.art, '')); else if (on || q.text) thumb.append(mark('moon')); else thumb.textContent = C.unknown;
-      b.append(thumb, h('small', undefined, q.time.replace(/ \d+분$/, '')));
+      b.append(thumb, h('small', undefined, q.tab ?? q.time.replace(/ \d+분$/, '')));
       strip.append(b);
     }
     if (!s) return [strip, h('p', 'nb-empty', story.diary[story.diary.length - 1]!.text)];
@@ -228,7 +228,7 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
   function paint(): void {
     const top = page.querySelector('.nb-read')?.scrollTop ?? 0;
     const n = scenes(ctx).slice(1), count = `${n.filter(known).length}/${n.length}`;
-    nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k === 'night') b.append(h('em', undefined, ` ${count}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
+    nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).filter((k) => !only || k === first).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k === 'night') b.append(h('em', undefined, ` ${count}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
     page.className = `nb-main ${tab}`;
     page.replaceChildren(...(tab === 'todo' ? todo() : night()));
     const now = `${tab}|${at}|${doc}`, box = page.querySelector('.nb-read');

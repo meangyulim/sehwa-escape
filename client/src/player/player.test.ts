@@ -94,6 +94,20 @@ describe('player movement', () => {
   });
 });
 
+describe('level view while walking with the thumb (T5-109)', () => {
+  const walk = (set: (i: InputState) => void, sec: number, look = 0) => {
+    const { pc, objs, input } = make({ x: 40, z: 0 }, -Math.PI / 2); pc.pitch = -.9; set(input);
+    for (let t = 0; t < sec; t += 1 / 30) { if (look) input.addLook(look, 0); objs.update(1 / 30); pc.update(1 / 30); }
+    return pc.pitch;
+  };
+  it('eases back to the horizon when only the joystick is held', () => { expect(Math.abs(walk((i) => { i.joyY = 1; }, 4))).toBeLessThan(.1); });
+  it('leaves the view alone while the other thumb is looking, while standing, and with the keyboard', () => {
+    expect(walk((i) => { i.joyY = 1; }, 4, .01)).toBeCloseTo(-.9);
+    expect(walk(() => { /* standing */ }, 4)).toBeCloseTo(-.9);
+    expect(walk((i) => { i.kbY = 1; }, 4)).toBeCloseTo(-.9);
+  });
+});
+
 describe('crouch, no jump (T5-54)', () => {
   it('crouch toggles; the camera never rises above standing eye height and only run noises are made', () => {
     const { door, out } = classDoor();

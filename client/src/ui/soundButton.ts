@@ -1,6 +1,6 @@
 // Sound control on every screen (SOUND.md "교실에서 누가 무엇을 듣나"): a 44px button beside the fullscreen one.
-//   student: off -> on -> effects only (no music) -> off (one mix; whatever the device is connected to plays it), kept on this device.
-//            T5-85: also on the login screen, beside the fullscreen button: the title tune starts the moment it is pressed
+//   student: on from the start (T5-107) -> effects only (no music) -> off -> on (one mix; whatever the device is connected to plays it), kept in this tab.
+//            The browser holds the sound back until the first touch of the page, whatever it is; the title tune is ready by then (T5-85)
 //   teacher: classroom speaker on / off (optional extra: every device already plays everything; off by default)
 // Also here: the paper sound for every button marked data-sfx="paper" (one delegated listener, no per-screen wiring).
 import { engine, type Mode } from '../audio/engine';
@@ -22,10 +22,9 @@ const css = `
   transition:opacity .15s,transform .08s }
 .snd-btn svg { width:22px; height:22px; flex:none }
 .snd-btn.off { opacity:.5 }
-/* T5-70: a student page starts silent; while off the button says '소리 켜기' in words, bright, until pressed */
-.snd-btn.ask { opacity:1; gap:6px; padding:0 14px 0 10px; border-color:#ffc878; color:#ffe2b0; font:700 15px/1 system-ui,"Malgun Gothic",sans-serif; animation:snd-ask 1.6s ease-in-out infinite }
+/* while off the button says '소리 켜기' in words (somebody else's tablet may have been switched off by hand) */
+.snd-btn.ask { opacity:1; gap:6px; padding:0 14px 0 10px; border-color:#ffc878; color:#ffe2b0; font:700 15px/1 system-ui,"Malgun Gothic",sans-serif }
 .snd-btn.ask span { white-space:nowrap }
-@keyframes snd-ask { 50% { box-shadow:0 0 0 6px rgba(255,200,120,.22), 0 3px 10px rgba(4,8,18,.35) } }
 /* Teacher desk (R-3: every device plays everything, so the classroom speaker is an optional extra and off is normal):
    a calm icon toggle, words only in title/aria-label. On = amber icon, the one hint that the room speaker is playing too.
    The header keeps stamp + clock left and start/pause/end right, so the free strip is LEFT of the centred fullscreen
@@ -47,7 +46,7 @@ const css = `
 /* while it asks, one word; once it answered, a small mark that the music is off */
 .snd-btn.fx { gap:2px }
 .snd-btn.fx b { font:700 17px/1 system-ui,sans-serif; text-decoration:line-through 2px }
-@media (prefers-reduced-motion:reduce) { .snd-btn { transition:none } .snd-btn.ask { animation:none } }
+@media (prefers-reduced-motion:reduce) { .snd-btn { transition:none } }
 `;
 
 let mounted = false;
@@ -88,9 +87,10 @@ export function mountSoundButton(): void {
   sync();
   engine.onChange(sync);
   button.onclick = () => {
+    const first = engine.fresh && !engine.silent;      // nothing was heard before this press: it lets the sound out and switches nothing off (T5-107)
     engine.unlock();
     if (engine.role === 'teacher') engine.setTeacherOn(!engine.teacherOn);
-    else engine.setMode(next[engine.mode]);
+    else if (!first) engine.setMode(next[engine.mode]);
     // a short answer that is audible on THIS setting (nothing when it is now off): teacher = the bell, student = a personal sound
     hint.classList.remove('show');
     if (engine.silent) return;

@@ -5,6 +5,7 @@ import footprints from '../data/footprints.json';
 import { buildLayout } from '../shared/layout';
 import type { BuildingDef, InteractableDef } from '../shared/types';
 import { HIDE, hideProfile, type HideProfile } from '../client/src/player/hideView';
+import { SLIT } from '../client/src/world/hallStage';
 
 const layout = buildLayout(building as unknown as BuildingDef);
 const boxesOf = (f: string) => (footprints.floors as unknown as Record<string, number[][]>)[f]!;
@@ -31,6 +32,14 @@ describe('from a hiding place one sees the chaser come and go (T5-106)', () => {
       const p = at(q), b = boxesOf(q.f.id), r = q.room.rect, cx = (r.x0 + r.x1) / 2, e = q.h.pos.x < cx ? 1 : -1;
       for (const d of q.room.doors) expect(sees(p, b, d.pos.x, r.z1 - 1), `${q.h.id} door`).toBe(true);
       for (const [x, z] of [[cx - 1.4, r.z1 - 6], [cx - 1.4, r.z0 + 8.2], [q.h.pos.x + e * 3, r.z0 + 7]] as const) expect(sees(p, b, x, z), `${q.h.id} ${x.toFixed(1)},${z.toFixed(1)}`).toBe(true);
+    }
+  });
+  it('auditorium: the eye stands in the gap of the curtain itself, so no cloth hangs in front of it', () => {
+    for (const q of spots('hall')) {
+      const p = at(q), r = q.room.rect, wall = q.h.pos.x < (r.x0 + r.x1) / 2 ? r.x0 : r.x1, side = Math.abs(p.x - wall);
+      const cloth = r.z0 + 5.6 - 0.55;      // where the legs hang (world/mezz.ts sd, hallStage.ts zc)
+      expect(side, `${q.h.id} beside the gap`).toBeGreaterThan(SLIT[0] + 0.2); expect(side, `${q.h.id} beside the gap`).toBeLessThan(SLIT[1] - 0.2);
+      expect(Math.abs(p.z - cloth), `${q.h.id} away from the cloth`).toBeLessThan(0.4);
     }
   });
   it('cafeterias: from under a table one sees the door and the aisle', () => {

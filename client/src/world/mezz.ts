@@ -279,7 +279,7 @@ export function buildMezzRoom(ctx: FloorCtx, r: RoomLayout): MezzBuild {
   if (r.type === 'cafeteria') buildCafeteria(rm); else if (r.type === 'hall') buildHall(rm);
   // 문 쪽 벽의 안쪽 면 한 장(T5-106): 천장이 본관 한 층보다 높아서, 옆 방 위로 벽이 비어 밖이 비치던 동남 모서리와 청크 이음새를 덮는다. 문 구멍만 비운다
   {
-    const face = (y0: number, y1: number, xa: number, xb: number) => mb.add('wall', at(box(xb - xa, y1 - y0, 0.02), (xa + xb) / 2, base + (y0 + y1) / 2, rm.z1 - 0.004));
+    const face = (y0: number, y1: number, xa: number, xb: number) => mb.add('wall', at(box(xb - xa, y1 - y0, 0.02), (xa + xb) / 2, base + (y0 + y1) / 2, rm.z1 - 0.012));
     let cur = rm.x0;
     for (const gx of [...r.doors.map((d) => d.pos.x).sort((p, q) => p - q), Infinity]) { const end = Math.min(rm.x1, gx - 0.5); if (end - cur > 0.02) face(0, DOOR_H, cur, end); cur = gx + 0.5; }
     face(DOOR_H, H, rm.x0, rm.x1);

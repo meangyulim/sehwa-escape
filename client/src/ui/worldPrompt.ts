@@ -5,6 +5,7 @@ import { PLAYER } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { segmentsBlock } from '@sehwa/shared/layout';
 import type { FloorLayout, InteractableDef, InteractableKind, ObjState } from '@sehwa/shared/types';
+import { onTapThrough } from './press';
 import { ui } from './session';
 import './worldPrompt.css';
 
@@ -43,8 +44,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
   for (let i = 0; i < MAX_DOTS; i++) { const d = document.createElement('div'); d.className = 'wp-dot'; d.style.display = 'none'; dots.push(d); layer.append(d); }
   const guides = Array.from({ length: MAX_GUIDES }, () => { const e = document.createElement('div'); e.className = 'wp-guide'; layer.append(e); return { e, sig: '', w: 0, h: 0 }; });
   root.append(layer);
-  const fire = (e: Event): void => { e.preventDefault(); e.stopPropagation(); onTap(); };
-  tag.addEventListener('pointerdown', fire);
+  onTapThrough(tag, onTap);      // a thumb that lands on it to walk or to look goes through (T5-109)
 
   const v = new THREE.Vector3();
   /** screen position (px) of an object's anchor, or null when behind the camera / off screen */

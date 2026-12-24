@@ -65,6 +65,7 @@ export class PlayerController {
   /** T3-70: 은신처가 열리는 1.5초 — 나오기·시선 조작이 잠긴다(밖에서 눈치챌 틈도 없다) */
   hideLocked = false;
   private busyUntil = 0;                        // 먹는 동안 무방비
+  private lookIdle = 0;                         // 시점을 마지막으로 건드린 뒤 흐른 시간(초)
   private runNoiseAt = 0;
   private enterPos: Vec2 | null = null;
   private colliders: Segment[] = [];
@@ -97,6 +98,8 @@ export class PlayerController {
 
   /** 카메라(눈) 월드 y — 시험·HUD 용 */
   camY(): number { return this.footY + this.eye; }
+  /** 지금 화면의 눈이 있는 자리(숨어 있으면 가구나 막 안쪽) */
+  get eyeAt(): Vec2 { return { x: this.camera.position.x, z: this.camera.position.z }; }
   get floorId(): FloorId { return this.floor.id; }
   get busy(): boolean { return this.clock < this.busyUntil; }
 
@@ -204,6 +207,9 @@ export class PlayerController {
       this.yaw += look.yaw;
       this.pitch = Math.max(-FEEL.PITCH_MAX, Math.min(FEEL.PITCH_MAX, this.pitch + look.pitch));
     }
+    // 처음 하는 학생은 둘러보다 천장이나 바닥을 보게 된 뒤 되돌리는 법을 몰라 헤맨다: 손가락으로 앞으로 걷는 동안 고개가 저절로 천천히 수평으로(T5-109). 돌려 보는 동안과 글쇠에서는 그대로
+    this.lookIdle = look.yaw || look.pitch ? 0 : this.lookIdle + dt;
+    if (!this.hiddenIn && this.input.joyY > .5 && this.lookIdle > FEEL.LEVEL_AFTER) this.pitch -= this.pitch * Math.min(1, dt * FEEL.LEVEL_RATE);
     if (this.hiddenIn) { const c = this.hideView.clampLook(this.yaw, this.pitch); this.yaw = c.yaw; this.pitch = c.pitch; }
     const edges = this.input.takeEdges();
     this.syncBoxes();

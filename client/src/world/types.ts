@@ -30,6 +30,8 @@ export interface World {
   setClueCard(id: string, card: ClueCard | null): void;
   /** 강당 조명 조작대에서 켜 둔 색들(누른 순서, T5-102). 풀린 뒤의 무대는 setPuzzlesSolved 가 정한다 */
   setStage(lights: readonly string[]): void;
+  /** 강당 통로의 의자에 떨어지는 빛(기본 켜짐). 조명을 켠 뒤 교무부장님이 다녀갈 때까지 꺼 둔다(T5-106) */
+  setHallSeat(on: boolean): void;
   /** 첫 퍼즐을 푼 조의 시작 교실: 사물함 번호 자물쇠와 단서 빛을 숨긴다(T5-15). 층이 아직 안 지어졌어도 지어질 때 적용된다 */
   setLockerSolved(roomId: string, solved: boolean): void;
   /** 푼 퍼즐 id 목록 전체(매번 통째로). 그 퍼즐의 물건·단서 소품 단서 빛을 끈다(T5-46). 층이 늦게 지어져도 지어질 때 적용된다 */

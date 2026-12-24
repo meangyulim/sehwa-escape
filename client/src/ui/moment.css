@@ -8,9 +8,11 @@
 .mo-pic > img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover }
 .mo-pic > .pz-card { width: 100%; max-height: 190px; margin: 0; object-fit: contain }
 .mo-side { display: block; min-width: 0 }
+.mo-era { display: block; margin-bottom: 1px; font: 700 14px/1.2 var(--sans); color: #8a6a2c }
+.mo-say { grid-column: 1 / -1; margin-top: 7px; padding: 5px 9px 6px; background: #14211f; color: #fff; font: 600 14px/1.3 var(--sans); text-align: center; word-break: keep-all }
 .mo-side b { display: block; font: 800 18px/1.25 var(--serif); word-break: keep-all }
 .mo-text { display: block; margin-top: 3px; font: 700 21px/1.2 'Gaegu', var(--sans); color: #20262b; word-break: keep-all }
-.mo-gain { display: inline-block; margin-top: 5px; font: 700 15px/1.3 var(--sans); color: var(--stamp); word-break: keep-all }
+.mo-gain { display: block; margin-top: 5px; font: 700 15px/1.3 var(--sans); color: var(--stamp); word-break: keep-all }
 .mo-side .nb-key { width: 100%; max-width: 176px; margin: 6px 0 0 }
 .mo-moon { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #f1ead8 }
 .mo-moon .nb-mark { width: 46%; height: 60%; color: #c99a2e }
@@ -23,13 +25,14 @@
 .mo .nb-roster .moon .nb-mark { width: 1.2em; height: 1.2em; color: #b8892a }
 .mo:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
 @media (max-height: 620px) {
-  .paper.mo { top: calc(max(16px, env(safe-area-inset-top)) + 104px); grid-template-columns: minmax(0, 128px) minmax(0, 1.35fr); gap: 10px; width: min(47vw, 318px); padding: 7px 10px 7px 7px }
+  .paper.mo { top: calc(max(16px, env(safe-area-inset-top)) + 104px); grid-template-columns: minmax(0, 128px) minmax(0, 1.35fr); gap: 0 10px; width: min(50vw, 366px); padding: 7px 10px 7px 7px }
   .mo::before { left: 40px; width: 58px; height: 17px; top: -9px }
   .mo-side b { font-size: 14px }
   .mo-text { margin-top: 1px; font-size: 16.5px; line-height: 1.17 }
   .mo-gain { margin-top: 3px; font-size: 12.5px }
+  .mo-era { font-size: 11.5px }
   .mo-pic > .pz-card { max-height: 118px }
-  .mo-side .nb-key { max-width: 128px; margin-top: 3px }
+  .mo-side .nb-key { display: none }      /* 새겨진 글이 5px 로 줄어 읽히지 않는다: 폰에서는 글로만 */
   .mo .nb-roster { padding: 4px 7px; font-size: 13px; line-height: 1.1 }
   .mo .nb-roster .nb-home { font-size: 10.5px }
   .mo .nb-roster .mr-box { width: 8px; height: 8px }

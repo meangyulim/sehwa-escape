@@ -13,6 +13,8 @@ export interface HallStage {
   lights(order: readonly string[]): void;
   /** 조명 퍼즐을 풀었는가. 처음 그리기 전이면 곧바로 그 모습으로, 아니면 천천히 바뀐다 */
   open(on: boolean): void;
+  /** 통로의 의자에 떨어지는 빛(기본 켜짐). 교무부장님이 다녀갈 때까지는 꺼 둔다(T5-106) */
+  seat(on: boolean): void;
   update(dt: number): void;
 }
 
@@ -47,7 +49,7 @@ function drape(w: number, h: number, dir: 1 | -1, seed = 0): THREE.BufferGeometr
   return g;
 }
 /** 다리막의 틈(바깥벽에서 x): 옆 계단(1.2m 자리, 폭 1m) 바로 위. shared/layout.ts 의 은신처 점·player/hideView.ts 의 눈 자리와 같은 곳 */
-const SLIT = [0.95, 1.75] as const;
+export const SLIT = [0.95, 1.75] as const;
 
 export interface HallDims { H: number; sd: number; screen: THREE.Mesh; screenGlow: readonly { uK: { value: number } }[] }
 
@@ -99,7 +101,7 @@ export function buildHallStage(rm: Rm, o: HallDims): HallStage {
   const back = glow(rm, new THREE.PlaneGeometry(5.6, 4.4).translate(rm.cx - 4.4, rm.base + top + 1.3, rm.z0 + 0.3), POOL, 0xffb46a, 1.4);      // 피아노 뒤 벽의 옅은 빛: 검은 피아노가 윤곽으로 읽히게
   const halo = glow(rm, new THREE.PlaneGeometry(7, 7).translate(rm.cx + 2.4, rm.base + 4.7, front - 3.0), POOL, 0xffe3a0, 2);
 
-  // 통로에 혼자 나온 의자(괴담 '줄에서 나온 의자'): 풀면 이 자리에만 빛이 떨어지고 열쇠 조각이 놓여 있다
+  // 통로에 혼자 나온 의자(괴담 '줄에서 나온 의자'): 풀고 교무부장님이 다녀가면 이 자리에만 빛이 떨어진다. 빈 의자다 — 전에는 열쇠와 편지를 놓아 두어 주우러 왔다가 숨지 못했다(T5-106, 열쇠는 이미 조가 받았다)
   const sx = rm.cx + 1.45, sz = front + 2.5;
   const seat = [
     at(paint(rbox(0.46, 0.04, 0.44, 0.01), 0x9aa0a8), 0, 0.46, 0), at(paint(rbox(0.46, 0.34, 0.03, 0.01), 0x9aa0a8, 0x70767e), 0, 0.76, 0.2),
@@ -107,12 +109,6 @@ export function buildHallStage(rm: Rm, o: HallDims): HallStage {
   ].map((g): P.Part => ({ key: 'props', g }));
   const chair = new THREE.Mesh(P.mergeColored(seat), M); chair.position.set(sx, rm.base, sz); chair.rotation.y = 0.16; chair.receiveShadow = true;
   rm.ch.innerGroup.add(chair); solid(rm, sx, sz, 0.5, 0.5, 0.95);
-  const gift = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: 0xe6b84e, emissive: 0x8a5f14, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.35 });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 8, 18).rotateX(Math.PI / 2), gold), stem = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.026), gold);
-  stem.position.x = 0.1; gift.add(ring, stem);
-  const letter = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.004, 0.14), new THREE.MeshStandardMaterial({ color: 0xfbf6e6, emissive: 0x6a6450, emissiveIntensity: 0.5 })); letter.position.set(0.02, -0.014, 0.07); letter.rotation.y = 0.3; gift.add(letter);
-  gift.position.set(sx - 0.05, rm.base + 0.505, sz - 0.02); gift.visible = false; rm.ch.innerGroup.add(gift);
   const white = glow(rm, new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2).translate(sx, rm.base + 0.012, sz), POOL, 0xfff3da, 1.5);
   const shaft = glow(rm, new THREE.CylinderGeometry(0.1, 0.95, o.H - 0.6, 22, 1, true).translate(sx, rm.base + (o.H - 0.6) / 2, sz), BEAM, 0xfff3da);
 
@@ -129,14 +125,14 @@ export function buildHallStage(rm: Rm, o: HallDims): HallStage {
   clueLamp(rm, 'p-4f-hall', dx, 1.7, dz + 0.2, 0.55, 3.2);
 
   // ---- 움직임 ----
-  let order: readonly string[] = [], solved = false, seen = false, t = 0;
+  let order: readonly string[] = [], solved = false, seen = false, t = 0, seatOn = true, seatLit = 0;
   const lv = [0, 0, 0, 0], color = new THREE.Color(), SHOW = ['노랑', '파랑', '분홍', '달'];
   const ease = (a: number, b: number, x: number): number => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   const scr = o.screen.material as THREE.MeshBasicMaterial, scr0 = scr.color.clone(), glow0 = o.screenGlow.map((u) => u.uK.value);
   /** 층의 물체는 다 지은 뒤 자리 계산을 멈춘다(FloorWorld.freeze): 움직인 것만 직접 다시 */
   const place = (m: THREE.Object3D): void => { m.updateMatrix(); m.updateMatrixWorld(true); };
   const paintAll = (): void => {
-    const part = ease(0.8, 4.2, t), down = ease(3.2, 6.8, t), lit = ease(5.6, 7.4, t), chairLit = ease(6.8, 8.2, t);
+    const part = ease(0.8, 4.2, t), down = ease(3.2, 6.8, t), lit = ease(5.6, 7.4, t), chairLit = ease(6.8, 8.2, t) * ease(0, 1, seatLit);
     for (const m of halves) { m.scale.x = 1 - 0.86 * part; place(m); }
     const list = solved && !order.length ? SHOW : order;
     for (let i = 0; i < 4; i++) {
@@ -148,17 +144,20 @@ export function buildHallStage(rm: Rm, o: HallDims): HallStage {
     const off = ease(0, 1.2, t);
     scr.color.copy(scr0).multiplyScalar(1 - off); o.screen.visible = off < 0.99; o.screenGlow.forEach((u, i) => { u.uK.value = glow0[i]! * (part * 0.25 + (1 - part) * 0.12) * (1 - off * 0.8); });
     moon.position.y = rm.base + 9.6 - 5.0 * down; place(moon); moonMat.color.setHex(0x6a5a30).lerp(MOON_ON, lit); halo.set(0.34 * lit); back.set(0.3 * part);
-    white.set(0.75 * chairLit); shaft.set(0.12 * chairLit); gift.visible = chairLit > 0.3;
+    white.set(0.75 * chairLit); shaft.set(0.12 * chairLit);
   };
   paintAll();
   return {
     lights(list) { if (!solved) order = [...list]; },
-    open(on) { if (on === solved) return; solved = on; if (!seen) { t = on ? 99 : 0; lv.fill(on ? 1 : 0); paintAll(); } },
+    open(on) { if (on === solved) return; solved = on; if (!seen) { t = on ? 99 : 0; seatLit = seatOn ? 1 : 0; lv.fill(on ? 1 : 0); paintAll(); } },
+    seat(on) { seatOn = on; },
     update(dt) {
       seen = true;
       let move = false;
       for (let i = 0; i < 4; i++) { const want = solved || order[i] ? 1 : 0, d = want - lv[i]!; if (Math.abs(d) > 0.002) { lv[i]! += Math.sign(d) * Math.min(Math.abs(d), dt * 3.4); move = true; } }
       if (solved && t < 9) { t += dt; move = true; } else if (!solved && t > 0) { t = 0; move = true; }
+      const seat = seatOn ? 1 : 0;
+      if (seatLit !== seat) { seatLit = seat ? Math.min(1, seatLit + dt / 1.4) : 0; move = true; }
       if (move) paintAll();
     },
   };

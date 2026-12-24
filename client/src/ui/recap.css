@@ -12,7 +12,7 @@
 .rc-blank .nb-mark { width: 96px; height: 96px; color: #c99a2e }
 .rc-page.blank > .rc-blank { background: #ece7da }
 .rc-page figcaption { margin-top: 10px; text-align: center; color: #24324f; word-break: keep-all }
-.rc-page figcaption b { margin-right: 10px; font: 800 clamp(16px, 2vw, 22px)/1.3 var(--serif) }
+.rc-page figcaption b { display: block; font: 800 clamp(16px, 2vw, 22px)/1.3 var(--serif) }
 .rc-page figcaption span { font: 700 clamp(18px, 2.3vw, 26px)/1.25 'Gaegu', var(--sans) }
 .rc-dots { position: absolute; left: 0; right: 0; bottom: max(5.4vh, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 9px }
 .rc-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(243, 238, 226, .25); transition: background .3s }

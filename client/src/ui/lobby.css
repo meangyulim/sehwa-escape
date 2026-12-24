@@ -25,6 +25,8 @@
 .tt-names .busy { opacity:.62 }
 .tt-names .busy::after { content:' …' }
 .wait2d .wait-note { min-height:30px; margin:0; color:var(--amber); font:var(--hand-bold) 22px/1.3 var(--hand) }
+.wait2d .wait-note.tip { color:var(--chalk); animation:tip-in .5s ease-out }
+@keyframes tip-in { from { opacity:0 } }
 .wait2d .board { flex:none; margin-bottom:auto; grid-auto-rows:auto; align-content:center; gap:clamp(14px,2.4vh,24px) }
 /* Student cards = a roster: one ruled line per seat, names written on the lines, empty seats dashed. */
 .wait2d .team-tag { gap:6px; padding:14px 20px 18px 26px }

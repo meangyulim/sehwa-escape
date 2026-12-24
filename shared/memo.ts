@@ -123,19 +123,3 @@ export function memoView(t: MemoTeam, skel: readonly MemoStep[]): MemoView {
   const got = t.notes ? new Set(t.notes) : new Set(skel.filter((s) => s.note && solved.has(s.id)).map((s) => s.note!));
   return { now, head: { keys: n, ready, escaped: t.escapedRank != null }, rows, notes: { n: got.size, max: allNotes.size } };
 }
-
-/** 퍼즐 id 를 푼 그때의 '다음'(T5-95): 보상 종이와 그 퍼즐의 쪽지 끝에 붙는 힌트가 가리키는 곳. 조마다 칠판 순서가 달라 쪽지 글에 고정하지 않는다.
- *  그때까지 푼 것만 보므로(solved 는 푼 순서) 나중에 다시 읽어도 같은 말이다. 같은 줄의 다음 단계 → 메모 띠의 '지금 할 일' → 열쇠가 다 모였으면 현관 */
-export type NextUp = { kind: 'exit' } | { kind: 'step'; step: MemoStep } | null;
-export function nextAfter(team: number, solved: readonly string[], skel: readonly MemoStep[], id: string): NextUp {
-  const me = skel.find((s) => s.id === id);
-  if (!me) return null;
-  const at = solved.indexOf(id), by = at < 0 ? [...solved, id] : solved.slice(0, at + 1);
-  const keys = skel.filter((s) => s.key && by.includes(s.id)).map((s) => s.key!);
-  const now = memoView({ team, solved: by, keys }, skel).now;
-  if (now?.kind === 'exit') return now;
-  const own = me.line === 'extra' ? undefined : skel.find((s) => s.line === me.line && !by.includes(s.id));
-  if (own) return { kind: 'step', step: own };
-  const step = now ? skel.find((s) => s.id === now.row.id) : undefined;
-  return step ? { kind: 'step', step } : null;
-}

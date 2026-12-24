@@ -14,7 +14,7 @@ import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
 import story from '../../../data/story.json';
 import { clueCanvas, keyArt, lostbox, renderBook, type Book, type BookCtx, type HeldClue, type Tab } from './notebook';
-import { known, scenes } from './storyScenes';
+import { known, sceneOf, scenes } from './storyScenes';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
 import { createPaperSheet, type PaperSheet } from './paperSheet';
@@ -141,7 +141,7 @@ export function createPuzzle(o: PuzzleOpts) {
   const pins = h('div', 'pz-pins'); root.append(pins);
   function pin(list: readonly HeldClue[]) {
     sheet.el.classList.toggle('pinned', list.length > 0); pins.classList.toggle('two', list.length > 1); pins.classList.toggle('on', list.length > 0);
-    pins.replaceChildren(...list.map(c => { const f = h('figure', 'pz-pinned'); f.append(clueCanvas(c.kind, c.card, c.alt)); return f; }));
+    pins.replaceChildren(...list.map(c => { const f = h('figure', 'pz-pinned'); f.append(clueCanvas(c.kind, c.card, c.alt)); onPress(f, () => f.classList.toggle('big')); return f; }));      // 누르면 크게(작은 폰에서는 색 이름이 5px 였다), 다시 누르면 제자리
   }
   let opened: Book | null = null;      // 펴 있는 노트
   const noteSheet: PaperSheet = createPaperSheet(root, {
@@ -248,6 +248,11 @@ export function createPuzzle(o: PuzzleOpts) {
   /** 노트에서 본 장면들. 처음 들어왔을 때 이미 있던 장면은 본 것으로 친다 */
   let seenScenes: Set<string> | null = null, freshN = -1;
   const isNew = (id: string) => !!seenScenes && !seenScenes.has(id);
+  /** 아직 안 본 장면 가운데 가장 나중에 푼 것(시간 순서의 맨 뒤가 아니다) */
+  function newestNew(): string | null {
+    const fresh = scenes(book).filter(s => known(s) && isNew(s.id)).map(s => s.id);
+    return [...book.solved].reverse().map(sceneOf).find(id => id !== null && fresh.includes(id)) ?? fresh.at(-1) ?? null;
+  }
   function countFresh() {
     if (!seenScenes) return;
     const n = scenes(book).filter(s => known(s) && isNew(s.id)).length;
@@ -309,12 +314,12 @@ export function createPuzzle(o: PuzzleOpts) {
     body.append(h('h3', undefined, step.title ?? ''), h('p', 'pz-prompt', msg.prompt), d.el, dev.note);
     note(); if (!make) paintSync();
   }
-  /** 장치 아래 한 줄: 틀렸을 때 한마디, 세 번 틀린 뒤의 넣는 법 */
+  /** 장치 아래 한 줄: 틀렸을 때 한마디, 세 번 틀린 뒤의 넣는 법. 동시 스위치는 아직 안 누른 쪽에 '이 스위치를 눌러요' */
   function note() {
     if (!dev) return;
     const hint = hints.get(dev.id);
     const left = wait && wait.puzzle === dev.id ? Math.ceil((wait.until - o.now()) / 1000) : 0;
-    dev.note.replaceChildren(...(left > 0 ? [h('p', 'pz-wait', fill(L.syncWait, { s: left }))] : []), ...(feedback ? [h('p', 'pz-feedback', feedback)] : []), ...(hint ? [h('p', 'pz-hint', hint)] : []));
+    dev.note.replaceChildren(...(left > 0 ? [h('p', 'pz-wait', fill(pressed.has(o.roomId()) ? L.syncWait : L.syncPress, { s: left }))] : []), ...(feedback ? [h('p', 'pz-feedback', feedback)] : []), ...(hint ? [h('p', 'pz-hint', hint)] : []));
   }
   const roomName = (id: string) => layout.floors.flatMap(f => f.rooms).find(r => r.id === id)?.name ?? id;
   function wall(step: MemoStep): Device {
@@ -423,13 +428,13 @@ export function createPuzzle(o: PuzzleOpts) {
 
   // ---------- 노트 ----------
   /** 노트를 편다(T5-106): 할 일 / 그날 밤. scene = 그날 밤에서 펼 장면. lost = 대기석의 분실물 상자 한 장만 */
-  function showBook(first: Tab, scene: string | null = null, lost = false) {
+  function showBook(first: Tab, scene: string | null = null, lost = false, only = false) {
     const body = h('div');
     noteSheet.el.setAttribute('aria-label', story.cover.title);
     noteSheet.el.classList.toggle('book', !lost);
     noteSheet.el.replaceChildren(body); opened = null;
     if (lost) body.append(lostbox());
-    else opened = renderBook(body, book, first, scene, isNew, id => { seenScenes?.add(id); countFresh(); });
+    else opened = renderBook(body, book, first, scene, isNew, id => { seenScenes?.add(id); countFresh(); }, only);
     sheet.close();
     noteSheet.open();
   }
@@ -568,9 +573,9 @@ export function createPuzzle(o: PuzzleOpts) {
       return true;
     },
     /** 띠·노트 단추(T5-106): 펴 있으면 덮고, 아니면 편다. book = 노트 단추(안 본 장면이 있으면 그날 밤부터) */
-    toggleBook(asBook = false) { if (noteSheet.isOpen) noteSheet.close(); else showBook(asBook && freshN > 0 ? 'night' : 'todo', asBook && freshN > 0 ? scenes(book).filter(s => known(s) && isNew(s.id)).at(-1)?.id ?? null : null); },
-    /** 나간 뒤 기다리는 동안(ui/afterEscape.ts): 그날 밤 쪽 */
-    toggleNight() { if (noteSheet.isOpen) noteSheet.close(); else showBook('night'); },
+    toggleBook(asBook = false) { if (noteSheet.isOpen) noteSheet.close(); else if (asBook && freshN > 0) showBook('night', newestNew()); else showBook('todo'); },
+    /** 나간 뒤 기다리는 동안(ui/afterEscape.ts): 그날 밤 쪽만 */
+    toggleNight() { if (noteSheet.isOpen) noteSheet.close(); else showBook('night', newestNew(), false, true); },
     /** 뜬 그림을 눌렀다: 그 장면(단서면 할 일 쪽) */
     showNotes: (scene: string | null) => showBook(scene ? 'night' : 'todo', scene),
     close() { sheet.close(); noteSheet.close(); },

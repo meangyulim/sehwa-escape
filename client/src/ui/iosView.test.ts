@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsShown, menuOf, safariMajor, shellOf } from './iosView';
+import { barsShown, barsTall, menuOf, safariMajor, shellOf } from './iosView';
 
 const S = (v: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v} Mobile/15E148 Safari/604.1`;
 const IN = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
@@ -20,5 +20,11 @@ describe('iPhone view guide (T5-99)', () => {
     expect(barsShown(844, 390, 390, 844)).toBe(false);
     expect(barsShown(844, 370, 390, 844)).toBe(true);
     expect(barsShown(390, 664, 390, 844)).toBe(false);
+  });
+  it('upright the guide comes too (T5-108): bars take a fifth of the height, a home-screen app or a hidden bar does not', () => {
+    expect(barsTall(390, 664, 390, 844)).toBe(true);
+    expect(barsTall(375, 548, 375, 667)).toBe(true);
+    expect(barsTall(390, 797, 390, 844)).toBe(false);
+    expect(barsTall(844, 340, 390, 844)).toBe(false);
   });
 });

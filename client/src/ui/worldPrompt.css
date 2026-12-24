@@ -1,5 +1,5 @@
 /* T3-55 world prompt: paper tag on the targeted object + dots on other reachable ones. Screen size is constant (no perspective scaling). */
-.wp-layer { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:27 }   /* above .tc (26 at night) so the tag gets the touch, not the look zone */
+.wp-layer { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:27 }   /* above .tc (26 at night) so the tag gets the tap; a drag goes through to the zone underneath (press.ts onTapThrough) */
 .wp-tag, .wp-dot { position:absolute; left:0; top:0; will-change:transform,opacity; transition:opacity .15s }
 .wp-tag {
   display:none; min-width:44px; min-height:44px; box-sizing:border-box; padding:6px 14px 6px 10px; gap:8px; align-items:center;

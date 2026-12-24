@@ -2,7 +2,7 @@ import './fonts/names.css';
 import { label, roundNet, setRooms, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
-import { mountFullscreenButton, tryFullscreen } from './fullscreen';
+import { fullscreenGuideClosed, mountFullscreenButton, showFullscreenGuide, tryFullscreen } from './fullscreen';
 import { mountSoundButton, wireButtonSounds } from './soundButton';
 import { waitMusic } from '../audio/scenes';
 import { engine } from '../audio/engine';
@@ -92,9 +92,9 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   rotate.className = 'stage-rotate';
   rotate.textContent = ui.rotate;
   document.body.append(root, rotate);
-  mountFullscreenButton(!teacher);
+  mountFullscreenButton();
   engine.setRole(teacher ? 'teacher' : 'student');
-  if (!teacher) engine.startOff();   // T5-70: students turn the sound on themselves (the sound button says so in words)
+  if (!teacher) engine.startOn();    // T5-107: sound from the start; the browser lets it out with the first touch
   mountSoundButton();
   wireButtonSounds();
   // the title tune, right after the page itself (never before the title picture: it is not part of the first load)
@@ -106,7 +106,9 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
 /** Student screen on a given network with no login form (T3-45 ?mode=solo): same waiting screen → day cut → night as a class. */
 export async function enterWith(net: GameNet, hello: Hello, query: URLSearchParams) {
   const root = mountStage(false, query);
+  showFullscreenGuide();
   const { showLobby } = await import('./lobby');
+  await fullscreenGuideClosed();      // alone nobody waits: the day must not start behind the card (T5-108)
   let round: AbortController | undefined;
   let room: string | undefined;
   net.on('setup', m => setRooms(m.rooms));
@@ -149,7 +151,9 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const teacher = mode === 'teacher';
   const fake = query.get('fake') === '1';
   const root = mountStage(teacher, query);
-  // The title tune is declared from the start; the engine plays it as soon as this device may be heard (the sound button, T5-70) — at once,
+  const seat = (() => { try { return sessionStorage.getItem('sehwa.session') !== null; } catch { return false; } })();      // net/index.ts TOKEN_KEY: this tab goes straight back to its seat
+  if (!teacher && !fake && !seat) showFullscreenGuide();
+  // The title tune is declared from the start; the engine plays it as soon as this device may be heard (the first touch, T5-107) — at once,
   // because its file is fetched and decoded ahead (T5-85: it used to load only after the press and then wait for its turn on a 40 s cycle).
   // The lobby keeps the same declaration, so moving on to the waiting screen neither cuts it nor restarts it.
   waitMusic(true);
@@ -179,7 +183,9 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   // T5-85: fetch the waiting screen and the 3D code while the name is being typed, once the title picture is in (on a busy school network it took
   // 2~3 s after joining). Code only: nothing is built or drawn before the waiting screen.
   if (!teacher) {
-    const ahead = () => { setTimeout(() => { void import('./lobby').then(() => import('./game')).catch(() => undefined); }, 600); };
+    let codeIn = () => { /* set below */ };
+    engine.holdPreload(new Promise<void>(r => { codeIn = r; setTimeout(r, 15000); }));      // the touch on the name field opens the sound: sixty small files must not get in the way of the code
+    const ahead = () => { setTimeout(() => { void import('./lobby').then(() => import('./game')).catch(() => undefined).then(codeIn); }, 600); };
     if (document.readyState === 'complete') ahead(); else addEventListener('load', ahead, { once: true });
   }
   const form = root.querySelector('form')!;
@@ -198,6 +204,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     button.innerHTML = `${ui.enter} <span>→</span>`;
     error.textContent = text;
     button.disabled = false;
+    if (!teacher) showFullscreenGuide();      // the saved seat was gone after all
   }
   async function login() {
     if (button.disabled) return;

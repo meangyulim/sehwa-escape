@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import puzzlesJson from '../data/puzzles.json';
 import linesJson from '../data/lines.json';
-import { keyLineOrder, nextAfter, memoSkeleton, memoView, startRoomOf, stepRooms, type MemoTeam } from './memo';
+import { keyLineOrder, memoSkeleton, memoView, startRoomOf, stepRooms, type MemoTeam } from './memo';
 import { STYLE_GYM, STYLE_MASK, type S2C, type TeamStatus } from './protocol';
 import type { PuzzleDef } from './types';
 
@@ -128,28 +128,7 @@ describe('T4-0 protocol additions', () => {
   });
 });
 
-describe('next hint at the end of a note (T5-95)', () => {
-  const next = (t: number, solved: string[], id: string) => { const x = nextAfter(t, solved, SKEL, id); return x?.kind === 'step' ? x.step.id : x?.kind ?? null; };
-  const LOCK = 'p-5f-locker', A = ['p-4f-piano', 'p-4f-hall'], B = ['p-3f-switch', 'p-2f-keybox'], C = ['p-2f-tray', 'p-1f-indicator'];
-  it('the first note points to the first stop of that team’s own board route', () => {
-    expect([1, 2, 3, 4, 5, 6].map((t) => next(t, [LOCK], LOCK))).toEqual([A[0], B[0], C[0], A[0], B[0], C[0]]);
-    expect(next(1, [], LOCK)).toBe(A[0]);                                            // teamStatus 보다 puzzleResult 가 먼저 온다
-  });
-  it('the whole route of each team is chained, ending at the front door', () => {
-    for (const [t, order] of [[1, [...A, ...B, ...C]], [2, [...B, ...C, ...A]], [3, [...C, ...A, ...B]]] as const) {
-      const done = [LOCK]; let at = LOCK;
-      for (const id of order) { expect(next(t, done, at), `${t} ${at}`).toBe(id); done.push(id); at = id; }
-      expect(next(t, done, at)).toBe('exit');
-      expect(next(t, done, LOCK)).toBe(order[0]);                                 // 나중에 다시 읽어도 그 쪽지의 말은 그대로
-    }
-  });
-  it('off the route: same line first, then whatever is still open; spare and extra too', () => {
-    expect(next(1, [LOCK, B[0]!], B[0]!)).toBe(B[1]);
-    expect(next(1, [LOCK, ...B], B[1]!)).toBe(A[0]);
-    expect(next(1, ['p-b1-circuit'], 'p-b1-circuit')).toBe('p-b1-earth');
-    expect(next(1, [LOCK, ...A, 'p-1f-library'], 'p-1f-library')).toBe(B[0]);
-    expect(next(1, [LOCK, ...A, ...B, 'p-b1-circuit', 'p-b1-earth'], 'p-b1-earth')).toBe('exit');   // BONUS 로 셋
-  });
+describe('the hint under the thing to do now (T5-95, T5-106)', () => {
   it('tips give away no answer or clue text', () => {
     for (const p of PUZZLES) if (p.tip) for (const v of p.variants ?? []) { expect(p.tip).not.toContain(String(v.answer)); expect(p.tip).not.toContain(v.clue); }
   });

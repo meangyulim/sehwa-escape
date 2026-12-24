@@ -11,7 +11,7 @@ export type Mode = 'on' | 'fx' | 'off';
 export type Role = 'student' | 'teacher';
 interface Stored { mode: Mode; volume: number; teacher: boolean }
 
-const KEY = 'sehwa.sound';
+const KEY = 'sehwa.sound', TAB = 'sehwa.sound.tab';
 const MAX_VOICES = 12, P0_SLOTS = 2;
 /** Tablet speakers are small: everything is lifted a little before the limiter, while the samples are mastered at -22 dBFS RMS. */
 const MAKEUP = 1.7;
@@ -95,6 +95,12 @@ class Engine {
   private noiseBuf: AudioBuffer | null = null;
   private media: MediaChannel | null = null;
   private unlocked = false;
+  /** performance.now() when the context first ran; -1 = not yet */
+  private since = -1;
+  private seenT = -1;
+  private seenAt = 0;
+  /** the effects wait for this before they are fetched: on the login screen the code of the game comes first (T5-107) */
+  private gate: Promise<unknown> = Promise.resolve();
   private paused = false;
   /** debug: how many sample voices were started / dropped (?mode=sound and the browser check read this) */
   stats = { played: 0, dropped: 0, silent: 0 };
@@ -102,7 +108,7 @@ class Engine {
   constructor() {
     // T5-16: any input unlocks, in the capture phase (buttons stop pointerdown from bubbling). iOS Safari only lets resume() win inside
     // touchend / click on some versions, so every input of the press is tried until the context runs and the media channel is open.
-    const go = () => { if (!this.settled()) this.unlock(); };
+    const go = () => { if (this.stuck()) this.restart(); else if (!this.settled()) this.unlock(); };
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'] as const) addEventListener(ev, go, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
@@ -117,10 +123,18 @@ class Engine {
   get volume(): number { return this.stored.volume; }
   get teacherOn(): boolean { return this.stored.teacher; }
   setRole(role: Role): void { if (this.role !== role) { this.role = role; this.changed(); } }
-  setMode(mode: Mode): void { this.stored.mode = mode; this.save(); this.changed(); }
-  /** T5-70 (12/22): a student page starts silent until the student presses the sound button (a sound that was 'on' from load
-   *  could stay unheard after loading). Not saved: the stored choice stays as it was until the student presses */
-  startOff(): void { if (this.stored.mode !== 'off') { this.stored.mode = 'off'; this.changed(); } }
+  setMode(mode: Mode): void { this.stored.mode = mode; this.save(); try { sessionStorage.setItem(TAB, mode); } catch { /* private mode */ } this.changed(); }
+  /** T5-107 (12/24, the teacher: "처음부터 소리나게 해줘"): a student page starts with the sound on, whatever was left on this device (a shared tablet
+   *  must not stay silent because someone switched it off last week). A choice made in this tab survives a refresh. The browser holds everything
+   *  back until the first touch, which the login needs anyway. T5-70 had it start off, because a sound that was 'on' could stay unheard after
+   *  loading: the files came late then. Since T5-85 they are decoded ahead, every input retries, and a context that only claims to run is restarted */
+  startOn(): void {
+    let mode: Mode = 'on';
+    try { mode = normalizeMode(sessionStorage.getItem(TAB)); } catch { /* private mode */ }
+    if (this.stored.mode !== mode) { this.stored.mode = mode; this.changed(); }
+  }
+  /** the browser has only just let this device sound (or has not yet): the press that did it must not also switch something */
+  get fresh(): boolean { return this.since < 0 || performance.now() - this.since < 700; }
   setVolume(v: number): void { this.stored.volume = Math.min(1, Math.max(0, v)); this.save(); this.applyMaster(); }
   setTeacherOn(on: boolean): void { this.stored.teacher = on; this.save(); this.changed(); }
   /** the server clock (ms) once the connection knows it: music that is in step follows it */
@@ -182,6 +196,18 @@ class Engine {
   // ---------- context ----------
   /** the context runs and the media channel (iOS silent switch) is open: further inputs have nothing to unlock */
   private settled(): boolean { return !!this.ctx && this.ctx.state === 'running' && (!this.media || this.media.ok || this.silent); }
+  /** iOS now and then says 'running' while its clock stands still (after a call, the lock screen): nothing is heard then. Two inputs apart that see the same clock tell */
+  private stuck(): boolean {
+    const ctx = this.ctx, now = performance.now();
+    if (!ctx || ctx.state !== 'running' || document.hidden) return false;
+    if (ctx.currentTime !== this.seenT) { this.seenT = ctx.currentTime; this.seenAt = now; return false; }
+    return now - this.seenAt > 700;
+  }
+  private restart(): void {
+    const ctx = this.ctx!; this.seenT = -1;
+    void ctx.suspend(); void ctx.resume().then(() => { this.reconcile(); this.resync(); }, () => { /* the next input retries */ });
+    this.applyMedia();
+  }
   /** back from another tab / the lock screen / a phone call: resume if the system stopped us ('suspended' or iOS 'interrupted') */
   private wake(): void {
     const ctx = this.ctx;
@@ -197,7 +223,7 @@ class Engine {
       if (!AC) return null;
       const ctx = this.ctx = new AC();
       // loops that were declared before the context could run start the moment it does (no need to toggle the sound button)
-      ctx.onstatechange = () => { if (ctx.state === 'running') { this.applyMaster(); this.reconcile(); } };
+      ctx.onstatechange = () => { if (ctx.state === 'running') { if (this.since < 0) this.since = performance.now(); this.applyMaster(); this.reconcile(); } };
       // last stage: a soft limiter so overlapping voices never clip (SOUND.md: final peak <= -1 dBFS)
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .2;
@@ -284,9 +310,11 @@ class Engine {
   /** Before any input, and on a muted device: only what the first press of the sound button must answer with (T5-85). */
   async warmUp(): Promise<void> { await Promise.all(FIRST.map(n => this.fetch(n))); }
   /** Fetch a piece the next scene will need (nothing on a device that could not play it). */
-  soon(...names: SampleName[]): void { for (const n of names) if (this.audible(n)) void this.fetch(n); }
+  soon(...names: SampleName[]): void { void this.gate.then(() => { for (const n of names) if (this.audible(n)) void this.fetch(n); }); }
+  holdPreload(p: Promise<unknown>): void { this.gate = p.catch(() => undefined); }
   /** Once the device sounds: the cut's files first, then the rest of the effects it may ever play. Music comes with its scene (setLoop, soon). */
   async preload(names: readonly SampleName[] = SAMPLE_NAMES): Promise<void> {
+    await this.gate;
     if (this.silent) return;
     const ok = names.filter(n => this.audible(n) && !isMusic(n));
     const first = ok.filter(n => SAMPLES[n].early), rest = ok.filter(n => !SAMPLES[n].early);

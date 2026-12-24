@@ -7,7 +7,7 @@ import { TRACES } from '@sehwa/shared/story';
 export interface Row { l: string; r: string; x?: boolean }
 export interface Paper { title: string; by: string; head?: string; figure?: string; body: (string | Row)[]; sign?: string; memo?: string; stamp?: string; say: string[] }
 export interface Note { title: string; text: string; sign?: string; say?: string[] }
-interface Diary { id: string; from: string; time: string; place: string; text: string; done?: string }
+interface Diary { id: string; /** 언제 이야기인가('오래전 축제 전날') */ era?: string; from: string; time: string; place: string; text: string; done?: string }
 interface Tale { title: string; place: string; text: string; truth: string; from: string[] }
 /** 퍼즐을 푼 순간 조원 모두에게 뜨는 것. art 가 없으면 그림 없이 말만(say) */
 export interface Moment { art?: string; title?: string; text?: string; gain?: string; say?: string; now?: string }
@@ -21,7 +21,7 @@ const MOMENTS = story.moments as Record<string, Moment>;
 /** 장면에 붙은 종이 한 장. label = 고르는 단추의 글자 */
 export type Doc = { label: string } & ({ kind: 'paper'; puzzle: string; at: number } | { kind: 'note'; id: string } | { kind: 'tale'; at: number[] });
 /** art = 그림일기 그림 id, 'roster' = 우리 조 이름표, null = 아직 모르는 장면 */
-export interface Scene { id: string; time: string; place: string; text: string; art: string | null; docs: Doc[] }
+export interface Scene { id: string; /** 작은 칸에 적을 말(없으면 time) */ tab?: string; time: string; place: string; text: string; art: string | null; docs: Doc[] }
 export interface Found { solved: readonly string[]; answered: boolean; /** 그 퍼즐이 준 체크리스트 id */ noteOf(puzzle: string): string | undefined }
 
 /** 퍼즐 → 장면: 그림일기의 from, 첫 장(사물함), 초승달의 흔적 셋은 마지막 장면('지금'). 이야기가 없는 퍼즐(회로판)은 null */
@@ -46,7 +46,7 @@ export function scenes(f: Found): Scene[] {
   };
   const first = story.first, list = docs(first.id);
   return [
-    { id: first.id, time: first.time, place: first.place, text: list.length ? first.text : '', art: list.length ? 'roster' : null, docs: list },
+    { id: first.id, tab: first.tab, time: first.time, place: first.place, text: list.length ? first.text : '', art: list.length ? 'roster' : null, docs: list },
     ...DIARY.map((d): Scene => {
       const own = docs(d.id), last = d.from === 'answer', got = last ? f.answered : f.solved.includes(d.from);
       return { id: d.id, time: d.time, place: d.place, text: got ? d.done ?? d.text : last ? d.text : '', art: got ? d.id : null, docs: own };
@@ -59,9 +59,9 @@ export const known = (s: Scene): boolean => s.art !== null || s.docs.length > 0;
 export const sceneCount = (f: Found): { n: number; max: number } => { const l = scenes(f).slice(1); return { n: l.filter(known).length, max: l.length }; };
 
 /** 푼 순간의 그림 한 장: 그림일기면 시간·장소·글을 그 장면에서 가져온다. 이야기가 없는 퍼즐은 null */
-export function momentOf(puzzle: string): (Moment & { scene: string | null }) | null {
+export function momentOf(puzzle: string): (Moment & { era?: string; scene: string | null }) | null {
   const m = MOMENTS[puzzle];
   if (!m) return null;
   const d = DIARY.find((q) => q.id === m.art);
-  return { ...m, ...(d ? { title: `${d.time}, ${d.place}`, text: d.text } : {}), scene: sceneOf(puzzle) };
+  return { ...m, ...(d ? { era: d.era, title: `${d.time}, ${d.place}`, text: d.text } : {}), scene: sceneOf(puzzle) };
 }

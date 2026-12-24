@@ -73,8 +73,8 @@ function watch(page: Page, name: string): Page {
 
 // In-page recorder: caption / hint / stage class changes, phase frames, rAF stamps. Epoch ms so tabs can be compared.
 const recorder = () => {
-  const w = window as unknown as { __rec: { cap: [number, string][]; hint: [number, string][]; cls: [number, string][]; phase: [number, string][]; raf: number[] } };
-  const rec = w.__rec = { cap: [], hint: [], cls: [], phase: [], raf: [] };
+  const w = window as unknown as { __rec: { cap: [number, string][]; hint: [number, string][]; cls: [number, string][]; phase: [number, string][]; raf: number[]; coach: number } };
+  const rec = w.__rec = { cap: [], hint: [], cls: [], phase: [], raf: [], coach: 0 };
   const Native = window.WebSocket;
   window.WebSocket = class extends Native {
     constructor(url: string | URL, protocols?: string | string[]) {
@@ -91,12 +91,13 @@ const recorder = () => {
     const k = document.querySelector('main.stage')?.className ?? '';
     if (c !== cap) { cap = c; rec.cap.push([now, c]); }
     if (h !== hint) { hint = h; rec.hint.push([now, h]); }
+    if (!rec.coach && document.querySelector('.coach.on')) rec.coach = now;
     if (k !== cls) { cls = k; rec.cls.push([now, k]); }
   }, 10);
   const loop = () => { rec.raf.push(performance.timeOrigin + performance.now()); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 };
-type Rec = { cap: [number, string][]; hint: [number, string][]; cls: [number, string][]; phase: [number, string][]; raf: number[] };
+type Rec = { cap: [number, string][]; hint: [number, string][]; cls: [number, string][]; phase: [number, string][]; raf: number[]; coach: number };
 const getRec = (p: Page) => p.evaluate(() => (window as unknown as { __rec: Rec }).__rec);
 
 mkdirSync(out, { recursive: true });
@@ -173,6 +174,7 @@ try {
     await A.keyboard.down(key); await sleep(700);
     console.log('  input.kbY/kbX while down: ' + JSON.stringify(await A.evaluate(() => { const d = (window as unknown as { __sehwa: { input: { kbX: number; kbY: number } } }).__sehwa; return [d.input.kbX, d.input.kbY]; })));
     await sleep(800); await A.keyboard.up(key);
+    await A.evaluate(() => { const d = (window as unknown as { __sehwa: { input: { addLook(x: number, y: number): void } } }).__sehwa; let n = 0; const t = setInterval(() => { d.input.addLook(.05, 0); if (++n > 40) clearInterval(t); }, 20); }); await sleep(900);      // the practice wants both (T5-109)
     console.log(`A key ${key}: ${JSON.stringify(before)} -> ${JSON.stringify(await where())}`);
   }
   if (!(await hint1())) {   // drag to turn (no pointer lock in headless)
@@ -225,10 +227,9 @@ try {
     if (n === 'B') check(fps >= 30, `cut fps on B avg ${fps.toFixed(1)} (>= 30), median ${med.toFixed(1)}ms p95 ${p95.toFixed(1)}ms`);
   }
   for (const [n, r] of [['A', ra], ['B', rb]] as const) {
-    const h0 = r.hint.find(h => h[1] === ui.nightHints[0]);
-    check(!!h0, `${n} shows nightHints[0] after night starts` + (h0 ? ` (+${((h0[0] - at) / 1000).toFixed(1)}s from cut start)` : ''));
+    check(r.coach > 0, `${n} shows the practice when the night opens (T5-109)` + (r.coach > 0 ? ` (+${((r.coach - at) / 1000).toFixed(1)}s from cut start)` : ''));
   }
-  check(!!ra.hint.find(h => h[1] === ui.nightHints[1]), 'A shows nightHints[1] after walking');
+  check(!!ra.hint.find(h => h[1] === ui.nightHints[1]), 'A shows nightHints[1] after walking and looking around');
   writeFileSync(join(out, 'raw.json'), JSON.stringify({ at, tStart, A: { ...ra, raf: ra.raf.length }, B: { ...rb, raf: rb.raf.length } }, null, 1));
   check(Object.values(errors).every(e => e.length === 0), `console errors 0 (${JSON.stringify(Object.fromEntries(Object.entries(errors).filter(([, e]) => e.length)))})`);
   if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1;

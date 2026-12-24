@@ -11,14 +11,17 @@
 .om.list .om-list { opacity: 1; transform: rotate(-.8deg) }
 .om-list h4 { margin: 0 0 6px }
 .om-row { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 30px; font: 400 22px/1.2 var(--hand); color: var(--ink) }
-.om-list.two { width: 100%; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px }
+.om-row > span:not(.mr-box) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.om-row .mr-box { flex: none }
+.om-list.two .om-row { min-width: 0 }
+.om-list.two { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px }
 .om-list.two :is(h4, .moon) { grid-column: 1 / -1 }
 .om-row .nb-mark { width: 24px; height: 24px; color: #b8892a }
 .om-row.moon { position: relative; margin: 4px -8px 0; padding: 3px 8px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 200, 120, .75), rgba(255, 200, 120, .3)) no-repeat 0 0 / 0 100%; transition: background-size .6s ease-out }
 .om.blank .om-row.moon { background-size: 100% 100% }
 @media (max-height: 460px) {
   .lobby:has(.om.on) .memo-bar { visibility: hidden }
-  .om { top: 50px; width: min(32vw, 260px); gap: 4px }
+  .om { top: 50px; width: min(40vw, 320px); gap: 4px }
   .om .nb-key { width: 210px }
   .om-list { padding: 6px 14px 8px }
   .om-list h4 { margin-bottom: 2px; font-size: 16px }

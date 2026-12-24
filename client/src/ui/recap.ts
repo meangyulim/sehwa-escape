@@ -26,19 +26,20 @@ export interface RecapOpts {
   scenes: readonly Scene[];
   /** 판이 끝나 모두와 걸음을 맞춰야 한다: 거기서 멈춘다 */
   stop(): boolean;
-  done(): void;
+  /** whole = 끝까지 봤다(도중에 판이 끝나 멈춘 것이 아니다) */
+  done(whole: boolean): void;
 }
 export function playRecap(o: RecapOpts): void {
   let i = -1, timer = 0, over = false;
   const box = h('div', 'rc'), head = h('p', 'rc-head', story.recap.title), dots = h('p', 'rc-dots'), tip = h('p', 'rc-tip', story.recap.tip);
   o.scenes.forEach(() => dots.append(h('i')));
   box.append(head, dots, tip); o.layer.append(box);
-  const finish = () => { if (over) return; over = true; clearTimeout(timer); box.classList.remove('on'); setTimeout(() => { box.remove(); if (!o.signal.aborted) o.done(); }, T.fade); };
+  const finish = (whole: boolean) => { if (over) return; over = true; clearTimeout(timer); box.classList.remove('on'); setTimeout(() => { box.remove(); if (!o.signal.aborted) o.done(whole); }, T.fade); };
   const next = () => {
     clearTimeout(timer);
     if (over || o.signal.aborted) return;
     const s = o.scenes[++i];
-    if (!s || o.stop()) return finish();
+    if (!s || o.stop()) return finish(!s);
     const old = box.querySelector('figure.on'), f = h('figure', s.art ? 'rc-page' : 'rc-page blank'), cap = h('figcaption');
     cap.append(h('b', '', s.art || s.text ? `${s.time}, ${s.place}` : s.time)); if (s.text) cap.append(h('span', '', s.text));
     f.append(scenePicture(s), cap); box.insertBefore(f, dots);

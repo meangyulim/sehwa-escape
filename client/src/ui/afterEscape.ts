@@ -22,6 +22,8 @@ export interface AfterEscapeOpts {
   version(): number;
   /** open the notebook over this view: the wait is the time to read (T5-106) */
   book?(): void;
+  /** scenes in it nobody on this device has opened yet */
+  fresh?(): number;
   /** the game already on this device: this view borrows it and gives the canvas back at the end (T5-104) */
   stage: Stage;
 }
@@ -121,8 +123,12 @@ export function createAfterEscape(o: AfterEscapeOpts) {
       layer.innerHTML = `<div class="after-bar">
         <button class="after-key prev" aria-label="${ui.prevStudent}">◀</button>
         <p class="after-line" role="status"><span></span><small class="after-who"></small></p>
-        <button class="after-key next" aria-label="${ui.nextStudent}">▶</button></div>${o.book ? `<button class="after-key after-book" aria-label="${lines.ui.memo.book}"><i></i></button>` : ''}`;
-      const book = layer.querySelector<HTMLButtonElement>('.after-book'); if (book) onPress(book, () => o.book?.());
+        <button class="after-key next" aria-label="${ui.nextStudent}">▶</button></div>${o.book ? `<button class="after-key after-book" ><i></i><span>${lines.ui.memo.book}</span><em hidden></em></button>` : ''}`;
+      const book = layer.querySelector<HTMLButtonElement>('.after-book');
+      if (book) {
+        const n = book.querySelector('em')!, count = () => { const k = o.fresh?.() ?? 0; n.hidden = k <= 0; n.textContent = String(k); };
+        onPress(book, () => { o.book?.(); setTimeout(count, 60); }); count();
+      }
       layer.querySelector<HTMLButtonElement>('.prev')!.onclick = () => cycle(-1);
       layer.querySelector<HTMLButtonElement>('.next')!.onclick = () => cycle(1);
       root.append(layer);

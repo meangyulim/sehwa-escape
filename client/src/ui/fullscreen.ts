@@ -1,4 +1,4 @@
-import { mountIosView } from './iosView';
+import { mountIosView, type IosGuide } from './iosView';
 import { ui } from './session';
 
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -61,14 +61,17 @@ const css = `
 @media (prefers-reduced-motion:reduce) { .fs-btn { transition:none } }
 `;
 
-let mounted = false;
-/** A single toggle button for every screen (iPhone, iPad: a guide instead, guide = open it by itself for students). Hidden when already running as a home-screen app. */
-export function mountFullscreenButton(guide = false) {
+let mounted = false, guide: IosGuide | null = null;
+/** iPhone only: how to get the bars out of the way, as the first thing on the screen (T5-108). Nothing elsewhere: there the login itself goes full screen */
+export function showFullscreenGuide(): void { guide?.open(); }
+export const fullscreenGuideClosed = (): Promise<void> => guide?.closed() ?? Promise.resolve();
+/** A single toggle button for every screen (iPhone, iPad: a guide instead). Hidden when already running as a home-screen app. */
+export function mountFullscreenButton() {
   guardGestures();
   if (isIOS()) document.documentElement.classList.add('ios');
   if (mounted || standalone()) return;
   mounted = true;
-  if (isIOS()) return mountIosView({ css, icon: ICON_ON, iPhone: isIPhone(), auto: guide && isIPhone() });
+  if (isIOS()) { const g = mountIosView({ css, icon: ICON_ON, iPhone: isIPhone() }); if (isIPhone()) guide = g; return; }
   const style = document.createElement('style');
   style.textContent = css;
   const button = document.createElement('button');

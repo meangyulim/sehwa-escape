@@ -204,7 +204,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     fade: (black, seconds) => { fadeEl.style.transitionDuration = `${seconds}s`; root.classList.toggle('blackout', black); },
   });
   // T4-10: once my team is out I follow the chaser; the game frame below stops while that view is up
-  const after = createAfterEscape({ root, net, me: welcome.you, separate, players: () => players, states: () => states, version: () => sync.version, book: () => night.puzzle.toggleNight(), stage: { scene, camera, renderer, art, world, remote } });
+  const after = createAfterEscape({ root, net, me: welcome.you, separate, players: () => players, states: () => states, version: () => sync.version, book: () => night.puzzle.toggleNight(), fresh: () => night.fresh, stage: { scene, camera, renderer, art, world, remote } });
   const follow = () => { audio.setListener({ x: 1e5, z: 1e5 }, 0); after.start(); awayMusic(); };     // I am outside: nothing in there is heard from where I stood
   const iAmOut = () => players.find(p => p.id === welcome.you)?.state === 'escaped';
   // a tab that (re)loads after my team got out has no B5: the roster says so and no door scene started

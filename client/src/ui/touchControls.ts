@@ -1,4 +1,4 @@
-// 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱, 오른쪽 빈 곳 = 한 손가락 드래그 시점,
+// 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱(손을 떼면 왼쪽 아래에 흐리게 남아 있다, T5-109: 처음 하는 학생은 아무것도 없는 화면 어디를 눌러야 하는지 모른다), 오른쪽 빈 곳 = 한 손가락 드래그 시점,
 // 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글)·손전등(토글, 얻은 뒤에만, T5-89). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
 import { breathe, unlockHudAudio } from './hudAudio';
@@ -20,6 +20,8 @@ const CSS = `
 .tc-L{left:0;width:45%}.tc-R{right:0;width:55%}
 .tc-base{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:2px dashed rgba(243,238,226,.5);background:radial-gradient(circle,rgba(14,22,38,.05) 35%,rgba(14,22,38,.34) 72%);display:none}
 .tc-knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(243,238,226,.9);box-shadow:inset 0 -4px 0 rgba(30,42,68,.22),0 4px 10px rgba(4,8,18,.45)}
+@media (pointer:coarse){.tc-base{display:block;left:clamp(120px,20vw,200px);top:72%;opacity:.3;transition:opacity .25s}}
+.tc-base.held{display:block;opacity:1;transition:none}
 .tc-btn{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(243,238,226,.58);background:rgba(14,22,38,.74);color:#f3eee2;font:700 12px/1.12 var(--sans);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:4px;word-break:keep-all;box-shadow:0 4px 0 rgba(4,8,18,.62),0 9px 14px -6px rgba(4,8,18,.7);transition:transform .08s,box-shadow .08s,background .15s,border-color .15s,color .15s,opacity .15s}
 .tc-btn::before{content:"";width:28px;height:28px;flex:none;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
 .tc-btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(4,8,18,.62),0 3px 6px -3px rgba(4,8,18,.7)}
@@ -128,12 +130,12 @@ export class TouchControls {
     };
     const end = (e: PointerEvent): void => {
       if (e.pointerId !== id) return;
-      id = -1; this.base.style.display = 'none'; this.input.joyX = 0; this.input.joyY = 0;
+      id = -1; this.base.classList.remove('held'); this.base.style.left = this.base.style.top = this.knob.style.transform = ''; this.input.joyX = 0; this.input.joyY = 0;
     };
     zone.addEventListener('pointerdown', (e) => {
       if (id !== -1) return;
       id = e.pointerId; zone.setPointerCapture(id); cx = e.clientX; cy = e.clientY;
-      this.base.style.display = 'block'; this.base.style.left = `${cx}px`; this.base.style.top = `${cy}px`;
+      this.base.classList.add('held'); this.base.style.left = `${cx}px`; this.base.style.top = `${cy}px`;
       this.knob.style.transform = 'translate(0,0)';
     });
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });

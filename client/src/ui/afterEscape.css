@@ -18,6 +18,8 @@
 }
 .after-key:disabled { opacity:.35; cursor:default }
 .after-key:active:not(:disabled) { background:#ffffff33 }
-.after-book { position:absolute; z-index:2; right:max(16px,env(safe-area-inset-right)); top:max(12px,env(safe-area-inset-top)); display:grid; place-items:center }
+.after-book { position:absolute; z-index:2; right:max(16px,env(safe-area-inset-right)); top:max(12px,env(safe-area-inset-top)); display:flex; align-items:center; justify-content:center; gap:9px; width:auto; min-width:96px; padding:0 18px; border-radius:28px; font:700 17px/1 var(--sans) }
+.after-book em { position:absolute; right:-4px; top:-6px; min-width:22px; height:22px; padding:0 5px; box-sizing:border-box; border-radius:11px; background:var(--stamp); color:#fff; font:700 13px/22px var(--sans); text-align:center }
+.after-book em[hidden] { display:none }
 .after-book i { width:20px; height:25px; border:2.4px solid currentColor; border-left-width:7px; border-radius:2px 4px 4px 2px }
 body.watching .paper.note-sheet { z-index:42; filter:none }

@@ -2132,6 +2132,9 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(b.c.last('teamStatus')!.status.clues).toEqual([PIANO.id]);                // 조원 모두에게 알린다
     send(b.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });
     expect(b.c.last('puzzle')).toEqual({ t: 'puzzle', id: PIANO.id, prompt: '', card: v.card, peek: true });
+    const n = b.c.of('puzzle').length; player(t.room, b.id).state = 'hidden';        // 숨어 있는 조원에게도(띠는 '단서는 노트에'라고 말한다)
+    send(b.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });
+    expect(b.c.of('puzzle')).toHaveLength(n + 1); player(t.room, b.id).state = 'free';
     send(c.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });                        // 다른 조는 그대로
     expect(c.c.last('puzzle')).toBeUndefined(); expect(t.room.statusOf(2).clues).toBeUndefined();
     into(t.room, b.id, '4f-music'); now += SRV.PUZZLE_TRY_MS;
@@ -2206,6 +2209,21 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect((outAt - inAt) / S).toBeGreaterThan(18); expect((outAt - inAt) / S).toBeLessThan(34);
     expect(player(t.room, a.id).state).toBe('hidden'); expect(player(t.room, b.id).state).toBe('hidden');
     expect(a.c.of('hideOpen')).toHaveLength(0);
+  });
+
+  it('the hall as the third key: she is announced and comes running, but to the lit hall, and walks the same way past the hiding students (T5-106)', () => {
+    const { t, a, b } = night();
+    const HALL = byId('p-4f-hall'), hall = getRoom(LAYOUT, 'm45-hall')!, tour = hallTour(LAYOUT, 'm45-hall')!;
+    t.room.prog(1).solved.push('p-5f-locker', PIANO.id); t.room.prog(1).keys.push('B', 'C');
+    into(t.room, a.id, 'm45-hall');
+    const west = tour.spots.find((q) => q.id.endsWith('-h1'))!, spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === west.id)!;
+    send(a.s, { t: 'puzzleTry', id: HALL.id, answer: pickVariant(HALL, t.code, 1)!.answer });
+    expect(a.c.of('announce').filter((m) => m.kind === 'rush')).toHaveLength(1);
+    for (const x of [a, b]) { t.room.place(player(t.room, x.id), { f: hall.floor, x: spot.pos.x, z: spot.pos.z, yaw: 0 }, 'spawn', now); now += 400; send(x.s, { t: 'hide', spot: west.id }); }
+    let stage = 0, near = 0;
+    for (let i = 0; i < 1500; i++) { ticks(1); const c = t.room.chasers.get(0)!; if (c.floor !== hall.floor) continue; if (Math.hypot(c.pos.x - tour.stage.pos.x, c.pos.z - tour.stage.pos.z) < 0.3) stage++; if (Math.hypot(c.pos.x - west.at.pos.x, c.pos.z - west.at.pos.z) < 0.3) near++; }
+    expect(stage).toBeGreaterThan(20); expect(near).toBeGreaterThan(20);
+    expect(player(t.room, a.id).state).toBe('hidden'); expect(a.c.of('hideOpen')).toHaveLength(0);
   });
 
   it('the door asks a team that knows who the crescent is; the others simply leave', () => {

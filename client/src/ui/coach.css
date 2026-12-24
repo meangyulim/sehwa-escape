@@ -1,0 +1,50 @@
+/* 조작 연습(T5-109): 왼쪽 아래와 오른쪽 가운데에 손가락 그림. 손가락을 가로채지 않는다. 고리와 손잡이는 진짜 조이스틱(touchControls.ts)과 같은 모양 */
+.coach { position: absolute; inset: 0; z-index: 25; pointer-events: none; opacity: 0; transition: opacity .45s }
+.coach.on { opacity: 1 }
+.co-side { position: absolute; display: grid; justify-items: center; gap: 10px; translate: -50% -50%; transition: opacity .5s .55s, scale .5s .55s }
+.co-side.done { opacity: 0; scale: .94 }
+/* 이름표가 위, 그림이 아래: 왼쪽 그림은 쉬고 있는 조이스틱(touchControls.ts .tc-base)과 같은 자리에 겹친다 */
+.co-side { grid-auto-flow: row }
+.co-walk { left: clamp(120px, 20vw, 200px); top: 72%; translate: -50% calc(-100% + 75px) }
+.co-look { left: 60%; top: 44% }
+.co-pad { position: relative; width: 150px; height: 150px; display: grid; place-items: center }
+.co-walk .co-pad { border: 2.5px dashed rgba(243, 238, 226, .62); border-radius: 50%; background: radial-gradient(circle, rgba(14, 22, 38, .1) 35%, rgba(14, 22, 38, .42) 72%) }
+.co-look .co-pad { width: 220px; height: 104px }
+.co-knob { position: absolute; width: 62px; height: 62px; border-radius: 50%; background: rgba(243, 238, 226, .34); animation: co-push 2.6s cubic-bezier(.4, 0, .3, 1) infinite }
+.co-finger { position: absolute; left: 50%; top: 50%; width: 60px; height: 84px; margin: -22px 0 0 -30px; overflow: visible; filter: drop-shadow(0 6px 8px rgba(4, 8, 18, .6)); animation: co-push 2.6s cubic-bezier(.4, 0, .3, 1) infinite }
+.co-look .co-finger { animation-name: co-swipe }
+.co-rip { fill: rgba(255, 200, 120, .16); stroke: #ffc878; stroke-width: 3; transform-origin: 30px 22px; animation: co-rip 2.6s ease-out infinite }
+.co-track { position: absolute; left: 0; right: 0; top: 50%; width: 100%; height: 40px; margin-top: -20px; color: rgba(243, 238, 226, .8); filter: drop-shadow(0 1px 3px rgba(4, 8, 18, .8)) }
+@keyframes co-push { 0% { translate: 0 0; opacity: 0 } 12% { translate: 0 0; opacity: 1 } 45%, 80% { translate: 0 -46px; opacity: 1 } 94%, 100% { translate: 0 -46px; opacity: 0 } }
+@keyframes co-swipe { 0% { translate: 66px 0; opacity: 0 } 10% { translate: 66px 0; opacity: 1 } 48% { translate: -66px 0; opacity: 1 } 86% { translate: 40px 0; opacity: 1 } 96%, 100% { translate: 40px 0; opacity: 0 } }
+@keyframes co-rip { 0%, 10% { scale: .5; opacity: 0 } 18% { scale: 1; opacity: 1 } 80% { scale: 1; opacity: 1 } 95%, 100% { scale: 1.3; opacity: 0 } }
+/* 직접 하고 있는 동안은 그림을 거두고 진짜 조이스틱만 보인다. 이름표에는 한 만큼 형광펜이 그어진다 */
+.co-side.live .co-pad { opacity: .18 }
+.co-pad { transition: opacity .2s }
+.co-tag { display: flex; align-items: center; gap: 9px; margin: 0; padding: 7px 15px 8px 11px; background: #f3eee2; box-shadow: inset 0 0 0 1px rgba(150, 130, 90, .2), 0 8px 16px -4px rgba(4, 8, 18, .7); rotate: -1.4deg; white-space: nowrap; font: 700 23px/1.2 'Gaegu', var(--sans); color: var(--ink) }
+.co-look .co-tag { rotate: 1deg }
+.co-tag > span { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 82% / calc(var(--p, 0) * 100%) 46% }
+.co-tag .mr-box { position: relative; flex: none; width: 19px; height: 19px; border: 2px solid var(--ink); border-radius: 3px }
+.co-tag .chk { position: absolute; left: -3px; top: -8px; width: 28px; height: 28px }
+.co-side.hold .co-tag { animation: co-nudge .5s ease-in-out 3 }
+@keyframes co-nudge { 50% { scale: 1.06 } }
+/* 두 엄지를 같이: 두 그림이 다시 나와 함께 움직이고, 글은 화면 아래 한 줄로 */
+.coach.both .co-side { opacity: 1; scale: 1; transition-delay: 0s }
+.coach.both .co-tag { visibility: hidden }
+/* 마우스가 있는 기기 */
+.co-keys { display: grid; grid-template-columns: repeat(3, 40px); gap: 5px }
+.co-keys kbd { display: grid; place-items: center; height: 40px; border: 2px solid #0e1626; border-bottom-width: 5px; border-radius: 7px; background: #f3eee2; font: 800 17px/1 var(--sans); color: var(--ink) }
+.co-keys .w { grid-column: 2; animation: co-key 1.6s ease-in-out infinite } .co-keys .w + kbd { grid-column: 1 }
+@keyframes co-key { 40%, 70% { translate: 0 3px; border-bottom-width: 2px; background: #ffd98a } }
+.coach.pc .co-walk .co-pad { border: 0; background: none }
+.co-mouse { width: 48px; height: 70px; animation: co-swipe 2.6s cubic-bezier(.4, 0, .3, 1) infinite; filter: drop-shadow(0 6px 8px rgba(4, 8, 18, .6)) }
+/* 태블릿: 멀리서도 읽히게 조금 크게 */
+@media (min-height: 700px) { .co-tag { font-size: 27px; padding: 9px 18px 10px 13px } .co-tag .mr-box { width: 22px; height: 22px } .co-finger { scale: 1.15 } .co-look .co-pad { width: 250px } }
+@media (max-width: 740px) { .co-look { left: 61%; top: 51% } }
+@media (max-height: 460px) {
+  .co-side { gap: 6px }
+  .co-look .co-pad { width: 180px; height: 84px }
+  .co-finger { scale: .86 }
+  .co-tag { padding: 5px 12px 6px 9px; font-size: 19px; gap: 7px } .co-tag .mr-box { width: 16px; height: 16px } .co-tag .chk { width: 24px; height: 24px; top: -7px }
+}
+@media (prefers-reduced-motion: reduce) { .co-finger, .co-knob, .co-rip, .co-mouse, .co-keys .w { animation-duration: 5s } }

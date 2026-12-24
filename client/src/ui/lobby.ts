@@ -31,6 +31,13 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const noteEl = cover.querySelector<HTMLElement>('.wait-note')!;
   const board = cover.querySelector<HTMLElement>('.wait-note + div')!;
   const styleHost = cover.querySelector<HTMLElement>('.sty')!;
+  // T5-109: once I sit in a room there is nothing left to do here: the line under the headline teaches the controls, one tip at a time
+  const tips = matchMedia('(pointer: coarse)').matches ? ui.waitTips : [`${ui.coach.keys}. ${ui.coach.mouse}.`, ...ui.waitTips.slice(2)];
+  let tip = 0;
+  const tipping = () => !note && !starting && !entering && !failed && phase === 'lobby' && mine() > 0;
+  const paintNote = () => { const t = tipping(); noteEl.classList.toggle('tip', t); noteEl.textContent = t ? tips[tip % tips.length]! : note || (starting && !entering ? label(ui.ready.wait, starting) : ''); };
+  const tipTimer = setInterval(() => { tip++; if (tipping() && cover.isConnected) paintNote(); }, 6000);
+  signal.addEventListener('abort', () => clearInterval(tipTimer), { once: true });
   const toggles = createStyleToggles(styleHost, bits => net.send({ t: 'style', style: bits }));
   signal.addEventListener('abort', () => { clearTimeout(noteTimer); waitMusic(false); }, { once: true });
   function say(text: string) {
@@ -80,7 +87,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     title.textContent = headline();
     readyEl.hidden = failed;
     people.textContent = label(ui.connected, players.length);
-    noteEl.textContent = note || (starting && !entering ? label(ui.ready.wait, starting) : '');
+    paintNote();
     toggles.render(players.find(p => p.id === welcome.you)?.style ?? 0, phase === 'lobby');
     renderBoard(board, {
       count: count(), players, mine: mine(), me: welcome.you, levels: levels(),
