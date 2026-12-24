@@ -20,7 +20,7 @@
 }
 .desk * { touch-action:pan-y }
 .desk>header,.desk-sheets { max-width:1420px; margin:0 auto }
-.desk-sheets { display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:20px; min-height:clamp(610px,calc(100dvh - 132px),850px) }
+.desk-sheets { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.16fr); gap:20px; min-height:clamp(610px,calc(100dvh - 132px),850px) }
 .desk-sheets>section { display:flex; flex-direction:column; min-width:0 }
 .desk>header { margin-bottom:22px }
 .desk .tape::before,.desk .tape.two::after { top:-9px; left:-16px; width:62px; height:22px; transform:rotate(-36deg) }

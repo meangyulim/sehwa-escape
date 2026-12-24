@@ -96,6 +96,10 @@
 .team-tools button:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
 .desk.spectating .team-tools { display:none }
 .desk td .chip { display:inline-block; max-width:7.6em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; line-height:30px }
+/* more than five rooms: names closer together, so ten rows stay short */
+.desk .ranks table:has(tbody tr:nth-child(6)) td { height:44px }
+.desk .ranks table:has(tbody tr:nth-child(6)) td span:not(.chip,.keys) { margin:0 7px 0 0; font-size:14px }
+.desk .ranks table:has(tbody tr:nth-child(6)) .chip { height:26px; line-height:26px; font-size:14px; max-width:11.5em }
 /* a few rooms: rows keep a hand's height instead of filling the sheet */
 .desk .ranks table:not(:has(tbody tr:nth-child(5))) { height:auto }
 .desk .ranks table:not(:has(tbody tr:nth-child(5))) td { height:88px }
