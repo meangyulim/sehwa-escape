@@ -1,5 +1,5 @@
-// Practice check (T5-109): a student who never held a 3D game gets a finger picture on each side, and it goes away only after really walking and really looking around.
-//   npx tsx tools/coach-check.ts [--size 844x390] [--out DIR] [--pc]   (dev server 5173 must be running)
+// Practice check (T5-109; --pc also T5-113, the mouse stays free): a student who never held a 3D game gets a finger picture on each side, and it goes away only after really walking and really looking around.
+//   npx tsx tools/coach-check.ts [--size 844x390] [--out DIR] [--pc] [--base URL]   (dev server 5173 must be running)
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type CDPSession, type Page } from 'playwright';
@@ -12,11 +12,11 @@ let failed = 0;
 const ok = (name: string, cond: boolean, extra = '') => { console.log(cond ? 'PASS' : 'FAIL', name, extra); if (!cond) failed++; };
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'] });
 const errs: string[] = [];
-async function night(): Promise<{ p: Page; cdp: CDPSession }> {
+async function night(intro = false): Promise<{ p: Page; cdp: CDPSession }> {
   const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: !pc, isMobile: !pc }); await ctx.addInitScript('window.__name = (f) => f;');
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 140)); });
-  await p.goto(`${arg('base', 'http://localhost:5173/')}?mode=solo&intro=0&debug=1&chaser=0&q=low`);
-  await p.waitForFunction('window.__sehwa && window.__sehwa.night.active', undefined, { timeout: 90000 });
+  await p.goto(`${arg('base', 'http://localhost:5173/')}?mode=solo${intro ? '' : '&intro=0'}&debug=1&chaser=0&q=low`);
+  await p.waitForFunction(intro ? `document.querySelector('canvas') && !document.querySelector('.wait2d')` : 'window.__sehwa && window.__sehwa.night.active', undefined, { timeout: 90000 });
   return { p, cdp: await ctx.newCDPSession(p) };
 }
 interface Seen { on: boolean; both: boolean; walk: string; look: string; hint: string; done: string }
@@ -39,6 +39,9 @@ let s = await see(p); ok('both sides show when the night opens', s.on && !!s.wal
 if (pc) {
   await p.keyboard.down('KeyW'); await sleep(1800); await p.keyboard.up('KeyW'); await sleep(600); s = await see(p); ok('keys: walking is ticked, looking stays', s.done === 'walk', s.done);
   await p.mouse.move(W / 2, H / 2); await p.mouse.down(); for (let i = 0; i < 40; i++) { await p.mouse.move(W / 2 + Math.sin(i / 5) * 260, H / 2); await sleep(30); } await p.mouse.up(); await sleep(400); s = await see(p); ok('mouse: looking is ticked too, and the next hint is there', s.hint.includes('사물함'), JSON.stringify(s));
+  // clicking the picture during the day cut used to capture the mouse: at night no button could be pressed (T5-113)
+  const { p: q } = await night(true), locked = () => q.evaluate('!!document.pointerLockElement'); await sleep(3000); await q.mouse.click(W / 2, H / 2); await sleep(700); ok('a click during the day cut leaves the mouse free', !(await locked()));
+  await q.waitForSelector('.lobby.night:not(.dismissed) .memo-band', { timeout: 60000 }); await sleep(1200); await q.locator('.memo-band').click({ timeout: 4000 }).catch(() => undefined); await sleep(700); ok('and the buttons work at night', !(await locked()) && await q.locator('.note-sheet.open').count() === 1);
 } else {
   // taps only: told to keep the finger down
   for (let i = 0; i < 2; i++) { await touch(cdp, 'touchStart', [{ ...R, id: 3 }]); await sleep(60); await touch(cdp, 'touchEnd', []); await sleep(250); }

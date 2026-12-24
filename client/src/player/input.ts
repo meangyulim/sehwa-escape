@@ -35,7 +35,8 @@ export class InputState {
 
 const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
 
-/** WASD/방향키 이동, Shift 달리기, C 웅크리기(토글), E·F 조사(점프는 T5-54에서 뺐다 — Space 는 화면 스크롤만 막는다), G 던지기(분필을 들었을 때), Q 손전등 켜고 끄기(T5-89), 마우스 시점(클릭하면 포인터 잠금, 잠금 없이도 드래그로 시점). 해제 함수를 돌려준다. */
+/** WASD/방향키 이동, Shift 달리기, C 웅크리기(토글), E·F 조사(점프는 T5-54에서 뺐다 — Space 는 화면 스크롤만 막는다), G 던지기(분필을 들었을 때), Q 손전등 켜고 끄기(T5-89), 마우스를 누른 채 끌면 시점. 해제 함수를 돌려준다.
+ *  화면을 클릭하면 마우스를 가두던 것(pointer lock)은 뺐다(T5-113): 낮 장면이나 결말처럼 조작 자리가 숨은 동안 3D 화면을 클릭하면, 갇힌 채로 밤이 되어 단추도 문제도 누를 수 없었다 */
 export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () => void {
   const down = new Set<string>();
   const refresh = (): void => {
@@ -59,15 +60,11 @@ export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () =>
   const onBlur = (): void => { down.clear(); refresh(); };
 
   let dragging = false;
-  const locked = (): boolean => document.pointerLockElement === canvas;
-  const onMouseDown = (e: MouseEvent): void => {
-    if (e.button !== 0) return;
-    dragging = true;
-    if (!locked()) void canvas.requestPointerLock?.();
-  };
+  const onMouseDown = (e: MouseEvent): void => { if (e.button === 0) dragging = true; };
   const onMouseUp = (): void => { dragging = false; };
   const onMouseMove = (e: MouseEvent): void => {
-    if (locked() || dragging) input.addLook(-e.movementX * FEEL.LOOK_MOUSE, -e.movementY * FEEL.LOOK_MOUSE);
+    if (!(e.buttons & 1)) dragging = false;      // 창 밖에서 뗐다
+    if (dragging) input.addLook(-e.movementX * FEEL.LOOK_MOUSE, -e.movementY * FEEL.LOOK_MOUSE);
   };
 
   addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp); addEventListener('blur', onBlur);

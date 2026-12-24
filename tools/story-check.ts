@@ -25,7 +25,7 @@ const scene = async () => Number(/^(\d+)\//.exec(await text('.tell-bar:not([hidd
 /** 화면 밖으로 나갔거나 서로 겹친 단추가 없나 */
 const tidy = async (what: string, sels: string[]) => {
   const boxes = [];
-  for (const s of sels) for (const l of await page.locator(s).all()) { const b = await l.boundingBox(); if (b) boxes.push({ s, ...b }); }
+  for (const s of sels) for (const l of await page.locator(s).all()) { const b = await l.isVisible() ? await l.boundingBox() : null; if (b) boxes.push({ s, ...b }); }      // 낮은 폰에서는 그림이 떠 있는 동안 할 일 띠가 숨는다
   const out = boxes.filter((b) => b.x < 0 || b.y < 0 || b.x + b.width > W + 1 || b.y + b.height > H + 1), small = boxes.filter((b) => b.s.startsWith('.tell') && (b.height < 43 || b.width < 43));
   const over = boxes.flatMap((p, i) => boxes.slice(i + 1).filter((q) => p.x < q.x + q.width - 1 && q.x < p.x + p.width - 1 && p.y < q.y + q.height - 1 && q.y < p.y + p.height - 1).map((q) => `${p.s}×${q.s}`));
   check(!out.length && !small.length && !over.length, `${what}: buttons inside the screen, big enough, apart ${[...out.map((b) => `out ${b.s}`), ...small.map((b) => `small ${b.s}`), ...over].join(', ')}`);

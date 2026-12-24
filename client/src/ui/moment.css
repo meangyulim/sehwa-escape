@@ -41,5 +41,16 @@
 .lobby:has(.mb-chip:not([hidden])) .paper.mo { margin-top: 18px }
 .lobby:has(.memo-band.two) .paper.mo { margin-top: 40px }
 @media (max-width: 775px), (max-height: 460px) { body.seated .paper.mo { left: calc(max(16px, env(safe-area-inset-left)) + 242px); margin-top: 26px } }
+/* 낮은 폰 화면(사파리 도구막대가 보이는 아이폰은 266~331px, T5-113): 할 일 띠 아래에 두면 맨 아랫줄(혼잣말)이 화면 밖으로 나갔다.
+   그림이 떠 있는 동안만 띠를 거두고 그 자리에 둔다(폰에서 종이를 폈을 때와 같다). 띠가 한 줄이면 310px 까지, 두 줄이거나 명찰이 달렸으면 345px 까지. 재는 것 = tools/card-check.ts */
+@media (max-height: 310px) {
+  .lobby:has(.paper.mo.on) .memo-bar { visibility: hidden }
+  .lobby:has(.memo-band) .paper.mo { top: calc(max(16px, env(safe-area-inset-top)) + 52px); margin-top: 0 }
+}
+@media (max-height: 345px) {
+  .lobby:has(.paper.mo.on):has(.memo-band.two, .mb-chip:not([hidden])) .memo-bar { visibility: hidden }
+  .lobby:has(.memo-band.two, .mb-chip:not([hidden])) .paper.mo { top: calc(max(16px, env(safe-area-inset-top)) + 52px); margin-top: 0 }
+}
+@media (max-height: 345px) and (max-width: 675px) { .lobby:has(.paper.mo.on) .floor-sign { visibility: hidden } }      /* 이 폭에서는 층 이름표가 띠 뒤에 있다(minimap.css) */
 @media (prefers-reduced-motion: reduce) { .paper.mo { transition-duration: .01s } }
 @media (orientation: portrait) and (pointer: coarse) { .paper.mo { display: none } }

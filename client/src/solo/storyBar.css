@@ -1,6 +1,5 @@
 /* '스토리만 보기'(?mode=story, T5-112): 선생님이 여는 시험 화면에만 있다. 걷기·조사 단추 자리(오른쪽 아래)에 '다음', 결말 동안에는 왼쪽 위에 '다른 결말' */
 .stage.tell :is(.tc-btn, .tc-base, .tc-breath, .wp-layer, .coach, .nt-rescue) { display: none !important }
-.stage.tell > canvas { pointer-events: none }      /* 낮 장면처럼 조작 자리가 숨은 동안 3D 화면을 클릭하면 마우스가 갇혀(pointer lock) 단추를 누를 수 없다 */
 .tell-bar { position: absolute; z-index: 45; right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; gap: 12px 8px }
 .tell-bar[hidden], .tell-bar > [hidden], .tell-end[hidden], .tell-list[hidden] { display: none }
 .tell-name { grid-column: 1 / -1; margin: 0 0 -4px; padding: 5px 12px 6px; border-radius: 3px; background: rgba(14, 22, 38, .78); color: var(--paper); font: 700 15px/1.2 var(--sans); white-space: nowrap }
@@ -26,12 +25,4 @@
   .tell-bar :is(.tell-letter, .tell-low) { min-height: 44px; font-size: 15px }
   .tell-bar :is(.tell-back, .tell-next) { min-height: 54px }
   .tell-bar .tell-next { min-width: 122px; font-size: 19px }
-}
-/* 도구막대가 보이는 아이폰(높이 293px): 할 일 띠가 두 줄이면 그림 아래쪽 혼잣말이 화면 밖으로 나갔다 */
-@media (max-height: 330px) {
-  .stage.tell .paper.mo { padding: 5px 8px 5px 5px; grid-template-columns: minmax(0, 104px) minmax(0, 1.5fr) }
-  .stage.tell .mo-side b { font-size: 13px }
-  .stage.tell .mo-text { font-size: 15px; line-height: 1.12 }
-  .stage.tell .mo-gain { margin-top: 1px; font-size: 11.5px; line-height: 1.2 }
-  .stage.tell .mo-say { margin-top: 4px; padding: 3px 8px 4px; font-size: 13px; line-height: 1.2 }
 }
