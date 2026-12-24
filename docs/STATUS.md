@@ -1,9 +1,10 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/24 밤 2) — 강당·은신처·그림 한 장과 노트 두 쪽(T5-106), 처음부터 소리(T5-107), 아이폰 안내(T5-108), 조작 연습(T5-109). Pages·집 서버 모두 b21a79c 로 올림. 다음: 선생님 실기, 길 찾기(T5-110) 답
+## 지금 (12/24 밤 2) — 강당·은신처·그림 한 장과 노트 두 쪽(T5-106), 처음부터 소리(T5-107), 아이폰 안내(T5-108), 조작 연습(T5-109), 길 안내와 난이도 설명(T5-110). 다음: 선생님 실기
 - 이야기 글은 `data/story.json`: 푼 순간에 뜨는 것 = `moments`, 노트의 장면 = `diary`·`papers`·`tales`. 어느 종이가 어느 장면에 붙는지는 `ui/storyScenes.ts`.
 - 세 친구 이름(윤선율·송아나·정이온)을 바꾸려면 story.json 과 `lines.json ui.clue.program.names`, STORY 0-1절.
 - 강당에서 교무부장님이 도는 길·머무는 시간: `shared/layout.ts hallTour`, `CHASER.VISIT_*`. 은신처 자리를 바꾸면 집 서버와 Pages 를 같이 올린다.
+- 길 안내: 화살표가 나오는 난이도는 `WAY_LEVEL`, 어디로 갈지는 `ui/wayGoal.ts goalRooms`. 방이나 문을 바꾸면 `way-check`(화살표만 따라 걷기)를 돌린다. 난이도 숫자를 바꾸면 `lines.json ui.room.info` 글도 바꾼다(`tests/level-info.test.ts` 가 잡는다).
 - 화면을 바꾼 뒤 볼 것: `device-check`(장치) · `coach-check`(조작 연습) · `ios-guide-check` · `t516-audio-check`.
 
 ## 지금 (12/24 밤) — 주소 하나·학생이 만드는 방·조마다 난이도·방 1~10개(T5-105). 다음: 선생님 실기

@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { LAYOUT } from '../server/src/data';
-import { detour, insideFurniture } from '../server/src/furniture';
+import { detour, insideFurniture } from '../shared/furniture';
 import type { FloorId, Vec2 } from '../shared/types';
 import type { PlayerController } from '../client/src/player/controller';
 import type { InputState } from '../client/src/player/input';

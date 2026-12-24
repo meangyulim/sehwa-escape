@@ -5,7 +5,7 @@ import type { BuildingDef, Layout, ObjState, Rect, Vec2 } from '@sehwa/shared/ty
 import building from '../../data/building.json' with { type: 'json' };
 import footprints from '../../data/footprints.json' with { type: 'json' };
 import { chaserSees, type ChaserNoise, type ChaserPlayer, type ChaserState } from '../../server/src/chaser';
-import { detour, loadFootprints } from '../../server/src/furniture';
+import { detour, loadFootprints } from '../../shared/furniture';
 
 export const DT = 1 / NET.TICK_HZ;
 export const HIDE_RANGE = 6;

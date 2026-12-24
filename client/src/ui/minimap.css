@@ -30,9 +30,7 @@ button.minimap {
   user-select: none;
   filter: brightness(.85);
   transform-origin: top right;
-  transition: width .2s ease-out;
 }
-.minimap[aria-expanded=true] { width: min(76vw, 84vh, 760px) }
 .night .minimap, body > .minimap, body > .paper.floor-sign { filter: brightness(.78) }
 .minimap:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
 .minimap::after {
@@ -45,7 +43,19 @@ button.minimap {
   border-left-color: var(--paper-edge);
   box-shadow: -1px -1px 1px var(--ink-faint);
 }
-.minimap[aria-expanded=true]::after { transform: rotate(180deg); box-shadow: none }
+/* 누르면 펴진다(T5-110): 종이 아래로 나온 이름표 */
+.minimap[data-tab]::before {
+  content: attr(data-tab);
+  position: absolute;
+  left: 12px;
+  top: calc(100% - 1px);
+  padding: 1px 10px 4px;
+  border-radius: 0 0 5px 5px;
+  background: var(--paper);
+  box-shadow: 0 3px 4px -2px rgba(4, 8, 18, .6);
+  color: var(--ink);
+  font: 800 13px/1.25 var(--sans);
+}
 .map-plan { position: relative; display: block }
 .minimap canvas { position: static; display: block; width: 100%; height: auto; pointer-events: none }
 .minimap canvas:last-child { position: absolute; inset: 0; height: 100% }
@@ -68,7 +78,6 @@ button.minimap {
 .map-edge:empty, .lobby.dismissed .minimap { display: none }
 @media (max-height: 480px) {
   button.minimap { right: max(12px, env(safe-area-inset-right)) }
-  .minimap[aria-expanded=true] { width: min(42vw, 74vh) }
 }
 @media (max-height: 374px) {
   .night .minimap { top: max(12px, env(safe-area-inset-top)); right: calc(108px + env(safe-area-inset-right)) }
@@ -79,6 +88,23 @@ button.minimap {
 @media (orientation: portrait) and (pointer: coarse) {
   .minimap, .floor-sign { display: none }
 }
-@media (prefers-reduced-motion: reduce) {
-  button.minimap { transition: none }
+/* 학교 지도(T5-110): 방 이름이 다 적힌 큰 지도. 왼쪽에 층 단추, 위에 어디로 어떻게 가는지 한 줄 */
+.paper.map-sheet { width: min(90vw, 1180px); max-width: none; max-height: 92%; padding: 14px 18px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: center }
+/* 잡혀 앉아서 지도를 펴 보는 동안: 코코아 종이가 층 단추를 덮었다 */
+body:has(.map-sheet.open) .cv-cut.cw { visibility: hidden }
+/* 큰 지도를 펴 둔 동안: 폰에서는 조 명찰·단추·시계가 지도 위에 겹친다 */
+@media (max-height: 620px) { .lobby:has(.map-sheet.open) :is(.team, .night-clock, .minimap), body:has(.map-sheet.open) :is(.fs-btn, .snd-btn) { visibility: hidden } }
+.map-shut { position: absolute; right: 8px; top: 6px; min-width: 44px; min-height: 40px; border: 0; background: none; color: var(--ink); font: 700 20px/1 var(--sys); cursor: pointer }
+.map-head { grid-column: 1 / -1; margin: 0 44px 0 0; font: 600 18px/1.35 var(--sans); color: var(--ink); word-break: keep-all }
+.map-head b { margin-right: 4px; padding: 0 7px 2px; font: 800 22px/1.3 var(--serif); background: linear-gradient(transparent 45%, #ffcf6b 45% 92%, transparent 92%) }
+.map-floors { display: grid; gap: 5px; align-self: start }
+.map-floors button { position: relative; min-width: 58px; min-height: 44px; padding: 0 9px; border: 1.5px solid rgba(30, 42, 68, .3); border-radius: 6px; background: transparent; color: var(--ink); font: 700 16px/1 var(--sans); cursor: pointer; touch-action: manipulation }
+.map-floors .on { background: var(--ink); color: #f3eee2; border-color: var(--ink) }
+.map-floors .goal::after { content: ''; position: absolute; right: -5px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #ffbf47; box-shadow: 0 0 0 2px #f3eee2 }
+.map-sheet .map-plan { position: relative; display: grid; cursor: pointer; touch-action: manipulation }
+.map-sheet canvas { grid-area: 1 / 1; display: block; width: 100%; height: auto; pointer-events: none }
+@media (max-height: 460px) {
+  .paper.map-sheet { width: min(94vw, 900px); padding: 8px 12px 10px; gap: 4px 10px }
+  .map-head { font-size: 14px } .map-head b { font-size: 17px }
+  .map-floors { gap: 3px } .map-floors button { min-width: 46px; min-height: 38px; font-size: 14px }
 }

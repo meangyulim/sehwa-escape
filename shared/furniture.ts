@@ -1,11 +1,12 @@
-// 가구를 아는 교무부장님(T3-52). Layout.furniture(data/footprints.json — 월드 충돌 상자 중 몸 높이에 걸치는 것)로
+// 가구를 돌아가는 길과 가구에 가린 시선(T3-52). 교무부장님(서버)과 학생의 길 화살표(T5-110, client/src/ui/wayGoal.ts)가 같이 쓴다. T5-110 에 server/src 에서 옮겨 왔다.
+// Layout.furniture(data/footprints.json — 월드 충돌 상자 중 몸 높이에 걸치는 것)로
 //  ① 길: findPath(길찾기 그래프)가 준 경로에서 가구를 가로지르는 직선 구간만 격자 A*로 가구를 돌아가는 길로 바꾼다(detour).
 //     목표·중간 노드가 가구 안이면 가장 가까운 빈 자리로 옮긴다. 돌아갈 길이 없으면 그 구간은 옛 직선 그대로(갇히지 않게).
 //  ② 시야: 윗면이 FURN.SIGHT_H(1.2m) 이상인 가구만 시선을 가린다. 낮은 책상·의자 너머는 보인다. 눈이나 대상이 그 가구 안
 //     (사물함 속 은신 등)이면 그 가구는 가리지 않는다 — 숨기 규칙(CONTRACTS 4절)은 그대로.
 // furniture 가 없는 Layout(테스트·sim 의 옛 레이아웃)은 아무것도 바꾸지 않는다. Node API 없음(solo 가 브라우저에서 import).
-import { segmentsBlock, stairAt, type PathPoint } from '@sehwa/shared/layout';
-import type { FloorId, FloorLayout, Footprint, Layout, Segment, Vec2 } from '@sehwa/shared/types';
+import { segmentsBlock, stairAt, type PathPoint } from './layout';
+import type { FloorId, FloorLayout, Footprint, Layout, Segment, Vec2 } from './types';
 
 export const FURN = {
   PAD: 0.2,       // 교무부장님 몸 반지름(가구에서 떨어지는 거리). 플레이어(PLAYER.RADIUS 0.3)가 지나는 틈은 교무부장님도 지난다

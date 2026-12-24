@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { LAYOUT } from '../server/src/data';
-import { crossesFurniture } from '../server/src/furniture';
+import { crossesFurniture } from '../shared/furniture';
 
 const root = resolve(import.meta.dirname, '..');
 const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : d; };

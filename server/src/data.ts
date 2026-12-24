@@ -6,7 +6,7 @@ import linesJson from '../../data/lines.json' with { type: 'json' };
 import puzzlesJson from '../../data/puzzles.json' with { type: 'json' };
 import footprintsJson from '../../data/footprints.json' with { type: 'json' };
 import quizJson from '../../data/quiz.json' with { type: 'json' };
-import { loadFootprints } from './furniture';
+import { loadFootprints } from '@sehwa/shared/furniture';
 
 export const BUILDING = building as unknown as BuildingDef;
 /** 건물 + 가구 발자국(T3-52, data/footprints.json — 월드에서 뽑는다: npx tsx tools/footprints.ts) */

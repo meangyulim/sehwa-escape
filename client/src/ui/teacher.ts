@@ -2,7 +2,7 @@ import { DIFFICULTIES, RULES } from '@sehwa/shared/constants';
 import type { TeamStatus } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
 import { clock, colors, duration, esc, label, members, rooms, teamName, ui, type Message, type Phase, type RoundNet } from './session';
-import { landed, roomForm, type RoomForm } from './roomForm';
+import { landed, levelHelp, roomForm, type RoomForm } from './roomForm';
 import { forgetDevice, keepRoomCount, remembered } from './entry';
 import { renderBoard } from './teamBoard';
 import { engine } from '../audio/engine';
@@ -51,7 +51,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       <aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div><small>${ui.joinQr.hint}</small></aside>
       <div class="setup"><fieldset class="count"><legend>${ui.teamCount}</legend><button type="button" class="key step" data-step="-1" aria-label="${ui.room.fewer}">−</button><output class="room-count" aria-live="polite"></output><button type="button" class="key step" data-step="1" aria-label="${ui.room.more}">＋</button></fieldset>
       <fieldset class="mode"><legend>${ui.mode}</legend>${(['separate','shared'] as const).map(m => `<button type="button" class="key" data-mode="${m}">${ui[m]}</button>`).join('')}</fieldset>
-      <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}</fieldset>
+      <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}<button type="button" class="level-info">${ui.room.info.help}</button></fieldset>
       <button type="button" class="key open-all" data-sfx="paper">${ui.room.openAll}</button></div>
       <div class="lobby-board"></div>
       <p class="device"><button type="button" class="forget">${ui.who.forget}</button></p>
@@ -139,12 +139,13 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     box.dataset.key = key;
     if (!r || box.hidden) return box.replaceChildren();
     const name = document.createElement('button'); name.type = 'button'; name.className = 'rename'; name.textContent = ui.room.edit; name.onclick = () => edit(r.team);
+    const info = document.createElement('button'); info.type = 'button'; info.className = 'level-info'; info.textContent = ui.room.info.help; info.onclick = () => levelHelp(root, net.signal, true, r.level);
     box.replaceChildren(Object.assign(document.createElement('span'), { textContent: ui.difficulty }), ...DIFFICULTIES.map(d => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'lv'; b.textContent = ui[d]; b.setAttribute('aria-pressed', String(d === r.level));
       b.onclick = () => { if (d !== r.level) net.send({ t:'editTeam', team: r.team, level: d }); };
       return b;
-    }), name);
+    }), info, name);
   }
   function pick(team: number) { only = team; tabs(); map?.draw(); render(); }
   function tabs() {
@@ -254,6 +255,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   if (phase !== 'lobby') ensureMap();
   root.querySelectorAll<HTMLElement>('[data-step]').forEach(b => b.onclick = () => { const n = Math.min(RULES.MAX_TEAMS, Math.max(1, count + Number(b.dataset.step))); net.send({ t:'admin', cmd:'teams', arg:n }); });
   root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'mode', arg:b.dataset.mode! }));
+  get('.lobbyboard .level-info').onclick = () => levelHelp(root, net.signal, separate());
   root.querySelectorAll<HTMLElement>('[data-difficulty]').forEach(b => b.onclick = () => net.send({ t:'admin', cmd:'difficulty', arg:b.dataset.difficulty! }));
   net.on('setup', m => { if (m.teams !== count) keepRoomCount(m.teams); count = m.teams; mode = m.mode; difficulty = m.difficulty ?? difficulty; if (sent?.()) { sent = null; form?.done(); } root.querySelectorAll('.desk-sheets [role=alert]').forEach(e => { e.textContent = ''; }); render(); map?.draw(); });
   get<HTMLButtonElement>('.open-all').onclick = () => net.send({ t:'admin', cmd:'rooms' });

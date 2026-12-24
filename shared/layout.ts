@@ -1047,3 +1047,31 @@ export function findPath(layout: Layout, from: PathPoint, to: PathPoint): PathPo
   return pts;
 }
 
+/** 같은 곳으로 되풀이해 길을 찾을 때(학생의 길 화살표, T5-110): 목표에서 거꾸로 한 번 훑어 두면 그 뒤로는 어디에 서 있든 이웃 노드만 보면 된다.
+ *  규칙은 findPath 와 같다(길이가 같은 다른 길일 수는 있다). 길에서 벗어날 때마다 findPath 를 부르면 느린 태블릿에서 수십 ms 씩 멈칫했다 */
+export function pathsTo(layout: Layout, to: PathPoint): (from: PathPoint) => PathPoint[] | null {
+  const idx = indexOf(layout), nav = layout.nav, y = (n: NavNode) => idx.yByFloor.get(n.floor) ?? 0;
+  const far = new Float64Array(nav.length).fill(Infinity), next = new Int32Array(nav.length).fill(-1), done = new Uint8Array(nav.length), open = new MinHeap();
+  for (const b of onLinks(layout, nearestNodes(layout, to.floor, to.pos, to.dy), to.pos)) {
+    const d = Math.hypot(b.pos.x - to.pos.x, b.pos.z - to.pos.z);
+    if (d < far[b.id]!) { far[b.id] = d; open.push(b.id, d); }
+  }
+  while (open.size > 0) {
+    const id = open.pop(); if (done[id]) continue; done[id] = 1;
+    const n = nav[id]!;
+    for (const nb of n.links) {
+      const m = nav[nb]!, d = far[id]! + Math.hypot(m.pos.x - n.pos.x, m.pos.z - n.pos.z, y(m) - y(n));
+      if (!done[nb] && d < far[nb]!) { far[nb] = d; next[nb] = id; open.push(nb, d); }
+    }
+  }
+  return (from) => {
+    if (from.floor === to.floor && !segmentsBlock(idx.wallsByFloor.get(from.floor) ?? [], from.pos, to.pos) && levelsAgree(layout, from, to)) return [from, to];
+    let best = -1, len = Infinity;
+    for (const a of onLinks(layout, nearestNodes(layout, from.floor, from.pos, from.dy), from.pos)) { const d = far[a.id]! + Math.hypot(a.pos.x - from.pos.x, a.pos.z - from.pos.z); if (d < len) { len = d; best = a.id; } }
+    if (best < 0) return null;
+    const out: PathPoint[] = [from];
+    for (let id = best; id >= 0; id = next[id]!) { const n = nav[id]!; out.push({ floor: n.floor, pos: n.pos, dy: n.dy ?? 0 }); }
+    out.push(to);
+    return out;
+  };
+}

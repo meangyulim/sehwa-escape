@@ -1,7 +1,7 @@
 // The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). The heavy half (renderer, world, characters, shaders) is
 // built by prepare.ts while the class waits (T5-85); this puts the class on it. The waiting screen is 2D and draws nothing (GDD 3-1).
 // lobby.ts hands over here with what it already saw.
-import { DIFFICULTY, type Difficulty } from '@sehwa/shared/constants';
+import { DIFFICULTY, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo, RoomMode } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
@@ -168,8 +168,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   signal.addEventListener('abort', () => player.hideView.detach(), { once:true });
   // T3-28: stamina follows the room's difficulty (fixed once the class starts); a missing value = an old server = normal
   //  T5-105: with a school per team it is the team's own, and the teacher may ease it in the night; moving to another team changes it too
+  const teamLevel = () => (separate ? rooms.get(team())?.level : undefined) ?? start.difficulty ?? welcome.difficulty ?? 'normal';
   function tuneStamina() {
-    const tune = DIFFICULTY[(separate ? rooms.get(team())?.level : undefined) ?? start.difficulty ?? welcome.difficulty ?? 'normal'];
+    const tune = DIFFICULTY[teamLevel()];
     player.staminaS = tune.STAMINA_S; player.staminaRegenS = tune.STAMINA_REGEN_S;
   }
   tuneStamina();
@@ -177,7 +178,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
 
   let chaserFloor: FloorId | undefined;   // server chaserHint: the chaser's real floor (it may only be visible on the stairs)
   net.on('chaserHint', m => { chaserFloor = m.floor; });
-  const minimap = createMinimap(root, { net, welcome, remote, players: () => players });
+  const minimap = createMinimap(root, { net, welcome, remote, players: () => players, signal: net.signal, goal: () => night.goal, path: () => night.way.path, led: () => teamLevel() === WAY_LEVEL });
   let lastSnap: Snapshot | null = null;   // fake net: no interpolation, draw the raw snap
   net.on('snap', m => { lastSnap = m; });
   const flow = startFlow({
@@ -193,7 +194,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
     root, net, welcome, separate, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
-    hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!
+    hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!, map: minimap, level: teamLevel
   });
   // T4-3: the ending (B5 door, B6 checklist, B7 epilogue) is a 2D paper layer; the morning cut is the only 3D part after the end
   let seatPos: { x: number; z: number } | null = start.seat ? { x: start.seat.x, z: start.seat.z } : welcome.pos ? { x: welcome.pos.x, z: welcome.pos.z } : null;

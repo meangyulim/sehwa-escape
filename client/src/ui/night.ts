@@ -1,7 +1,7 @@
 // Night game over the real net (T2-3c). The server owns positions, objects, the chaser, catching and rescuing;
 // this module only shows what it is told and sends the player's own pose and button presses.
 // Day (낮 대기실) stays in lobby.ts. Single-player practice (?mode=player) does not use this at all.
-import { CHASER, NET, RULES } from '@sehwa/shared/constants';
+import { CHASER, NET, RULES, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, getFloor, hallTour, segmentsBlock } from '@sehwa/shared/layout';
 import { startRoomOf } from '@sehwa/shared/memo';
@@ -36,6 +36,8 @@ import { createOneMoreCard } from './oneMore';
 import { GUIDE_TRACE, oneMore, type OneMore } from '@sehwa/shared/story';
 import { createCoach } from './coach';
 import { createMoments } from './moment';
+import { createWay } from './way';
+import { roomOf } from './wayGoal';
 import { momentOf } from './storyScenes';
 import story from '../../../data/story.json';
 import { EXIT_ROOM } from './specialRooms';
@@ -68,6 +70,10 @@ export interface NightCtx {
   teamBoard(clue: string): void;
   players(): PlayerInfo[];
   stateOf(id: string): ObjState;
+  /** 학교 지도(T5-110): 펴 둔 동안에는 그 위에 다른 종이를 띄우지 않는다 */
+  map: { readonly isOpen: boolean; close(): void };
+  /** 우리 조의 난이도(밤에 교사가 바꾸면 바로 바뀐다) */
+  level(): Difficulty;
 }
 
 type Spawn = { f: FloorId; x: number; z: number; yaw: number | null };
@@ -96,7 +102,7 @@ const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 const ONE_MORE_LATE_S = 34;     // T5-103: 이만큼 계속 쫓기고 있으면(또는 그림이 밀려 있으면) 장면보다 할 일 메모를 먼저 적는다
 /** 셋째 열쇠를 얻어 교무부장님이 달려오는 동안(T5-106): 다른 층에서 오는 데 걸리는 이만큼은 경보만 보인다. 이 층에 와서 찾고 있으면 RUSH_MAX_S 까지 다른 종이를 띄우지 않는다 */
 const RUSH_QUIET_S = CHASER.RUSH_WAIT_S + 12, RUSH_MAX_S = CHASER.RUSH_WAIT_S + 32;
-const HINT_WINDOW_S = 60, HINT_RUN_S = 6, HINT_HIDE_S = 15, LATE_BLACK_MS = 700;
+const HINT_WINDOW_S = 60, HINT_RUN_S = 6, HINT_HIDE_S = 15, HINT_WAY_S = 7, LATE_BLACK_MS = 700;
 /** After the spot is opened on me, the light and the '찾았다~' line hold this long before the caught cut. */
 const HOLD_FOUND_S = 1.6;   // T3-71: 다 열린 뒤 교무부장님이 빈손을 내미는 한 박자(ART 3-5)가 읽히게
 const FIRST_SIGHT_COS = Math.cos(55 * Math.PI / 180);
@@ -117,6 +123,8 @@ export function createNight(c: NightCtx) {
   let rescueTarget = 0, holding = 0, holdSince = 0, pressedAt = 0, latched = false, holdSentAt = 0;
   // first-60-seconds hints (GDD 3-2, ui.nightHints): walk/look -> investigate -> (first time in the corridor) running makes noise
   let lockerDone = false, hintStep = 0, nightT = 0, openedAt = 0, corridorAt = -1, corridorDone = false, noting = false;
+  // T5-110: 길 찾는 법 한 줄. 아주 쉬움은 사물함을 푼 뒤 화살표가 그려지는 순간, 다른 난이도는 처음 복도로 나선 순간 '지도를 누르면 …'. 지도를 한 번 펴 보면 끝. 다른 안내는 그 뒤로 미룬다
+  let wayHint: 'idle' | 'on' | 'done' = 'idle', wayHintEnd = 0, mapSeen = false;
   // T5-44: 사물함을 푼 뒤 종이를 내리면 '숨어 보세요' 한 줄(hints[3-1]) — 처음 숨거나, 복도로 나서거나, 15초 뒤 사라진다. 권유지 관문이 아니다
   let hideHintAt = -1, everHid = false;
   // 손에 든 것(GDD 4-1): 분필 하나. 서버의 loot 가 정하고(재접속 때도 다시 온다), 던지면 비운다. 처음 주웠을 때만 한 줄
@@ -161,6 +169,7 @@ export function createNight(c: NightCtx) {
   /** The one hint line that should be on screen right now ('' = none). Each goes away when its action is done. */
   function hintWanted() {
     if (caught || nightT < openedAt) return '';
+    if (wayHint === 'on') return player.hiddenIn ? '' : led() ? hints[5] ?? '' : (hints[4] ?? '') + (matchMedia('(pointer: fine)').matches ? lines.ui.map.key : '');
     if (corridorAt >= 0 && !player.hiddenIn && nightT - corridorAt < HINT_RUN_S) return hints[3] ?? '';
     if (hideHintAt >= 0 && !everHid && !corridorDone && nightT - hideHintAt < HINT_HIDE_S) return hints[2] ?? '';
     if (hintStep === 0) return coach.both ? hints[0] ?? '' : '';
@@ -184,16 +193,19 @@ export function createNight(c: NightCtx) {
   }
   function hintsStep(dt: number) {
     nightT += dt;
-    coach.step(dt, c.touch.pushMag, player.yaw, nightT >= openedAt && !ended && !player.hiddenIn && !puzzle.open && !moments.open && !exitAsk.open && !(remote.chaserInfo?.mode === CHASER_STATE.CHASE && remote.chaserInfo.target === me));
+    coach.step(dt, c.touch.pushMag, player.yaw, nightT >= openedAt && !ended && !player.hiddenIn && !c.map.isOpen && !puzzle.open && !moments.open && !exitAsk.open && !(remote.chaserInfo?.mode === CHASER_STATE.CHASE && remote.chaserInfo.target === me));
     if (hintStep === 0 && coach.phase === 'done') { hintStep = 1; hintsAt = nightT; }
     if (coach.phase === 'done' && !coachKept) { coachKept = true; try { sessionStorage.setItem(COACH, played); } catch { /* private mode */ } }
     if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; if (hintStep < 2) hintStep = 2; }
     if (corridorAt >= 0 && player.hiddenIn) corridorAt = -1;
     if (player.hiddenIn) everHid = true;
     if (hideHintAt < 0 && lockerDone && !puzzle.open && !moments.busy) hideHintAt = nightT;
-    if (moments.busy && corridorAt >= 0) corridorAt += dt;      // 그림을 보는 동안은 안내가 기다린다(T5-106: 첫 문제를 푼 순간 넷이 한꺼번에 떴다)
+    if (c.map.isOpen) mapSeen = true;
+    if (moments.busy || c.map.isOpen) { if (corridorAt >= 0) corridorAt += dt; wayHintEnd += dt; }      // 그림이나 지도를 보는 동안은 안내가 기다린다(T5-106: 첫 문제를 푼 순간 넷이 한꺼번에 떴다)
+    if (wayHint === 'idle' && (led() ? hideHintAt >= 0 : corridorAt >= 0)) { wayHint = mapSeen && !led() ? 'done' : 'on'; wayHintEnd = nightT + HINT_WAY_S; }
+    if (wayHint === 'on' && (nightT >= wayHintEnd || mapSeen && !led())) { wayHint = 'done'; if (hideHintAt >= 0) hideHintAt = nightT; if (corridorAt >= 0) corridorAt = nightT; }
     if (noting) return;
-    if (moments.busy) { if (c.hint.textContent !== '') c.hint.textContent = ''; return; }
+    if (moments.busy || c.map.isOpen) { if (c.hint.textContent !== '') c.hint.textContent = ''; return; }
     let want = hintWanted();
     if (chalkHint === 'pending' && want === '') { chalkHint = 'shown'; chalkHintEnd = nightT + CHALK_HINT_S; }
     if (chalkHint === 'shown') {
@@ -253,6 +265,24 @@ export function createNight(c: NightCtx) {
   // T5-106: 푼 순간의 그림 한 장이 조원 모두에게 뜬다. 무엇이 새로 풀렸는지는 teamStatus 의 solved 로 안다(푼 사람에게만 가는 puzzleResult 를 기다리지 않는다)
   const mates = () => c.players().filter(p => p.team === team() && team() > 0).map(p => p.name);
   const moments = createMoments({ root: c.root, audio: c.audio, signal: net.signal, mates, speak: t => speak(t), open: scene => puzzle.showNotes(scene) });
+  // T5-110 길: 지금 할 일이 있는 방까지. 아주 쉬움(WAY_LEVEL)에서는 바닥에 분필 화살표로 그리고, 다른 난이도에서는 큰 지도를 펴 둔 동안만 찾는다(지도의 노란 방과 타야 할 계단).
+  // 그 방에 들어서면 방 안 이름표(guide)가 이어받는다
+  const way = createWay(world.root, (x, z, y) => world.groundAt(x, z, y), () => world.colliders());
+  net.signal.addEventListener('abort', () => way.dispose(), { once: true });
+  const led = () => c.level() === WAY_LEVEL;
+  let matesAt: Message<'team'>['mates'] = [], goals: string[] = [], goalsAt = -9, wasLed = led(), hereGoal: string | null = null;
+  net.on('team', m => { matesAt = m.mates; });
+  function wayStep(dt: number, show: boolean) {
+    if (led() !== wasLed) { wasLed = led(); if (wasLed && wayHint === 'done') notify(hints[5] ?? '', 2); }      // 밤에 교사가 아주 쉬움으로 내렸다
+    if (!wasLed && !c.map.isOpen) { goals = []; goalsAt = -9; hereGoal = null; }
+    else if (clock - goalsAt > .4) {
+      goalsAt = clock;
+      const g = puzzle.goals(new Set(matesAt.map(([, f, x, z]) => roomOf(layout, f, x, z)).filter(r => r !== null))), here = world.roomAt(player.pos.x, player.pos.z).id;
+      hereGoal = g.includes(here) ? here : null; goals = hereGoal ? [] : g;
+    }
+    const y = world.groundAt(player.pos.x, player.pos.z, player.camY() - 1.6);
+    way.step(dt, { floor: player.floorId, pos: player.pos, y, dy: y - world.floorY }, goals, show && wasLed);
+  }
   const givesKey = new Map((welcome.memo ?? []).map(s => [s.id, !!s.key]));
   let solvedSeen: Set<string> | null = null;
   function newlySolved(st: { solved: readonly string[]; keys: readonly string[] }) {
@@ -359,11 +389,11 @@ export function createNight(c: NightCtx) {
   function edgeStep() {
     const ci = remote.chaserInfo;
     let l = 0, r = 0;
-    if ((puzzle.open || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+    if ((puzzle.open || c.map.isOpen || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
       const eye = player.hiddenIn ? player.eyeAt : player.pos, dx = ci.x - eye.x, dz = ci.z - eye.z, d = Math.hypot(dx, dz);      // 막 틈의 눈은 은신처 점보다 2.5m 안쪽이다
       if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
     }
-    if (puzzle.open) { glowing = true; setEdgeGlow(c.root, l, r); } else if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
+    if (puzzle.open || c.map.isOpen) { glowing = true; setEdgeGlow(c.root, l, r); } else if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
     player.hideView.light(l, r);
   }
   /** ids just freed (clock s): the interpolated snapshot still says 'caught' for a moment, so the "office N" chip must not count them (T5-55) */
@@ -373,6 +403,7 @@ export function createNight(c: NightCtx) {
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
     if (caught) puzzle.closePuzzle();
     if (ended) puzzle.close();
+    if (c.map.isOpen && (ended || puzzle.open)) c.map.close();
     if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; solvedSeen = null; moments.clear(); dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
     if (!ended) puzzle.update();
     if (clock - caughtAt < .5) return;
@@ -452,7 +483,8 @@ export function createNight(c: NightCtx) {
   net.on('caught', m => {
     if (m.id === me) {
       caught = { releaseAt: m.releaseAt };
-      standPending = false; oneMoreCard.close(); moments.aside(); puzzle.close(); rushOff();
+      standPending = false; oneMoreCard.close(); moments.aside(); puzzle.close(); c.map.close(); rushOff();
+      if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
       heart.stop(); player.hideLocked = false;
       if (hideFx.opening || clock - foundAt < 1) { speak(m.line); foundAt = clock; } else hideFx.clear();
       stepAt = null;
@@ -527,9 +559,9 @@ export function createNight(c: NightCtx) {
   net.on('puzzleResult', m => { if (m.ok) c.audio.sample(m.reward?.key ? 'key' : 'solve', undefined, { delay: .45 }); });
   net.on('teamStatus', ({ status }) => {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
-    escapedHeard = true; rushOff(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); c.worldPrompt.hide(); escaped();
+    escapedHeard = true; rushOff(); way.hide(); c.map.close(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); c.worldPrompt.hide(); escaped();
   });
-  net.on('end', () => { if (ended) return; ended = true; rushOff(); cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { if (ended) return; ended = true; rushOff(); way.hide(); c.map.close(); cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (throwSentAt && performance.now() - throwSentAt < 1500) { throwSentAt = 0; held = true; player.hasChalk = true; }     // 던질 수 없었다: 서버는 아직 들고 있다
     if (!active) return;
@@ -667,6 +699,8 @@ export function createNight(c: NightCtx) {
     /** T4-2a memo handle (debug / captures: load(skeleton), setStatus(fake team status)) */
     memo,
     puzzle,
+    /** 지금 할 일이 있는 방까지의 길(지도가 쓴다). goal = 그 방, 안에 들어와 있어도 */
+    way, get goal() { return way.room ?? hereGoal; },
     /** 노트에 아직 안 본 장면 수(나간 뒤 기다리는 화면의 노트 단추) */
     get fresh() { return freshScenes; },
     /** Put the player at a server-style spot (also used by the net test to walk routes). */
@@ -711,7 +745,7 @@ export function createNight(c: NightCtx) {
       document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
       document.body.classList.toggle('caught', !!caught);                     // 잡힌 동안: 일반 조작(조이스틱·달리기·웅크리기·조사) 숨김, 잡힘 전용만
       if (caught) {
-        c.worldPrompt.hide(); coach.step(0, 0, player.yaw, false);
+        c.worldPrompt.hide(); coach.step(0, 0, player.yaw, false); wayStep(dt, false);
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         player.seated = cocoa.isShown;
         if (player.seated) player.lookAround(dt);
@@ -725,7 +759,7 @@ export function createNight(c: NightCtx) {
         if (cocoa.isShown && !cocoaSayAt) cocoaSayAt = clock + 5;                       // 코코아를 건네며 한마디(T5-102)
         if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; seatTipAt = clock + 5; speak(lines.place.cocoa); }
         if (seatTipAt && clock >= seatTipAt) { seatTipAt = 0; if (!puzzle.open) speak(story.cover.seat); }      // 앉아 있는 동안이 읽을 시간이다(T5-106)
-        moments.step(dt, cocoa.isShown && !puzzle.open, speech.textContent === '');
+        moments.step(dt, cocoa.isShown && !puzzle.open && !c.map.isOpen, speech.textContent === '');
         cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
@@ -746,7 +780,7 @@ export function createNight(c: NightCtx) {
       player.update(dt);
       hintsStep(dt);
       memoStep();
-      styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: !ended && !player.hiddenIn && !puzzle.open, caught: false });
+      styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: !ended && !player.hiddenIn && !puzzle.open && !c.map.isOpen, caught: false });
       edgeStep();
       doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
@@ -776,7 +810,8 @@ export function createNight(c: NightCtx) {
       edge.set(chasedMe && !player.hideLocked);
       edge.depth(depth);
       hallVisitStep(dt); hallPassed();
-      const calm = !chasedMe && !puzzle.open && !exitAsk.open && !rushing() && nightT >= openedAt, quiet = speech.textContent === '';
+      wayStep(dt, nightT >= openedAt && !player.hiddenIn && !chasedMe && !ended && !escapedHeard);
+      const calm = !chasedMe && !puzzle.open && !c.map.isOpen && !exitAsk.open && !rushing() && nightT >= openedAt, quiet = speech.textContent === '';
       moments.step(dt, calm && !oneMoreCard.open && !hallVisit, quiet);
       oneMoreStep(calm && !moments.busy && !hallVisit && quiet);
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);

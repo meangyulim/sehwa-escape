@@ -200,7 +200,7 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
       return typeof n === 'string' ? n : undefined;
     };
     const exactLen = (path: string, n: number): void => { const a = arrOf(path); if (a && a.length !== n) err(F, path, `${n}줄 고정인데 ${a.length}줄`); };
-    exactLen('chaser.dayHum', 3); exactLen('chaser.dayRun', 3); exactLen('ui.nightHints', 4); exactLen('lateJoin', 1); exactLen('startBoard.routes', 3);
+    exactLen('chaser.dayHum', 3); exactLen('chaser.dayRun', 3); exactLen('ui.nightHints', 6); exactLen('lateJoin', 1); exactLen('startBoard.routes', 3);
     const bc = arrOf('broadcast');
     if (bc) { if (bc.length > 3) err(F, 'broadcast', `3줄까지만인데 ${bc.length}줄`); bc.forEach((s, i) => { if (!s.includes('{floor}')) err(F, `broadcast[${i}]`, '{floor} 가 없다'); }); }
     const tc = arrOf('teamCaught');

@@ -1,5 +1,5 @@
 /* 방 만들기 종이(T5-105) */
-.room-form { width: min(560px, 94vw); max-height: 96dvh; margin: auto; padding: 22px 26px 24px; border: 0; border-radius: 4px; overflow: auto; color: var(--ink); touch-action: pan-y }
+.room-form { width: min(600px, 94vw); max-height: 96dvh; margin: auto; padding: 22px 26px 24px; border: 0; border-radius: 4px; overflow: auto; color: var(--ink); touch-action: pan-y }
 .room-form::backdrop { background: rgba(8, 13, 23, .66) }
 .room-form h2 { display: flex; align-items: center; margin: 0 0 10px; padding-left: 14px; border-left: 8px solid var(--c); font: var(--hand-bold) 32px/1.2 var(--hand) }
 .rf-x { width: 48px; height: 48px; margin: -8px -10px -8px auto; border: 0; background: none; color: var(--ink-soft); font: 400 30px/1 var(--sans); cursor: pointer }
@@ -11,12 +11,21 @@
 .room-form legend { padding: 0; font: 700 14px/1.3 var(--sans); color: var(--ink-soft) }
 .rf-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px }
 .rf-level input { position: absolute; opacity: 0; pointer-events: none }
-.rf-level span { display: block; min-height: 58px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--ink-faint); border-radius: 6px; background: rgba(255, 255, 255, .35); cursor: pointer }
+.rf-level span { display: block; height: 100%; box-sizing: border-box; padding: 8px 12px 9px; border: 2px solid var(--ink-faint); border-radius: 6px; background: rgba(255, 255, 255, .35); cursor: pointer }
 .rf-level b { display: block; font: 800 18px/1.25 var(--sans) }
 .rf-level b i { font-style: normal; color: #b8892a }
-.rf-level small { font: 500 13.5px/1.3 var(--sans); color: var(--ink-soft); word-break: keep-all }
-.rf-level :checked + span { border-color: var(--ink); background: linear-gradient(var(--marker), var(--marker)) }
-.rf-level :checked + span small { color: var(--ink) }
+.rf-level small { display: block; margin-top: 1px; font: 700 13.5px/1.3 var(--sans); color: #8a5a12; word-break: keep-all }
+.rf-level ul { margin: 5px 0 0; padding: 0; list-style: none; font: 500 14px/1.38 var(--sans); color: var(--ink); word-break: keep-all }
+.rf-level li { position: relative; padding-left: 11px }
+.rf-level li::before { content: ''; position: absolute; left: 1px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-soft) }
+/* 바닥 화살표가 나오는 난이도: 점 대신 화살표 */
+.rf-level .way { font-weight: 700 }
+.rf-level .way::before { left: 1px; top: .55em; width: 4px; height: 4px; border: solid var(--ink); border-width: 1.6px 0 0 1.6px; border-radius: 0; background: none; transform: rotate(45deg) }
+.rf-level :checked + span, .rf-level.on span { border-color: var(--ink); background: linear-gradient(var(--marker), var(--marker)) }
+.rf-level :checked + span small, .rf-level.on small { color: var(--ink) }
+/* 읽기만 하는 설명(교사 화면) */
+.level-help { width: min(760px, 96vw) }
+.level-help .rf-level span { cursor: default }
 .rf-level :focus-visible + span { outline: 3px solid var(--amber-deep); outline-offset: 2px }
 .rf-star { margin: 8px 0 0; font: 500 13.5px/1.35 var(--sans); color: var(--ink-soft) }
 .room-form [role=alert]:not(:empty) { margin: 12px 0 0; color: var(--stamp); font: 700 16px/1.4 var(--sans) }
@@ -27,9 +36,13 @@
   .rf-name input { height: 40px; font-size: 19px }
   .room-form fieldset { margin-top: 8px }
   .rf-levels { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 3px }
-  .rf-level span { min-height: 62px; padding: 6px 8px }
+  .rf-level span { padding: 5px 7px 6px }
   .rf-level b { font-size: 16px }
-  .rf-level small { font-size: 12.5px }
-  .rf-star { margin-top: 4px; font-size: 12.5px }
+  .rf-level small { margin-top: 0; font-size: 12px }
+  .rf-level ul { margin-top: 2px; font-size: 12.5px; line-height: 1.32 }
+  .rf-level li { padding-left: 10px }
+  .room-form legend { display: none }
+  .rf-star { margin-top: 6px; font-size: 12.5px }
+  .rf-star + .rf-star { margin-top: 1px }
   .room-form .key { height: 48px; margin-top: 8px }
 }

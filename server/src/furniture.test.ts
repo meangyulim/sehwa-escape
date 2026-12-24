@@ -9,7 +9,7 @@ import { buildLayout, findPath, getFloor, segmentsBlock, stairAt, type PathPoint
 import type { BuildingDef, FloorId, Footprint, Layout, Vec2 } from '@sehwa/shared/types';
 import { chaserSees, createChaser, stepChaser, type ChaserState } from './chaser';
 import { LAYOUT } from './data';
-import { FURN, crossesFurniture, detour, furnitureBlocksSight, furnitureReachable, insideFurniture, warmFurniture } from './furniture';
+import { FURN, crossesFurniture, detour, furnitureBlocksSight, furnitureReachable, insideFurniture, warmFurniture } from '@sehwa/shared/furniture';
 
 const NO_PATROL = new Set(['locked', 'elevator']);
 /** 걸은 길이 가구 발자국 안쪽(가장자리 0.15m 를 뺀)이나 벽을 지나는 첫 구간. 계단실·층이 바뀌는 구간은 본다 대상이 아니다 */

@@ -134,6 +134,7 @@ button.team-tag.open-place:active { background:rgba(255,200,120,.2) }
 .lobbyboard fieldset { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; padding:0; border:0 }
 .lobbyboard legend { float:left; margin-right:8px; padding:0; font:700 15px var(--sans); color:var(--ink-soft) }
 .lobbyboard .key { min-width:64px; height:48px }
+.lobbyboard .level-info { min-height:48px; padding:0 8px; border:0; background:none; color:var(--ink-soft); font:700 15px var(--sans); text-decoration:underline; text-underline-offset:4px; cursor:pointer }
 .lobbyboard .key[aria-pressed="true"] { --face:var(--ink); --edge:#0a1120; --text:var(--paper) }
 .lobby-board.board { grid-auto-rows:auto }
 .lobbyboard .team-tag { min-height:0 }

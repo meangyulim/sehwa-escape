@@ -93,6 +93,7 @@
 .team-tools button { min-height:44px; padding:0 12px; border:1.5px solid var(--ink-faint); border-radius:4px; background:rgba(255,255,255,.35); color:var(--ink); font:700 15px/1 var(--sans); cursor:pointer; touch-action:manipulation }
 .team-tools .lv[aria-pressed=true] { background:linear-gradient(var(--marker),var(--marker)); border-color:var(--ink) }
 .team-tools .rename { margin-left:auto; border-style:dashed }
+.team-tools .level-info { min-width:44px; padding:0 8px; border-color:transparent; background:none; color:var(--ink-soft); text-decoration:underline; text-underline-offset:4px }
 .team-tools button:focus-visible { outline:3px solid var(--amber-deep); outline-offset:2px }
 .desk.spectating .team-tools { display:none }
 .desk td .chip { display:inline-block; max-width:7.6em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; line-height:30px }

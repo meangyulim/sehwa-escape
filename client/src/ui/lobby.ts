@@ -35,7 +35,9 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const tips = matchMedia('(pointer: coarse)').matches ? ui.waitTips : [`${ui.coach.keys}. ${ui.coach.mouse}.`, ...ui.waitTips.slice(2)];
   let tip = 0;
   const tipping = () => !note && !starting && !entering && !failed && phase === 'lobby' && mine() > 0;
-  const paintNote = () => { const t = tipping(); noteEl.classList.toggle('tip', t); noteEl.textContent = t ? tips[tip % tips.length]! : note || (starting && !entering ? label(ui.ready.wait, starting) : ''); };
+  /** 둘째 줄은 내 방의 난이도 한 줄: 방을 만들지 않은 조원은 난이도 설명을 볼 자리가 없다(T5-110) */
+  const tipNow = () => { const lv = mode === 'separate' ? rooms.get(mine())?.level : difficulty, list = lv ? [tips[0]!, `${ui[lv]}: ${ui.room.info[lv].tip}`, ...tips.slice(1)] : tips; return list[tip % list.length]!; };
+  const paintNote = () => { const t = tipping(); noteEl.classList.toggle('tip', t); noteEl.textContent = t ? tipNow() : note || (starting && !entering ? label(ui.ready.wait, starting) : ''); };
   const tipTimer = setInterval(() => { tip++; if (tipping() && cover.isConnected) paintNote(); }, 6000);
   signal.addEventListener('abort', () => clearInterval(tipTimer), { once: true });
   const toggles = createStyleToggles(styleHost, bits => net.send({ t: 'style', style: bits }));

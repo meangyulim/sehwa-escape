@@ -1,7 +1,10 @@
 import { NET, WORLD } from '@sehwa/shared/constants';
-import { FLOOR_INDEX, floorExtent, getFloor } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, floorExtent, getFloor, getRoom, type PathPoint } from '@sehwa/shared/layout';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, Vec2 } from '@sehwa/shared/types';
+import { M, floorName, mapName, stairName, wayText, type WayText } from './mapText';
+import { createPaperSheet } from './paperSheet';
+import { onPress } from './press';
 import type { RemoteView } from './remote';
 import { colors, label, layout, teamOf, ui, type Message, type Net } from './session';
 import './minimap.css';
@@ -12,35 +15,33 @@ interface Group {
   net: Net;
   remote: RemoteView;
   players(): PlayerInfo[];
+  signal: AbortSignal;
+  /** 지금 할 일이 있는 방과 거기까지 남은 길(way.ts). 큰 지도를 펴 두었거나 화살표가 나오는 난이도에서만 안다 */
+  goal(): string | null;
+  path(): readonly PathPoint[];
+  /** 길을 알려 주는 난이도(아주 쉬움): 작은 지도에도 갈 방을 칠해 둔다 */
+  led(): boolean;
 }
 
 const ink = '#1e2a44';
 const paper = '#f3eee2';
+const GOAL = '#ffbf47';
 
-function floorName(f: FloorLayout, x: number, z: number, withRoom = false) {
-  if (f.id === 'B1') return ui.basement;
-  const mezz = f.rooms.find(({ dy, rect: r }) =>
-    dy && x >= r.x0 && x <= r.x1 && z >= r.z0 && z < r.z1);
-  const num = FLOOR_INDEX[f.id] + 1 + (mezz ? 0.5 : 0);
-  const name = label(ui.floorNumber, num);
-  if (!mezz || !withRoom) return name;
-  const room = mezz.type === 'cafeteria' || mezz.type === 'hall' ? ui.mezzanine[mezz.type] : mezz.name;
-  return name + ' ' + room;
-}
-
+interface Mark { goal: string | null; /** 타야 할 계단의 x */ stair: number | null }
 // Static ink layer. Use the actual walls, including the gaps at doors and stair entrances.
-function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number) {
+function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number, mark: Mark, big = false) {
   const width = floorExtent(f);
   const north = Math.min(...f.stairs.map(s => s.z0), ...f.rooms.map(r => r.rect.z0));
   const south = Math.max(...f.rooms.map(r => r.rect.z1));
   const height = south - north;
-  canvas.width = 1200;
-  canvas.height = f.rooms.some(r => r.dy) ? 384 : 240;
+  canvas.width = big ? 1800 : 1200;
+  canvas.height = big ? (f.rooms.some(r => r.dy) ? 660 : 350) : f.rooms.some(r => r.dy) ? 384 : 240;
+  const pad = big ? 38 : 48;
   // Leave space for the arrow at outer walls. Keep the partial sixth floor compact.
-  const sz = (canvas.height - 96) / height;
-  const sx = Math.min((canvas.width - 96) / width, sz * 1.5);
+  const sz = (canvas.height - pad * 2) / height;
+  const sx = Math.min((canvas.width - pad * 2) / width, sz * 1.5);
   const x = (v: number) => canvas.width / 2 + (v - width / 2) * sx;
-  const z = (v: number) => 48 + (v - north) * sz;
+  const z = (v: number) => pad + (v - north) * sz;
   const ctx = canvas.getContext('2d')!;
   function fill(r: Rect, color: string) {
     ctx.fillStyle = color;
@@ -55,8 +56,10 @@ function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number) {
       ctx.fillRect(x(r.x0) + 2, z(r.z1) - 8, (r.x1 - r.x0) * sx - 4, 6);
     }
   }
+  const goal = f.rooms.find(r => r.id === mark.goal);
+  if (goal) fill(goal.rect, GOAL);
   for (const r of f.stairs) {
-    fill(r, '#cbc1aa');
+    fill(r, mark.stair !== null && mark.stair >= r.x0 && mark.stair <= r.x1 ? GOAL : '#cbc1aa');
     ctx.fillStyle = '#817c71';
     for (let i = 1; i < 5; i++) {
       ctx.fillRect(x(r.x0), z(r.z0 + (r.z1 - r.z0) * i / 5), (r.x1 - r.x0) * sx, 3);
@@ -70,6 +73,21 @@ function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number) {
     ctx.lineTo(x(b.x), z(b.z));
   }
   ctx.stroke();
+  if (big) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink;
+    for (const { id, name, rect: r } of f.rooms) {
+      const text = mapName(name), w = (r.x1 - r.x0) * sx - 8;
+      if (!text) continue;
+      const cut = text.includes(' ') ? text.split(' ') : text.length > 3 && !/\d-/.test(text) && text.length * 27 > w ? [text.slice(0, Math.ceil(text.length / 2)), text.slice(Math.ceil(text.length / 2))] : [text];
+      const size = Math.min(id === mark.goal ? 40 : 34, w / Math.max(...cut.map(l => [...l].reduce((s, c) => s + (/[0-9-]/.test(c) ? .58 : 1), 0))));
+      if (size < 21) {      // 문만 한 방(중앙현관·교감실): 방 아래에 세로로 넘치지 않게 밖에 적는다
+        ctx.font = `${id === mark.goal ? 900 : 700} ${id === mark.goal ? 34 : 24}px 'Sehwa Sans', 'Malgun Gothic', sans-serif`;
+        ctx.fillText(text, x((r.x0 + r.x1) / 2), r.z0 > 0 ? z(r.z1) + (id === mark.goal ? 22 : 16) : z(r.z0) - 16); continue;
+      }
+      ctx.font = `${id === mark.goal ? 900 : 700} ${size}px 'Sehwa Sans', 'Malgun Gothic', sans-serif`;
+      cut.forEach((l, i) => ctx.fillText(l, x((r.x0 + r.x1) / 2), z((r.z0 + r.z1) / 2) + (i - (cut.length - 1) / 2) * size * 1.08));
+    }
+  }
   return { x, z };
 }
 
@@ -89,68 +107,76 @@ export function createMinimap(root: HTMLElement, group?: Group) {
   const edge = button.querySelector<HTMLElement>('.map-edge')!;
   root.append(button);
 
-  let floor: FloorLayout | undefined;
+  let floor: FloorLayout | undefined, drawn = '';
   let project: ReturnType<typeof drawPlan>;
   let mates: Message<'team'>['mates'] = [];
-  let expanded = false;
   let next = 0;
   group?.net.on('team', m => { mates = m.mates; });
+  /** 지금 밤에 같이 있는 우리 조원(나는 빼고) */
+  function friends(): PlayerInfo[] {
+    if (!group) return [];
+    const all = group.players(), team = all.find(p => p.id === group.welcome.you)?.team;
+    return team ? all.filter(p => p.id !== group.welcome.you && p.team === team && p.state !== 'asleep' && p.state !== 'escaped') : [];
+  }
+  /** 그 층에 있으면 선 자리. 내 층은 10 Hz 로 보간한 자리가 먼저다(team 소식은 다른 층까지 온다) */
+  function spotOn(p: PlayerInfo, f: FloorId): Vec2 | null {
+    const snap = group?.remote.snapshot, pose = snap?.f === f ? snap.p.find(t => t[0] === p.id) : undefined, mate = mates.find(t => t[0] === p.id);
+    return pose ? { x: pose[1], z: pose[2] } : mate?.[1] === f ? { x: mate[2], z: mate[3] } : null;
+  }
+  const big = createSchoolMap(root, { signal: group?.signal, teams: group?.welcome.teams ?? 0, friends, spotOn }, button);
 
   function resize() {
-    const divisor = expanded ? 1 : 3;
-    dots.width = plan.width / divisor;
-    dots.height = plan.height / divisor;
-    ctx.scale(1 / divisor, 1 / divisor);
-    button.setAttribute('aria-expanded', String(expanded));
-    button.setAttribute('aria-label', expanded ? ui.foldMap : ui.expandMap);
+    dots.width = plan.width / 3;
+    dots.height = plan.height / 3;
+    ctx.scale(1 / 3, 1 / 3);
     next = 0;
   }
-  button.onclick = () => { expanded = !expanded; resize(); };
+  button.setAttribute('aria-label', ui.expandMap);
+  button.dataset.tab = M.tab;
+  const toggle = () => { big.toggle(); next = 0; };
+  onPress(button, toggle);
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && button.offsetWidth && !(e.target instanceof HTMLInputElement)) toggle(); }, { signal: group?.signal });
 
   function drawGroup(f: FloorLayout, radius: number) {
     if (!group) return;
-    const { welcome, remote } = group;
-    const players = group.players();
-    const team = players.find(p => p.id === welcome.you)?.team;
+    const list = friends(), color = colors[list[0]?.team ?? 0]!;
     const elsewhere = new Map<string, number>();
-    const snap = remote.snapshot;
-    if (team) for (const p of players) {
-      if (p.id === welcome.you || p.team !== team || p.state === 'asleep' || p.state === 'escaped') continue;
-      // Prefer the 10 Hz interpolated pose. Team packets also cover floors outside snap.
-      const pose = snap?.f === f.id && snap.p.find(t => t[0] === p.id);
-      const mate = mates.find(t => t[0] === p.id);
-      if (pose || mate?.[1] === f.id) {
-        const x = pose ? pose[1] : mate![2];
-        const z = pose ? pose[2] : mate![3];
+    for (const p of list) {
+      const at = spotOn(p, f.id);
+      if (at) {
         ctx.beginPath();
-        ctx.arc(project.x(x), project.z(z), radius, 0, 2 * Math.PI);
-        ctx.fillStyle = colors[team]!;
+        ctx.arc(project.x(at.x), project.z(at.z), radius, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
         ctx.fill();
         ctx.strokeStyle = paper;
         ctx.lineWidth = radius * .32;
         ctx.stroke();
-      } else if (mate) {
-        const [, id, x, z] = mate;
-        const direction = FLOOR_INDEX[id] > FLOOR_INDEX[f.id] ? ui.floorAbove : ui.floorBelow;
-        const text = direction.replace('{floor}', floorName(getFloor(layout, id), x, z));
-        elsewhere.set(text, (elsewhere.get(text) ?? 0) + 1);
+        continue;
       }
+      const mate = mates.find(t => t[0] === p.id);
+      if (!mate) continue;
+      const [, id, x, z] = mate;
+      const direction = FLOOR_INDEX[id] > FLOOR_INDEX[f.id] ? ui.floorAbove : ui.floorBelow;
+      const text = direction.replace('{floor}', floorName(getFloor(layout, id), x, z));
+      elsewhere.set(text, (elsewhere.get(text) ?? 0) + 1);
     }
     const text = Array.from(elsewhere, ([s, n]) => n > 1 ? s + ' ×' + n : s).join('  ');
     if (edge.textContent !== text) {
       edge.textContent = text;
-      edge.style.setProperty('--color', colors[team ?? 0]!);
+      edge.style.setProperty('--color', color);
     }
   }
 
   function update(now: number, player: MapPlayer, pos = player.pos) {
-    if (floor?.id !== player.floorId) {
-      floor = getFloor(layout, player.floorId);
-      project = drawPlan(plan, floor, group?.welcome.teams ?? 0);
-      resize();
-    }
-    if (now < next) return;
+    if (now < next && floor?.id === player.floorId) return;
     next = now + 1000 / NET.POSE_HZ;
+    const f = getFloor(layout, player.floorId), mark: Mark = { goal: group?.goal() ?? null, stair: null }, room = mark.goal ? getRoom(layout, mark.goal) : undefined;
+    const say = room ? wayText(getFloor(layout, room.floor), room, f, pos, group!.path()) : null;
+    mark.stair = say?.stair ?? null;
+    const shown: Mark = group?.led() ? mark : { goal: null, stair: null }, sig = `${f.id}|${shown.goal}|${shown.stair === null ? '' : stairName(shown.stair)}`;
+    if (sig !== drawn) { drawn = sig; floor = f; project = drawPlan(plan, f, group?.welcome.teams ?? 0, shown); resize(); next = now + 1000 / NET.POSE_HZ; }
+    if (!floor) return;
+    big.update(player, pos, mark, say);
     const name = floorName(floor, pos.x, pos.z, true);
     if (sign.textContent !== name) {
       if (sign.textContent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -160,25 +186,73 @@ export function createMinimap(root: HTMLElement, group?: Group) {
     }
     ctx.clearRect(0, 0, plan.width, plan.height);
     // Keep the arrow legible on the smaller landscape phone plan.
-    const radius = expanded ? Math.min(22, Math.max(10, 8000 / innerHeight)) : 24;
+    const radius = 24;
     drawGroup(floor, radius);
-    ctx.save();
-    ctx.translate(project.x(pos.x), project.z(pos.z));
-    ctx.rotate(-player.yaw);
-    ctx.scale(radius, radius);
-    ctx.beginPath();
-    ctx.moveTo(0, -1.9);
-    ctx.lineTo(1.25, 1.2);
-    ctx.lineTo(0, .7);
-    ctx.lineTo(-1.25, 1.2);
-    ctx.closePath();
-    ctx.fillStyle = '#ffc878';
-    ctx.fill();
-    ctx.lineWidth = .4;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = ink;
-    ctx.stroke();
-    ctx.restore();
+    arrow(ctx, project.x(pos.x), project.z(pos.z), player.yaw, radius);
   }
-  return { update };
+  return { update, /** 큰 지도를 펴 두었나 */ get isOpen() { return big.isOpen; }, close: () => big.close() };
+}
+
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number, size: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-yaw);
+  ctx.scale(size, size);
+  ctx.beginPath();
+  ctx.moveTo(0, -1.9);
+  ctx.lineTo(1.25, 1.2);
+  ctx.lineTo(0, .7);
+  ctx.lineTo(-1.25, 1.2);
+  ctx.closePath();
+  ctx.fillStyle = '#ff8a3d';
+  ctx.fill();
+  ctx.lineWidth = .4;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- 학교 지도(T5-110) ----------
+const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
+/** 작은 지도를 누르면 펴지는 큰 지도: 방 이름이 모두 적혀 있고, 층 단추로 다른 층도 본다. 갈 방은 노란색, 다른 층이면 타야 할 계단이 노란색 */
+function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined; teams: number; friends(): PlayerInfo[]; spotOn(p: PlayerInfo, f: FloorId): Vec2 | null }, button: HTMLElement) {
+  const sheet = createPaperSheet(root, { className: 'map-sheet', label: M.title, ...(o.signal ? { signal: o.signal } : {}), keep: () => [button], onChange: open => { button.setAttribute('aria-expanded', String(open)); if (open) { floor = null; drawn = ''; next = 0; } } });
+  const head = document.createElement('p'), tabs = document.createElement('nav'), box = document.createElement('div'), plan = document.createElement('canvas'), dots = document.createElement('canvas');
+  const shut = document.createElement('button'); shut.type = 'button'; shut.className = 'map-shut'; shut.textContent = '✕'; shut.dataset.sfx = 'paper'; shut.setAttribute('aria-label', ui.foldMap);
+  head.className = 'map-head'; tabs.className = 'map-floors'; box.className = 'map-plan'; box.append(plan, dots); sheet.el.append(head, shut, tabs, box);
+  onPress(shut, () => sheet.close()); onPress(box, () => sheet.close());      // 폰에서는 지도가 화면을 거의 채운다: 지도를 누르면 덮인다
+  /** 고른 층. null = 내가 있는 층을 따라간다 */
+  let floor: FloorId | null = null, drawn = '', project: ReturnType<typeof drawPlan> | null = null, here: FloorId = '5F', next = 0;
+  const keys = FLOORS.map(id => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.sfx = 'paper'; b.textContent = id === 'B1' ? ui.basement : label(ui.floorNumber, FLOOR_INDEX[id] + 1);
+    onPress(b, () => { floor = id === here ? null : id; next = 0; }); tabs.append(b); return { id, b };
+  });
+  const ctx = dots.getContext('2d')!;
+  return {
+    get isOpen() { return sheet.isOpen; },
+    toggle() { sheet.toggle(); },
+    close() { sheet.close(); },
+    update(player: MapPlayer, pos: Vec2, mark: Mark, say: WayText | null) {
+      here = player.floorId;
+      const now = performance.now();
+      if (!sheet.isOpen || now < next) return;
+      next = now + 200;
+      const id = floor ?? here, f = getFloor(layout, id), goal = mark.goal ? getRoom(layout, mark.goal) : undefined;
+      const sig = `${id}|${here}|${mark.goal}|${mark.stair}|${say?.title}|${say?.how}`;
+      if (sig !== drawn || !project) {
+        drawn = sig; project = drawPlan(plan, f, o.teams, { goal: mark.goal, stair: id === here ? mark.stair : null }, true); dots.width = plan.width; dots.height = plan.height;
+        const b = document.createElement('b'); b.textContent = say?.title ?? M.title; head.replaceChildren(b, ` ${say?.how ?? ''}`);
+        for (const k of keys) { k.b.classList.toggle('on', k.id === id); k.b.classList.toggle('goal', k.id === goal?.floor); k.b.classList.toggle('here', k.id === here); }
+      }
+      ctx.clearRect(0, 0, dots.width, dots.height);
+      for (const p of o.friends()) {
+        const at = o.spotOn(p, id); if (!at) continue;
+        const x = project.x(at.x), z = project.z(at.z);
+        ctx.beginPath(); ctx.arc(x, z, 15, 0, 2 * Math.PI); ctx.fillStyle = colors[p.team ?? 0]!; ctx.fill(); ctx.strokeStyle = paper; ctx.lineWidth = 5; ctx.stroke();
+        ctx.font = "800 28px 'Sehwa Sans', 'Malgun Gothic', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.strokeStyle = paper; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeText(p.name, x, z - 18); ctx.fillStyle = ink; ctx.fillText(p.name, x, z - 18);
+      }
+      if (id === here) arrow(ctx, project.x(pos.x), project.z(pos.z), player.yaw, 19);
+    },
+  };
 }

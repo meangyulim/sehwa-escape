@@ -135,6 +135,8 @@ export const DIFFICULTY = {
 } as const satisfies Record<string, DifficultyTune>;
 export type Difficulty = keyof typeof DIFFICULTY;
 export const DIFFICULTIES: readonly Difficulty[] = ['gentle', 'easy', 'normal', 'hard'];
+/** 바닥에 길 화살표가 나오는 난이도(T5-110, 12/24 선생님: "아주쉬움에 넣어주고"). 방 이름이 적힌 지도는 모든 난이도에서 본다("지도는 전부 볼 수 있게") */
+export const WAY_LEVEL: Difficulty = 'gentle';
 /** 이 난이도로 끝까지 간 조가 나가면 결과 종이에 붙는 별(T5-105): 보통 하나, 어려움 둘. 밤에 낮췄으면 가장 낮았던 난이도로 친다 */
 export const STARS: Partial<Record<Difficulty, 1 | 2>> = { normal: 1, hard: 2 };
 /** 조 이름 길이(글자). 비우면 'N조' */

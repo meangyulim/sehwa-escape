@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import building from '../data/building.json';
 import { LAYOUT, WORLD } from './constants';
-import { FLOOR_INDEX, HIDE_CAPACITY_DEFAULT, buildLayout, findPath, floorExtent, getRoom, hideCapacity, holdSeats, pointLevel, roomCenter, segmentsBlock, stairGeom, stairZone } from './layout';
+import { FLOOR_INDEX, HIDE_CAPACITY_DEFAULT, buildLayout, findPath, floorExtent, getRoom, hideCapacity, holdSeats, pathsTo, pointLevel, roomCenter, segmentsBlock, stairGeom, stairZone } from './layout';
 import type { BuildingDef, Rect } from './types';
 
 const layout = buildLayout(building as unknown as BuildingDef);
@@ -500,5 +500,21 @@ describe('12/21 west stair mirrored (upEast)', () => {
   it('6F → 5F path through the mirrored west stair exists', () => {
     const s6 = layout.floors.find((f) => f.id === '6F')!.stairs[0]!, g = stairGeom(s6);
     expect(findPath(layout, { floor: '6F', pos: { x: 12, z: 0 } }, { floor: '5F', pos: { x: g.cx, z: 0 } })).not.toBeNull();
+  });
+});
+
+describe('pathsTo (T5-110)', () => {
+  it('어디서 출발하든 findPath 와 같은 길이로 같은 곳에 닿는다', () => {
+    const y = (p: { floor: string; dy?: number }) => layout.floors.find((f) => f.id === p.floor)!.y;
+    const len = (p: { floor: string; pos: { x: number; z: number } }[]) => p.reduce((n, q, i) => n + (i ? Math.hypot(q.pos.x - p[i - 1]!.pos.x, q.pos.z - p[i - 1]!.pos.z, y(q) - y(p[i - 1]!)) : 0), 0);
+    for (const id of ['4f-council', 'm45-hall', '2-3', '2f-main-office', 'm25-cafeteria', '1f-chem', '1f-door-main', 'b1-physics']) {
+      const r = getRoom(layout, id)!, goal = { floor: r.floor, pos: roomCenter(r), dy: r.dy ?? 0 }, find = pathsTo(layout, goal);
+      for (const f of layout.floors) for (const q of f.rooms) {
+        if (q.type === 'elevator' || q.type === 'locked') continue;
+        const from = { floor: f.id, pos: roomCenter(q), dy: q.dy ?? 0 }, a = findPath(layout, from, goal), b = find(from);
+        expect(!!b, `${q.id} → ${id}`).toBe(!!a);
+        if (a && b) { expect(b[0]).toEqual(from); expect(b.at(-1)).toEqual(goal); expect(len(b), `${q.id} → ${id}`).toBeLessThanOrEqual(len(a) + .6); }
+      }
+    }
   });
 });

@@ -40,7 +40,7 @@ import { NOISE_RADIUS, OBJ, isTrace, panelSegment, type NoiseKind } from '@sehwa
 import { FLOOR_INDEX, annexEdge, findPath, floorExtent, getFloor, hasCorridorWindow, pointLevel, roomCenter, segmentsBlock, stairGeom, type HallTour, type PathPoint } from '@sehwa/shared/layout';
 import { CHASER_STATE, NO_TARGET, type ChaserSayKey, type HideOpenWhy, type PState } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, InteractableDef, Layout, NavNode, ObjState, Rect, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
-import { detour, furnitureBlocksSight } from './furniture';
+import { detour, furnitureBlocksSight } from '@sehwa/shared/furniture';
 import { CATCH_DY, SEE_DY, inStairs, sameSpace, stairRelabel, type Body } from './stairs';
 import { styleSight } from './style';
 

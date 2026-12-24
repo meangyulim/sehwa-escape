@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { NET, RULES } from '@sehwa/shared/constants';
 import { LAYOUT } from './data';
-import { warmFurniture } from './furniture';
+import { warmFurniture } from '@sehwa/shared/furniture';
 import { Hub } from './hub';
 import type { IoInit, IoOp, IoOut } from './io';
 import { Outbox } from './outbox';

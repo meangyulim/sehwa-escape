@@ -15,6 +15,7 @@ import lines from '../../../data/lines.json';
 import story from '../../../data/story.json';
 import { clueCanvas, keyArt, lostbox, renderBook, type Book, type BookCtx, type HeldClue, type Tab } from './notebook';
 import { known, sceneOf, scenes } from './storyScenes';
+import { goalRooms } from './wayGoal';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
 import { createPaperSheet, type PaperSheet } from './paperSheet';
@@ -542,6 +543,8 @@ export function createPuzzle(o: PuzzleOpts) {
       }
       return out;
     },
+    /** 지금 할 일을 하러 갈 방들(길잡이 T5-110). mates = 다른 조원이 서 있는 방 */
+    goals(mates: ReadonlySet<string>): string[] { return status ? goalRooms(memoView(status, skel).now, skel, o.team(), id => read.has(id) || shared.has(id), mates, EXIT_ROOM) : []; },
     /** 조사를 눌렀다(controller.beforeInteract): 퍼즐을 열면 true */
     interact(p: Prompt | null, hidden: boolean): boolean {
       const s = stepHere();
