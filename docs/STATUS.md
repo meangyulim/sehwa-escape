@@ -7,7 +7,7 @@
 - 길 안내: 화살표가 나오는 난이도는 `WAY_LEVEL`, 어디로 갈지는 `ui/wayGoal.ts goalRooms`. 방이나 문을 바꾸면 `way-check`(화살표만 따라 걷기)를 돌린다. 난이도 숫자를 바꾸면 `lines.json ui.room.info` 글도 바꾼다(`tests/level-info.test.ts` 가 잡는다).
 - 화면을 바꾼 뒤 볼 것: `device-check`(장치) · `coach-check`(조작 연습) · `ios-guide-check` · `t516-audio-check`.
 
-## 지금 (12/24 밤 3) — 두 손 조작 먹통과 폰의 노트(T5-111). Pages 만 바뀜(집 서버는 6cb4c6e 그대로). 다음: 선생님 실기
+## 지금 (12/24 밤 3) — 두 손 조작 먹통과 폰의 노트(T5-111). Pages 64b8909(집 서버는 6cb4c6e 그대로: 바뀐 것은 화면뿐). 다음: 선생님 실기(아이폰에서 두 손 조작, 노트 글자 굵기)
 - 조작을 고친 뒤에는 `tools/touch-check.ts`(두 손·손바닥·단추 위에서 시작·놓친 손가락·지도 뒤)를 돌린다. 손가락을 다루는 곳은 `ui/fingers.ts` 하나뿐이다. 구역에 포인터를 붙잡는 코드(setPointerCapture)를 다시 넣지 않는다. 창 전체에서 `blur` 를 capture 로 듣지 않는다(종이의 단추가 포커스를 잃을 때마다 걸린다). 화면 왼쪽에 새 종이를 띄우면 `onPushAway`(펴 둔 종이)나 `onTapThrough`(떠 있는 종이)를 붙인다.
 - 아이폰에서만 나는 일은 크롬으로 안 보인다: Playwright 의 WebKit 으로 톡 누르기까지만 된다(끌기·글자 굵기는 실제 기기에서만).
 
