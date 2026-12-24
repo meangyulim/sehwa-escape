@@ -383,7 +383,7 @@ export class Room {
       case 'standUp': return this.onStandUp(p, now);
       case 'wipe': return;   // T5-34: 지우기는 저절로(옛 클라 호환으로 받기만)
       case 'broadcast': return this.onBroadcast(p, m.floor, now);
-      case 'puzzleOpen': return this.onPuzzleOpen(p, m.id, now);
+      case 'puzzleOpen': return this.onPuzzleOpen(p, m.id, now, m.clue === true);
       case 'puzzleTry': return this.onPuzzleTry(p, m.id, m.answer, now);
       case 'syncPress': return this.onSyncPress(p, m.id, m.roomId, m.down, now);
       case 'useExit': return this.onUseExit(p, now, m.answer);
@@ -670,7 +670,7 @@ export class Room {
   // ---------------- 퍼즐·탈출 (T4-1a, T4-1) ----------------
   /** 퍼즐 열기(CONTRACTS 3절 5번·4절): S puzzle. 퍼즐 방(sync 는 두 방 중 하나) 또는 단서 방 안에서.
    *  clue 는 단서 방(clueRoomId, 없으면 퍼즐 방) 안일 때만, options·quiz(문제·보기, 정답 없음)는 퍼즐 방 안일 때만 */
-  private onPuzzleOpen(p: Player, id: string, now: number): void {
+  private onPuzzleOpen(p: Player, id: string, now: number, clue = false): void {
     if (!p.sess) return;
     const q = this.puzzleAt(p, id, now, 'open');
     if (!q) return;
@@ -685,6 +685,15 @@ export class Room {
       ...(atPuzzle && q.options ? { options: q.options } : {}),
       ...(quiz ? { quiz } : {}),
     });
+    if (clue && v?.card && this.seesClue(p, q)) this.shareClue(p.team, id);
+  }
+
+  /** 한 명이 본 단서는 조원 모두의 손에(T5-106, 12/24 선생님: "문제풀면 다같이 쪽지와 정보들이 뜨게"): 그 뒤로 조원은 어디서나 그 그림을 묻는다(peek). 푼 뒤에는 치운다 */
+  private shareClue(team: number, id: string): void {
+    const g = this.prog(team);
+    if (g.clues.includes(id) || g.solved.includes(id)) return;
+    g.clues.push(id);
+    this.toTeam(team, { t: 'teamStatus', status: this.statusOf(team) });
   }
 
   /** 조용한 물음(T5-74): 단서 방 안이면 그 조의 단서 그림만(그림 없는 시작 교실 주번은 글 — 밤에 조를 옮긴·다른 층에서 새로고침한 학생의 칠판).
@@ -695,8 +704,9 @@ export class Room {
     if (p.sess && q && v && this.seesClue(p, q)) this.send(p.sess, { t: 'puzzle', id, prompt: '', ...(v.card ? { card: v.card } : q.roomId === '@start' ? { clue: v.clue } : {}), peek: true });
   }
 
-  /** 단서를 볼 수 있는 자리: 단서 방 안. 종이로 손에 든 단서(clueHeld, T5-102)는 그 종이를 얻은 뒤 어디서나 */
+  /** 단서를 볼 수 있는 자리: 단서 방 안. 종이로 손에 든 단서(clueHeld, T5-102)는 그 종이를 얻은 뒤, 조원이 이미 본 단서(T5-106)도 어디서나 */
   private seesClue(p: Player, q: PuzzleDef): boolean {
+    if (this.prog(p.team).clues.includes(q.id)) return true;
     if (q.clueHeld) return holdsClue(q, this.prog(p.team));
     const cr = getRoom(LAYOUT, clueRoomId(q, p.team, START_ROOMS) ?? '');
     return !!cr && inRoom(p, cr);
@@ -1612,7 +1622,7 @@ export class Room {
     return {
       team, keys: [...g.keys], solved: [...g.solved], score: this.scores[team - 1] ?? 0, escapedRank: g.escapedRank,
       broadcastsLeft: Math.max(0, RULES.BROADCASTS_PER_TEAM - (this.broadcastUsed.get(team) ?? 0)),
-      items: [...g.items], notes: [...g.notes], ...(g.answered ? { answered: true as const } : {}), ...(g.stars ? { stars: g.stars } : {}),
+      items: [...g.items], notes: [...g.notes], ...(g.clues.length ? { clues: [...g.clues] } : {}), ...(g.answered ? { answered: true as const } : {}), ...(g.stars ? { stars: g.stars } : {}),
     };
   }
   /** 조 진행(없으면 빈 진행을 만들어 둔다) */

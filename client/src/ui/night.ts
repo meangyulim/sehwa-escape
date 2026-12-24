@@ -34,7 +34,9 @@ import { createPuzzle } from './puzzle';
 import { createExitAsk } from './exitAsk';
 import { createOneMoreCard } from './oneMore';
 import { GUIDE_TRACE, oneMore, type OneMore } from '@sehwa/shared/story';
-import { paperCount } from './notebook';
+import { createMoments } from './moment';
+import { momentOf } from './storyScenes';
+import story from '../../../data/story.json';
 import { EXIT_ROOM } from './specialRooms';
 import { edgeGlowOf, setEdgeGlow } from './paperSheet';
 import type { InputState } from '../player';
@@ -220,7 +222,8 @@ export function createNight(c: NightCtx) {
   net.on('board', m => setKeys(m.teams.find(t => t.team === team())?.keys.length ?? 0));
 
   // T4-2a: 할 일 메모 = 띠 + 줄 노트. welcome.memo(뼈대) + 내 조 TeamStatus 로만 그린다(서버 판정 없음)
-  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onNotes: fresh => puzzle.showNotes(fresh), found: paperCount });
+  let refreshBook = () => { /* 노트는 아래에서 */ };
+  const memo = createMemo({ root: c.root, audio: c.audio, team, signal: net.signal, onOpen: book => puzzle.toggleBook(book), onChange: () => refreshBook() });
   memo.load(welcome.memo);
   // T4-7: mirror (re-apply tint / earring in a restroom), wipe (the tissue after being caught), and the memo's star line
   const mineStyle = () => c.players().find(p => p.id === me)?.style ?? 0;
@@ -231,12 +234,28 @@ export function createNight(c: NightCtx) {
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
-    mates: () => c.players().filter(p => p.team === team() && team() > 0).map(p => p.name), stage: lights => c.world.setStage(lights),
+    mates: () => mates(), stage: lights => c.world.setStage(lights),
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
     pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
     onOpen: () => { if (hintStep < 2) hintStep = 2; }, wanted: () => (more === 'find' ? GUIDE_TRACE : null),
+    todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book')], onFresh: n => memo.setFresh(n), onClue: (id, name, card) => moments.clue(id, name, card),
   });
-  puzzle.load(welcome.memo);
+  puzzle.load(welcome.memo); refreshBook = () => puzzle.refresh();
+  // T5-106: 푼 순간의 그림 한 장이 조원 모두에게 뜬다. 무엇이 새로 풀렸는지는 teamStatus 의 solved 로 안다(푼 사람에게만 가는 puzzleResult 를 기다리지 않는다)
+  const mates = () => c.players().filter(p => p.team === team() && team() > 0).map(p => p.name);
+  const moments = createMoments({ root: c.root, audio: c.audio, signal: net.signal, mates, speak: t => speak(t), open: scene => puzzle.showNotes(scene) });
+  const givesKey = new Map((welcome.memo ?? []).map(s => [s.id, !!s.key]));
+  let solvedSeen: Set<string> | null = null;
+  function newlySolved(st: { solved: readonly string[]; keys: readonly string[] }) {
+    const fresh = solvedSeen ? st.solved.filter(id => !solvedSeen!.has(id)) : [];
+    solvedSeen = new Set(st.solved);
+    if (!active || ended) return;
+    for (const id of fresh) {
+      const now = momentOf(id)?.now;
+      if (now && id === HALL && inHall()) speak(now);      // 강당: 먼저 숨고, 그림은 교무부장님이 나간 뒤에
+      moments.solved(id, givesKey.get(id) ? st.keys : null);
+    }
+  }
   // T5-102: 현관에서 부르는 목소리에 대답하기
   const exitAsk = createExitAsk({ root: c.root, net, audio: c.audio, signal: net.signal, now: serverNow, here: () => !caught && world.roomAt(player.pos.x, player.pos.z).id === EXIT_ROOM,
     keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => puzzle.close() });
@@ -250,7 +269,7 @@ export function createNight(c: NightCtx) {
     if (cardAt && !want) cardAt = 0;
     if (cardAt && want) {
       if (clock < cardAt) return;
-      if (calm && !oneMoreCard.open) { cardAt = 0; oneMoreCard.show(st.keys, c.players().filter(p => p.team === team()).map(p => p.name), want === 'found', () => { more = want; memo.setOneMore(want); }); }
+      if (calm && !oneMoreCard.open) { cardAt = 0; oneMoreCard.show(st.keys, mates(), want === 'found', () => { more = want; memo.setOneMore(want); }); }
       if (clock < cardAt + ONE_MORE_LATE_S && cardAt) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
     }
     if (oneMoreCard.open && more === null) return;      // 종이를 거둘 때 적는다
@@ -283,7 +302,7 @@ export function createNight(c: NightCtx) {
     hideCueEnd = -1; if (hallSaid === 0 && inHall()) speak(lines.place.passed);
   };
   const hideCue = () => { const at = clock < hideCueEnd && hallSaid === 0 && !player.hiddenIn && inHall() ? slitAt() : undefined; return at ? [{ text: lines.place.hideHere, at, n: 0, now: true, done: false }] : []; };
-  let hallSolved: boolean | null = null, hallSaid = 0, hallAt = 0, cafeAt = -99, cocoaSayAt = 0;
+  let hallSolved: boolean | null = null, hallSaid = 0, hallAt = 0, cafeAt = -99, cocoaSayAt = 0, seatTipAt = 0;
   type Status = Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0];
   /** the last status of every team seen, and the team whose status is on screen */
   const lastStatus = new Map<number, Status>();
@@ -292,6 +311,7 @@ export function createNight(c: NightCtx) {
     lastStatus.set(st.team, st);
     memo.setStatus(st); puzzle.setStatus(st);
     if (st.team !== team()) return;
+    newlySolved(st);
     if (keysSeen >= 0 && keysSeen < RULES.KEYS_TO_WIN && st.keys.length >= RULES.KEYS_TO_WIN) cardAt = clock + CHASER.RUSH_WAIT_S + 3;
     keysSeen = st.keys.length;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
@@ -324,7 +344,7 @@ export function createNight(c: NightCtx) {
   function edgeStep() {
     const ci = remote.chaserInfo;
     let l = 0, r = 0;
-    if ((puzzle.open || memo.open || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+    if ((puzzle.open || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
       const dx = ci.x - player.pos.x, dz = ci.z - player.pos.z, d = Math.hypot(dx, dz);
       if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
     }
@@ -337,7 +357,7 @@ export function createNight(c: NightCtx) {
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
     if (caught) puzzle.closePuzzle();
     if (ended) puzzle.close();
-    if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
+    if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; solvedSeen = null; moments.clear(); dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
     if (!ended) puzzle.update();
     if (clock - caughtAt < .5) return;
     caughtAt = clock;
@@ -416,7 +436,7 @@ export function createNight(c: NightCtx) {
   net.on('caught', m => {
     if (m.id === me) {
       caught = { releaseAt: m.releaseAt };
-      standPending = false; oneMoreCard.close();
+      standPending = false; oneMoreCard.close(); moments.close();
       heart.stop(); player.hideLocked = false;
       if (hideFx.opening || clock - foundAt < 1) { speak(m.line); foundAt = clock; } else hideFx.clear();
       stepAt = null;
@@ -488,9 +508,9 @@ export function createNight(c: NightCtx) {
   net.on('puzzleResult', m => { if (m.ok) c.audio.sample(m.reward?.key ? 'key' : 'solve', undefined, { delay: .45 }); });
   net.on('teamStatus', ({ status }) => {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
-    escapedHeard = true; puzzle.close(); exitAsk.close(); oneMoreCard.close(); c.worldPrompt.hide(); escaped();
+    escapedHeard = true; puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); c.worldPrompt.hide(); escaped();
   });
-  net.on('end', () => { if (ended) return; ended = true; cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); exitAsk.close(); oneMoreCard.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { if (ended) return; ended = true; cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (throwSentAt && performance.now() - throwSentAt < 1500) { throwSentAt = 0; held = true; player.hasChalk = true; }     // 던질 수 없었다: 서버는 아직 들고 있다
     if (!active) return;
@@ -682,7 +702,10 @@ export function createNight(c: NightCtx) {
         if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.setSolo(!c.players().some(p => p.id !== me && !!p.team && p.team === team())); cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         if (cocoa.isShown && !cocoaSayAt) cocoaSayAt = clock + 5;                       // 코코아를 건네며 한마디(T5-102)
-        if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; speak(lines.place.cocoa); }
+        if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; seatTipAt = clock + 5; speak(lines.place.cocoa); }
+        if (seatTipAt && clock >= seatTipAt) { seatTipAt = 0; if (!puzzle.open) speak(story.cover.seat); }      // 앉아 있는 동안이 읽을 시간이다(T5-106)
+        if (puzzle.open) moments.aside();
+        moments.step(dt, cocoa.isShown && !puzzle.open);
         cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
@@ -696,14 +719,14 @@ export function createNight(c: NightCtx) {
         rescue.classList.remove('on');
         return;
       }
-      player.frozen = exitAsk.open; player.seated = false; cocoaSayAt = 0;
+      player.frozen = exitAsk.open; player.seated = false; cocoaSayAt = 0; seatTipAt = 0;
       if (c.input.takeThrow()) throwChalk();
       flashStep(); if (c.input.takeFlash()) toggleFlash();
       flights.update(dt, player.floorId);
       player.update(dt);
       hintsStep(dt);
       memoStep();
-      styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: !ended && !player.hiddenIn && !puzzle.open && !memo.open, caught: false });
+      styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: !ended && !player.hiddenIn && !puzzle.open, caught: false });
       edgeStep();
       doorPushStep(dt);
       if (now - lastSent >= 1000 / NET.POSE_HZ) {
@@ -733,7 +756,10 @@ export function createNight(c: NightCtx) {
       edge.set(chasedMe && !player.hideLocked);
       edge.depth(depth);
       hallVisitStep(dt); hallPassed();
-      oneMoreStep(!chasedMe && !puzzle.open && !memo.open && !exitAsk.open && speech.textContent === '');
+      const calm = !chasedMe && !puzzle.open && !exitAsk.open && nightT >= openedAt;
+      if (puzzle.open) moments.aside();
+      moments.step(dt, calm && !oneMoreCard.open && !hallVisit);
+      oneMoreStep(calm && !moments.open && !hallVisit && speech.textContent === '');
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       ownSteps();
       crouchCloth();

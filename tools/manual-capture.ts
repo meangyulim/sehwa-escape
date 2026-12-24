@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes the in-tab solo server and debug globals */
 // Teacher walkthrough manual captures (12/22): ?mode=solo on the shared dev server 5173 (never started or stopped here).
-// For each puzzle, in play order: the clue prop (with its wall tag), the puzzle prop, the opened puzzle paper, then the reward paper
-// after the in-tab server solves it (room.solve, the same path a right answer takes). Also the special rooms and the exit.
+// For each puzzle, in play order: the clue prop (with its wall tag), the puzzle prop, the opened puzzle paper with the clue pinned beside it, then the one
+// picture the whole team sees (T5-106) after the in-tab server solves it (room.solve, the same path a right answer takes). Also the special rooms and the exit.
 //   npx tsx tools/manual-capture.ts [--out tools/out/manual/steps] [--size 1180x820]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -118,11 +118,12 @@ try {
       row.paper = await sheetText(); row.paperShot = await shot(`${tag}-c-paper.png`);
       await closeAll();
     } else row.prop = 'no spot';
+    for (let i = 0; i < 40 && await page.locator('.mo').count(); i++) await sleep(300);      // an earlier picture first
     await solve(st.id);
-    await sleep(600);
-    row.reward = await sheetText(); row.rewardShot = await shot(`${tag}-d-reward.png`);
+    await page.waitForSelector('.mo.on', { timeout: 9000 }).catch(() => 0); await sleep(700);
+    row.moment = await page.evaluate(`(() => { var m = document.querySelector('.mo'); return m ? m.innerText.replace(/\\n+/g, ' / ') : document.querySelector('.speech').textContent; })()`); row.momentShot = await shot(`${tag}-d-moment.png`);
     await closeAll();
-    report.push(row); console.log(JSON.stringify({ id: row.id, clue: row.clue, prop: row.prop, paper: String(row.paper).slice(0, 80), reward: String(row.reward).slice(0, 80) }));
+    report.push(row); console.log(JSON.stringify({ id: row.id, clue: row.clue, prop: row.prop, paper: String(row.paper).slice(0, 80), moment: String(row.moment).slice(0, 80) }));
     n++;
   }
   // special rooms: broadcast, detention calendar is the keybox clue above, exit with three keys

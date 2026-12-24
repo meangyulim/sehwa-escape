@@ -74,9 +74,6 @@
 .dv-rocker.on { transform: perspective(400px) rotateX(-13deg) translateY(4px) }
 .pz-feedback { margin: 0 0 6px; color: var(--stamp); font-weight: 700; animation: pz-shake .3s }
 @keyframes pz-shake { 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
-.pz-solved { margin: 0 0 6px; font: 800 26px/1.1 var(--serif); color: var(--stamp) }
-.pz-reward { margin: 0 0 8px; padding: 0 0 0 20px }
-.pz-lead { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--ink-faint); word-break: keep-all }
 .pz-wait { min-height: 1.4em; margin: 0; color: var(--ink-soft); font-weight: 700 }
 .pz-code, .pz-seq { display: flex; flex-wrap: wrap; gap: 6px; min-height: 48px; margin: 4px 0 }
 .pz-code span, .pz-seq span { min-width: 34px; min-height: 42px; padding: 0 6px; border-bottom: 3px solid var(--ink); font: 700 30px/42px var(--hand); text-align: center }
@@ -103,21 +100,12 @@
 .pz-choices .pz-key { text-align: left; font: 600 16px/1.2 var(--sans); padding: 8px 12px }
 .pz-bar { display: flex; gap: 8px; margin-top: 8px }
 .pz-choices ~ .pz-bar .pz-key.go { flex: 1 }
-.pz-reward .pz-key { min-height: 48px; padding: 0 18px; margin-left: 6px }
-.pz-reward { list-style: none; padding: 0 }
 .nt-text { white-space: normal }
 .nt-line { margin: 0; min-height: 1.35em }
-.nt-tip { margin: 12px 0 0; padding-top: 9px; border-top: 1px dashed var(--ink-faint); word-break: keep-all }
-.nt-tip > b { display: block; margin-bottom: 3px; font: 700 13px/1.3 var(--sans, inherit); color: var(--red, #a3342b) }
-.pz-lead + .nt-tip { margin-top: 8px }
 .nt-check { display: flex; align-items: flex-start; gap: 9px }
 .nt-check .mr-box { margin-top: .22em }
 .pz-pager { display: flex; gap: 6px; margin-bottom: 6px }
 .pz-q { margin: 0 0 6px; font-weight: 700; word-break: keep-all }
-.nt-body { grid-template-columns: auto minmax(0, 1fr) }
-.nt-body.single { grid-template-columns: minmax(0, 1fr) }
-.nt-list { display: flex; flex-direction: column; gap: 6px }
-.nt-empty { margin: 0; color: var(--ink-soft) }
 @media (max-height: 620px) {
   /* T5-66: H-46로 단서 글이 길어져 폰 가로(844×390)에서 단서 칸이 종이 아래로 밀렸다 → 종이를 넓히고 글을 한 단계 줄인다. 오른쪽 웅크리기 버튼을 가리지 않게 30px 왼쪽으로 */
   .paper.puzzle-sheet, .paper.note-sheet { width: min(66vw, 520px); left: calc(50% - 30px); padding: 8px 14px 10px; font-size: 16px; line-height: 1.28; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); transform: translate(-50%, 8px) rotate(-.4deg); overflow-y: auto }
@@ -140,6 +128,20 @@
 @media (orientation: portrait) and (pointer: coarse) { .paper.puzzle-sheet, .paper.note-sheet { display: none } }
 .pz-use, .pz-prompt { word-break: keep-all }
 
-/* T5-102 손에 든 단서 종이 보기(장치 제목 옆) */
-.pz-held { float: right; min-height: 40px; margin: -4px 0 0 10px }
-.pz-body.device .pz-card[hidden], .pz-body.device .dv[hidden] { display: none }
+/* 손에 든 단서(T5-106): 문제를 푸는 동안 종이 왼쪽에 압정으로 붙어 있다. 종이는 그만큼 오른쪽으로 비킨다. 둘이면(화학실: 실험 노트 + 지시약 색 표) 위아래로 */
+.pz-pins { position: absolute; z-index: 30; left: max(14px, env(safe-area-inset-left)); top: calc(max(16px, env(safe-area-inset-top)) + 114px); width: min(27vw, 330px); display: grid; gap: 16px; pointer-events: none; visibility: hidden; opacity: 0; transform: translateX(-18px); transition: opacity .15s, transform .2s, visibility 0s .2s }
+.pz-pins.on { visibility: visible; opacity: 1; transform: none; transition-delay: 0s }
+.pz-pinned { position: relative; margin: 0; padding: 6px; background: #fffdf4; transform: rotate(-1.8deg); box-shadow: 0 14px 26px -8px rgba(4, 8, 18, .8); filter: brightness(.94) }
+.pz-pinned:nth-child(2) { transform: rotate(1.4deg) }
+.pz-pinned::before { content: ''; position: absolute; z-index: 2; left: 50%; top: -8px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8d7a, #c4452f 60%, #7d2414); box-shadow: 0 3px 4px rgba(0, 0, 0, .45) }
+.pz-pinned .pz-card { width: 100%; max-height: min(66vh, 480px); max-height: min(66dvh, 480px); margin: 0; box-shadow: none; object-fit: contain }
+.pz-pins.two .pz-card { max-height: min(33vh, 250px); max-height: min(33dvh, 250px) }
+.paper.puzzle-sheet.pinned { left: calc(min(27vw, 330px) + (100vw - min(27vw, 330px)) * .46); width: min(54vw, 600px) }
+@media (max-height: 620px) {
+  .pz-pins { top: calc(max(16px, env(safe-area-inset-top)) + 50px); width: 25.5vw; gap: 11px }
+  .pz-pinned { padding: 4px }
+  .pz-pinned .pz-card { max-height: calc(100vh - 92px); max-height: calc(100dvh - 92px) }
+  .pz-pins.two .pz-card { max-height: calc(50vh - 50px); max-height: calc(50dvh - 50px) }
+  .paper.puzzle-sheet.pinned { left: 52.8vw; width: 51vw }
+}
+@media (orientation: portrait) and (pointer: coarse) { .pz-pins { display: none } }

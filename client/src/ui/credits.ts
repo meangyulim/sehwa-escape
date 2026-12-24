@@ -4,6 +4,9 @@
 import type { PlayerInfo, TeamStatus } from '@sehwa/shared/protocol';
 import { teamName } from './session';
 import lines from '../../../data/lines.json';
+import story from '../../../data/story.json';
+import { scenePicture } from './recap';
+import type { Scene } from './storyScenes';
 import './credits.css';
 
 const C = lines.credits;
@@ -29,8 +32,8 @@ export function creditTeams(teams: readonly TeamStatus[], players: readonly Play
 /** px per second so that the whole way takes about ROLL_S */
 export const rollSpeed = (px: number): number => Math.min(MAX_PX_S, Math.max(MIN_PX_S, px / ROLL_S));
 
-/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only) */
-export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void): void {
+/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only). night = that night's eight pictures as far as this team knows them (T5-106) */
+export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void, night: readonly Scene[] = []): void {
   layer.classList.add('credits'); layer.setAttribute('aria-live', 'off');
   const back = el('img', 'cr-back'); back.src = img('title'); back.alt = ''; back.draggable = false;
   const roll = el('div', 'cr-roll');
@@ -53,6 +56,11 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
     return d;
   };
   section('cr-title', null, [el('h2', undefined, C.title), el('p', undefined, C.sub)], false);
+  if (night.length) {
+    const grid = el('div', 'cr-night');
+    for (const s of night) { const f = el('figure'); f.append(scenePicture(s), el('figcaption', undefined, s.art ? `${s.time}, ${s.place}` : s.time)); grid.append(f); }
+    section('cr-story', story.recap.title, [grid], false);
+  }
   section('', C.castHead, [rows(C.cast)]);
   if (teams.length) section('cr-teams', C.teamsHead, teams.map((t) => {
     const d = el('div', 'cr-team'), n = el('p', 'cr-names');

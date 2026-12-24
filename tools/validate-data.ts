@@ -358,6 +358,20 @@ export function validateData(opts: { dataDir?: string; root?: string } = {}): Is
     const S = 'story.json', pz = isObj(puzzlesRaw) && Array.isArray(puzzlesRaw.puzzles) ? puzzlesRaw.puzzles.filter(isObj) : [], ids = new Set(pz.map((p) => String(p.id)));
     const papers = isObj(story.papers) ? story.papers : {}, diary = Array.isArray(story.diary) ? story.diary.filter(isObj) : [], tales = Array.isArray(story.tales) ? story.tales.filter(isObj) : [];
     if (diary.length !== 8) err(S, 'diary', `그림일기는 8장이다 (${diary.length}장)`);
+    // 푼 순간의 그림 한 장(T5-106): 퍼즐마다 하나. 걸으면서 읽는 글이라 짧다
+    const moments = isObj(story.moments) ? story.moments : {}, letters = (t: unknown) => String(t ?? '').replace(/\{\w+\}|\s/g, '').length;
+    for (const id of ids) if (!isObj(moments[id])) err(S, `moments.${id}`, '이 퍼즐을 푼 순간에 뜰 것이 없다');
+    for (const [id, m] of Object.entries(moments)) {
+      if (!ids.has(id)) { err(S, `moments.${id}`, '없는 퍼즐 id'); continue; }
+      if (!isObj(m)) continue;
+      const own = diary.find((d) => d.id === m.art);
+      if (m.art !== undefined && !own && !['roster', 'moon', 'mug'].includes(String(m.art))) err(S, `moments.${id}.art`, `없는 그림 '${String(m.art)}'`);
+      if (own && own.from !== id) err(S, `moments.${id}.art`, `그 장면(${String(own.id)})은 '${String(own.from)}'의 것이다`);
+      if (m.art !== undefined && !own && !(nonEmptyStr(m.title) && nonEmptyStr(m.text))) err(S, `moments.${id}`, '그림일기가 아니면 title·text 가 있어야 한다');
+      if (letters(own ? own.text : m.text) > 45) err(S, `moments.${id}.text`, '걸으면서 읽는 글이라 45자를 넘기지 않는다');
+      if (!nonEmptyStr(m.say) || letters(m.say) > 26) err(S, `moments.${id}.say`, '혼잣말 한 줄(26자까지)이 있어야 한다');
+    }
+    if (!isObj(story.first) || !ids.has(String(story.first.from))) err(S, 'first', '노트의 첫 장이 없거나 from 이 없는 퍼즐이다');
     for (const d of diary) {
       if (d.from !== 'answer' && !ids.has(String(d.from))) err(S, `diary.${String(d.id)}.from`, `없는 퍼즐 id '${String(d.from)}'`);
       if (!existsSync(join(root, 'client/public/img/story', `${String(d.id)}.webp`))) err(S, `diary.${String(d.id)}`, 'client/public/img/story 에 그림이 없다');

@@ -17,7 +17,7 @@
 .om-row.moon { position: relative; margin: 4px -8px 0; padding: 3px 8px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 200, 120, .75), rgba(255, 200, 120, .3)) no-repeat 0 0 / 0 100%; transition: background-size .6s ease-out }
 .om.blank .om-row.moon { background-size: 100% 100% }
 @media (max-height: 460px) {
-  .lobby:has(.om.on) .memo-band { visibility: hidden }
+  .lobby:has(.om.on) .memo-bar { visibility: hidden }
   .om { top: 50px; width: min(32vw, 260px); gap: 4px }
   .om .nb-key { width: 210px }
   .om-list { padding: 6px 14px 8px }

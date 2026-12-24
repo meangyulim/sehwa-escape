@@ -1,11 +1,12 @@
 // 퍼즐 장치 검사(T5-79): 혼자하기 실제 판에서 장치를 손가락처럼 만져(포인터 이벤트) 한 번 틀리고 한 번 맞혀 본다. 정답은 서버와 같은 함수로 고른다.
 //   npx tsx tools/device-check.ts [--size 1180x820] [--out DIR] [--only p-6f-cafe,...]
-// 실패 = 장치로 답을 넣을 수 없거나, 틀린 뒤 다시 못 하거나, 맞혀도 보상 종이가 안 뜨거나, 콘솔 오류.
+// 실패 = 장치로 답을 넣을 수 없거나, 틀린 뒤 다시 못 하거나, 맞혀도 그림 한 장이 안 뜨거나(T5-106), 콘솔 오류.
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { PUZZLES } from '../server/src/data';
 import { pickVariant } from '../server/src/puzzles';
+import { TRAY } from '../client/src/art/storyArt';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : def; };
 const [w, h] = arg('size', '1180x820').split('x').map(Number) as [number, number];
@@ -24,7 +25,7 @@ await page.waitForFunction('window.__sehwa && window.__sehwa.night.active', unde
 await sleep(2000);
 const me = await page.evaluate(`(() => { var r = window.__solo.room; return { code: r.code, team: Array.from(r.players.values())[0].team }; })()`) as { code: string; team: number };
 const PLACE: Record<string, [string, string, number, number]> = {   // 층, 방, 물건에서 얼마나 떨어져 서나(dx, dz)
-  'p-5f-locker': ['5F', `3-${me.team}`, -1.3, 0], 'p-4f-piano': ['4F', '4f-music', -1.5, 0], 'p-3f-switch': ['3F', '2-3', 0, 0], 'p-2f-keybox': ['2F', '2f-main-office', 1.4, 0],
+  'p-5f-locker': ['5F', `3-${me.team}`, -1.3, 0], 'p-4f-piano': ['4F', '4f-music', -1.5, 0], 'p-4f-hall': ['4F', 'm45-hall', 0, 1.0], 'p-3f-switch': ['3F', '2-3', 0, 0], 'p-2f-keybox': ['2F', '2f-main-office', 1.4, 0], 'p-2f-tray': ['2F', 'm25-cafeteria', 0, 1.0],
   'p-1f-library': ['1F', '1f-library', 1.2, 0], 'p-1f-indicator': ['1F', '1f-chem', -1.3, 0], 'p-b1-circuit': ['B1', 'b1-physics', -1.4, 0], 'p-6f-cafe': ['6F', '6f-study', 1.2, 0],
 };
 const place = (f: string, x: number, z: number) => page.evaluate(`(() => { var r = window.__solo.room, p = Array.from(r.players.values())[0]; r.place(p, { f: '${f}', x: ${x}, z: ${z}, yaw: 0 }, 'spawn', performance.now()); })()`);
@@ -61,9 +62,11 @@ const ENTER: Record<string, (a: string | string[]) => Promise<void>> = {
   'p-6f-cafe': async (a) => { const first = Number((a as string)[0]), second = Number((a as string).slice(1)); await spin(first); await spin(-((first - second + 30) % 30)); await click(400, 232); },
   'p-4f-piano': async (a) => { for (const n of a) await click(14 + 66.5 * (NOTE_X[n]! + 0.5), 250); },
   'p-1f-indicator': async (a) => { const op = PUZZLES.find((p) => p.id === 'p-1f-indicator')!.options!; for (const n of a) { await click(64 + op.indexOf(n) * 108, 74); await sleep(420); } },
+  'p-4f-hall': async (a) => { const op = PUZZLES.find((p) => p.id === 'p-4f-hall')!.options!; for (const n of a) { await click(85 + op.indexOf(n) * 130, 200); await sleep(200); } },
+  'p-2f-tray': async (a) => { const op = PUZZLES.find((p) => p.id === 'p-2f-tray')!.options!; for (let i = 0; i < a.length; i++) { await click(502, 30 + op.indexOf(a[i]!) * 59); const w = TRAY.wells[i]!; await click(w[0] + 16, w[1] + 4); } await go(); },
   'p-b1-circuit': async (a) => { const X: Record<string, [number, number]> = { S1: [167, 46], S2: [331, 114], S3: [331, 212] }; for (const s of a) await click(...X[s]!); },
 };
-const WRONG: Record<string, string | string[]> = { 'p-5f-locker': '9999', 'p-2f-keybox': '4444', 'p-1f-library': '012', 'p-6f-cafe': '525', 'p-4f-piano': ['도', '도', '도', '도'], 'p-1f-indicator': ['보라', '보라', '보라'], 'p-b1-circuit': [] };
+const WRONG: Record<string, string | string[]> = { 'p-5f-locker': '9999', 'p-2f-keybox': '4444', 'p-1f-library': '012', 'p-6f-cafe': '525', 'p-4f-piano': ['도', '도', '도', '도'], 'p-1f-indicator': ['보라', '보라', '보라'], 'p-b1-circuit': [], 'p-4f-hall': [], 'p-2f-tray': [] };
 let bad = 0;
 const shot = (name: string) => page.screenshot({ path: join(out, `${w}-${name}.png`) });
 for (const q of PUZZLES) {
@@ -92,8 +95,10 @@ for (const q of PUZZLES) {
       await shot(`${q.id}-2-wrong`); await sleep(1300);
       await ENTER[q.id]!(right); await shot(`${q.id}-3-done`);
     }
-    await page.waitForSelector('.puzzle-sheet.open .pz-solved', { timeout: 6000 }); await sleep(300);
-    await shot(`${q.id}-4-reward`);
+    if (q.id === 'p-4f-hall') { await page.waitForFunction(`!document.querySelector('.puzzle-sheet.open')`, undefined, { timeout: 16000 }); await sleep(500); await shot(`${q.id}-3b-visit`); await place('4F', 40, 0.5); }   // the picture waits until the visitor has left, or until I have
+    // T5-106: the paper goes down by itself and one picture comes up (the circuit board has only a line to say)
+    await page.waitForFunction(`!document.querySelector('.puzzle-sheet.open') && (${q.id === 'p-b1-circuit'} ? !!document.querySelector('.speech').textContent : !!document.querySelector('.mo.on'))`, undefined, { timeout: 16000 }); await sleep(600);
+    await shot(`${q.id}-4-moment`);
     console.log('OK  ', q.id);
   } catch (e) { bad++; await shot(`${q.id}-FAIL`); console.log('FAIL', q.id, String(e).split('\n')[0]); }
   await page.evaluate('window.__sehwa.night.puzzle.close()'); await sleep(400);

@@ -6,9 +6,9 @@ import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant, QuizItem } from '@seh
 import { hash32, variantIndex } from './variant';
 
 /** 조 하나의 진행(TeamStatus 의 keys·solved·items·notes·escapedRank 원본). 점수는 방이 따로 센다 */
-export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true; /** 나간 조의 별(T5-105) */ stars?: 1 | 2 }
+export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; /** 조원이 본 단서(T5-106) */ clues: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true; /** 나간 조의 별(T5-105) */ stars?: 1 | 2 }
 
-export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], escapedRank: null }; }
+export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], clues: [], escapedRank: null }; }
 
 /** 판정할 수 있는 퍼즐 종류(ARCHITECTURE 7절 네 가지 모두, T4-1). 여기 없는 종류는 열기 거부 */
 export const ENGINES: ReadonlySet<PuzzleKind> = new Set<PuzzleKind>(['code', 'sequence', 'quiz', 'sync']);
@@ -128,6 +128,7 @@ export function applySolve(prog: TeamProg, p: PuzzleDef): TeamProg {
     keys: add(prog.keys, p.reward.key),
     items: add(prog.items, p.reward.item),
     notes: add(prog.notes, p.reward.noteId),
+    clues: prog.clues.filter((c) => c !== p.id),      // 다 쓴 단서는 치운다(T5-106)
     escapedRank: prog.escapedRank,
     ...(prog.answered ? { answered: true as const } : {}),
   };

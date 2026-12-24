@@ -1,37 +1,29 @@
-// 괴담 노트(T5-102 '한 명 더'): 퍼즐을 풀면 나오는 증거 종이 · 그림일기 · 괴담 · 체크리스트를 그리고 모아 보는 곳.
-// 글과 그림은 data/story.json, 무엇을 찾았는지는 조가 푼 퍼즐(TeamStatus.solved)만 본다 — 서버에 따로 기록하지 않는다.
-// 같은 종이를 두 곳에 쓴다: 막 풀었을 때의 보상 종이(puzzle.ts)와 노트. 그래서 여기에는 '한 장을 그리는 일'과 '노트 한 권'만 있다.
+// 노트(T5-102 괴담 노트 → T5-106 두 쪽, 12/24 선생님: "쪽지랑 정보가 너무 많은데 이걸 어떻게 정리해서 볼까? 3개씩 봐야하네"):
+//   할 일  = 지금 갈 곳(할 일 메모)과 손에 든 단서. 푸는 데 필요한 것은 여기에만 있다
+//   그날 밤 = 이야기를 시간 순서 여덟 장면으로. 편지·체크리스트·괴담은 그 일이 있었던 장면에 붙어 있다(storyScenes.ts)
+// 글과 그림은 data/story.json, 무엇을 찾았는지는 조가 푼 퍼즐(TeamStatus.solved)만 본다. 푼 순간 모두에게 뜨는 그림 한 장은 moment.ts.
 import story from '../../../data/story.json';
-import notes from '../../../data/notes.json';
 import type { ClueCard } from '@sehwa/shared/types';
-import { CLUE_SIZE, clueAlt, drawClue, whenHandReady } from '../art/clueArt';
+import { CLUE_SIZE, clueAlt, drawClue, whenHandReady, type ClueKind } from '../art/clueArt';
 import { MARKS, shapesSvg } from '../art/storyArt';
 import { checkMark } from './check';
 import { onPress } from './press';
+import { NOTES, PAPERS, TALES, known, scenes, type Doc, type Found, type Paper, type Scene } from './storyScenes';
 import './notebook.css';
 
 const C = story.cover;
-interface Row { l: string; r: string; x?: boolean }
-export interface Paper { title: string; by: string; head?: string; figure?: string; body: (string | Row)[]; sign?: string; memo?: string; stamp?: string; say: string[] }
-interface Diary { id: string; from: string; time: string; place: string; text: string; done?: string }
-interface Note { title: string; text: string; sign?: string; say?: string[] }
-const PAPERS = story.papers as unknown as Record<string, Paper[]>;
-const DIARY = story.diary as Diary[];
-const NOTES = notes as Record<string, Note>;
 const WORDS = story.keyWords as Record<string, string>;
-/** 체크리스트 묶음(분실물 상자는 대기석에서만) */
-const NOTE_IDS = Object.keys(NOTES).filter((k) => k !== 'lostbox');
-
-export type Page = { kind: 'paper'; puzzle: string; at: number } | { kind: 'diary'; id: string } | { kind: 'note'; id: string };
 export type Tab = keyof typeof C.tabs;
-/** 노트가 묻는 것: 우리 조 별명, 손에 든 단서 종이(그 종이를 준 퍼즐 id 로), 쪽지 끝의 다음 힌트 */
-export interface BookCtx {
+/** 손에 든 단서 한 장(또는 벽의 참고표: card 없음) */
+export interface HeldClue { id: string; name: string; kind: ClueKind; card: ClueCard | null; alt: string }
+/** 노트가 묻는 것: 우리 조 별명, 그 퍼즐을 풀어 얻은 단서 종이, 할 일 줄, 손에 든 단서들 */
+export interface BookCtx extends Found {
   mates(): readonly string[];
   held(puzzle: string): ClueCard | undefined;
-  tip(noteId: string): HTMLElement | null;
+  todo(): HTMLElement;
+  clues(): readonly HeldClue[];
 }
 
-const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -77,26 +69,7 @@ export function keyArt(keys: readonly string[]): SVGElement {
   return s;
 }
 
-// ---------- 한 장 ----------
-/** 이 퍼즐을 풀면 나오는 장들: 증거 → 그림일기 → 체크리스트 */
-export function pagesOf(puzzle: string, noteId?: string): Page[] {
-  const out: Page[] = (PAPERS[puzzle] ?? []).map((_, at) => ({ kind: 'paper', puzzle, at }));
-  for (const d of DIARY) if (d.from === puzzle) out.push({ kind: 'diary', id: d.id });
-  if (noteId && NOTES[noteId]) out.push({ kind: 'note', id: noteId });
-  return out;
-}
-/** 증거 종이 수(그림일기·체크리스트는 따로 센다) */
-export const paperCount = (solved: readonly string[]): { n: number; max: number } => ({
-  n: solved.reduce((s, id) => s + (PAPERS[id]?.length ?? 0), 0), max: Object.values(PAPERS).reduce((s, a) => s + a.length, 0),
-});
-
-export function saying(say: readonly string[] | undefined): HTMLElement | null {
-  if (!say?.length) return null;
-  const p = h('p', 'nb-say');
-  p.setAttribute('aria-label', `${C.say}: ${say.join(' ')}`);
-  say.forEach((t) => p.append(h('span', undefined, t)));
-  return p;
-}
+// ---------- 부품 ----------
 /** ☑/□ 로 시작하는 줄은 메모·엔딩 체크리스트와 같은 상자로 */
 export function noteText(text: string): HTMLElement {
   const p = h('div', 'nt-text');
@@ -110,11 +83,12 @@ export function noteText(text: string): HTMLElement {
   }
   return p;
 }
-function clueCanvas(card: ClueCard): HTMLElement {
-  const cv = h('canvas', `pz-card ${card.kind}`);
-  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', clueAlt(card));
-  [cv.width, cv.height] = CLUE_SIZE[card.kind];
-  const paint = () => drawClue(cv, card.kind, card);
+/** 단서 그림 한 장(3D 소품과 같은 그림) */
+export function clueCanvas(kind: ClueKind, card: ClueCard | null, alt = card ? clueAlt(card) : ''): HTMLCanvasElement {
+  const cv = h('canvas', `pz-card ${kind}`);
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', alt);
+  [cv.width, cv.height] = CLUE_SIZE[kind];
+  const paint = () => drawClue(cv, kind, card);
   paint(); whenHandReady(paint);
   return cv;
 }
@@ -123,20 +97,38 @@ function photo(id: string, alt: string): HTMLImageElement {
   im.src = storyImage(id); im.alt = alt; im.draggable = false; im.decoding = 'async';
   return im;
 }
+/** 오늘 밤 남은 사람: 우리 조 별명들 + 이름 대신 달 그림 한 줄 */
+export function roster(mates: readonly string[]): HTMLElement {
+  const d = h('div', 'nb-roster');
+  for (const name of [...mates, null]) {
+    const r = h('p', name === null ? 'nb-row moon' : 'nb-row'), who = h('span'), box = h('span', 'nb-home');
+    if (name === null) who.append(mark('moon')); else who.textContent = name;
+    box.append(h('span', 'mr-box'), '귀가');
+    r.append(who, box); d.append(r);
+  }
+  return d;
+}
+function key(cls: string, text: string, on: () => void): HTMLButtonElement {
+  const b = h('button', cls, text);
+  b.type = 'button'; b.dataset.sfx = 'paper';
+  onPress(b, on);
+  return b;
+}
+/** 종이가 화면보다 길면 맨 아래에 '더 있다' 표시(▾)를 붙인다. 끝까지 내리면 사라진다 */
+function markMore(box: HTMLElement): void {
+  const on = () => box.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 10);
+  if (!box.dataset.more) { box.dataset.more = '1'; box.addEventListener('scroll', on, { passive: true }); }
+  on();
+}
 
+// ---------- 장면에 붙은 종이 한 장 ----------
 function paperEl(p: Paper, puzzle: string, ctx: BookCtx): HTMLElement {
   const d = h('div', `nb-doc by-${p.by}`);
   if (p.head) d.append(rich(h('h4'), p.head));
-  if (p.figure === 'roster') {
-    for (const name of [...ctx.mates(), null]) {
-      const r = h('p', 'nb-row'), who = h('span'), box = h('span', 'nb-home');
-      if (name === null) who.append(mark('moon')); else who.textContent = name;
-      box.append(h('span', 'mr-box'), '귀가');
-      r.append(who, box); d.append(r);
-    }
-  } else if (p.figure === 'clue') {
+  if (p.figure === 'roster') d.append(roster(ctx.mates()));
+  else if (p.figure === 'clue') {
     const card = ctx.held(puzzle);
-    if (card) { d.classList.add('fig'); d.append(clueCanvas(card)); } else d.append(h('p', undefined, '…'));
+    if (card) { d.classList.add('fig'); d.append(clueCanvas(card.kind, card)); } else d.append(h('p', undefined, '…'));
   } else if (p.figure === 'mug') { d.classList.add('fig'); d.append(photo('mug', p.title)); }
   for (const b of p.body) {
     if (typeof b === 'string') { d.append(rich(h('p'), b)); continue; }
@@ -145,124 +137,111 @@ function paperEl(p: Paper, puzzle: string, ctx: BookCtx): HTMLElement {
   }
   if (p.stamp) d.append(rich(h('p', 'nb-stamp'), p.stamp));
   if (p.sign) d.append(rich(h('p', 'nb-sign'), p.sign));
-  if (!p.memo) return d;
-  const w = h('div', 'nb-pair');
-  w.append(d, rich(h('p', 'nb-doc by-council small'), p.memo));
-  return w;
+  if (p.memo) d.append(rich(h('p', 'nb-pin'), p.memo));
+  return d;
 }
-
-/** 한 장: 왼쪽에 종이나 그림, 아래(좁은 화면)·옆(넓은 화면)에 제목과 혼잣말 */
-export function renderPage(pg: Page, ctx: BookCtx): HTMLElement {
-  const el = h('section', `nb-page ${pg.kind}`);
-  if (pg.kind === 'paper') {
-    const p = PAPERS[pg.puzzle]![pg.at]!;
-    if (p.figure === 'clue' || p.figure === 'mug') el.classList.add('fig');
-    el.append(h('h3', undefined, p.title), paperEl(p, pg.puzzle, ctx));
-    const s = saying(p.say); if (s) el.append(s);
-  } else if (pg.kind === 'diary') {
-    const d = DIARY.find((q) => q.id === pg.id)!;
-    const cap = h('div', 'nb-cap'); cap.append(h('h3', undefined, `${d.time}, ${d.place}`), h('p', undefined, d.done ?? d.text));
-    el.append(photo(d.id, d.text), cap);
-  } else {
-    const n = NOTES[pg.id]!, doc = h('div', 'nb-doc by-moon list');
+function docEl(d: Doc, ctx: BookCtx): { el: HTMLElement; say?: readonly string[] } {
+  if (d.kind === 'paper') { const p = PAPERS[d.puzzle]![d.at]!; return { el: paperEl(p, d.puzzle, ctx), say: p.say }; }
+  if (d.kind === 'note') {
+    const n = NOTES[d.id]!, doc = h('div', 'nb-doc by-moon list');
     doc.append(noteText(n.text));
     if (n.sign) { const sg = h('p', 'nb-sign'); sg.append(mark(n.sign)); doc.append(sg); }
-    el.append(h('h3', undefined, n.title), doc);
-    const s = saying(n.say), tip = ctx.tip(pg.id);
-    if (s) el.append(s);
-    if (tip) el.append(tip);
+    return n.say ? { el: doc, say: n.say } : { el: doc };
   }
-  return el;
+  const doc = h('div', 'nb-doc by-print');
+  for (const t of d.at.map((i) => TALES[i]!)) doc.append(h('h4', undefined, t.title), h('p', undefined, t.text), h('p', 'nb-truth', t.truth));
+  return { el: doc };
 }
-
-function key(cls: string, text: string, on: () => void): HTMLButtonElement {
-  const b = h('button', `pz-key ${cls}`, text);
-  b.type = 'button'; b.dataset.sfx = 'paper';
-  onPress(b, on);
-  return b;
+function saying(say: readonly string[] | undefined): HTMLElement | null {
+  if (!say?.length) return null;
+  const p = h('p', 'nb-say');
+  p.setAttribute('aria-label', `${C.say}: ${say.join(' ')}`);
+  say.forEach((t) => p.append(h('span', undefined, t)));
+  return p;
 }
-
-/** 종이가 화면보다 길면 맨 아래에 '더 있다' 표시(▾)를 붙인다. 끝까지 내리면 사라진다 */
-export function markMore(inside: HTMLElement): void {
-  const sheet = inside.closest<HTMLElement>('.paper-sheet');
-  if (!sheet) return;
-  const on = () => sheet.classList.toggle('more', sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop > 12);
-  if (!sheet.dataset.more) { sheet.dataset.more = '1'; sheet.addEventListener('scroll', on, { passive: true }); }
-  on();
-}
-/** 여러 장을 앞·다음으로 넘긴다. 단추 줄은 늘 종이 맨 아래에 붙어 있다(긴 장에서도). foot = 어느 장에서나 보이는 줄(다음 갈 곳) */
-export function pager(pages: readonly Page[], ctx: BookCtx, at = 0, foot: readonly HTMLElement[] = []): { el: HTMLElement; refresh(): void } {
-  const el = h('div', 'nb-pager'), slot = h('div', 'nb-slot'), bar = h('div', 'nb-bar');
-  let i = Math.min(Math.max(0, at), pages.length - 1);
-  const paint = () => {
-    slot.replaceChildren(renderPage(pages[i]!, ctx));
-    for (let e: HTMLElement | null = el; e; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0;
-    requestAnimationFrame(() => markMore(el));
-    if (pages.length < 2) { bar.remove(); return; }
-    const prev = key('small', C.prev, () => { if (i > 0) { i--; paint(); } }), next = key('small go', C.next, () => { if (i < pages.length - 1) { i++; paint(); } });
-    prev.disabled = i === 0; next.disabled = i === pages.length - 1;
-    bar.replaceChildren(prev, h('span', undefined, fill(C.page, { i: i + 1, n: pages.length })), next);
-    if (!bar.isConnected) el.append(bar);
-  };
-  el.append(slot, ...foot, bar); paint();
-  return { el, refresh: paint };
+/** 여러 장 가운데 고르는 단추 줄. 한 장뿐이면 없다 */
+function chips(labels: readonly string[], at: number, pick: (i: number) => void): HTMLElement | null {
+  if (labels.length < 2) return null;
+  const bar = h('div', 'nb-chips');
+  labels.forEach((t, i) => { const b = key(i === at ? 'nb-chip on' : 'nb-chip', t, () => pick(i)); b.setAttribute('aria-pressed', String(i === at)); bar.append(b); });
+  return bar;
 }
 
 // ---------- 노트 한 권 ----------
-export interface BookState { solved: readonly string[]; notes: readonly string[]; answered: boolean }
-/** 노트를 body 에 그린다. first = 펴는 쪽(기본: 그날 밤). last = 증거 쪽을 맨 끝 장부터 */
-export function renderBook(body: HTMLElement, st: BookState, ctx: BookCtx, first: Tab = 'night', last = false): void {
+export interface Book {
+  /** 조의 진행이 바뀌었다: 펴 있는 쪽을 그대로 다시 그린다 */
+  refresh(): void;
+}
+/** 노트를 body 에 그린다. first = 펴는 쪽, scene = 그날 밤에서 펼 장면(없으면 가장 나중에 찾은 장면), seen(id) = 그 장면을 봤다 */
+export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: string | null, isNew: (id: string) => boolean, seen: (id: string) => void): Book {
   body.className = 'nb';
-  const tabs = h('nav', 'nb-tabs'), page = h('div', 'nb-main');
-  const count = paperCount(st.solved);
-  const show = (t: Tab, end = false) => {
-    tabs.replaceChildren(...(Object.keys(C.tabs) as Tab[]).map((k) => { const b = key(k === t ? 'tab on' : 'tab', k === 'papers' ? `${C.tabs[k]} ${count.n}/${count.max}` : k === 'notes' ? `${C.tabs[k]} ${st.notes.length}/${NOTE_IDS.length}` : C.tabs[k], () => show(k)); b.setAttribute('aria-pressed', String(k === t)); return b; }));
-    page.className = `nb-main ${t}`; page.scrollTop = 0;
-    page.replaceChildren(...(t === 'night' ? night() : t === 'tales' ? tales() : t === 'papers' ? papers(end) : checklists()));
-    requestAnimationFrame(() => markMore(page));
+  const nav = h('nav', 'nb-tabs'), page = h('div', 'nb-main');
+  let tab = first, at = scene, doc = 0, clue = 0;
+
+  const todo = (): Node[] => {
+    const left = h('div', 'nb-todo'), right = h('div', 'nb-hand'), list = ctx.clues();
+    left.append(ctx.todo());
+    right.append(h('h4', undefined, C.hand));
+    if (!list.length) right.append(h('p', 'nb-empty', C.handEmpty));
+    else {
+      clue = Math.min(clue, list.length - 1);
+      const c = list[clue]!, bar = chips(list.map((q) => q.name), clue, (i) => { clue = i; paint(); });
+      if (bar) right.append(bar);
+      right.append(clueCanvas(c.kind, c.card, c.alt));
+    }
+    return [left, right];
   };
-  const has = (d: Diary) => (d.from === 'answer' ? st.answered : st.solved.includes(d.from));
   const night = (): Node[] => {
-    const grid = h('div', 'nb-night');
-    for (const d of DIARY) {
-      const got = has(d), b = h('button', got ? 'nb-slot8 on' : 'nb-slot8');
-      b.type = 'button'; b.disabled = !got;
-      b.append(got ? photo(d.id, d.text) : h('i', undefined, C.unknown), h('b', undefined, d.time), h('small', undefined, got ? d.place : ''));
-      if (!got && d.from === 'answer') { b.querySelector('i')!.replaceChildren(mark('moon')); b.querySelector('small')!.textContent = d.text; }
-      if (got) onPress(b, () => {
-        const pages: Page[] = DIARY.filter(has).map((q) => ({ kind: 'diary', id: q.id }));
-        page.replaceChildren(pager(pages, ctx, pages.findIndex((q) => q.kind === 'diary' && q.id === d.id)).el, key('small nb-back', C.back, () => show('night')));
-      });
-      grid.append(b);
+    const all = scenes(ctx), open = all.filter(known);
+    const newest = [...ctx.solved].reverse().map((p) => open.find((s) => s.docs.some((d) => d.kind === 'paper' && d.puzzle === p))).find((s) => !!s);
+    const s = open.find((q) => q.id === at) ?? newest ?? null;
+    if (s && s.id !== at) { at = s.id; doc = 0; }
+    if (s) seen(s.id);
+    const strip = h('div', 'nb-strip');
+    for (const q of all) {
+      const on = known(q), b = key(`nb-cell${q === s ? ' on' : ''}${on && isNew(q.id) ? ' new' : ''}`, '', () => { at = q.id; doc = 0; paint(); });
+      b.disabled = !on; b.setAttribute('aria-pressed', String(q === s)); b.setAttribute('aria-label', `${q.time} ${on ? q.place : ''}`);
+      const thumb = h('i');
+      if (q.art === 'roster') thumb.append(mark('moon')); else if (q.art) thumb.append(photo(q.art, '')); else if (on || q.text) thumb.append(mark('moon')); else thumb.textContent = C.unknown;
+      b.append(thumb, h('small', undefined, q.time.replace(/ \d+분$/, '')));
+      strip.append(b);
     }
-    return [grid];
+    if (!s) return [strip, h('p', 'nb-empty', story.diary[story.diary.length - 1]!.text)];
+    return [strip, sceneEl(s)];
   };
-  const empty = () => [h('p', 'nt-empty', C.empty)];
-  const papers = (end: boolean): Node[] => {
-    const pages = st.solved.flatMap((id) => pagesOf(id).filter((q) => q.kind === 'paper'));
-    return pages.length ? [pager(pages, ctx, end ? pages.length - 1 : 0).el] : empty();
+  const sceneEl = (s: Scene): HTMLElement => {
+    const el = h('div', 'nb-scene'), fig = h('figure'), cap = h('figcaption'), right = h('div', 'nb-papers');
+    if (s.art === 'roster') { const r = h('div', 'nb-doc by-moon nb-frame'); r.append(roster(ctx.mates())); fig.append(r); }
+    else if (s.art) fig.append(photo(s.art, s.text));
+    else { const m = h('div', 'nb-frame nb-unknown'); m.append(mark('moon')); fig.append(m); }
+    cap.append(h('b', undefined, `${s.time}, ${s.place}`), ` ${s.text}`); fig.append(cap);
+    doc = Math.min(doc, Math.max(0, s.docs.length - 1));
+    const d = s.docs[doc], bar = chips(s.docs.map((q) => q.label), doc, (i) => { doc = i; paint(); });
+    if (bar) right.append(bar);
+    if (d) { const e = docEl(d, ctx), box = h('div', 'nb-read'), say = saying(e.say); box.append(e.el); if (say) box.append(say); right.append(box); requestAnimationFrame(() => markMore(box)); }
+    el.append(fig, right);
+    return el;
   };
-  const checklists = (): Node[] => {
-    const pages: Page[] = st.notes.filter((id) => NOTES[id]).map((id) => ({ kind: 'note', id }));
-    return pages.length ? [pager(pages, ctx, pages.length - 1).el] : empty();
-  };
-  const tales = (): Node[] => {
-    const ol = h('ol', 'nb-tales');
-    for (const t of story.tales) {
-      const li = h('li'), head = h('p', 'nb-tale-h');
-      head.append(h('b', undefined, t.title), h('small', undefined, t.place));
-      li.append(head, h('p', undefined, t.text));
-      if (t.from.some((id) => st.solved.includes(id))) li.append(h('p', 'truth', t.truth));
-      ol.append(li);
-    }
-    return [ol];
-  };
-  body.replaceChildren(tabs, page);
-  show(first, last);
+  /** 노트에 그려질 것 전부. 순위판이 올 때마다 다시 그려 읽던 자리를 잃지 않게, 달라졌을 때만 그린다 */
+  const sig = (): string => JSON.stringify([ctx.solved, ctx.answered, ctx.mates(), ctx.clues().map((c) => c.id), ctx.solved.map((p) => !!ctx.held(p)), ctx.todo().outerHTML]);
+  let drawn = '', read = '';
+  function paint(): void {
+    const top = page.querySelector('.nb-read')?.scrollTop ?? 0;
+    const n = scenes(ctx).slice(1), count = `${n.filter(known).length}/${n.length}`;
+    nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k === 'night') b.append(h('em', undefined, ` ${count}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
+    page.className = `nb-main ${tab}`;
+    page.replaceChildren(...(tab === 'todo' ? todo() : night()));
+    const now = `${tab}|${at}|${doc}`, box = page.querySelector('.nb-read');
+    if (box && now === read) box.scrollTop = top;
+    read = now; drawn = sig();
+  }
+  body.replaceChildren(nav, page);
+  paint();
+  return { refresh: () => { if (sig() !== drawn) paint(); } };
 }
 /** 분실물 상자(대기석) */
 export function lostbox(): HTMLElement {
-  const n = NOTES.lostbox!, d = h('section', 'nb-page note'), doc = h('div', 'nb-doc by-moon list');
+  const n = NOTES.lostbox!, d = h('section', 'nb-lost'), doc = h('div', 'nb-doc by-moon list');
   doc.append(noteText(n.text)); d.append(h('h3', undefined, n.title), doc);
   return d;
 }

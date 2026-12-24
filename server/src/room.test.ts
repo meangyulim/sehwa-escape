@@ -2118,6 +2118,36 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect(a.c.last('puzzle')).toMatchObject({ card: v.card, options: HALL.options });
   });
 
+  it('a clue one of the team looked at is in everybody\'s hands, until it is used (T5-106)', () => {
+    const { t, a, b, c } = night();
+    const v = pickVariant(PIANO, t.code, 1)!;
+    t.room.prog(1).solved.push('p-5f-locker'); t.room.prog(2).solved.push('p-5f-locker');
+    into(t.room, a.id, '4f-council');
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id });                                    // 그림을 편 것이 아니라 방에서 물었을 뿐(옛 클라)
+    expect(t.room.statusOf(1).clues).toBeUndefined();
+    send(b.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });
+    expect(b.c.last('puzzle')).toBeUndefined();                                      // 아직 아무도 안 봤다
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id, clue: true });
+    expect(a.c.last('puzzle')).toMatchObject({ card: v.card });
+    expect(b.c.last('teamStatus')!.status.clues).toEqual([PIANO.id]);                // 조원 모두에게 알린다
+    send(b.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });
+    expect(b.c.last('puzzle')).toEqual({ t: 'puzzle', id: PIANO.id, prompt: '', card: v.card, peek: true });
+    send(c.s, { t: 'puzzleOpen', id: PIANO.id, peek: true });                        // 다른 조는 그대로
+    expect(c.c.last('puzzle')).toBeUndefined(); expect(t.room.statusOf(2).clues).toBeUndefined();
+    into(t.room, b.id, '4f-music'); now += SRV.PUZZLE_TRY_MS;
+    send(b.s, { t: 'puzzleOpen', id: PIANO.id });
+    expect(b.c.last('puzzle')).toMatchObject({ card: v.card, options: PIANO.options });   // 장치 옆에 붙일 그림
+    send(b.s, { t: 'puzzleTry', id: PIANO.id, answer: v.answer });
+    expect(t.room.statusOf(1).clues).toBeUndefined();                                // 다 쓴 단서는 치운다
+  });
+  it('a clue cannot be shared from the wrong room', () => {
+    const { t, a } = night();
+    t.room.prog(1).solved.push('p-5f-locker');
+    into(t.room, a.id, '4f-music');
+    send(a.s, { t: 'puzzleOpen', id: PIANO.id, clue: true });
+    expect(a.c.last('puzzle')!.card).toBeUndefined(); expect(t.room.statusOf(1).clues).toBeUndefined();
+  });
+
   it('the tray is loud every single time it is wrong', () => {
     const { t, a } = night();
     t.room.prog(1).solved.push('p-5f-locker');

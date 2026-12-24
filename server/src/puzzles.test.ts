@@ -54,9 +54,9 @@ describe('puzzles (T4-1a)', () => {
     const g = freshProg();
     const a = applySolve(g, LOCKER);
     expect(g).toEqual(freshProg());
-    expect(a).toEqual({ solved: [LOCKER.id], keys: [], items: ['flashlight'], notes: ['n1'], escapedRank: null });
+    expect(a).toEqual({ solved: [LOCKER.id], keys: [], items: ['flashlight'], notes: ['n1'], clues: [], escapedRank: null });
     const b = applySolve(applySolve(a, byId('p-2f-keybox')), LOCKER);
-    expect(b).toEqual({ solved: [LOCKER.id, 'p-2f-keybox'], keys: ['B'], items: ['flashlight'], notes: ['n1', 'n4'], escapedRank: null });
+    expect(b).toEqual({ solved: [LOCKER.id, 'p-2f-keybox'], keys: ['B'], items: ['flashlight'], notes: ['n1', 'n4'], clues: [], escapedRank: null });
   });
 
   it('score = SCORE.PUZZLE + reward.score', () => {

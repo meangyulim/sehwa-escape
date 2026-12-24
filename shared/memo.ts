@@ -79,7 +79,7 @@ export interface MemoView {
   notes: { n: number; max: number };
 }
 /** TeamStatus 와 같은 모양(필요한 필드만) */
-export interface MemoTeam { team: number; solved: readonly string[]; keys: readonly string[]; escapedRank?: number | null; notes?: readonly string[] }
+export interface MemoTeam { team: number; solved: readonly string[]; keys: readonly string[]; escapedRank?: number | null; notes?: readonly string[]; clues?: readonly string[] }
 
 function rowOf(line: MemoLineId, steps: readonly MemoStep[], solved: ReadonlySet<string>, keys: ReadonlySet<string>): MemoRow {
   const i = steps.findIndex((s) => !solved.has(s.id));

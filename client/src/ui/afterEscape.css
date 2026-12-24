@@ -18,3 +18,6 @@
 }
 .after-key:disabled { opacity:.35; cursor:default }
 .after-key:active:not(:disabled) { background:#ffffff33 }
+.after-book { position:absolute; z-index:2; right:max(16px,env(safe-area-inset-right)); top:max(12px,env(safe-area-inset-top)); display:grid; place-items:center }
+.after-book i { width:20px; height:25px; border:2.4px solid currentColor; border-left-width:7px; border-radius:2px 4px 4px 2px }
+body.watching .paper.note-sheet { z-index:42; filter:none }

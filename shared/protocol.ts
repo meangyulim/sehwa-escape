@@ -57,7 +57,8 @@ export type C2S =
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
   // peek(T5-74): 단서 방에 들어서면 클라가 조용히 묻는다 — 3D 소품에 단서 그림을 그리려고. 순서(requires)·풀었는지·잡혔는지와 무관하게 card(그림 없는 시작 교실 주번은 clue)만. 그 방이 아니면 아무 답도 없음
-  | { t: 'puzzleOpen'; id: string; peek?: boolean }
+  // clue(T5-106): 단서 소품 앞에서 폈다 → 그 조의 TeamStatus.clues 에 올라 조원 모두가 어디서나 그 그림을 물어볼 수 있다
+  | { t: 'puzzleOpen'; id: string; peek?: boolean; clue?: true }
   | { t: 'puzzleTry'; id: string; answer: string | string[] | number[] }           // quiz는 선택 번호 배열
   | { t: 'syncPress'; id: string; roomId: string; down: boolean }
   | { t: 'rescue'; target: number; hold: boolean }
@@ -100,7 +101,7 @@ export interface PlayerInfo { id: number; name: string; team: number; state: PSt
 // notes(T4-0 ⑦): 조가 모은 쪽지 id(notes.json 키, 모은 순서) — 할 일 메모의 '쪽지 n/7'과 쪽지 뷰어(T4-2)가 쓴다.
 //   items·notes 는 T4-1a 부터 서버가 늘 싣는다(없으면 옛 서버 — 클라는 빈 배열로 본다)
 // answered(T5-102): 현관에서 '여기 있어요'라고 대답하고 나간 조 — 결과 종이의 초승달 줄에 이 조가 ✓를 그어 준다
-export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number; items?: string[]; notes?: string[]; answered?: true; /** 나간 조의 별(T5-105, constants.STARS) */ stars?: 1 | 2 }
+export interface TeamStatus { team: number; keys: string[]; solved: string[]; score: number; escapedRank: number | null; broadcastsLeft?: number; items?: string[]; notes?: string[]; /** 조원 누군가 눈으로 본 단서의 퍼즐 id(T5-106): 그 뒤로 조원 모두가 어디서나 그 그림을 물어볼 수 있다(puzzleOpen peek) */ clues?: string[]; answered?: true; /** 나간 조의 별(T5-105, constants.STARS) */ stars?: 1 | 2 }
 export type S2C =
   // you: 플레이어 id(1부터). 교사는 0 이고 players·snap·추격 대상·현관 과반 모수에 들지 않는다. pos: 서버가 정한 현재 위치(재접속이면 끊기기 전 위치), 교사는 null
   // teams·mode: 이 방의 조 수·모드(대기 중에만 교사가 바꿀 수 있다 — 바뀌면 S setup, 시작 뒤로는 고정). room: 서버 안쪽의 판 번호(4자리, T3-17부터 화면에 보일 필요 없음 — 새 판이면 바뀐다)

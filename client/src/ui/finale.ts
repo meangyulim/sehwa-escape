@@ -2,6 +2,7 @@
 //   B5 my team gets out: the door opens on the night air (ending.webp) and my team's names are checked off one by one.
 //      The ending depends on what the team found out (shared/story.ts endingTier): out / noticed / answered (T5-102, texts in data/story.json).
 //      Whoever answered draws the ✓ on the crescent moon's line - the last one in the school goes home with them.
+//      Then that night in eight pictures, in the order it happened (recap.ts, T5-106): each team solved it in another order.
 //   B6 the end of the round: one sheet of the chaser's checklist with everyone's name, the escape order in the margin,
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts) and the credits (credits.ts).
@@ -16,6 +17,8 @@ import { checkMark, penSound } from './check';
 import { creditTeams, rollCredits, type CreditTeam } from './credits';
 import { mark, storyImage } from './notebook';
 import { onPress } from './press';
+import { playRecap } from './recap';
+import { scenes, type Scene } from './storyScenes';
 import { SHEET, epilogueAfterMs } from './sheetTime';
 import { solo, teamCall, teamName, ui, type RoundNet } from './session';
 import './finale.css';
@@ -137,6 +140,9 @@ export function createFinale(o: FinaleOpts) {
     return { el: b, count: boxes.length, check(i: number) { boxes[i]?.append(checkMark(true)); } };
   }
 
+  /** what this team found out, hour by hour (without the notebook's first page) */
+  const nightOf = (t?: TeamStatus) => scenes({ solved: t?.solved ?? [], answered: !!t?.answered, noteOf: () => undefined }).slice(1);
+
   // ---------- B5: my team gets out ----------
   function door(status: TeamStatus) {
     const l = open();
@@ -154,6 +160,9 @@ export function createFinale(o: FinaleOpts) {
     }, done)();
     const hush = () => { for (const p of [chaser, students]) p.classList.remove('show'); };
     const doorDone = () => { doorOpen = false; if (afterDoors) afterDoors(); else o.afterDoor?.(); };
+    /** the pictures in between; the last team out (the class is already on the checklist) goes straight on and sees them in the credits. Alone nobody waits */
+    const recap = (list: readonly Scene[], then: () => void) => { const stop = () => !!afterDoors && !solo; if (stop()) then(); else playRecap({ layer: l, audio, signal: o.signal, scenes: list, stop, done: then }); };
+    const nights = nightOf(status);
     const paper = el('div', 'paper fin-paper fin-small');
     const blk = block(o.team(), mates, status.escapedRank), moon = moonRow();
     const total = blk.count + 1, title = el('h3', 'fin-title', titled(0, total));
@@ -164,12 +173,12 @@ export function createFinale(o: FinaleOpts) {
       const next = () => { if (i < blk.count) { blk.check(i++); title.textContent = titled(i, total); penSound(audio); later(B5_STEP_MS, next); return; } then(); };
       later(tier === 'full' ? 900 : 1600, next);
     };
-    if (tier !== 'full') { names(() => later(700, () => talk(story.endings[tier].lines, () => later(900, doorDone)))); return; }
+    if (tier !== 'full') { names(() => later(700, () => talk(story.endings[tier].lines, () => later(700, () => recap(nights, doorDone))))); return; }
     // she stops, comes over, and this time nobody runs
     const T = story.endings.full, again = !o.separate && teams.some(t => t.team !== o.team() && t.answered);      // she says 'the first' only to the first (T5-103)
     talk(T.before.map((s, i) => (again && i === 1 ? { ...s, text: T.again } : s)), () => { hush(); names(() => {
       let drawn = false;
-      const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(500, () => photo(l, doorDone)); })); };
+      const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(400, () => recap(nights.slice(0, -1), () => photo(l, doorDone))); })); };
       const tip = el('p', 'fin-tap', T.tap);
       moon.el.classList.add('tap'); moon.el.setAttribute('role', 'button'); moon.el.tabIndex = 0; onPress(moon.el, draw);
       paper.append(tip); later(TAP_MS, draw);
@@ -282,7 +291,7 @@ export function createFinale(o: FinaleOpts) {
   }
 
   /** T5-98: the roll over what used to stay black */
-  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o)); }
+  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : []); }
 
   return {
     /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */

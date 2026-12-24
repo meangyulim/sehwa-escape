@@ -1,26 +1,30 @@
 /* 할 일 메모 (T4-2a, GDD 8절 · ART_SIGNATURE 4절 · STYLE 6절). 띠 = 줄 노트에서 찢은 종이 한 줄, 밤 밝기 0.8, 형광펜·호박색·빛남·깜빡임 없음.
-   ✓ = .chk (결과 체크리스트와 같은 부품: 0.14s 한 획). 펼친 메모 = .paper-sheet(ui/paperSheet.ts, 퍼즐·쪽지 종이와 같은 규칙). */
+   ✓ = .chk (결과 체크리스트와 같은 부품: 0.14s 한 획). 누르면 노트가 펴진다(notebook.css, T5-106). .paper-sheet = 퍼즐·노트 종이의 공통 규칙(ui/paperSheet.ts). */
 .chk { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); overflow: visible; pointer-events: none }
 .chk path { fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0 }
 .chk.draw path { stroke-dashoffset: 1; animation: chk-draw .14s ease-out forwards }
 @keyframes chk-draw { to { stroke-dashoffset: 0 } }
 
-/* ---- 띠 ---- */
-.paper.memo-band {
-  position: absolute; z-index: 30; pointer-events: none; display: none; align-items: center; gap: 9px; box-sizing: border-box;
-  top: calc(max(16px, env(safe-area-inset-top)) + 52px); left: max(16px, env(safe-area-inset-left));
-  max-width: 430px; min-height: 44px; height: 44px; padding: 4px 12px 6px 10px; border: 0; border-radius: 2px; color: var(--ink); text-align: left;
-  font: 400 22px/1.1 var(--hand); transform: rotate(-.6deg); filter: brightness(.8); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+/* ---- 띠 + 노트 단추 ---- */
+.memo-bar {
+  position: absolute; z-index: 30; display: none; align-items: flex-start; gap: 7px; pointer-events: none;
+  top: calc(max(16px, env(safe-area-inset-top)) + 52px); left: max(16px, env(safe-area-inset-left)); max-width: calc(100vw - 230px);
   opacity: 0; translate: 0 -6px; transition: opacity .45s ease-out, translate .45s ease-out;
 }
-.lobby.memo-on .memo-band:not(.empty) { display: flex; pointer-events: auto; opacity: 1; translate: 0 0 }
-@starting-style { .lobby.memo-on .memo-band { opacity: 0; translate: 0 -6px } }
-.lobby.dismissed .memo-band { display: none }
-.memo-band:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
+.lobby.memo-on .memo-bar:not(.empty) { display: flex; opacity: 1; translate: 0 0 }
+@starting-style { .lobby.memo-on .memo-bar { opacity: 0; translate: 0 -6px } }
+.lobby.dismissed .memo-bar { display: none }
+.memo-bar > .paper { pointer-events: auto; box-sizing: border-box; height: 44px; border: 0; border-radius: 2px; color: var(--ink); filter: brightness(.8); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.memo-bar > .paper:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px }
+.memo-bar > .memo-band { flex: 0 1 auto; display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 430px; padding: 4px 12px 6px 10px; text-align: left; font: 400 22px/1.1 var(--hand); transform: rotate(-.6deg) }
+.memo-bar > .memo-book { flex: none; display: grid; place-items: center; width: 44px; padding: 0; transform: rotate(1.2deg) }
+.memo-book i { width: 19px; height: 23px; border: 2.4px solid var(--ink); border-left-width: 6px; border-radius: 2px 4px 4px 2px }
+.memo-book em { position: absolute; right: -7px; top: -7px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--stamp); color: #fff; font: 800 12px/20px var(--sans); text-align: center }
+.memo-book em[hidden] { display: none }
 .mb-box, .mr-box { position: relative; flex: none; width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 3px; background: rgba(255, 255, 255, .25) }
 .mb-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all }
 .mb-step, .mr-step { margin-left: 8px; font: 700 14px/1 var(--sans); color: var(--ink-soft) }
-.lobby.memo-on .memo-band.two:not(.empty) { display: grid; grid-template-columns: auto 1fr; height: auto; row-gap: 3px; padding-bottom: 8px }
+.memo-bar > .memo-band.two { display: grid; grid-template-columns: auto 1fr; height: auto; row-gap: 3px; padding-bottom: 8px }
 .mb-more { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--rule); white-space: nowrap }
 .mb-more[hidden] { display: none }
 .mb-more .mb-text { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 85% / 0 46%; transition: background-size .8s ease-out .3s }
@@ -37,55 +41,42 @@
 .paper.paper-sheet { position: absolute; z-index: 28; left: 50%; top: 50%; box-sizing: border-box; overflow: hidden auto; filter: brightness(.88);
   visibility: hidden; opacity: 0; transform: translate(-50%, -46%) rotate(-.4deg); transition: opacity .15s, transform .15s, visibility 0s .15s; }
 .paper-sheet.open { visibility: visible; opacity: 1; transform: translate(-50%, -50%) rotate(-.4deg); transition-delay: 0s }
-.paper.memo-sheet {
-  --lh: 36px; width: min(62vw, 460px); max-height: 84vh; max-height: 84dvh; padding: 10px 14px 22px 50px; pointer-events: auto;
-  background: var(--grain),
-    linear-gradient(90deg, transparent 38px, var(--margin) 38px, var(--margin) 39.5px, transparent 39.5px),
-    repeating-linear-gradient(180deg, transparent 0 calc(var(--lh) - 1px), var(--rule) calc(var(--lh) - 1px) var(--lh)),
-    linear-gradient(176deg, #f7f3e9, var(--paper) 55%, #ece5d4);
-  background-position: 0 0, 0 0, 0 10px, 0 0;
-  /* 랜턴 빛이 가장자리에 든다 */
-  box-shadow: inset 0 0 0 1px rgba(150, 130, 90, .18), inset 0 0 38px 4px rgba(255, 190, 110, .2), 0 2px 0 rgba(10, 16, 30, .25), 0 22px 40px -12px rgba(4, 8, 18, .6);
-}
-.memo-sheet .ms-title { display: flex; align-items: center; justify-content: space-between; height: calc(var(--lh) * 2); margin-left: -4px }
-.memo-sheet h3 { margin: 0; font: 400 28px/1 var(--hand); letter-spacing: .02em }
-.memo-sheet .ms-notes { min-height: 44px; min-width: 44px; margin: 0; padding: 0 14px; border: 1.5px dashed var(--ink-faint); border-radius: 4px; background: rgba(255, 255, 255, .3); color: var(--ink); cursor: pointer; font: 700 15px/1 var(--sans); white-space: nowrap; touch-action: manipulation }
-.memo-sheet .ms-notes:active { transform: translateY(2px) }
-.memo-sheet .ms-rows { margin: 0; padding: 0; list-style: none }
-.mrow { display: flex; align-items: center; gap: 9px; min-height: var(--lh); font: 400 23px/1 var(--hand) }
-.mr-text { flex: 0 1 auto; min-width: 0; line-height: var(--lh); word-break: keep-all; overflow-wrap: anywhere }
-.mrow.hint { color: var(--ink-soft) }
-.mrow.hint .mr-box { visibility: hidden }
-.mr-ring { display: inline-flex; gap: 1px; margin-left: 4px }
-.mr-key { --i: var(--i-key); width: 20px; height: 20px; color: var(--ink-faint) }
+/* ---- 노트의 '할 일' 쪽(memo.ts todo) ---- */
+.ms-rows { margin: 0; padding: 0; list-style: none }
+.mrow { display: flex; align-items: center; gap: 11px; min-height: 50px; padding: 6px 8px; box-sizing: border-box; border-bottom: 1px solid var(--rule); font: 700 22px/1.15 var(--hand) }
+.mr-text { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere }
+.mr-tip { display: block; margin-top: 3px; font: 700 17px/1.25 var(--hand); color: var(--ink-soft) }
+.mrow.now { background: linear-gradient(90deg, rgba(255, 200, 120, .5), rgba(255, 200, 120, 0)) }
+.mrow.done { color: var(--ink-soft) }
+.mrow.spare { color: var(--ink-soft) }
+.mrow.spare .mr-box { visibility: hidden }
+.mr-ring { flex: none; display: inline-flex; gap: 1px; margin-left: auto }
+.mr-key { --i: var(--i-key); flex: none; width: 23px; height: 23px; color: var(--ink-faint) }
 .mr-key.got { color: var(--amber-deep); filter: drop-shadow(0 1px 0 var(--ink-soft)) }
 .mrow > .mr-key { margin-left: auto }
 .mr-head { flex-wrap: wrap; row-gap: 0 }
-.mr-head .mr-text { font-weight: 700 }
+.mr-head .mr-text { flex: 0 1 auto; font-weight: 700 }
 .mr-head.ready .mr-text { background: linear-gradient(transparent 46%, var(--marker) 46% 92%, transparent 92%) }
-.mr-rule { flex: 1 0 100%; margin: 0 0 0 29px; font: 700 13px/var(--lh) var(--sans); color: var(--ink-soft); word-break: keep-all }
+.mr-rule { flex: 1 0 100%; margin: 0 0 0 31px; font: 700 14px/1.3 var(--sans); color: var(--ink-soft); word-break: keep-all }
 .mr-caught { color: var(--ink-soft) }
 .mr-caught .mr-box { visibility: hidden }
 @media (max-height: 620px) {
-  .paper.memo-sheet { --lh: 28px; padding: 6px 12px max(12px, env(safe-area-inset-bottom)) 46px; background-position: 0 0, 0 0, 0 6px, 0 0 }
-  .memo-sheet h3 { font-size: 23px }
-  .mrow { font-size: 19px; gap: 7px }
+  .mrow { min-height: 40px; padding: 4px 6px; gap: 8px; font-size: 18px }
+  .mr-tip { margin-top: 1px; font-size: 14.5px }
   .mb-box, .mr-box { width: 17px; height: 17px }
-  .mr-key { width: 17px; height: 17px }
-  .memo-sheet .ms-notes { font-size: 14px }
-  .paper.memo-band { font-size: 20px }
-  /* 폰: 펼치면 띠가 그대로 펴진 것이므로 띠는 숨기고, 종이는 아래에 붙여 명찰 줄과 겹치지 않게 한다 */
-  .paper.memo-sheet { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: min(62vw, 410px); max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); transform: translate(-50%, 8px) rotate(-.4deg) }
-  .paper.memo-sheet.open { transform: translate(-50%, 0) rotate(-.4deg) }
-  .lobby:has(.paper-sheet.open) .memo-band { visibility: hidden }
+  .mr-key { width: 18px; height: 18px }
+  .mr-rule { font-size: 12.5px }
+  .memo-bar > .memo-band { font-size: 20px }
+  /* 폰: 종이를 펴면 띠는 숨긴다(명찰 줄과 겹치지 않게 종이는 아래에 붙는다) */
+  .lobby:has(.paper-sheet.open) .memo-bar { visibility: hidden }
 }
 /* 메모를 펴면 하단 안내 쪽지는 숨긴다(메모 아래 줄을 덮지 않게) */
 .lobby:has(.paper-sheet.open) .hud-lines .hint { visibility: hidden }
 /* 교무부장님이 가까우면 그쪽 가장자리만 호박색(--edge-l/r, paperSheet.setEdgeGlow). 글자·아이콘·깜빡임 없음 */
 .paper-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(90deg, rgba(255, 170, 70, calc(var(--edge-l, 0) * .95)), rgba(255, 190, 100, calc(var(--edge-l, 0) * .35)) 18%, transparent 38%, transparent 62%, rgba(255, 190, 100, calc(var(--edge-r, 0) * .35)) 82%, rgba(255, 170, 70, calc(var(--edge-r, 0) * .95))) }
-@media (prefers-reduced-motion: reduce) { .memo-band, .paper-sheet { transition: none } .chk.draw path { animation-duration: .01s } }
-@media (orientation: portrait) and (pointer: coarse) { .memo-band, .paper-sheet { display: none } }
+@media (prefers-reduced-motion: reduce) { .memo-bar, .paper-sheet { transition: none } .chk.draw path { animation-duration: .01s } }
+@media (orientation: portrait) and (pointer: coarse) { .memo-bar, .paper-sheet { display: none !important } }
 
 .mr-style .mr-box { display: grid; place-items: center; font: 14px/1 var(--sans); color: var(--ink-soft); border-style: dotted }
 .mr-style.struck .mr-text { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-soft) }
@@ -104,4 +95,3 @@ body.caught.seated .tc-act:active { transform: translateY(4px); box-shadow: 0 1p
 body.caught.seated .tc-act.dim { opacity: .5 }
 
 .mb-tail { margin-left: 2px; font: 400 .78em/1 var(--hand); color: var(--ink-soft) }
-.memo-band.note-new .mb-text { font-weight: 700 }

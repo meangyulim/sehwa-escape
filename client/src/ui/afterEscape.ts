@@ -1,9 +1,11 @@
 // T4-10: after my team is out (B5), I follow the chaser (or a student still inside) like the teacher's spectator view (teacherWatch.ts),
-// but with nothing else on the screen: one line at the top and two arrows. No papers, answers, minimap, section view, controls,
+// but with little else on the screen: one line at the top, two arrows and the notebook (T5-106: waiting is the time to read it). No answers, minimap, section view, controls,
 // blackout vignette or heartbeat (the game frame stops while this is active). The server decides who may be followed (CONTRACTS 3-1:
 // the chaser {c:0} and students who are neither out nor disconnected); anything else it answers with {c:0}.
 import type { PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { ObjState } from '@sehwa/shared/types';
+import lines from '../../../data/lines.json';
+import { onPress } from './press';
 import { label, teamName, ui, type Phase, type RoundNet } from './session';
 import { createSpectatorScene, type Stage } from './spectatorScene';
 import './afterEscape.css';
@@ -18,6 +20,8 @@ export interface AfterEscapeOpts {
   /** the game's object states (full map) and its change counter: the spectator scene draws doors/lights from them */
   states(): Map<string, ObjState>;
   version(): number;
+  /** open the notebook over this view: the wait is the time to read (T5-106) */
+  book?(): void;
   /** the game already on this device: this view borrows it and gives the canvas back at the end (T5-104) */
   stage: Stage;
 }
@@ -117,7 +121,8 @@ export function createAfterEscape(o: AfterEscapeOpts) {
       layer.innerHTML = `<div class="after-bar">
         <button class="after-key prev" aria-label="${ui.prevStudent}">◀</button>
         <p class="after-line" role="status"><span></span><small class="after-who"></small></p>
-        <button class="after-key next" aria-label="${ui.nextStudent}">▶</button></div>`;
+        <button class="after-key next" aria-label="${ui.nextStudent}">▶</button></div>${o.book ? `<button class="after-key after-book" aria-label="${lines.ui.memo.book}"><i></i></button>` : ''}`;
+      const book = layer.querySelector<HTMLButtonElement>('.after-book'); if (book) onPress(book, () => o.book?.());
       layer.querySelector<HTMLButtonElement>('.prev')!.onclick = () => cycle(-1);
       layer.querySelector<HTMLButtonElement>('.next')!.onclick = () => cycle(1);
       root.append(layer);

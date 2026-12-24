@@ -50,7 +50,7 @@ export function parseC2S(raw: unknown): C2S | null {
     case 'hide':
       return m.spot === null || isStr(m.spot, 64) ? { t: 'hide', spot: m.spot as string | null } : null;
     case 'puzzleOpen':
-      return isStr(m.id, 64) ? { t: 'puzzleOpen', id: m.id, ...(m.peek === true ? { peek: true } : {}) } : null;
+      return isStr(m.id, 64) ? { t: 'puzzleOpen', id: m.id, ...(m.peek === true ? { peek: true } : {}), ...(m.clue === true ? { clue: true as const } : {}) } : null;
     case 'puzzleTry': {
       if (!isStr(m.id, 64)) return null;
       const a = m.answer;
