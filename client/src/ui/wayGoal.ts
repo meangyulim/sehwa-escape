@@ -23,18 +23,18 @@ export function roomOf(layout: Layout, floor: FloorId, x: number, z: number): st
 
 const inside = (r: Rect, p: Vec2): boolean => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1;
 /** 방 하나만 담은 작은 층: 책상을 돌아가는 격자를 층 전체로 만들면 느린 태블릿에서 0.2초쯤 멈춘다 */
-function justRoom(layout: Layout, room: RoomLayout, prints: readonly Footprint[]): Layout {
+function justRoom(layout: Layout, room: RoomLayout, prints: readonly Footprint[], all: readonly Segment[]): Layout {
   const r = room.rect, near: Rect = { x0: r.x0 - 1.5, x1: r.x1 + 1.5, z0: r.z0 - 1.5, z1: r.z1 + 1.5 }, walls: Segment[] = [];
   const cx = (v: number) => Math.max(near.x0, Math.min(near.x1, v)), cz = (v: number) => Math.max(near.z0, Math.min(near.z1, v));
-  for (const w of getFloor(layout, room.floor).walls) {
+  for (const w of all) {
     if (Math.max(w.a.x, w.b.x) < near.x0 || Math.min(w.a.x, w.b.x) > near.x1 || Math.max(w.a.z, w.b.z) < near.z0 || Math.min(w.a.z, w.b.z) > near.z1) continue;
     walls.push({ ...w, a: { x: cx(w.a.x), z: cz(w.a.z) }, b: { x: cx(w.b.x), z: cz(w.b.z) } });
   }
   return { floors: [{ ...getFloor(layout, room.floor), walls, rooms: [room], stairs: [] }], nav: [], furniture: { [room.floor]: [...prints] } };
 }
 /** 찾은 길을 학생이 걷는 길로 다듬는다: 내가 선 방에서는 가운데를 거치지 않고 책상을 돌아 바로 문으로, 갈 방은 문 안쪽까지만(들어서면 방 안 이름표가 이어받는다).
- *  prints = 그 방의 가구 자리(월드의 충돌 상자) */
-export function tidyPath(layout: Layout, path: readonly PathPoint[], goalId: string, prints: (room: RoomLayout) => readonly Footprint[], small: Map<string, Layout> = new Map()): PathPoint[] {
+ *  prints = 그 방의 가구 자리(월드의 충돌 상자), walls = 그 층의 벽(월드의 것: 화장실 칸막이와 가림벽은 배치도에 없다) */
+export function tidyPath(layout: Layout, path: readonly PathPoint[], goalId: string, prints: (room: RoomLayout) => readonly Footprint[], walls: (room: RoomLayout) => readonly Segment[] = r => getFloor(layout, r.floor).walls, small: Map<string, Layout> = new Map()): PathPoint[] {
   let out = [...path];
   const goal = getRoom(layout, goalId), at = goal ? out.findIndex((p, i) => i > 0 && p.floor === goal.floor && inside(goal.rect, p.pos)) : -1;
   if (at > 0) out = out.slice(0, at + 1);
@@ -42,8 +42,9 @@ export function tidyPath(layout: Layout, path: readonly PathPoint[], goalId: str
   if (!room || room.id === goalId) return out;
   let k = 0; while (k + 1 < out.length && out[k + 1]!.floor === room.floor && inside(room.rect, out[k + 1]!.pos)) k++;
   if (!k) return out;
-  let mini = small.get(room.id); if (!mini) small.set(room.id, mini = justRoom(layout, room, prints(room)));
-  return [...detour(mini, [me, out[k]!]), ...out.slice(k + 1)];
+  let mini = small.get(room.id); if (!mini) small.set(room.id, mini = justRoom(layout, room, prints(room), walls(room)));
+  const dy = room.dy ?? 0;      // 돌아가는 점에는 높이가 없다: 반 층 방에서 다른 층으로 알고 지나온 모서리를 다시 가리켰다
+  return [...detour(mini, [me, out[k]!]).map(p => p.dy === undefined ? { ...p, dy } : p), ...out.slice(k + 1)];
 }
 
 /** 이만큼(m) 넘게 높이가 다르면 같은 길이 아니다: 계단실은 위아래 층의 같은 자리를 여러 번 지난다(강당 계단에서 한 바퀴를 건너뛰었다) */

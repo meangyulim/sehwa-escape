@@ -4,7 +4,7 @@ import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, Vec2 } from '@sehwa/shared/types';
 import { M, floorName, mapName, stairName, wayText, type WayText } from './mapText';
 import { createPaperSheet } from './paperSheet';
-import { onPress } from './press';
+import { onPress, onTapThrough } from './press';
 import type { RemoteView } from './remote';
 import { colors, label, layout, teamOf, ui, type Message, type Net } from './session';
 import './minimap.css';
@@ -29,20 +29,21 @@ const GOAL = '#ffbf47';
 
 interface Mark { goal: string | null; /** 타야 할 계단의 x */ stair: number | null }
 // Static ink layer. Use the actual walls, including the gaps at doors and stair entrances.
-function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number, mark: Mark, big = false) {
+/** big = 큰 지도(방 이름까지), k = 그림을 몇 배로 촘촘히(크게 보기). 자리는 k 와 상관없이 1800칸 위에서 센다 */
+function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number, mark: Mark, big = false, k = 1) {
   const width = floorExtent(f);
   const north = Math.min(...f.stairs.map(s => s.z0), ...f.rooms.map(r => r.rect.z0));
   const south = Math.max(...f.rooms.map(r => r.rect.z1));
   const height = south - north;
-  canvas.width = big ? 1800 : 1200;
-  canvas.height = big ? (f.rooms.some(r => r.dy) ? 660 : 350) : f.rooms.some(r => r.dy) ? 384 : 240;
-  const pad = big ? 38 : 48;
+  const W = big ? 1800 : 1200, H = big ? (f.rooms.some(r => r.dy) ? 660 : 350) : f.rooms.some(r => r.dy) ? 384 : 240, pad = big ? 38 : 48;
+  canvas.width = Math.round(W * k); canvas.height = Math.round(H * k);
   // Leave space for the arrow at outer walls. Keep the partial sixth floor compact.
-  const sz = (canvas.height - pad * 2) / height;
-  const sx = Math.min((canvas.width - pad * 2) / width, sz * 1.5);
-  const x = (v: number) => canvas.width / 2 + (v - width / 2) * sx;
+  const sz = (H - pad * 2) / height;
+  const sx = Math.min((W - pad * 2) / width, sz * 1.5);
+  const x = (v: number) => W / 2 + (v - width / 2) * sx;
   const z = (v: number) => pad + (v - north) * sz;
   const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
   function fill(r: Rect, color: string) {
     ctx.fillStyle = color;
     ctx.fillRect(x(r.x0), z(r.z0), (r.x1 - r.x0) * sx, (r.z1 - r.z0) * sz);
@@ -215,18 +216,34 @@ function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number,
 
 // ---------- 학교 지도(T5-110) ----------
 const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
-/** 작은 지도를 누르면 펴지는 큰 지도: 방 이름이 모두 적혀 있고, 층 단추로 다른 층도 본다. 갈 방은 노란색, 다른 층이면 타야 할 계단이 노란색 */
+/** 크게 보기: 몇 배, 그때 그림을 몇 배로 촘촘히 */
+const ZOOM = 2.2, SHARP = 1.7;
+/** 작은 지도를 누르면 펴지는 큰 지도: 방 이름이 모두 적혀 있고, 층 단추로 다른 층도 본다. 갈 방은 노란색, 다른 층이면 타야 할 계단이 노란색.
+ *  폰에서는 방 이름이 작아서 지도를 톡 누르면 그 자리가 크게 보인다. 손을 대고 밀면 걷는다(지도는 덮인다): 지도가 조이스틱 자리까지 덮어서, 쫓기는 학생이 서 있기만 했다 */
 function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined; teams: number; friends(): PlayerInfo[]; spotOn(p: PlayerInfo, f: FloorId): Vec2 | null }, button: HTMLElement) {
-  const sheet = createPaperSheet(root, { className: 'map-sheet', label: M.title, ...(o.signal ? { signal: o.signal } : {}), keep: () => [button], onChange: open => { button.setAttribute('aria-expanded', String(open)); if (open) { floor = null; drawn = ''; next = 0; } } });
-  const head = document.createElement('p'), tabs = document.createElement('nav'), box = document.createElement('div'), plan = document.createElement('canvas'), dots = document.createElement('canvas');
+  const sheet = createPaperSheet(root, { className: 'map-sheet', label: M.title, ...(o.signal ? { signal: o.signal } : {}), keep: () => [button], onChange: open => { button.setAttribute('aria-expanded', String(open)); if (open) { floor = null; zoomAt(null); } } });
+  const head = document.createElement('p'), tabs = document.createElement('nav'), box = document.createElement('div'), lens = document.createElement('div'), plan = document.createElement('canvas'), dots = document.createElement('canvas');
   const shut = document.createElement('button'); shut.type = 'button'; shut.className = 'map-shut'; shut.textContent = '✕'; shut.dataset.sfx = 'paper'; shut.setAttribute('aria-label', ui.foldMap);
-  head.className = 'map-head'; tabs.className = 'map-floors'; box.className = 'map-plan'; box.append(plan, dots); sheet.el.append(head, shut, tabs, box);
-  onPress(shut, () => sheet.close()); onPress(box, () => sheet.close());      // 폰에서는 지도가 화면을 거의 채운다: 지도를 누르면 덮인다
+  const loupe = document.createElement('button'); loupe.type = 'button'; loupe.className = 'map-loupe'; loupe.dataset.sfx = 'paper';
+  head.className = 'map-head'; tabs.className = 'map-floors'; box.className = 'map-plan'; lens.className = 'map-lens'; lens.append(plan, dots); box.append(lens); sheet.el.append(head, loupe, shut, tabs, box);
+  const walk = () => sheet.close(), sx = (v: number) => lens.getBoundingClientRect().left + v / 1800 * lens.offsetWidth;
+  onTapThrough(sheet.el, () => undefined, walk); onTapThrough(shut, walk, walk);
+  onTapThrough(box, (x, y) => zoomAt(zoomed ? null : { x, y }), walk);
+  /** 단추로 크게: 갈 방, 없으면 내 자리 둘레 */
+  onTapThrough(loupe, () => zoomAt(zoomed || !focus ? null : { x: sx(focus.x), y: lens.getBoundingClientRect().top + focus.z / (plan.height / plan.width * 1800) * lens.offsetHeight }), walk);
   /** 고른 층. null = 내가 있는 층을 따라간다 */
-  let floor: FloorId | null = null, drawn = '', project: ReturnType<typeof drawPlan> | null = null, here: FloorId = '5F', next = 0;
+  let floor: FloorId | null = null, drawn = '', project: ReturnType<typeof drawPlan> | null = null, here: FloorId = '5F', next = 0, zoomed = false, focus: { x: number; z: number } | null = null;
+  function zoomAt(p: { x: number; y: number } | null) {
+    if (p) {      // 누른 자리를 가운데로. 위아래로는 방 줄이 잘리지 않게: 다 들어가면 가운데, 넘치면(강당이 있는 층) 끝에서 멈춘다
+      const r = lens.getBoundingClientRect(), h = r.height, H = box.clientHeight, pad = 38 / (plan.height / plan.width * 1800), top = (H - h) / 2, k = ZOOM - 1;
+      const x = Math.max(0, Math.min(1, (ZOOM * (p.x - r.left) / r.width - .5) / k)), least = (top + ZOOM * pad * h) / (h * k), most = (top + ZOOM * (1 - pad) * h - H) / (h * k);
+      lens.style.transformOrigin = `${x * 100}% ${(least >= most ? .5 : Math.max(least, Math.min(most, (ZOOM * (p.y - r.top) / h - .5) / k))) * 100}%`;
+    }
+    zoomed = !!p; lens.style.transform = p ? `scale(${ZOOM})` : ''; loupe.textContent = p ? M.whole : M.zoom; drawn = ''; next = 0;
+  }
   const keys = FLOORS.map(id => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.sfx = 'paper'; b.textContent = id === 'B1' ? ui.basement : label(ui.floorNumber, FLOOR_INDEX[id] + 1);
-    onPress(b, () => { floor = id === here ? null : id; next = 0; }); tabs.append(b); return { id, b };
+    onTapThrough(b, () => { floor = id === here ? null : id; zoomAt(null); }, walk); tabs.append(b); return { id, b };
   });
   const ctx = dots.getContext('2d')!;
   return {
@@ -241,10 +258,13 @@ function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined
       const id = floor ?? here, f = getFloor(layout, id), goal = mark.goal ? getRoom(layout, mark.goal) : undefined;
       const sig = `${id}|${here}|${mark.goal}|${mark.stair}|${say?.title}|${say?.how}`;
       if (sig !== drawn || !project) {
-        drawn = sig; project = drawPlan(plan, f, o.teams, { goal: mark.goal, stair: id === here ? mark.stair : null }, true); dots.width = plan.width; dots.height = plan.height;
+        drawn = sig; project = drawPlan(plan, f, o.teams, { goal: mark.goal, stair: id === here ? mark.stair : null }, true, zoomed ? SHARP : 1); dots.width = plan.width; dots.height = plan.height; if (zoomed) ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
         const b = document.createElement('b'); b.textContent = say?.title ?? M.title; head.replaceChildren(b, ` ${say?.how ?? ''}`);
         for (const k of keys) { k.b.classList.toggle('on', k.id === id); k.b.classList.toggle('goal', k.id === goal?.floor); k.b.classList.toggle('here', k.id === here); }
       }
+      const g = goal && goal.floor === id ? goal.rect : null;
+      const mid = g ? (g.z0 + g.z1) / 2 : id === here ? pos.z : 0;
+      focus = { x: g ? project.x((g.x0 + g.x1) / 2) : id === here ? project.x(mark.stair ?? pos.x) : 900, z: project.z(mid < -8 ? mid : 2.5) };      // 강당과 식당이 아니면 교실 줄까지 보이게
       ctx.clearRect(0, 0, dots.width, dots.height);
       for (const p of o.friends()) {
         const at = o.spotOn(p, id); if (!at) continue;

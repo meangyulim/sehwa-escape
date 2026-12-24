@@ -36,7 +36,7 @@ export function createPaperSheet(root: HTMLElement, o: PaperSheetOpts): PaperShe
     o.onChange?.(v);
   };
   const onDown = (e: Event) => {
-    if (!isOpen) return;
+    if (!isOpen || !e.isTrusted) return;      // 종이 위에서 아래 조작 자리로 넘겨준 손가락(press.ts onTapThrough)은 바깥 누름이 아니다
     const t = e.target as Node | null;
     if (t && (el.contains(t) || o.keep?.().some(k => k?.contains(t)))) return;
     set(false);                       // the press itself still reaches the joystick / world

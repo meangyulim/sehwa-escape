@@ -27,7 +27,7 @@ export function wayText(goalFloor: FloorLayout, goal: RoomLayout, floor: FloorLa
   const to = FLOOR_INDEX[goal.floor] + (goal.dy ? .5 : 0), from = FLOOR_INDEX[floor.id] + (floor.rooms.some(r => r.dy && inside(r)) ? .5 : 0);
   if (to === from) return { title, how: M.here, stair: null };
   const n = Math.abs(to - from), whole = M.count[Math.floor(n) - 1] ?? '', far = n < 1 ? M.half : n % 1 ? M.andHalf.replace('{n}', whole) : whole;
-  const p = path.find(q => q.floor === floor.id && q.pos.z < -1.8 && Math.abs(q.dy ?? 0) > .1);
-  const text = p ? (to > from ? M.up : M.down).replace('{stair}', stairName(p.pos.x)) : to > from ? M.upMore : M.downMore;
-  return { title, how: text.replace('{n}', far), stair: p?.pos.x ?? null };
+  const st = path.map(q => q.floor === floor.id ? floor.stairs.find(s => q.pos.x >= s.x0 && q.pos.x <= s.x1 && q.pos.z >= s.z0 && q.pos.z <= s.z1) : undefined).find(s => s), p = st && (st.x0 + st.x1) / 2;
+  const text = p ? (to > from ? M.up : M.down).replace('{stair}', stairName(p)) : to > from ? M.upMore : M.downMore;
+  return { title, how: text.replace('{n}', far), stair: p ?? null };
 }

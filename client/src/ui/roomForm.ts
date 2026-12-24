@@ -23,7 +23,7 @@ export function landed(r: TeamRoom | undefined, name: string, level: Difficulty 
 }
 
 /** 난이도 한 칸(T5-110 설명): 이름과 별, 누구에게 맞는지, 무엇이 다른지. 별은 그 난이도로 나갔을 때 결과 종이에 붙는 것 */
-const levelCard = (d: Difficulty): string => `<span><b>${ui[d]}${STARS[d] ? ` <i>${'★'.repeat(STARS[d]!)}</i>` : ''}</b><small>${R.info[d].for}</small><ul>${R.info[d].facts.map((t, i) => `<li${d === WAY_LEVEL && !i ? ' class="way"' : ''}>${t}</li>`).join('')}</ul></span>`;
+const levelCard = (d: Difficulty, stars = true): string => `<span><b>${ui[d]}${stars && STARS[d] ? ` <i>${'★'.repeat(STARS[d]!)}</i>` : ''}</b><small>${R.info[d].for}</small><ul>${R.info[d].facts.map((t, i) => `<li${d === WAY_LEVEL && !i ? ' class="way"' : ''}>${t}</li>`).join('')}</ul></span>`;
 /** 난이도 네 칸(라디오) */
 export function levelChoices(name: string, level: Difficulty): string {
   return DIFFICULTIES.map(d => `<label class="rf-level"><input type="radio" name="${name}" value="${d}" ${d === level ? 'checked' : ''}>${levelCard(d)}</label>`).join('');
@@ -34,8 +34,8 @@ export function levelHelp(host: HTMLElement, signal: AbortSignal, perTeam: boole
   dlg.className = 'paper room-form level-help';
   dlg.setAttribute('aria-label', R.info.title);
   dlg.innerHTML = `<h2>${R.info.title}<button type="button" class="rf-x" aria-label="${ui.close}">×</button></h2>
-    <div class="rf-levels">${DIFFICULTIES.map(d => `<div class="rf-level${d === on ? ' on' : ''}">${levelCard(d)}</div>`).join('')}</div>
-    <p class="rf-star">${R.info.same} ${R.stars}</p>${perTeam ? `<p class="rf-star">${R.info.night}</p>` : ''}`;      // 한 건물에서는 밤에도 조마다 바꿀 수 없다
+    <div class="rf-levels">${DIFFICULTIES.map(d => `<div class="rf-level${d === on ? ' on' : ''}">${levelCard(d, perTeam)}</div>`).join('')}</div>
+    <p class="rf-star">${R.info.same}${perTeam ? ` ${R.stars}` : ''}</p>${perTeam ? `<p class="rf-star">${R.info.night}</p>` : ''}`;      // 한 건물에서는 별이 없고, 밤에도 조마다 바꿀 수 없다
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.onclose = () => dlg.remove();
   dlg.onclick = e => { if (e.target === dlg || (e.target as Element).closest('.rf-x')) close(); };

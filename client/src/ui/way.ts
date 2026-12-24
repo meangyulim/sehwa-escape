@@ -1,8 +1,8 @@
 // 길잡이(T5-110, 12/24 선생님: "학교내에 교실이나 위치를 잘 모르는 친구들이 있던데 이건 어떻게 표시할까"): 지금 할 일이 있는 방까지 바닥에 분필 화살표가 이어진다.
 // 학교를 아는 학생에게는 바닥의 옅은 그림일 뿐이고, 모르는 학생은 따라 걷기만 하면 된다. 어디로 갈지는 wayGoal.ts, 지도의 노란 방·계단은 minimap.ts.
 import * as THREE from 'three';
-import { getFloor, getRoom, pathsTo, roomCenter, type PathPoint } from '@sehwa/shared/layout';
-import type { FloorId, Footprint, Layout, RoomLayout, Vec2 } from '@sehwa/shared/types';
+import { getFloor, getRoom, pathsTo, roomCenter, segmentsBlock, type PathPoint } from '@sehwa/shared/layout';
+import type { FloorId, Footprint, Layout, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { layout } from './session';
 import { Route, tidyPath } from './wayGoal';
 
@@ -28,7 +28,7 @@ function printsOf(room: RoomLayout, boxes: readonly THREE.Box3[]): Footprint[] {
   return boxes.filter(b => b.max.y > base + .2 && b.min.y < base + 1.5 && b.max.x > r.x0 && b.min.x < r.x1 && b.max.z > r.z0 && b.min.z < r.z1)
     .map(b => ({ x0: b.min.x, z0: b.min.z, x1: b.max.x, z1: b.max.z, h: b.max.y - base }));
 }
-export function createWay(root: THREE.Object3D, groundAt: (x: number, z: number, y?: number) => number, boxes: () => readonly THREE.Box3[]) {
+export function createWay(root: THREE.Object3D, groundAt: (x: number, z: number, y?: number) => number, boxes: () => readonly THREE.Box3[], walls: () => readonly Segment[], camera: THREE.Camera) {
   const geo = new THREE.PlaneGeometry(.78, .78); geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ map: chevron(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mesh = new THREE.InstancedMesh(geo, mat, N); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; mesh.count = 0;
@@ -40,9 +40,10 @@ export function createWay(root: THREE.Object3D, groundAt: (x: number, z: number,
     if (!r) return null;
     let find = to.get(id); if (!find) to.set(id, find = pathsTo(layout, { floor: r.floor, pos: roomCenter(r), dy: r.dy ?? 0 }));
     const p = find(from);
-    return p && tidyPath(layout, p, id, room => printsOf(room, boxes()), small);
+    return p && tidyPath(layout, p, id, room => printsOf(room, boxes()), walls, small);
   }, heightOf);
   let path: readonly PathPoint[] = [], t = 0, glow = 0;
+  const spots = Array.from({ length: N }, () => new THREE.Vector3()), eye = new THREE.Vector3(), at = new THREE.Vector3();
   const m = new THREE.Matrix4(), f = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3(), b = new THREE.Vector3(), col = new THREE.Color();
   return {
     /** 내 자리부터 갈 방까지 남은 길(지도가 쓴다) */
@@ -51,6 +52,16 @@ export function createWay(root: THREE.Object3D, groundAt: (x: number, z: number,
     get room() { return route.room; },
     /** 지금 보이는 화살표 수(시험용) */
     get shown() { return mesh.visible ? mesh.count : 0; },
+    /** 화살표가 눈에 잘 띄는 자리에 있나: 화면 가운데쯤, 벽 너머가 아니고, 아래 안내 종이나 단추에 가리지 않는다. 안내 한 줄은 이때 나온다 */
+    inView(): boolean {
+      if (!mesh.visible || glow < 1) return false;
+      camera.getWorldPosition(eye);
+      for (let i = 0; i < Math.min(mesh.count, 6); i++) {
+        at.copy(spots[i]!).project(camera);
+        if (at.z < 1 && at.x > -.6 && at.x < .42 && at.y > -.6 && at.y < .6 && !segmentsBlock(walls(), eye, spots[i]!)) return true;
+      }
+      return false;
+    },
     /** 매 프레임. rooms = 갈 방들(가까운 쪽으로), show = 화살표를 보여도 된다(쫓기거나 숨어 있지 않다). 지도의 표시는 show 와 상관없다 */
     step(dt: number, me: Walker, rooms: readonly string[], show: boolean) {
       t += dt;
@@ -69,7 +80,7 @@ export function createWay(root: THREE.Object3D, groundAt: (x: number, z: number,
         y = other ? heightOf(a) + (heightOf(q) - heightOf(a)) * k : groundAt(x, z, y);      // 지금 층의 바닥 높이는 다음 층의 계단을 모른다
         const slope = Math.max(-1, Math.min(1, other ? (heightOf(q) - heightOf(a)) / len : (groundAt(x + dx * .3, z + dz * .3, y) - groundAt(x - dx * .3, z - dz * .3, y)) / .6));
         f.set(dx, slope, dz).normalize(); r.set(-dz, 0, dx).normalize(); u.crossVectors(r, f).normalize(); b.copy(f).negate();
-        m.makeBasis(r, u, b); m.setPosition(x, y + (Math.abs(slope) > .1 ? LIFT : .025), z); mesh.setMatrixAt(n, m);
+        m.makeBasis(r, u, b); m.setPosition(x, y + (Math.abs(slope) > .1 ? LIFT : .025), z); mesh.setMatrixAt(n, m); spots[n]!.set(x, y, z);
         const wave = .62 + .38 * Math.max(0, Math.cos((n - t * 3.2) * .9));
         mesh.setColorAt(n, col.setRGB(.86, .93, 1).multiplyScalar(wave * (1 - n / (N + 2)) * .95 * glow));
         n++; along += GAP;

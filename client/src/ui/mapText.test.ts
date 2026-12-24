@@ -18,9 +18,10 @@ describe('지도의 한 줄 (T5-110)', () => {
     expect(say('3F', 16, -20, 'm25-cafeteria', 1.8).how).toBe('서쪽 계단으로 한 층 내려가요.');
     expect(say('1F', 60, 0, 'm25-cafeteria').how).toMatch(/계단으로 한 층 반 올라가요\.$/);
   });
+  it('타야 할 계단은 내 자리가 아니라 그 계단이다(강당 한쪽 끝에서도 노란색)', () => { const w = say('4F', 26, -20, '2-3', 1.8), s = getFloor(layout, '4F').stairs.find((q) => w.stair! >= q.x0 && w.stair! <= q.x1); expect(w.how).toMatch(/^서쪽 계단으로/); expect(s).toBeDefined(); });
   it('같은 층, 바로 그 방', () => {
-    expect(say('4F', 60, 0, '4f-music').how).toBe('이 층에 있어요. 노란 방이에요.');
-    const r = getRoom(layout, '4f-music')!, c = roomCenter(r); expect(say('4F', c.x, c.z, '4f-music').how).toBe('지금 이 방이에요.');
+    expect(say('4F', 60, 0, '4f-music').how).toBe('지금 있는 층이에요.');
+    const r = getRoom(layout, '4f-music')!, c = roomCenter(r); expect(say('4F', c.x, c.z, '4f-music').how).toBe('지금 있는 방이에요.');
   });
   it('길을 아직 모르면 계단 이름 없이', () => { const r = getRoom(layout, '1f-chem')!; expect(wayText(getFloor(layout, '1F'), r, getFloor(layout, '3F'), { x: 60, z: 0 }, []).how).toBe('두 층 내려가요.'); });
   it('방 이름은 모두 적힌다(엘리베이터와 이름 없는 방만 뺀다)', () => { for (const f of layout.floors) for (const r of f.rooms) expect(mapName(r.name) === '', `${r.id} ${r.name}`).toBe(r.name === '엘리베이터' || r.name === '(이름 없음)'); });

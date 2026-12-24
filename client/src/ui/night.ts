@@ -64,6 +64,7 @@ export interface NightCtx {
   hint: HTMLElement;
   /** T3-55 tags on objects; root class 'puzzle-open' hides them */
   worldPrompt: ReturnType<typeof createWorldPrompt>;
+  camera: THREE.Camera;
   /** transition.hideStory: stop re-showing the prologue caption (after afterMs, 0 = now) */
   hideStory(afterMs?: number): void;
   /** transition.teamBoard: write my team's duty numbers on its start classroom's board (T5-74) */
@@ -202,7 +203,7 @@ export function createNight(c: NightCtx) {
     if (hideHintAt < 0 && lockerDone && !puzzle.open && !moments.busy) hideHintAt = nightT;
     if (c.map.isOpen) mapSeen = true;
     if (moments.busy || c.map.isOpen) { if (corridorAt >= 0) corridorAt += dt; wayHintEnd += dt; }      // 그림이나 지도를 보는 동안은 안내가 기다린다(T5-106: 첫 문제를 푼 순간 넷이 한꺼번에 떴다)
-    if (wayHint === 'idle' && (led() ? hideHintAt >= 0 : corridorAt >= 0)) { wayHint = mapSeen && !led() ? 'done' : 'on'; wayHintEnd = nightT + HINT_WAY_S; }
+    if (wayHint === 'idle' && (led() ? !moments.busy && !c.map.isOpen && !puzzle.open && way.inView() : corridorAt >= 0)) { wayHint = mapSeen && !led() ? 'done' : 'on'; wayHintEnd = nightT + HINT_WAY_S; }
     if (wayHint === 'on' && (nightT >= wayHintEnd || mapSeen && !led())) { wayHint = 'done'; if (hideHintAt >= 0) hideHintAt = nightT; if (corridorAt >= 0) corridorAt = nightT; }
     if (noting) return;
     if (moments.busy || c.map.isOpen) { if (c.hint.textContent !== '') c.hint.textContent = ''; return; }
@@ -267,17 +268,19 @@ export function createNight(c: NightCtx) {
   const moments = createMoments({ root: c.root, audio: c.audio, signal: net.signal, mates, speak: t => speak(t), open: scene => puzzle.showNotes(scene) });
   // T5-110 길: 지금 할 일이 있는 방까지. 아주 쉬움(WAY_LEVEL)에서는 바닥에 분필 화살표로 그리고, 다른 난이도에서는 큰 지도를 펴 둔 동안만 찾는다(지도의 노란 방과 타야 할 계단).
   // 그 방에 들어서면 방 안 이름표(guide)가 이어받는다
-  const way = createWay(world.root, (x, z, y) => world.groundAt(x, z, y), () => world.colliders());
+  const way = createWay(world.root, (x, z, y) => world.groundAt(x, z, y), () => world.colliders(), () => world.walls(), c.camera);
   net.signal.addEventListener('abort', () => way.dispose(), { once: true });
   const led = () => c.level() === WAY_LEVEL;
   let matesAt: Message<'team'>['mates'] = [], goals: string[] = [], goalsAt = -9, wasLed = led(), hereGoal: string | null = null;
   net.on('team', m => { matesAt = m.mates; });
   function wayStep(dt: number, show: boolean) {
-    if (led() !== wasLed) { wasLed = led(); if (wasLed && wayHint === 'done') notify(hints[5] ?? '', 2); }      // 밤에 교사가 아주 쉬움으로 내렸다
+    if (led() !== wasLed) { wasLed = led(); if (wasLed) wayHint = 'idle'; }      // 밤에 교사가 아주 쉬움으로 내렸다: 화살표가 눈에 띄는 순간 한 줄(잡혀 앉아 있었으면 일어난 뒤에)
     if (!wasLed && !c.map.isOpen) { goals = []; goalsAt = -9; hereGoal = null; }
     else if (clock - goalsAt > .4) {
       goalsAt = clock;
-      const g = puzzle.goals(new Set(matesAt.map(([, f, x, z]) => roomOf(layout, f, x, z)).filter(r => r !== null))), here = world.roomAt(player.pos.x, player.pos.z).id;
+      // 동시 스위치는 조원이 없는 교실로. 소식에는 나도 들어 있고(나를 조원으로 세서 방금 들어온 교실에서 나가라고 했다), 자는 조원은 스위치를 못 누른다. 같은 교실에 둘이 들어왔으면 번호가 작은 쪽이 남는다
+      const here = world.roomAt(player.pos.x, player.pos.z).id, awake = new Set(c.players().filter(p => p.state !== 'asleep').map(p => p.id));
+      const g = puzzle.goals(new Set(matesAt.filter(([id]) => id !== me && awake.has(id)).map(([id, f, x, z]) => { const r = roomOf(layout, f, x, z); return r === here && id > me ? null : r; }).filter(r => r !== null)));
       hereGoal = g.includes(here) ? here : null; goals = hereGoal ? [] : g;
     }
     const y = world.groundAt(player.pos.x, player.pos.z, player.camY() - 1.6);
@@ -297,7 +300,7 @@ export function createNight(c: NightCtx) {
   }
   // T5-102: 현관에서 부르는 목소리에 대답하기
   const exitAsk = createExitAsk({ root: c.root, net, audio: c.audio, signal: net.signal, now: serverNow, here: () => !caught && world.roomAt(player.pos.x, player.pos.z).id === EXIT_ROOM,
-    keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => puzzle.close() });
+    keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => { puzzle.close(); c.map.close(); } });
   // T5-103: 열쇠 셋이 모이면 달려오는 교무부장님을 피한 뒤 '명단에 한 명이 더 있다'(장면) → 할 일 메모의 둘째 줄. 시간이 모자라면 말하지 않는다
   const oneMoreCard = createOneMoreCard({ root: c.root, audio: c.audio, signal: net.signal, speak: t => speak(t) });
   let more: OneMore = null, keysSeen = -1, cardAt = 0;
@@ -731,6 +734,8 @@ export function createNight(c: NightCtx) {
         } else c.hideStory();
       }, black);
     },
+    /** 교사가 멈춘 동안에도 지도는 펴 볼 수 있다: 갈 방만 다시 본다 */
+    still() { wayStep(0, true); },
     /** Every frame while the night runs. smooth = net.getInterpolated() result (or null). */
     update(dt: number, now: number, serverTs: number | null) {
       if (!active) return;

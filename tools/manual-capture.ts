@@ -66,7 +66,7 @@ try {
   await page.goto(`${base}?mode=solo&chaser=0&intro=0&debug=1`);
   await page.waitForFunction(() => (window as any).__sehwa?.night?.active === true, null, { timeout: 90000 });
   await sleep(4000);
-  await page.addStyleTag({ content: '.coach{display:none!important}' });      // this script jumps from room to room and never walks, so the practice would never end
+  await page.addStyleTag({ content: '.coach{display:none!important}.minimap::before{display:block!important}' });      // this script jumps from room to room and never walks, so the practice would never end
   console.log('room', JSON.stringify(await variantOf()));
   await shot('00-start-classroom.png');
 

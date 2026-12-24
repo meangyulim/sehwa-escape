@@ -193,7 +193,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   });
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
   const night = createNight({
-    root, net, welcome, separate, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt,
+    root, net, welcome, separate, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt, camera,
     hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!, map: minimap, level: teamLevel
   });
   // T4-3: the ending (B5 door, B6 checklist, B7 epilogue) is a 2D paper layer; the morning cut is the only 3D part after the end
@@ -244,7 +244,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
       return;
     }
     if (after.active) return;     // T4-10: only the follow view draws (afterEscape.ts)
-    if (flow.paused) return;      // the paused sound is handled by the flow (pauseSound)
+    if (flow.paused) { if (night.active && minimap.isOpen) { night.still(); minimap.update(now, player); } return; }      // the paused sound is handled by the flow (pauseSound); the map still opens (T5-110)
     if (flow.waiting && !night.active) return;   // waiting: the 2D screen is in front, draw nothing
     if (!warm) return;
     time += dt;
