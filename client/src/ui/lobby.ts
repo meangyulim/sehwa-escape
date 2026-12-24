@@ -2,7 +2,7 @@
 // T5-85: while this is up the 3D is built behind it in small slices (prepare.ts) and the server is told (C load), so 'start' is instant.
 // Only the hand-over at the bottom is load-bearing for the start flow: when the class starts, call startGame(root, net, welcome, {...}, ready).
 import type { fakeNet } from './fakeNet';
-import type { GameStart } from './game';
+import type { GameStart, Stage } from './game';
 import { landed, roomForm, type RoomForm } from './roomForm';
 import { full, label, rooms, ui, type Message, type RoundNet } from './session';
 import type { S2C } from '@sehwa/shared/protocol';
@@ -11,7 +11,7 @@ import { createStyleToggles } from './styleUi';
 import { engine } from '../audio/engine';
 import { waitMusic } from '../audio/scenes';
 
-export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>) {
+export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, demo?: ReturnType<typeof fakeNet>, stage?: Stage) {
   const { signal } = net;
   let players = welcome.players, phase = welcome.phase, teams = welcome.teams, note = '', noteTimer = 0;
   let built = 0, starting = 0, entering = false, failed = false;     // T5-85: 3D built 0..1, devices the class still waits for after 'start', the class started, no 3D here
@@ -154,7 +154,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const firstSeen = performance.now();
     const game = await loading, ready = await (await prep).finish();     // already built for whoever waited; the rest finish here, the bar still moving
     if (signal.aborted) return;
-    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty, mode };
+    const start: GameStart = { demo, cover, firstSeen, phase, players, intro, seat, story, difficulty, mode, stage };
     deaf.forEach(off => off());
     const ears: Array<[S2C['t'], (m: never) => void]> = [];
     const all: RoundNet = { ...net, on: (type, handler) => { ears.push([type, handler as (m: never) => void]); return net.on(type, handler); } };

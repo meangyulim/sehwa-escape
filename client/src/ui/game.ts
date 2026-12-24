@@ -41,7 +41,12 @@ export interface GameStart {
   mode?: RoomMode;
   /** the room's difficulty as of the hand-over (S setup while waiting, else welcome.difficulty) — T3-28 */
   difficulty?: Difficulty;
+  stage?: Stage;
 }
+
+/** Whoever turns the scenes from outside: '스토리만 보기' (?mode=story, solo/story.ts, T5-112). A class has none. */
+export interface Stage { ready(h: StageHandle): void; /** the button on the last card of the credits */ home(): void }
+export interface StageHandle { root: HTMLElement; net: RoundNet; night: ReturnType<typeof createNight>; player: PlayerController; input: InputState; flow: ReturnType<typeof startFlow> }
 
 export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'welcome'>, start: GameStart, ready: Prepared) {
   const { signal } = net;
@@ -213,9 +218,10 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('roster', checkOut);
   const finale = createFinale({
     root, net, audio, me: welcome.you, team, players: () => players, signal, separate, afterDoor: follow,
-    ...(new URLSearchParams(location.search).get('mode') === 'solo' ? { home: () => location.reload() } : {}),
+    ...(new URLSearchParams(location.search).get('mode') === 'solo' ? { home: start.stage?.home ?? (() => location.reload()) } : {}),
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
+  start.stage?.ready({ root, net, night, player, input, flow });
   // ?debug=1: handles for the Playwright net test (tools/night-stage2.ts)
   if (new URLSearchParams(location.search).get('debug') === '1') Object.assign(window,{ __sehwa:{ net:demo, player, remote, night, world, input, flow, finale, morning } });
 

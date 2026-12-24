@@ -42,7 +42,7 @@ export interface MomentOpts {
 
 export function createMoments(o: MomentOpts) {
   const queue = new MomentQueue();
-  let el: HTMLElement | null = null, left = 0, sayAt = 0, say = '', cur: MomentItem | null = null, whole = 0;
+  let el: HTMLElement | null = null, left = 0, sayAt = 0, say = '', cur: MomentItem | null = null, whole = 0, kept = false;
   function close() {
     const e = el; el = null; left = 0; cur = null;
     if (!e) return;
@@ -57,7 +57,7 @@ export function createMoments(o: MomentOpts) {
     const box = h('button', 'mo paper') as HTMLButtonElement, side = h('span', 'mo-side'), fig = h('span', 'mo-pic');
     box.type = 'button'; box.dataset.sfx = 'paper'; box.setAttribute('aria-live', 'polite');
     fig.append(pic); if (era) side.append(h('small', 'mo-era', era)); side.append(h('b', '', title), rich(h('span', 'mo-text'), text)); for (const e of extra) if (e) side.append(e);
-    box.append(fig, side); const inside = innerHeight <= SMALL ? say : ''; if (inside) { box.append(h('span', 'mo-say', inside)); sayAt = 0; say = ''; }
+    box.append(fig, side); const inside = kept || innerHeight <= SMALL ? say : ''; if (inside) { box.append(h('span', 'mo-say', inside)); sayAt = 0; say = ''; }
     onTapThrough(box, () => { close(); o.open(scene); });
     o.root.append(box); requestAnimationFrame(() => box.classList.add('on'));
     el = box; left = whole = holdFor((title + text + inside).replace(/\s/g, '').length);
@@ -88,7 +88,7 @@ export function createMoments(o: MomentOpts) {
     step(dt: number, stay: boolean, start = stay) {
       if (!stay) aside();
       if (sayAt > 0 && (sayAt -= dt) <= 0 && say) { o.speak(say); say = ''; }
-      if (left > 0) { left -= dt; if (left <= 0) close(); return; }
+      if (left > 0) { if (!kept || !el) left -= dt; if (left <= 0) close(); return; }
       cur = null;
       if (!stay || !start) return;
       const q = queue.next(); if (q) show(q);
@@ -99,6 +99,8 @@ export function createMoments(o: MomentOpts) {
     /** 떠 있거나, 곧 뜰 것이 있다: 다른 안내는 그 뒤에 */
     get busy() { return !!el || sayAt > 0 || queue.size > 0; },
     clear() { queue.clear(); close(); sayAt = 0; say = ''; },
+    /** 그림이 저절로 들어가지 않고 치울 때까지 떠 있는다: '스토리만 보기'(T5-112)는 읽는 사람이 넘긴다 */
+    keep() { kept = true; },
   };
 }
 export type Moments = ReturnType<typeof createMoments>;

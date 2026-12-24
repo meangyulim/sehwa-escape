@@ -192,8 +192,11 @@ export function createNight(c: NightCtx) {
       if (pushNotes < 3 && !noting) { pushNotes++; notify((ui as { doorPush: string }).doorPush, 1.2); }
     } else if (!noting) notify((ui as { doorLocked: string }).doorLocked, 1);
   }
+  /** '스토리만 보기'(T5-112)로 보는 중: 연습과 안내 줄이 없다 */
+  let told = false;
   function hintsStep(dt: number) {
     nightT += dt;
+    if (told) { if (!noting && c.hint.textContent !== '') c.hint.textContent = ''; return; }
     coach.step(dt, c.touch.pushMag, player.yaw, nightT >= openedAt && !ended && !player.hiddenIn && !c.map.isOpen && !puzzle.open && !moments.open && !exitAsk.open && !(remote.chaserInfo?.mode === CHASER_STATE.CHASE && remote.chaserInfo.target === me));
     if (hintStep === 0 && coach.phase === 'done') { hintStep = 1; hintsAt = nightT; }
     if (coach.phase === 'done' && !coachKept) { coachKept = true; try { sessionStorage.setItem(COACH, played); } catch { /* private mode */ } }
@@ -312,7 +315,7 @@ export function createNight(c: NightCtx) {
     if (cardAt && want) {
       if (clock < cardAt) return;
       if (calm && !oneMoreCard.open) { cardAt = 0; oneMoreCard.show(st.keys, mates(), want === 'found', () => { more = want; memo.setOneMore(want); }); }
-      if (cardAt && (hallVisit || moments.busy || clock < cardAt + ONE_MORE_LATE_S)) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
+      if (cardAt && (told || hallVisit || moments.busy || clock < cardAt + ONE_MORE_LATE_S)) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
     }
     if (oneMoreCard.open && more === null) return;      // 종이를 거둘 때 적는다
     more = want; memo.setOneMore(want);
@@ -702,6 +705,22 @@ export function createNight(c: NightCtx) {
     /** T4-2a memo handle (debug / captures: load(skeleton), setStatus(fake team status)) */
     memo,
     puzzle,
+    /** '스토리만 보기'(?mode=story, solo/story.ts, T5-112)가 장면을 넘기는 손잡이. 수업에서는 아무도 부르지 않는다 */
+    tell: {
+      begin() { told = true; coach.skip(); moments.keep(); },
+      /** 밤 화면이 열렸나(암전과 프롤로그가 끝났나) */
+      get ready() { return active && nightT >= openedAt; },
+      /** 떠 있는 것을 모두 거둔다: 다음 장면은 빈 화면에서 시작한다 */
+      clear() {
+        moments.clear(); oneMoreCard.close(); exitAsk.close(); puzzle.close(); c.map.close(); clearTimeout(speechTimer); speech.textContent = '';
+        cardAt = 0; hallSaid = 0; hallAt = 0; this.passed();
+      },
+      /** 열쇠 셋이 모인 뒤의 명단을 기다리지 않고 지금 */
+      list() { cardAt = clock; },
+      /** 강당에 불을 켜고 교무부장님이 다녀가기를 기다리는 중인가. passed = 기다림을 끝낸다 → 그림 한 장이 뜬다 */
+      get visiting() { return hallVisit !== null; },
+      passed() { hideCueEnd = -1; if (hallVisit) { hallVisit = null; c.world.setHallSeat(true); } },
+    },
     /** 지금 할 일이 있는 방까지의 길(지도가 쓴다). goal = 그 방, 안에 들어와 있어도 */
     way, get goal() { return way.room ?? hereGoal; },
     /** 노트에 아직 안 본 장면 수(나간 뒤 기다리는 화면의 노트 단추) */

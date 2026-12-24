@@ -1,5 +1,10 @@
 # STATUS (자율 진행 현황)
 
+## 지금 (12/25 새벽) — 스토리만 보기 `?mode=story`(T5-112). 화면만 바뀌어 집 서버는 6cb4c6e 그대로. 다음: 선생님이 보시고 이야기 의견
+- 장면 차례·자리는 `client/src/solo/story.ts STEPS`. 문제나 방을 바꾸면 `story.test.ts` 가 잡고, 화면은 `npx tsx tools/story-check.ts --size 874x402 --shots DIR` 로 본다(WebKit 은 `--webkit`).
+- 이야기 글을 고치면 이 화면에 그대로 나온다(글을 따로 갖고 있지 않다).
+- 아직 안 고친 것 둘(T5-112 끝줄): 컴퓨터에서 낮 장면을 클릭하면 마우스가 갇힘, 도구막대가 보이는 아이폰에서 열쇠 셋 뒤 그림의 혼잣말이 잘림.
+
 ## 지금 (12/24 밤 2) — 강당·은신처·그림 한 장과 노트 두 쪽(T5-106), 처음부터 소리(T5-107), 아이폰 안내(T5-108), 조작 연습(T5-109), 길 안내와 난이도 설명(T5-110). Pages·집 서버 모두 6cb4c6e. 다음: 선생님 실기
 - 이야기 글은 `data/story.json`: 푼 순간에 뜨는 것 = `moments`, 노트의 장면 = `diary`·`papers`·`tales`. 어느 종이가 어느 장면에 붙는지는 `ui/storyScenes.ts`.
 - 세 친구 이름(윤선율·송아나·정이온)을 바꾸려면 story.json 과 `lines.json ui.clue.program.names`, STORY 0-1절.

@@ -2,6 +2,7 @@ import './fonts/names.css';
 import { label, roundNet, setRooms, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
+import type { Stage } from './game';
 import { fullscreenGuideClosed, mountFullscreenButton, showFullscreenGuide, tryFullscreen } from './fullscreen';
 import { mountSoundButton, wireButtonSounds } from './soundButton';
 import { waitMusic } from '../audio/scenes';
@@ -103,8 +104,8 @@ function mountStage(teacher: boolean, query: URLSearchParams): HTMLElement {
   return root;
 }
 
-/** Student screen on a given network with no login form (T3-45 ?mode=solo): same waiting screen → day cut → night as a class. */
-export async function enterWith(net: GameNet, hello: Hello, query: URLSearchParams) {
+/** Student screen on a given network with no login form (T3-45 ?mode=solo): same waiting screen → day cut → night as a class. stage = whoever turns the scenes (T5-112) */
+export async function enterWith(net: GameNet, hello: Hello, query: URLSearchParams, stage?: Stage) {
   const root = mountStage(false, query);
   showFullscreenGuide();
   const { showLobby } = await import('./lobby');
@@ -120,7 +121,7 @@ export async function enterWith(net: GameNet, hello: Hello, query: URLSearchPara
     room = m.room;
     root.className = 'stage';
     root.replaceChildren();
-    showLobby(root, roundNet(net, round.signal), m, net);
+    showLobby(root, roundNet(net, round.signal), m, net, stage);
   });
   await net.connect('');
   net.send(hello);

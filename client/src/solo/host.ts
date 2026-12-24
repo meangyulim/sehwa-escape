@@ -62,6 +62,8 @@ export interface Solo {
   token: string;
   /** For createNet's deps.socket. Each call is a new connection to the in-tab Hub. */
   socket(url: string): SocketLike;
+  /** chaser: false, but she is called in for one scene ('스토리만 보기', solo/story.ts): do not send her away meanwhile */
+  guest: boolean;
   stop(): void;
 }
 
@@ -117,7 +119,7 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
     if (opts.floor && p) room.place(p, stairFront(opts.floor), 'spawn', now);
   }
   // no chaser asked for: she is made when the class starts, which may be later than the press (above)
-  timers.push(clock.every(() => { if (!opts.chaser && room.chasers.size) noChaser(); hub.tick((now = clock.now())); }, 1000 / NET.TICK_HZ));
+  timers.push(clock.every(() => { if (!opts.chaser && !solo.guest && room.chasers.size) noChaser(); hub.tick((now = clock.now())); }, 1000 / NET.TICK_HZ));
 
   function socket(): SocketLike {
     let sess: Session | null = null;
@@ -150,10 +152,11 @@ export function createSolo(opts: SoloOptions, clock: SoloClock): Solo {
     return s;
   }
 
-  return {
-    hub, room, token, socket,
+  const solo: Solo = {
+    hub, room, token, socket, guest: false,
     stop() { for (const t of timers) clock.cancel(t); },
   };
+  return solo;
 }
 
 export function browserClock(): SoloClock {
