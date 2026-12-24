@@ -178,7 +178,7 @@ try {
     console.log(`A key ${key}: ${JSON.stringify(before)} -> ${JSON.stringify(await where())}`);
   }
   if (!(await hint1())) {   // drag to turn (no pointer lock in headless)
-    const box = (await A.locator('canvas').boundingBox())!;
+    const box = (await A.locator('canvas').first().boundingBox())!;
     await A.mouse.move(box.width * .5, box.height * .5); await A.mouse.down();
     for (let i = 1; i <= 12; i++) await A.mouse.move(box.width * .5 - i * 24, box.height * .5);
     await A.mouse.up();

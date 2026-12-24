@@ -244,7 +244,7 @@ try {
   const nNotEsc = (t: Tab) => t.roster.filter(p => p.state !== 'escaped').length;
   check(gotAfter && /^아직 \d+명이 학교에 있다\.$/.test(line1), `① T1 shows the follow screen: "${line1}" (roster not-escaped = ${nNotEsc(T1)})`);
   const buttons = await T1.page.locator('.after .after-key').count();
-  check(buttons === 2, `① only ◀ ▶ buttons inside .after (${buttons}); other visible leaf elements outside .after: ${vis.join(' | ') || 'none'}`);
+  check(buttons === 3, `① only ◀ ▶ and the notebook button (T5-106) inside .after (${buttons}); other visible leaf elements outside .after: ${vis.join(' | ') || 'none'}`);
   writeFileSync(join(out, 'T1-visible-dom.txt'), vis.join('\n'));
 
   // ② ▶ follows a student of another team

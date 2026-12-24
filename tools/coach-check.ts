@@ -38,7 +38,7 @@ await p.waitForFunction(`document.querySelector('.coach')?.classList.contains('o
 let s = await see(p); ok('both sides show when the night opens', s.on && !!s.walk && !!s.look, `${s.walk} | ${s.look} | hint "${s.hint}"`); await p.screenshot({ path: join(out, `${W}-1-both-sides.png`) });
 if (pc) {
   await p.keyboard.down('KeyW'); await sleep(1800); await p.keyboard.up('KeyW'); await sleep(600); s = await see(p); ok('keys: walking is ticked, looking stays', s.done === 'walk', s.done);
-  await p.mouse.move(W / 2, H / 2); await p.mouse.down(); for (let i = 0; i < 40; i++) { await p.mouse.move(W / 2 + Math.sin(i / 5) * 260, H / 2); await sleep(30); } await p.mouse.up(); await sleep(400); s = await see(p); ok('mouse: looking is ticked too', !s.on || s.done.includes('look'), JSON.stringify(s));
+  await p.mouse.move(W / 2, H / 2); await p.mouse.down(); for (let i = 0; i < 40; i++) { await p.mouse.move(W / 2 + Math.sin(i / 5) * 260, H / 2); await sleep(30); } await p.mouse.up(); await sleep(400); s = await see(p); ok('mouse: looking is ticked too, and the next hint is there', s.hint.includes('사물함'), JSON.stringify(s));
 } else {
   // taps only: told to keep the finger down
   for (let i = 0; i < 2; i++) { await touch(cdp, 'touchStart', [{ ...R, id: 3 }]); await sleep(60); await touch(cdp, 'touchEnd', []); await sleep(250); }

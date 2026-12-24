@@ -17,6 +17,8 @@ export class CoachState {
   private t = 0;
   /** 돌리는 빠르기(rad/s): 손가락 신호는 프레임마다 오지 않으니 고르게 편다 */
   private rate = 0;
+  /** thumbs = 손가락 기기: 두 엄지를 같이 써 보는 차례가 더 있다(글쇠와 마우스는 본래 두 손이다) */
+  constructor(private readonly thumbs = true) {}
   /** push = 걸으려고 미는 세기(0..1), turn = 이번 프레임에 돌린 각도(rad) */
   step(dt: number, push: number, turn: number): void {
     if (this.phase === 'done' || dt <= 0) return;
@@ -26,7 +28,7 @@ export class CoachState {
     if (this.phase === 'two') {
       if (pushing) this.walk = Math.min(1, this.walk + dt / COACH.WALK_S);
       this.look = Math.min(1, this.look + turn / COACH.LOOK_RAD);
-      if (this.walk >= 1 && this.look >= 1) this.phase = this.both >= 1 ? 'done' : 'both';
+      if (this.walk >= 1 && this.look >= 1) this.phase = this.both >= 1 || !this.thumbs ? 'done' : 'both';
       return;
     }
     this.t += dt;
@@ -50,7 +52,7 @@ const T = lines.ui.coach;
 type Side = 'walk' | 'look';
 
 export function createCoach(o: CoachOpts) {
-  const st = new CoachState();
+  const st = new CoachState(o.touch);
   const el = document.createElement('div'); el.className = `coach${o.touch ? '' : ' pc'}`; el.setAttribute('role', 'status');
   const make = (side: Side) => {
     const box = document.createElement('div'), pad = document.createElement('div'), tag = document.createElement('p'), text = document.createElement('span'), tick = document.createElement('i');

@@ -16,6 +16,9 @@ describe('조작 연습 (T5-109)', () => {
     expect(s.phase).toBe('both');
     run(s, COACH.BOTH_S + .2, 1, 1); expect(s.phase).toBe('done');
   });
+  it('글쇠와 마우스는 둘 다 해 보면 바로 끝', () => {
+    const s = new CoachState(false); run(s, 2, 1, 0); run(s, 2, 0, 1); expect(s.phase).toBe('done');
+  });
   it('이미 할 줄 아는 학생은 처음부터 같이 써서 몇 초면 끝난다', () => {
     const s = new CoachState(); run(s, 2.5, 1, .8);
     expect(s.phase).toBe('done');
