@@ -41,6 +41,7 @@
 .paper.paper-sheet { position: absolute; z-index: 28; left: 50%; top: 50%; box-sizing: border-box; overflow: hidden auto; filter: brightness(.88);
   visibility: hidden; opacity: 0; transform: translate(-50%, -46%) rotate(-.4deg); transition: opacity .15s, transform .15s, visibility 0s .15s; }
 .paper-sheet.open { visibility: visible; opacity: 1; transform: translate(-50%, -50%) rotate(-.4deg); transition-delay: 0s }
+.paper.paper-sheet:not(.open) { pointer-events: none }      /* 덮이는 0.15초 동안 댄 손가락은 그 아래 조작 자리로(T5-111) */
 /* ---- 노트의 '할 일' 쪽(memo.ts todo) ---- */
 .ms-rows { margin: 0; padding: 0; list-style: none }
 .mrow { display: flex; align-items: center; gap: 11px; min-height: 50px; padding: 6px 8px; box-sizing: border-box; border-bottom: 1px solid var(--rule); font: 700 22px/1.15 var(--hand) }

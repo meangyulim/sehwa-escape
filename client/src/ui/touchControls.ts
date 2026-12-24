@@ -135,7 +135,8 @@ export class TouchControls {
     // 떠난 신호를 놓쳤어도 다음에 손을 대거나 뗄 때 풀린다: 터치 이벤트에는 지금 닿아 있는 손가락이 모두 들어 있다
     for (const t of ['touchstart', 'touchend', 'touchcancel'] as const) addEventListener(t, (e) => { F.sync(Array.from(e.touches, (q) => ({ x: q.clientX, y: q.clientY }))); this.stick(); }, opt);
     const drop = (): void => { F.clear(); this.stick(); };
-    addEventListener('blur', drop, opt); document.addEventListener('visibilitychange', drop, opt);
+    // 창을 떠났을 때만. capture 로 들으면 종이의 단추가 포커스를 잃을 때마다 걸려, 안드로이드에서 종이를 덮고 걷기 시작하면 0.15초 뒤에 손을 놓쳤다(T5-111 검토)
+    addEventListener('blur', drop, { signal: this.off.signal }); document.addEventListener('visibilitychange', drop, opt);
   }
   /** 조이스틱 그림과 걷는 방향을 지금 잡은 손가락에 맞춘다 */
   private stick(): void {
