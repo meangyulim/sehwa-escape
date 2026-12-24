@@ -1,0 +1,60 @@
+// T5-111 두 손 조작: 어떤 상황에서도 왼손은 걷고 오른손은 둘러본다(12/24 선생님: "왼쪽 오른쪽 동시 조작시 한쪽이 먹통", "지도나 작동키를 누르고 나면 또 먹통이돼").
+// 크롬에서 진짜 터치 두셋(CDP)으로 걸은 거리와 돈 각도를 재고, 아이폰 엔진(WebKit)에서는 종이를 톡 누른 뒤 조이스틱이 풀려 있는지 본다(그 엔진은 뗀 신호를 조이스틱이 아니라 종이로 보낸다).
+//   npx tsx tools/touch-check.ts [--base http://localhost:5173/]      공용 5173 을 쓴다(켜거나 끄지 않음)
+import { chromium, webkit, type Page } from 'playwright';
+import { PUZZLES } from '../server/src/data';
+
+const arg = (n: string, d: string) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : d; };
+const base = arg('base', 'http://localhost:5173/'), sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let bad = 0; const errs: string[] = [];
+const ok = (what: string, yes: boolean, note = '') => { if (!yes) bad++; console.log(yes ? 'PASS' : 'FAIL', what, note); };
+const night = async (p: Page) => { await p.waitForFunction('window.__sehwa && window.__sehwa.night.active', null, { timeout: 120000 }); await p.addStyleTag({ content: '.coach{display:none!important}' }); await sleep(3000); };
+type Pt = { x: number; y: number; id: number };
+
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'] });
+for (const [W, H] of [[874, 293], [1180, 820]] as const) {      // 앞은 사파리 막대가 떠 있는 아이폰
+  const p = await (await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true })).newPage(); await p.addInitScript('window.__name = (f) => f;'); p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`${base}?mode=solo&intro=0&debug=1&chaser=0&difficulty=easy&q=low`); await night(p);
+  const cdp = await p.context().newCDPSession(p), ev = (s: string) => p.evaluate(s) as Promise<never>; let down = new Map<number, Pt>();
+  const send = (type: 'touchStart' | 'touchMove') => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down.values()] }), lift = (pts: Pt[]) => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: pts });      // touchEnd 에는 떼는 손가락을 적는다(남는 손가락이 아니다)
+  const put = async (id: number, x: number, y: number) => { down.set(id, { id, x: Math.round(x), y: Math.round(y) }); await send('touchStart'); };
+  const mv = async (...a: [number, number, number][]) => { for (const [id, x, y] of a) down.set(id, { id, x: Math.round(x), y: Math.round(y) }); await send('touchMove'); };
+  const up = async (id: number) => { const q = down.get(id); if (q) { down.delete(id); await lift([q]); } };
+  const tap = async (x: number, y: number) => { await put(5, x, y); await sleep(70); await up(5); await sleep(350); };
+  const reset = async () => { if (down.size) { const q = [...down.values()]; down = new Map(); await lift(q); } await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0], g = window.__sehwa; g.input.runLatched = false; if (g.player.crouching) g.input.pressCrouch(); r.place(q, { f: '5F', x: 60, z: 0, yaw: -1.57 }, 'spawn', Date.now()); g.player.pitch = 0; })()`); await sleep(700); };
+  const at = () => ev(`(() => { const g = window.__sehwa, q = g.player; return { x: q.pos.x, z: q.pos.z, yaw: q.yaw, run: g.input.runLatched, cr: q.crouching }; })()`) as Promise<{ x: number; z: number; yaw: number; run: boolean; cr: boolean }>;
+  const L = { x: W * .2, y: H * .74 }, R = { x: W * .6, y: H * .4 };
+  /** 왼손(1)은 위로 밀고 오른손(2)은 옆으로 1초 */
+  const both = async (what: string, o: { rx?: number; ry?: number; lx?: number } = {}) => {
+    const { rx = R.x, ry = R.y, lx = L.x } = o, a = await at(); let turned = 0, last = a.yaw; await put(1, lx, L.y); await put(2, rx, ry);
+    for (let i = 1; i <= 22; i++) { await mv([1, lx, L.y - Math.min(55, i * 9)], [2, rx - i * 4, ry]); await sleep(45); const c = await at(); turned += Math.abs(c.yaw - last); last = c.yaw; }
+    const c = await at(); await up(1); await up(2); const m = Math.hypot(c.x - a.x, c.z - a.z), deg = turned * 57.3;
+    ok(`${W}x${H} ${what}`, m > 2.4 && deg > 12 && c.run === a.run && c.cr === a.cr, `${m.toFixed(1)} m, ${deg.toFixed(0)}°`);
+  };
+  const mid = (s: string) => ev(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`) as Promise<[number, number]>;
+  await reset(); await both('both hands');
+  await reset(); await put(9, 6, H * .55); await sleep(200); await both('a palm resting on the left edge'); await up(9);
+  await reset(); await put(9, W - 5, H * .3); await sleep(200); await both('a palm resting on the right edge'); await up(9);
+  await reset(); await both('the left thumb lands near the middle', { lx: W * .47 });
+  for (const s of ['.tc-run', '.tc-crouch', '.tc-act', '.minimap']) { await reset(); const [x, y] = await mid(s); await both(`the right thumb starts on ${s}`, { rx: x, ry: y }); }
+  await reset(); await ev(`(() => { let n = 2; const eat = (e) => { e.stopImmediatePropagation(); if (!--n) removeEventListener('pointerup', eat, true); }; const w = window; w.addEventListener('pointerup', eat, true); })()`); await tap(R.x, R.y); await tap(L.x, L.y); await both('after two lifts nobody heard');
+  await reset(); const [mx, my] = await mid('.minimap'); await tap(mx, my); ok(`${W}x${H} a tap opens the map`, await ev(`document.querySelector('.map-sheet').classList.contains('open')`)); const [fx, fy] = await mid('.map-floors button:nth-child(3)'); await tap(fx, fy); const [sx, sy] = await mid('.map-shut'); await tap(sx, sy); await both('after the map');
+  // 그림 한 장 위에서 걷기 시작했는데 그 그림이 걷힌다: 엄지가 떠날 때까지 그림은 문서에 남고(아이폰), 계속 걷고, 떼면 선다
+  await reset(); await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZZLES.find((q) => q.id === 'p-5f-locker'))}); })()`); await p.waitForSelector('.mo.on'); await sleep(700);
+  const [ox, oy] = await mid('.mo'); await put(1, ox, oy); await mv([1, ox, oy - 25]); await sleep(60); await mv([1, ox, oy]); await p.waitForFunction(`!document.querySelector('.mo.on')`, null, { timeout: 20000 }); await sleep(1100);
+  const kept = await ev(`document.querySelectorAll('.mo').length`), o1 = await at(); for (let i = 1; i <= 20; i++) { await mv([1, ox, oy - Math.min(55, i * 9)]); await sleep(45); } const o2 = await at(); await up(1); await sleep(500); const o3 = await at(); await sleep(500); const o4 = await at();
+  ok(`${W}x${H} walks on when the picture under the thumb goes away, stops when it lifts`, Number(kept) === 1 && Math.hypot(o2.x - o1.x, o2.z - o1.z) > 2 && Math.hypot(o4.x - o3.x, o4.z - o3.z) < .2 && await ev(`!document.querySelector('.mo') && !document.querySelector('.note-sheet.open')`), `${Math.hypot(o2.x - o1.x, o2.z - o1.z).toFixed(1)} m`);
+  await reset(); const [rx, ry] = await mid('.tc-run'); await tap(rx, ry); ok(`${W}x${H} a tap on run`, (await at()).run); await tap(rx, ry); ok(`${W}x${H} and again`, !(await at()).run);
+  const [cx, cy] = await mid('.tc-crouch'); await put(5, cx, cy); await sleep(330); ok(`${W}x${H} crouch while the button is held`, (await at()).cr); await up(5); await sleep(250); ok(`${W}x${H} it stays`, (await at()).cr); await tap(cx, cy);
+  await reset(); const [ax, ay] = await mid('.tc-act'); await p.evaluate(`(() => { const i = window.__sehwa.input, f = i.pressInteract.bind(i); window.__n = 0; i.pressInteract = () => { window.__n++; f(); }; })()`); await put(1, L.x, L.y); for (let i = 1; i < 6; i++) { await mv([1, L.x, L.y - i * 10]); await sleep(40); } const a = await at(); for (let k = 0; k < 5; k++) { await put(3, ax, ay); await sleep(60); await up(3); await sleep(140); } const c = await at(); await up(1); ok(`${W}x${H} five taps on the hand while walking`, await ev('window.__n === 5') && Math.hypot(c.x - a.x, c.z - a.z) > 1.6, `${await ev('window.__n')} presses, ${Math.hypot(c.x - a.x, c.z - a.z).toFixed(1)} m`);
+  await p.close();
+}
+await b.close();
+{
+  const w = await webkit.launch({ headless: true }), p = await (await w.newContext({ viewport: { width: 874, height: 350 }, hasTouch: true, isMobile: true })).newPage(); await p.addInitScript('window.__name = (f) => f;'); p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`${base}?mode=solo&intro=0&debug=1&chaser=0&q=low&difficulty=easy`); await sleep(2500); const g = p.locator('text=이대로 하기'); if (await g.count()) await g.first().tap().catch(() => 0); await night(p);
+  const free = async (what: string) => { await sleep(300); ok(`iPhone engine: nothing holds the stick after ${what}`, !(await p.evaluate(`document.querySelector('.tc-base').classList.contains('held')`))); };
+  await p.locator('.minimap').tap(); await free('opening the map'); await p.locator('.map-floors button').nth(2).tap(); await free('a floor button'); await p.locator('.map-shut').tap(); await free('closing it');
+  await p.locator('.tc-act').tap(); await free('the hand button'); await p.locator('.memo-book').tap(); await free('the notebook'); await p.locator('.nb-shut').tap(); await free('closing the notebook'); await w.close();
+}
+console.log(bad ? `${bad} FAIL` : 'ALL PASS', '| page errors', errs.length, errs.slice(0, 4)); process.exit(bad || errs.length ? 1 : 0);

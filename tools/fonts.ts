@@ -124,7 +124,8 @@ function buildCmap(pairs: [number, number][]): Buffer {
   return b;
 }
 
-const DROP = new Set(['GSUB', 'GPOS', 'GDEF', 'BASE', 'HVAR', 'VVAR', 'MVAR', 'vhea', 'vmtx', 'VORG', 'DSIG', 'kern', 'hdmx', 'LTSH', 'VDMX', 'STAT', 'meta']);
+// STAT 은 남긴다: 사파리(아이폰·아이패드·맥)는 fvar 만 있고 STAT 이 없는 글꼴을 옛 TrueType GX 로 보고 굵기 700 을 1.5 쯤으로 바꿔 넣는다 → 늘 가장 가는 굵기로 그려졌다(T5-111)
+const DROP = new Set(['GSUB', 'GPOS', 'GDEF', 'BASE', 'HVAR', 'VVAR', 'MVAR', 'vhea', 'vmtx', 'VORG', 'DSIG', 'kern', 'hdmx', 'LTSH', 'VDMX', 'meta']);
 
 function subset(src: Tables, chars: number[]): { tables: Tables; missing: string[] } {
   const head = src.get('head')!, hhea = src.get('hhea')!, maxp = src.get('maxp')!, hmtx = src.get('hmtx')!, glyf = src.get('glyf')!, loca = src.get('loca')!;

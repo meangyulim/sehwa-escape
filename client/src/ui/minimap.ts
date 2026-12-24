@@ -4,7 +4,7 @@ import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, Vec2 } from '@sehwa/shared/types';
 import { M, floorName, mapName, stairName, wayText, type WayText } from './mapText';
 import { createPaperSheet } from './paperSheet';
-import { onPress, onTapThrough } from './press';
+import { onTapThrough } from './press';
 import type { RemoteView } from './remote';
 import { colors, label, layout, teamOf, ui, type Message, type Net } from './session';
 import './minimap.css';
@@ -135,7 +135,7 @@ export function createMinimap(root: HTMLElement, group?: Group) {
   button.setAttribute('aria-label', ui.expandMap);
   button.dataset.tab = M.tab;
   const toggle = () => { big.toggle(); next = 0; };
-  onPress(button, toggle);
+  onTapThrough(button, toggle);      // 오른 엄지가 여기서 밀기 시작해도 시점이 돈다(T5-111)
   addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && button.offsetWidth && !(e.target instanceof HTMLInputElement)) toggle(); }, { signal: group?.signal });
 
   function drawGroup(f: FloorLayout, radius: number) {

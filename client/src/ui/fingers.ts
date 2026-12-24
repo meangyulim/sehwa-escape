@@ -1,0 +1,69 @@
+// 화면에 닿은 손가락들(T5-111). 왼쪽 = 걷기(조이스틱), 오른쪽 = 둘러보기. 화면이 없는 순수 계산이라 시험이 쉽다.
+// 전에는 구역마다 먼저 닿은 손가락 하나가 독차지했다. 그 손가락이 떠난 신호를 놓치면(아이폰에서 지도나 이름표를 톡 누를 때마다) 새로고침할 때까지 그쪽이 먹통이었고,
+// 손바닥이 먼저 닿아 있기만 해도 엄지가 무시됐다(12/24 선생님: "왼쪽 오른쪽 동시 조작시 한쪽이 먹통", "지도나 작동키를 누르고 나면 또 먹통이돼").
+// → 아무도 독차지하지 않는다. 둘러보기는 움직이는 손가락이면 누구든, 걷기는 밀고 있는 손가락이 잡고, 떠난 손가락은 터치 목록과 맞춰 버린다.
+import { FEEL } from '../player/tuning';
+
+export type Side = 'walk' | 'look';
+interface Finger { side: Side; /** 닿은 자리 = 조이스틱의 가운데 */ cx: number; cy: number; x: number; y: number; /** 마지막으로 움직인 때(ms) */ at: number; /** 이만큼 밀기 전에는 시점을 안 돌린다(단추나 종이 위에서 시작한 손가락) */ slop: number }
+
+export const FINGER = {
+  /** 다른 손가락이 조이스틱을 넘겨받으려면 이만큼(px) 밀어야 한다 */
+  TAKE: 12,
+  /** 잡고 있던 손가락이 이만큼(ms) 가만히 있었으면 넘겨준다 */
+  REST_MS: 400,
+  /** 이만큼(px) 떨어진 손가락은 다른 손이다 */
+  APART: 120,
+} as const;
+
+export class Fingers {
+  private readonly all = new Map<number, Finger>();
+  private holder: number | null = null;
+
+  get size(): number { return this.all.size; }
+  has(id: number): boolean { return this.all.has(id); }
+  private walker(): Finger | null { return this.holder === null ? null : this.all.get(this.holder) ?? null; }
+  private pushing(f: Finger): boolean { return Math.hypot(f.x - f.cx, f.y - f.cy) > FEEL.DEADZONE * FEEL.JOY_R; }
+
+  /** 손가락이 닿았다. zone = 닿은 구역, width = 화면 너비. 가운데쯤에 닿으면 이미 닿아 있는 다른 손을 보고 정한다: 왼손이 걷고 있으면 그다음 손가락은 둘러보기, 오른손이 둘러보고 있으면 걷기 */
+  down(id: number, zone: Side, x: number, y: number, now: number, width: number, slop = 0): Side {
+    const w = this.walker(); let side = zone;
+    if (side === 'walk' && w && this.pushing(w) && x > width * .35 && x - w.x > FINGER.APART) side = 'look';
+    else if (side === 'look' && !w && x < width * .58 && [...this.all.values()].some(f => f.side === 'look' && f.x - x > FINGER.APART)) side = 'walk';
+    this.all.set(id, { side, cx: x, cy: y, x, y, at: now, slop });
+    if (side === 'walk' && (!w || !this.pushing(w))) this.holder = id;      // 아무도 밀고 있지 않으면 새로 댄 손가락이 잡는다(손바닥이 먼저 닿아 있어도)
+    return side;
+  }
+  /** 움직였다. 둘러보는 손가락이면 돌아볼 만큼(px) */
+  move(id: number, x: number, y: number, now: number): { dx: number; dy: number } | null {
+    const f = this.all.get(id);
+    if (!f) return null;
+    if (f.side === 'look') {
+      if (f.slop) { if (Math.hypot(x - f.cx, y - f.cy) < f.slop) return null; f.slop = 0; f.x = x; f.y = y; f.at = now; return null; }
+      const d = { dx: x - f.x, dy: y - f.y }; f.x = x; f.y = y; f.at = now; return d;
+    }
+    if (x !== f.x || y !== f.y) f.at = now;
+    f.x = x; f.y = y;
+    const w = this.walker();
+    if (id !== this.holder && Math.hypot(x - f.cx, y - f.cy) >= FINGER.TAKE && (!w || !this.pushing(w) || now - w.at > FINGER.REST_MS)) this.holder = id;
+    return null;
+  }
+  up(id: number): void {
+    this.all.delete(id);
+    if (this.holder === id) this.holder = this.next();
+  }
+  clear(): void { this.all.clear(); this.holder = null; }
+  /** 지금 화면에 정말 닿아 있는 자리들(터치 이벤트의 목록)보다 많이 알고 있으면 떠난 신호를 놓친 것이다: 어느 자리와도 가장 먼 것부터 버린다 */
+  sync(points: readonly { x: number; y: number }[]): void {
+    if (!points.length) return this.clear();
+    while (this.all.size > points.length) {
+      let far = -1, d = -1;
+      for (const [id, f] of this.all) { const near = Math.min(...points.map(p => Math.hypot(p.x - f.x, p.y - f.y))); if (near > d) { d = near; far = id; } }
+      this.up(far);
+    }
+  }
+  /** 조이스틱: 가운데와 민 만큼(px). 잡은 손가락이 없으면 null */
+  get stick(): { cx: number; cy: number; dx: number; dy: number } | null { const w = this.walker(); return w && { cx: w.cx, cy: w.cy, dx: w.x - w.cx, dy: w.y - w.cy }; }
+  /** 잡고 있던 손가락이 떠났다: 남은 걷기 손가락 중 밀고 있는 것 */
+  private next(): number | null { for (const [id, f] of this.all) if (f.side === 'walk' && this.pushing(f)) return id; return null; }
+}

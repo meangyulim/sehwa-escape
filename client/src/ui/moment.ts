@@ -6,7 +6,7 @@ import { RULES } from '@sehwa/shared/constants';
 import type { ClueCard } from '@sehwa/shared/types';
 import story from '../../../data/story.json';
 import { clueCanvas, keyArt, mark, rich, roster, storyImage } from './notebook';
-import { onTapThrough } from './press';
+import { dropPaper, onTapThrough } from './press';
 import { momentOf } from './storyScenes';
 import './moment.css';
 
@@ -46,7 +46,7 @@ export function createMoments(o: MomentOpts) {
   function close() {
     const e = el; el = null; left = 0; cur = null;
     if (!e) return;
-    e.classList.remove('on'); setTimeout(() => e.remove(), 500);
+    e.classList.remove('on'); dropPaper(e, 500);
   }
   o.signal.addEventListener('abort', () => { queue.clear(); el?.remove(); el = null; }, { once: true });
 

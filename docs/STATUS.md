@@ -7,6 +7,10 @@
 - 길 안내: 화살표가 나오는 난이도는 `WAY_LEVEL`, 어디로 갈지는 `ui/wayGoal.ts goalRooms`. 방이나 문을 바꾸면 `way-check`(화살표만 따라 걷기)를 돌린다. 난이도 숫자를 바꾸면 `lines.json ui.room.info` 글도 바꾼다(`tests/level-info.test.ts` 가 잡는다).
 - 화면을 바꾼 뒤 볼 것: `device-check`(장치) · `coach-check`(조작 연습) · `ios-guide-check` · `t516-audio-check`.
 
+## 지금 (12/24 밤 3) — 두 손 조작 먹통과 폰의 노트(T5-111). Pages 만 바뀜(집 서버는 6cb4c6e 그대로). 다음: 선생님 실기
+- 조작을 고친 뒤에는 `tools/touch-check.ts`(두 손·손바닥·단추 위에서 시작·놓친 손가락·지도 뒤)를 돌린다. 손가락을 다루는 곳은 `ui/fingers.ts` 하나뿐이다. 구역에 포인터를 붙잡는 코드(setPointerCapture)를 다시 넣지 않는다.
+- 아이폰에서만 나는 일은 크롬으로 안 보인다: Playwright 의 WebKit 으로 톡 누르기까지만 된다(끌기·글자 굵기는 실제 기기에서만).
+
 ## 지금 (12/24 밤) — 주소 하나·학생이 만드는 방·조마다 난이도·방 1~10개(T5-105). 다음: 선생님 실기
 - 시험 도구에서 조에 들어갈 때는 카드 누르기 대신 `tools/lib/pickTeam.ts`(방이 없으면 만들고 있으면 들어간다).
 - 난이도 숫자는 `shared/constants.ts DIFFICULTY`, 별은 `STARS`. 밤에 교사가 바꾸면 그 조의 교무부장님·체력이 바로 바뀐다.

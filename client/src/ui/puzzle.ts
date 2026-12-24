@@ -238,7 +238,7 @@ export function createPuzzle(o: PuzzleOpts) {
   const noteOf = (puzzle: string) => { const n = skel.find(s => s.id === puzzle)?.note; return n && teamNotes.includes(n) ? n : undefined; };
   const book: BookCtx = {
     get solved() { return status?.solved ?? []; }, get answered() { return answered(); }, noteOf,
-    mates: () => o.mates?.() ?? [], todo: () => o.todo(),
+    mates: () => o.mates?.() ?? [], todo: () => o.todo(), close: () => noteSheet.close(),
     held: from => { const s = skel.find(q => q.held === from); return s && cards.get(s.id); },
     // 지금 할 일에 쓰는 것부터
     clues: () => {

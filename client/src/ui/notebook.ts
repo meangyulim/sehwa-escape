@@ -22,6 +22,8 @@ export interface BookCtx extends Found {
   held(puzzle: string): ClueCard | undefined;
   todo(): HTMLElement;
   clues(): readonly HeldClue[];
+  /** 노트를 덮는다(✕) */
+  close(): void;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -218,8 +220,13 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     doc = Math.min(doc, Math.max(0, s.docs.length - 1));
     const d = s.docs[doc], bar = chips(s.docs.map((q) => q.label), doc, (i) => { doc = i; paint(); });
     if (bar) right.append(bar);
-    if (d) { const e = docEl(d, ctx), box = h('div', 'nb-read'), say = saying(e.say); box.append(e.el); if (say) box.append(say); right.append(box); requestAnimationFrame(() => markMore(box)); }
     el.append(fig, right);
+    if (d) {      // 혼잣말은 편지 위에 겹치지 않게 따로 놓는다: 낮은 폰에서는 편지가 반 줄만 보였다(T5-111, 12/24 선생님 화면)
+      const e = docEl(d, ctx), box = h('div', 'nb-read'), say = saying(e.say);
+      box.append(e.el); right.append(box, key('nb-down', C.more, () => box.scrollBy({ top: box.clientHeight * .8, behavior: 'smooth' })));
+      if (say) el.append(say);
+      requestAnimationFrame(() => markMore(box));
+    }
     return el;
   };
   /** 노트에 그려질 것 전부. 순위판이 올 때마다 다시 그려 읽던 자리를 잃지 않게, 달라졌을 때만 그린다 */
@@ -229,6 +236,7 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     const top = page.querySelector('.nb-read')?.scrollTop ?? 0;
     const n = scenes(ctx).slice(1), count = `${n.filter(known).length}/${n.length}`;
     nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).filter((k) => !only || k === first).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k === 'night') b.append(h('em', undefined, ` ${count}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
+    const shut = key('nb-shut', '✕', ctx.close); shut.setAttribute('aria-label', C.close); nav.append(shut);
     page.className = `nb-main ${tab}`;
     page.replaceChildren(...(tab === 'todo' ? todo() : night()));
     const now = `${tab}|${at}|${doc}`, box = page.querySelector('.nb-read');

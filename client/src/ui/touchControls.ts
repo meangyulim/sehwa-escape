@@ -1,6 +1,7 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱(손을 떼면 왼쪽 아래에 흐리게 남아 있다, T5-109: 처음 하는 학생은 아무것도 없는 화면 어디를 눌러야 하는지 모른다), 오른쪽 빈 곳 = 한 손가락 드래그 시점,
 // 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글)·손전등(토글, 얻은 뒤에만, T5-89). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
 import { FEEL } from '../player/tuning';
+import { Fingers } from './fingers';
 import { breathe, unlockHudAudio } from './hudAudio';
 import './theme.css';
 import type { InputState } from '../player/input';
@@ -17,7 +18,7 @@ const CSS = `
 .tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
 .tc *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none}
 .tc-zone{position:absolute;top:0;bottom:0;pointer-events:auto}
-.tc-L{left:0;width:45%}.tc-R{right:0;width:55%}
+.tc-L{left:0;width:50%}.tc-R{right:0;width:50%}
 .tc-base{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:2px dashed rgba(243,238,226,.5);background:radial-gradient(circle,rgba(14,22,38,.05) 35%,rgba(14,22,38,.34) 72%);display:none}
 .tc-knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(243,238,226,.9);box-shadow:inset 0 -4px 0 rgba(30,42,68,.22),0 4px 10px rgba(4,8,18,.45)}
 @media (pointer:coarse){.tc-base{display:block;left:clamp(120px,20vw,200px);top:72%;opacity:.3;transition:opacity .25s}}
@@ -60,6 +61,8 @@ export class TouchControls {
   private readonly blur = div('tc-breath');
   private readonly base = document.createElement('div');
   private readonly knob = document.createElement('div');
+  private readonly fingers = new Fingers();
+  private readonly off = new AbortController();
 
   constructor(private readonly input: InputState, private readonly lines: UiLines, parent: HTMLElement = document.body) {
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
@@ -71,9 +74,9 @@ export class TouchControls {
     this.bAct.textContent = lines.interact; this.bRun.textContent = lines.run; this.bCrouch.textContent = lines.crouch; this.bThrow.textContent = lines.act['chalk.throw'] ?? ''; this.bFlash.textContent = lines.flash ?? '';
     this.root.append(this.blur, zl, zr, this.bAct, this.bRun, this.bCrouch, this.bThrow, this.bFlash);
     parent.append(this.root);
-    this.bindJoystick(zl); this.bindLook(zr);
-    tap(this.bAct, () => input.pressInteract()); tap(this.bCrouch, () => input.pressCrouch()); tap(this.bThrow, () => input.pressThrow()); tap(this.bFlash, () => input.pressFlash());
-    tap(this.bRun, () => { input.runLatched = !input.runLatched; });
+    this.bindFingers(zl, zr);
+    this.bindKey(this.bAct, () => input.pressInteract()); this.bindKey(this.bThrow, () => input.pressThrow());
+    this.bindKey(this.bCrouch, () => input.pressCrouch(), true); this.bindKey(this.bFlash, () => input.pressFlash(), true); this.bindKey(this.bRun, () => { input.runLatched = !input.runLatched; }, true);
     this.setPrompt(null);
   }
 
@@ -114,47 +117,66 @@ export class TouchControls {
     this.bRun.classList.toggle('on', this.input.runLatched);
     this.bRun.classList.toggle('off', hidden); this.bCrouch.classList.toggle('off', hidden);
   }
-  dispose(): void { this.root.remove(); }
+  dispose(): void { this.off.abort(); this.root.remove(); }
 
-  private bindJoystick(zone: HTMLElement): void {
-    let id = -1, cx = 0, cy = 0;
-    const move = (e: PointerEvent): void => {
-      let dx = e.clientX - cx, dy = e.clientY - cy;
-      const d = Math.hypot(dx, dy);
-      if (d > FEEL.JOY_R) { dx = (dx / d) * FEEL.JOY_R; dy = (dy / d) * FEEL.JOY_R; }
-      this.knob.style.transform = `translate(${dx}px,${dy}px)`;
-      const nx = dx / FEEL.JOY_R, ny = -dy / FEEL.JOY_R, m = Math.hypot(nx, ny);
-      if (m < FEEL.DEADZONE) { this.input.joyX = 0; this.input.joyY = 0; return; }
-      const k = (m - FEEL.DEADZONE) / (1 - FEEL.DEADZONE) / m;
-      this.input.joyX = nx * k; this.input.joyY = ny * k;
-    };
-    const end = (e: PointerEvent): void => {
-      if (e.pointerId !== id) return;
-      id = -1; this.base.classList.remove('held'); this.base.style.left = this.base.style.top = this.knob.style.transform = ''; this.input.joyX = 0; this.input.joyY = 0;
-    };
-    zone.addEventListener('pointerdown', (e) => {
-      if (id !== -1) return;
-      id = e.pointerId; zone.setPointerCapture(id); cx = e.clientX; cy = e.clientY;
-      this.base.classList.add('held'); this.base.style.left = `${cx}px`; this.base.style.top = `${cy}px`;
-      this.knob.style.transform = 'translate(0,0)';
+  /** 손가락 하나하나를 창 전체에서 따라간다. 구역이 포인터를 붙잡게(setPointerCapture) 하지 않는다: 아이폰은 붙잡은 뒤에도 뗀 신호를 처음 누른 종이로 보낸다 */
+  private bindFingers(left: HTMLElement, right: HTMLElement): void {
+    const F = this.fingers, opt = { capture: true, passive: true, signal: this.off.signal } as const;
+    for (const [zone, side] of [[left, 'walk'], [right, 'look']] as const) zone.addEventListener('pointerdown', (e) => {
+      F.down(e.pointerId, side, e.clientX, e.clientY, e.timeStamp, innerWidth, e.isTrusted ? 0 : SLOP); this.stick();      // 믿을 수 없는(isTrusted 아닌) 이벤트 = 종이가 넘겨준 손가락(press.ts onTapThrough)
+      if (e.pointerType === 'mouse' && e.isTrusted) try { zone.setPointerCapture(e.pointerId); } catch { /* 이미 뗐다 */ }      // 마우스는 창 밖으로 나가도 이어지게
     });
-    zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+    addEventListener('pointermove', (e) => {
+      if (!F.has(e.pointerId)) return;
+      const d = F.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      if (d) this.input.addLook(-d.dx * FEEL.LOOK_TOUCH, -d.dy * FEEL.LOOK_TOUCH); else this.stick();
+    }, opt);
+    for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => { if (F.has(e.pointerId)) { F.up(e.pointerId); this.stick(); } }, opt);
+    // 떠난 신호를 놓쳤어도 다음에 손을 대거나 뗄 때 풀린다: 터치 이벤트에는 지금 닿아 있는 손가락이 모두 들어 있다
+    for (const t of ['touchstart', 'touchend', 'touchcancel'] as const) addEventListener(t, (e) => { F.sync(Array.from(e.touches, (q) => ({ x: q.clientX, y: q.clientY }))); this.stick(); }, opt);
+    const drop = (): void => { F.clear(); this.stick(); };
+    addEventListener('blur', drop, opt); document.addEventListener('visibilitychange', drop, opt);
   }
-
-  private bindLook(zone: HTMLElement): void {
-    let id = -1, lx = 0, ly = 0;
-    zone.addEventListener('pointerdown', (e) => { if (id === -1) { id = e.pointerId; zone.setPointerCapture(id); lx = e.clientX; ly = e.clientY; } });
-    zone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== id) return;
-      this.input.addLook(-(e.clientX - lx) * FEEL.LOOK_TOUCH, -(e.clientY - ly) * FEEL.LOOK_TOUCH);
-      lx = e.clientX; ly = e.clientY;
+  /** 조이스틱 그림과 걷는 방향을 지금 잡은 손가락에 맞춘다 */
+  private stick(): void {
+    const s = this.fingers.stick, b = this.base.style;
+    this.base.classList.toggle('held', !!s);
+    if (!s) { b.left = b.top = this.knob.style.transform = ''; this.input.joyX = 0; this.input.joyY = 0; return; }
+    b.left = `${s.cx}px`; b.top = `${s.cy}px`;
+    const d = Math.hypot(s.dx, s.dy), r = Math.min(1, FEEL.JOY_R / (d || 1)), dx = s.dx * r, dy = s.dy * r;
+    this.knob.style.transform = `translate(${dx}px,${dy}px)`;
+    const nx = dx / FEEL.JOY_R, ny = -dy / FEEL.JOY_R, m = Math.hypot(nx, ny);
+    if (m < FEEL.DEADZONE) { this.input.joyX = 0; this.input.joyY = 0; return; }
+    const k = (m - FEEL.DEADZONE) / (1 - FEEL.DEADZONE) / m;
+    this.input.joyX = nx * k; this.input.joyY = ny * k;
+  }
+  /** 단추: 톡 누르면 눌리고, 단추 위에서 밀면 시점이 돈다(오른 엄지는 늘 단추 위에 놓인다. 화면이 낮은 폰에서는 빈자리가 거의 없다, T5-111).
+   *  꾹 누르고 있으면 뗄 때까지 기다리지 않고 KEY_MS 에 눌린다. toggle = 켜고 끄는 단추: 그렇게 눌린 뒤 밀기 시작했으면 도로 돌려놓는다 */
+  private bindKey(b: HTMLElement, fn: () => void, toggle = false): void {
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const { pointerId: id, clientX: x, clientY: y } = e, off = new AbortController(), opt = { capture: true, passive: true, signal: off.signal } as const;
+      this.fingers.down(id, 'look', x, y, e.timeStamp, innerWidth, SLOP);
+      let done = false;
+      const fire = (): void => { if (!done) { done = true; fn(); } }, timer = window.setTimeout(fire, KEY_MS);
+      off.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      addEventListener('pointermove', (m) => {
+        if (m.pointerId !== id || Math.hypot(m.clientX - x, m.clientY - y) < SLOP) return;
+        if (done && toggle) fn();
+        done = true; off.abort();
+      }, opt);
+      addEventListener('pointerup', (u) => { if (u.pointerId === id) { fire(); off.abort(); } }, opt);
+      addEventListener('pointercancel', (u) => { if (u.pointerId === id) off.abort(); }, opt);
+      this.off.signal.addEventListener('abort', () => off.abort(), { once: true });
     });
-    const end = (e: PointerEvent): void => { if (e.pointerId === id) id = -1; };
-    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   }
 }
 
+/** 단추나 종이 위에서 시작한 손가락은 이만큼(px) 밀어야 끄는 것이다. 그 안은 누르며 손이 구른 것 */
+const SLOP = 18;
+/** 단추를 이만큼(ms) 누르고 있으면 뗄 때까지 기다리지 않는다 */
+const KEY_MS = 150;
+
 function div(cls: string): HTMLDivElement { const d = document.createElement('div'); d.className = cls; return d; }
 function btn(cls: string): HTMLButtonElement { const b = document.createElement('button'); b.className = `tc-btn ${cls}`; b.type = 'button'; return b; }
-function tap(b: HTMLElement, fn: () => void): void { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); }
