@@ -66,6 +66,7 @@ try {
   await page.goto(`${base}?mode=solo&chaser=0&intro=0&debug=1`);
   await page.waitForFunction(() => (window as any).__sehwa?.night?.active === true, null, { timeout: 90000 });
   await sleep(4000);
+  await page.addStyleTag({ content: '.coach{display:none!important}' });      // this script jumps from room to room and never walks, so the practice would never end
   console.log('room', JSON.stringify(await variantOf()));
   await shot('00-start-classroom.png');
 
@@ -120,6 +121,7 @@ try {
     } else row.prop = 'no spot';
     for (let i = 0; i < 40 && await page.locator('.mo').count(); i++) await sleep(300);      // an earlier picture first
     await solve(st.id);
+    if (st.id === 'p-4f-hall') { await sleep(2500); await shot(`${tag}-d0-cue.png`); await place('4F', 15.9, -4.2, 0); await sleep(1500); }      // the hall's picture comes after the visit, or on leaving
     await page.waitForSelector('.mo.on', { timeout: 9000 }).catch(() => 0); await sleep(700);
     row.moment = await page.evaluate(`(() => { var m = document.querySelector('.mo'); return m ? m.innerText.replace(/\\n+/g, ' / ') : document.querySelector('.speech').textContent; })()`); row.momentShot = await shot(`${tag}-d-moment.png`);
     await closeAll();
