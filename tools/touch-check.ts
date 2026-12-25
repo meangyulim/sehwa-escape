@@ -40,10 +40,10 @@ for (const [W, H] of (arg('size', '') ? [arg('size', '').split('x').map(Number) 
   await reset(); await ev(`(() => { let n = 2; const eat = (e) => { e.stopImmediatePropagation(); if (!--n) removeEventListener('pointerup', eat, true); }; const w = window; w.addEventListener('pointerup', eat, true); })()`); await tap(R.x, R.y); await tap(L.x, L.y); await both('after two lifts nobody heard');
   await reset(); const [mx, my] = await mid('.minimap'); await tap(mx, my); ok(`${W}x${H} a tap opens the map`, await ev(`document.querySelector('.map-sheet').classList.contains('open')`)); const [fx, fy] = await mid('.map-floors button:nth-child(3)'); await tap(fx, fy); const [sx, sy] = await mid('.map-shut'); await tap(sx, sy); await both('after the map');
   // 그림 한 장 위에서 걷기 시작했는데 그 그림이 걷힌다: 엄지가 떠날 때까지 그림은 문서에 남고(아이폰), 계속 걷고, 떼면 선다
-  await reset(); await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZZLES.find((q) => q.id === 'p-5f-locker'))}); })()`); await p.waitForSelector('.mo.on'); await sleep(700);
-  const [ox, oy] = await mid('.mo'); await put(1, ox, oy); await mv([1, ox, oy - 25]); await sleep(60); await mv([1, ox, oy]); await p.waitForFunction(`!document.querySelector('.mo.on')`, null, { timeout: 20000 }); await sleep(1100);
-  const kept = await ev(`document.querySelectorAll('.mo').length`), o1 = await at(); for (let i = 1; i <= 20; i++) { await mv([1, ox, oy - Math.min(55, i * 9)]); await sleep(45); } const o2 = await at(); await up(1); await sleep(500); const o3 = await at(); await sleep(500); const o4 = await at();
-  ok(`${W}x${H} walks on when the picture under the thumb goes away, stops when it lifts`, Number(kept) === 1 && Math.hypot(o2.x - o1.x, o2.z - o1.z) > 2 && Math.hypot(o4.x - o3.x, o4.z - o3.z) < .2 && await ev(`!document.querySelector('.mo') && !document.querySelector('.note-sheet.open')`), `${Math.hypot(o2.x - o1.x, o2.z - o1.z).toFixed(1)} m`);
+  await reset(); await ev(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZZLES.find((q) => q.id === 'p-5f-locker'))}); })()`); await p.waitForSelector('.st.on'); await sleep(700);
+  const [ox, oy] = [W * .2, H * .62]; await put(1, ox, oy); await mv([1, ox, oy - 25]); await sleep(60); await mv([1, ox, oy]); await p.waitForFunction(`!document.querySelector('.st.on')`, null, { timeout: 20000 }); await sleep(1100);
+  const kept = await ev(`document.querySelectorAll('.st').length`), o1 = await at(); for (let i = 1; i <= 20; i++) { await mv([1, ox, oy - Math.min(55, i * 9)]); await sleep(45); } const o2 = await at(); await up(1); await sleep(500); const o3 = await at(); await sleep(500); const o4 = await at();
+  ok(`${W}x${H} walks on when the story page under the thumb closes, stops when it lifts`, Number(kept) === 1 && Math.hypot(o2.x - o1.x, o2.z - o1.z) > 2 && Math.hypot(o4.x - o3.x, o4.z - o3.z) < .2 && await ev(`!document.querySelector('.st') && !document.querySelector('.note-sheet.open')`), `${Math.hypot(o2.x - o1.x, o2.z - o1.z).toFixed(1)} m`);
   // 종이를 펴 둔 채: 왼손 엄지 자리에서 밀면 종이를 덮고 걷는다(폰에서는 종이가 조이스틱을 덮는다). 오른손은 종이가 덮인 뒤 둘러본다
   const shut = () => ev(`!document.querySelector('.paper-sheet.open')`) as Promise<boolean>, push = async (what: string, need = 2.4) => {
     const a = await at(); let turned = 0, last = a.yaw; await put(1, L.x, L.y); await put(2, R.x, R.y);
@@ -69,6 +69,19 @@ for (const [W, H] of (arg('size', '') ? [arg('size', '').split('x').map(Number) 
   const [cx, cy] = await mid('.tc-crouch'); await put(5, cx, cy); await sleep(330); ok(`${W}x${H} crouch while the button is held`, (await at()).cr); await up(5); await sleep(250); ok(`${W}x${H} it stays`, (await at()).cr); await tap(cx, cy);
   await reset(); const [ax, ay] = await mid('.tc-act'); await p.evaluate(`(() => { const i = window.__sehwa.input, f = i.pressInteract.bind(i); window.__n = 0; i.pressInteract = () => { window.__n++; f(); }; })()`); await put(1, L.x, L.y); for (let i = 1; i < 6; i++) { await mv([1, L.x, L.y - i * 10]); await sleep(40); } const a = await at(); for (let k = 0; k < 5; k++) { await put(3, ax, ay); await sleep(60); await up(3); await sleep(140); } const c = await at(); await up(1); ok(`${W}x${H} five taps on the hand while walking`, await ev('window.__n === 5') && Math.hypot(c.x - a.x, c.z - a.z) > 1.6, `${await ev('window.__n')} presses, ${Math.hypot(c.x - a.x, c.z - a.z).toFixed(1)} m`);
   await p.close();
+}
+// 아이폰을 눕히면 카메라 쪽 여백(62px)이 생긴다(T5-123, 12/25 선생님: "ui 손전등이 겹쳐"): 오른손 단추와 구하기, 자막이 서로 겹치지 않는다
+for (const [W, H, edge] of [[1028, 444, 62], [874, 402, 62], [844, 390, 47], [812, 266, 44], [740, 360, 0]] as const) {
+  const p = await (await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true })).newPage(); await p.addInitScript('window.__name = (f) => f;'); p.on('pageerror', (e) => errs.push(e.message));
+  await (await p.context().newCDPSession(p)).send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 0, left: edge, right: edge, bottom: 21 } } as never);
+  await p.goto(`${base}?mode=solo&intro=0&debug=1&chaser=0&difficulty=easy&q=low`); await night(p);
+  await p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.prog(q.team).items.push('flashlight'); r.toTeam(q.team, { t: 'teamStatus', status: r.statusOf(q.team) }); r.send(q.sess, { t: 'loot', id: 'x', item: 'chalk' }); })()`); await sleep(1200);
+  const near = await p.evaluate(`(() => { document.querySelector('.nt-rescue').classList.add('on'); const s = document.querySelector('.speech'); s.textContent = '교무부장님이 '.repeat(8);
+    const box = (e) => { const b = e.getBoundingClientRect(); return { n: e.className.replace(/tc-btn |paper |tape /g, '').split(' ')[0], x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2, b }; }, l = [...document.querySelectorAll('.tc-btn, .nt-rescue')].map(box).filter((q) => q.r > 0), bad = [];
+    l.forEach((a, i) => l.slice(i + 1).forEach((c) => { if (Math.hypot(a.x - c.x, a.y - c.y) < a.r + c.r + 2) bad.push(a.n + ' × ' + c.n); }));
+    const g = document.createRange(); g.selectNodeContents(s); const t = g.getBoundingClientRect(); for (const a of l) if (a.n !== 'tc-throw' && t.right > a.b.left && t.left < a.b.right && t.bottom > a.b.top && t.top < a.b.bottom) bad.push(a.n + ' × 자막');
+    if (l.some((a) => a.b.right > innerWidth - ${edge} + 1)) bad.push('여백 밖'); return { n: l.length, bad }; })()`) as { n: number; bad: string[] };
+  ok(`${W}x${H}, 여백 ${edge}: 단추 ${near.n}개가 겹치지 않는다`, near.n === 6 && !near.bad.length, near.bad.join(', ')); await p.context().close();
 }
 await b.close();
 {

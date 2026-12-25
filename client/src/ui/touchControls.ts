@@ -15,7 +15,8 @@ if (query.get('mode') === 'player' && query.get('world') === '1') {
 export interface UiLines { interact: string; run: string; crouch: string; stand: string; stamina: string; flash?: string; act: Record<string, string> }
 
 const CSS = `
-.tc{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
+/* --sr = 아이폰을 눕혔을 때 카메라 쪽 여백이 큰 단추를 안쪽으로 미는 만큼. 전에는 큰 단추만 밀려 손전등과 겹쳤다(T5-123): 오른손 단추는 모두 함께 움직인다 */
+.tc{--sr:max(0px,calc(env(safe-area-inset-right) - 20px));position:fixed;inset:0;pointer-events:none;z-index:20;font-family:var(--sans);color:#f3eee2}
 .tc *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none}
 .tc-zone{position:absolute;top:0;bottom:0;pointer-events:auto}
 .tc-L{left:0;width:50%}.tc-R{right:0;width:50%}
@@ -30,19 +31,19 @@ const CSS = `
 .tc-btn.dim{opacity:.5}
 /* 숨어 있는 동안 못 쓰는 버튼(달리기·웅크리기, T5-54): 50% + 눌리지 않음(손가락은 아래 시점 영역으로) */
 .tc-btn.off{opacity:.5;pointer-events:none}
-.tc-act{--i:var(--i-hand);right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:92px;height:92px;font-size:14px;border-color:rgba(255,200,120,.8)}
+.tc-act{--i:var(--i-hand);right:calc(20px + var(--sr));bottom:max(20px,env(safe-area-inset-bottom));width:92px;height:92px;font-size:14px;border-color:rgba(255,200,120,.8)}
 .tc-act::before{width:34px;height:34px}
-.tc-run{--i:var(--i-run);right:30px;bottom:134px;width:68px;height:68px}
-.tc-crouch{--i:var(--i-crouch);right:116px;bottom:116px;width:68px;height:68px}
+.tc-run{--i:var(--i-run);right:calc(30px + var(--sr));bottom:134px;width:68px;height:68px}
+.tc-crouch{--i:var(--i-crouch);right:calc(116px + var(--sr));bottom:116px;width:68px;height:68px}
 /* 손에 든 것 = 분필을 들고 있을 때만 생기는 던지기 버튼(GDD 4-1). 흰 분필 그림, 찬 색(호박색 없음). 흐림 = 숨었거나 잡혀 있어 지금은 못 던짐 */
-.tc-throw{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-40 12 12)'%3E%3Crect x='9' y='2.5' width='6' height='19' rx='2.2'/%3E%3C/g%3E%3C/svg%3E");right:222px;bottom:134px;width:72px;height:72px;border-color:rgba(205,222,248,.78);color:#e6efff;
+.tc-throw{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-40 12 12)'%3E%3Crect x='9' y='2.5' width='6' height='19' rx='2.2'/%3E%3C/g%3E%3C/svg%3E");right:calc(222px + var(--sr));bottom:134px;width:72px;height:72px;border-color:rgba(205,222,248,.78);color:#e6efff;
  display:none;opacity:0;transform:scale(.6);transition:transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .3s}
 .tc-throw.show{display:flex}
 .tc-throw.in{opacity:1;transform:scale(1)}
 .tc-throw.in:active{transform:translateY(3px)}
 .tc-throw.in.dim{opacity:.45;pointer-events:none}
 /* 손전등(T5-89): 조가 손전등을 얻은 뒤에만. 조사 버튼 왼쪽 빈자리. 켜짐 = 찬 흰빛으로 차고 빛살이 있다, 꺼짐 = 어두운 판에 빛살 없이 빗금 */
-.tc-flash{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(40 12 12)'%3E%3Cpath d='M7.6 7.4h8.8l-1.9 4.8H9.5z'/%3E%3Crect x='9.7' y='13' width='4.6' height='9.6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E");right:126px;bottom:26px;width:64px;height:64px;font-size:11px;display:none;border-color:rgba(205,222,248,.5);color:#b9c6dd}
+.tc-flash{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(40 12 12)'%3E%3Cpath d='M7.6 7.4h8.8l-1.9 4.8H9.5z'/%3E%3Crect x='9.7' y='13' width='4.6' height='9.6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E");right:calc(126px + var(--sr));bottom:26px;width:64px;height:64px;font-size:11px;display:none;border-color:rgba(205,222,248,.5);color:#b9c6dd}
 .tc-flash.show{display:flex}
 .tc-flash::before{width:26px;height:26px}
 .tc-flash::after{content:"";position:absolute;left:50%;top:21px;width:32px;height:2.5px;margin:-1px 0 0 -16px;border-radius:2px;background:currentColor;transform:rotate(-42deg);box-shadow:0 0 0 2px rgba(14,22,38,.8)}
