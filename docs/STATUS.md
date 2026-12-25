@@ -1,8 +1,10 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/25 아침) — T5-113(마우스 갇힘 · 낮은 폰 화면의 그림 잘림) 배포됨, Pages 75cb6f8(집 서버는 6cb4c6e 그대로). 다음: T5-114~118 은 선생님 승인 대기(TASKS '선생님 제보 9차')
-- 그림 한 장(ui/moment)이나 할 일 띠의 크기를 바꾸면 `npx tsx tools/card-check.ts` 로 잰다. 도구막대가 보이는 아이폰은 화면 높이가 266~331px 이다(기종마다 다르다: mini 266, 14·15 281~284, 16 Pro 293).
-- 시안 사본 `tools/out/wt113` 은 지우지 않는다(승인되면 거기서 옮긴다). 자기 화면은 `npx vite --host 127.0.0.1 --port 5196` 로 띄운다.
+## 지금 (12/25) — 학생 눈·귀걸이(T5-114), 편지 끌어 읽기(T5-115), 잡혔을 때 노트(T5-116), 내보내기(T5-117), 거울 앞에서(T5-118). Pages 9c1de59, 집 서버 ef45ac2(그 뒤로는 화면만 바뀜). 다음: 선생님 실기
+- 거울과 내보내기를 고친 뒤에는 `npx tsx tools/mirror-check.ts`(자기 서버 8799, 폰 크기는 `--size`), 노트는 `tools/note-check.ts`, 그림 한 장(ui/moment)이나 할 일 띠는 `tools/card-check.ts`. 도구막대가 보이는 아이폰은 화면 높이가 266~331px 이다(기종마다 다르다).
+- 학생의 모습(`shared/look.ts`)은 숫자 하나다. 머리·소품을 늘리면 `LOOKS` 와 `ui/dressColors.ts`, `lines.json ui.dress`, `art/characters.ts` 를 같이 고친다. 얼굴 그림은 `art/studentFace.ts paint`: 작은 밉맵까지 크기마다 따로 그리므로 눈을 고치면 먼 거리도 본다.
+- 새 스크롤 칸을 만들면 `touch-action: pan-y` 를 꼭 넣는다(`client/index.html` 이 모두 막는다).
+- 시안 사본 `tools/out/wt113` 은 옮기기를 마쳤다(저장소 밖, 그대로 둠).
 
 ## 지금 (12/25 새벽) — 스토리만 보기 `?mode=story`(T5-112). Pages b169958(집 서버는 화면만 바뀌어 6cb4c6e 그대로). 다음: 선생님이 보시고 이야기 의견
 - 장면 차례·자리는 `client/src/solo/story.ts STEPS`. 문제나 방을 바꾸면 `story.test.ts` 가 잡고, 화면은 `npx tsx tools/story-check.ts --size 874x402 --shots DIR` 로 본다(WebKit 은 `--webkit`).
