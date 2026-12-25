@@ -7,7 +7,7 @@
 .stage * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
 .stage :is(h1,h2,p) { margin:0 }
 .stage button { font-family:var(--sans) }
-.stage [role=alert] { color:var(--stamp); font:700 14px/1.4 var(--sans) }
+.stage [role=alert] { color:var(--stamp); font:700 14px/1.4 var(--sans); word-break:keep-all }
 
 /* ---------- 입장 화면은 entry.css (T3-25) ---------- */
 .school { position:fixed; inset:0; width:100%; height:100% }

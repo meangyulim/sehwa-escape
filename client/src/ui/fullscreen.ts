@@ -49,6 +49,10 @@ const css = `
 /* Entry screen: the same control, labelled, so first-time players find it. */
 :root:has(.entry) .fs-btn { padding:0 16px 0 12px; opacity:.86 }
 :root:has(.entry) .fs-btn span { display:inline }
+/* low phones (a browser with its bars showing): the middle of the top edge is where the form's headline is, so the round buttons sit on the picture */
+@media (max-height:345px) and (orientation:landscape) {
+  :root:has(.entry) .fs-btn { top:auto; bottom:max(12px,env(safe-area-inset-bottom)); left:max(5vw,env(safe-area-inset-left)); transform:none }
+  :root:has(.entry) .fs-btn:active { transform:translateY(2px) } }
 .fs-note { position:fixed; z-index:61; top:calc(max(8px,env(safe-area-inset-top)) + 56px); left:50%; transform:translateX(-50%) rotate(-1deg);
   max-width:min(420px,80vw); padding:14px 18px; border-radius:3px; color:#1e2a44; background:#f3eee2;
   box-shadow:inset 0 0 0 1px rgba(150,130,90,.18),0 2px 0 rgba(10,16,30,.25),0 14px 28px -8px rgba(4,8,18,.6);

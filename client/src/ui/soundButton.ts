@@ -43,6 +43,9 @@ const css = `
 :root:has(.entry) .snd-btn.teacher { display:none }
 :root:has(.entry) .snd-hint { left:calc(50% + 74px); max-width:min(300px,calc(50vw - 84px)) }
 @media (max-width:440px) { :root:has(.entry) .snd-btn:not(.teacher), :root:has(.entry) .snd-hint { left:auto; right:12px } }
+@media (max-height:345px) and (orientation:landscape) {      /* next to the fullscreen button on the picture (fullscreen.ts) */
+  :root:has(.entry) .snd-btn:not(.teacher) { top:auto; bottom:max(12px,env(safe-area-inset-bottom)); left:calc(max(5vw,env(safe-area-inset-left)) + 120px) }
+  :root:has(.entry) .snd-hint { top:auto; bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px); left:max(5vw,env(safe-area-inset-left)) } }
 /* while it asks, one word; once it answered, a small mark that the music is off */
 .snd-btn.fx { gap:2px }
 .snd-btn.fx b { font:700 17px/1 system-ui,sans-serif; text-decoration:line-through 2px }
