@@ -35,9 +35,11 @@ export function blk(rm: Rm, w: number, h: number, d: number, x: number, h0: numb
 export function sq(rm: Rm, w: number, h: number, d: number, x: number, h0: number, z: number, color: number, bottom?: number, key = 'props'): void {
   rm.b.add(key, at(paint(box(w, h, d), color, bottom), x, rm.base + h0 + h / 2, z));
 }
-/** 이동 충돌 상자(가운데 x,z · 크기 w×d · 높이 h) */
-export function solid(rm: Rm, x: number, z: number, w: number, d: number, h = 1.0): void {
-  rm.ctx.boxes.push(new THREE.Box3(new THREE.Vector3(x - w / 2, rm.base, z - d / 2), new THREE.Vector3(x + w / 2, rm.base + h, z + d / 2)));
+/** 이동 충돌 상자(가운데 x,z · 크기 w×d · 높이 h). see = 몸은 막지만 사이로 보인다(난간): 교무부장님의 시선을 가리지 않는다(tools/footprints.ts) */
+export function solid(rm: Rm, x: number, z: number, w: number, d: number, h = 1.0, see = false): void {
+  const b: THREE.Box3 & { see?: true } = new THREE.Box3(new THREE.Vector3(x - w / 2, rm.base, z - d / 2), new THREE.Vector3(x + w / 2, rm.base + h, z + d / 2));
+  if (see) b.see = true;
+  rm.ctx.boxes.push(b);
 }
 /** 접지 그림자 */
 export function blob(rm: Rm, x: number, z: number, sx: number, sz: number): void { rm.ctx.blobs.push({ x, z, sx, sz }); }

@@ -19,7 +19,7 @@ export const HIDE = {
   WALL_IN: 0.1,          // 방 rect 에서 안쪽 벽면까지(벽 두께 절반)
   STALL_RANGE: 0.436,    // ★ 화장실 칸: 문틈 쪽으로 좁게 ±25°
   STALL_EXIT_HOLD: 0.18, // 나올 때 문이 먼저 활짝 열릴 때까지 카메라가 기다리는 시간(s)
-  CURTAIN: { in: 2.55, side: 0.12, eye: 2.55, yaw: 0.98, pitch: -0.13, enter: 0.95 },   // 강당 막 틈(T5-106): 은신처 점(계단 발치)에서 안으로·옆으로, 강당 바닥에서 눈까지(무대 1.1 + 1.45), 남쪽에서 가운데 통로 쪽으로(rad)
+  CURTAIN: { eye: 2.55, yaw: 0.98, pitch: -0.13, enter: 0.95 },   // 강당 막 틈(T5-106): 은신처 점 = 눈 자리. 강당 바닥에서 눈까지(무대 1.1 + 1.45), 남쪽에서 가운데 통로 쪽으로(rad)
 } as const;
 
 /** 시선 방향 (dx,dz) 를 카메라 yaw 로 (앞 = (-sin, -cos)) */
@@ -47,7 +47,7 @@ export function hideProfile(def: InteractableDef, room: RoomLayout | undefined):
     case 'lab': return { kind: 'bench', x: p.x, z: p.z, eye: 0.55, yaw: toDoor };
     case 'library': return { kind: 'shelf', x: p.x, z: p.z, eye: 1.5, yaw: yawTo(0, door && door.pos.z < p.z ? -1 : 1) };
     // 무대 막 틈(T5-106, 12/24 선생님: "틈 사이로 선생님이 왔다가 가는게 보여야"): 옆 계단을 올라선 자리. 문·가운데 통로·무대 앞이 다 보인다. n = 1 서쪽, 2 동쪽
-    case 'hall': { const C = HIDE.CURTAIN, e = n === 2 ? -1 : 1; return { kind: 'curtain', x: p.x + e * C.side, z: p.z - C.in, eye: C.eye, yaw: yawTo(e * Math.sin(C.yaw), Math.cos(C.yaw)), pitch: C.pitch, enter: C.enter, stand: 2.6 }; }
+    case 'hall': { const C = HIDE.CURTAIN, e = n === 2 ? -1 : 1; return { kind: 'curtain', x: p.x, z: p.z, eye: C.eye, yaw: yawTo(e * Math.sin(C.yaw), Math.cos(C.yaw)), pitch: C.pitch, enter: C.enter, stand: 2.6 }; }
     // 식탁 밑(T5-106): 가운데 통로 쪽 끝에 웅크려 내다본다. 전에는 식탁 한가운데라 앞이 의자 등받이였다
     case 'cafeteria': { const e = p.x < room.rect.x0 + CAFE_AISLE_DX ? 1 : -1, x = p.x + e * 0.55; return { kind: 'table', x, z: p.z, eye: 0.62, yaw: yawTo((room.doors[0]!.pos.x + room.doors[room.doors.length - 1]!.pos.x) / 2 - x, room.rect.z1 - p.z) }; }
     default: return { kind: 'bench', x: p.x, z: p.z, eye: 0.6, yaw: toDoor };

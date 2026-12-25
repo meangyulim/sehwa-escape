@@ -11,9 +11,9 @@ import {
   CLOSE, NO_TARGET, POSTURE_CODE, STATE_CODE, STYLE_MASK, TEACHER_ID,
   type C2S, type ChaserSayKey, type ChaserTuple, type OverviewChaser, type PState, type Phase, type PlayerInfo, type PoseTuple, type RoomMode, type S2C, type Spot, type TeamRoom, type TeamStatus, type WatchTarget,
 } from '@sehwa/shared/protocol';
-import type { FloorId, PuzzleDef, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
+import type { FloorId, ObjState, PuzzleDef, RoomLayout, Segment, Vec2 } from '@sehwa/shared/types';
 import { memoSkeleton } from '@sehwa/shared/memo';
-import { chaserCode, createChaser, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
+import { chaserCode, createChaser, hurryVisit, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, QUIZ, SPECIALS, START_ROOMS } from './data';
 import { canAnswer } from '@sehwa/shared/story';
 import { applySolve, holdsClue, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, keyCount, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
@@ -233,6 +233,8 @@ export class Room {
   /** '조|퍼즐 id' → 보낸 동시 스위치 기다림(S syncWait, T4-1b). 마감이 지나면 틱에서 취소 한 번, 풀리면 취소 없이 지움 */
   private readonly syncWaits = new Map<string, SyncWait>();
   private lures = new Map<number, FloorId>();
+  /** 강당을 보러 오기로 한 교무부장님(T5-119): 문 안에 들어서거나 left 초가 지나면 지운다. 그 전에 강당의 학생이 모두 숨으면 바로 온다 */
+  private visits = new Map<number, { tour: HallTour; left: number }>();
   private rushes = new Map<number, { team: number; wait: number; left: number; tour?: HallTour }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
   private asked = new Set<number>();   // 현관에서 한 번 물은 조(T5-102): 무적은 처음 물을 때 한 번만
   private calls = new Map<number, PathPoint[]>();
@@ -642,7 +644,7 @@ export class Room {
     this.broadcastUsed.set(p.team, used + 1);
     this.boardDue = true;   // 남은 횟수(TeamStatus.broadcastsLeft)는 다음 틱 board 로
     this.lures.set(wk, floor);
-    this.rushes.delete(wk);   // 달려오던 교무부장님도 방송으로 돌린다(T5-96)
+    this.rushes.delete(wk); this.visits.delete(wk);   // 달려오던 교무부장님도 방송으로 돌린다(T5-96)
     const line = BROADCAST_LINES[Math.floor(Math.random() * BROADCAST_LINES.length)] ?? '';
     const msg = JSON.stringify({ t: 'announce', kind: 'broadcast', text: line.replaceAll('{floor}', floorName(floor)), floor } satisfies S2C);
     const to: Session[] = [...this.teachers];
@@ -812,6 +814,7 @@ export class Room {
     const wk = this.worldKey(p), c = this.chasers.get(wk), tour = q.visit ? hallTour(LAYOUT, q.roomId) : null;
     if (!c || c.mode === 'DAY') return;
     this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: tour ? CHASER.VISIT_S : CHASER.RUSH_S, ...(tour ? { tour } : {}) });
+    if (tour) this.visits.set(wk, { tour, left: CHASER.VISIT_S });
     this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
   }
   /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방을 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다.
@@ -820,6 +823,22 @@ export class Room {
     const wk = this.worldKey(p), c = this.chasers.get(wk), tour = hallTour(LAYOUT, q.roomId);
     if (!c || c.mode === 'DAY' || !tour || this.rushes.has(wk)) return;
     this.rushes.set(wk, { team: p.team, wait: CHASER.VISIT_WAIT_S, left: CHASER.VISIT_S, tour });
+    this.visits.set(wk, { tour, left: CHASER.VISIT_S });
+  }
+  /** 강당에 남은 학생이 모두 숨었으면 기다리지 않고 바로 오게 한다(T5-119). 아직 뛰는 학생이 있으면 그대로(그 학생이 잡힌다) */
+  private hurry(wk: number, c: ChaserState, players: readonly ChaserPlayer[], dt: number, objs: ReadonlyMap<string, ObjState>): ChaserState {
+    const v = this.visits.get(wk);
+    if (!v) return c;
+    const room = getRoom(LAYOUT, v.tour.roomId), inside = (q: { floor: FloorId; pos: { x: number; z: number } }) => !!room && q.floor === room.floor && q.pos.x >= room.rect.x0 && q.pos.x <= room.rect.x1 && q.pos.z >= room.rect.z0 && q.pos.z <= room.rect.z1;
+    if ((v.left -= dt) <= 0 || !room || inside(c)) { this.visits.delete(wk); return c; }
+    const here = players.filter((q) => (q.state === 'free' || q.state === 'hidden') && inside(q));
+    if (!here.length || here.some((q) => q.state === 'free')) return c;
+    const s = hurryVisit(c, LAYOUT, v.tour, players.filter((q) => (q.state === 'free' || q.state === 'hidden') && !inside(q)), objs);
+    if (s === 'wait') return c;
+    this.visits.delete(wk);
+    const rush = this.rushes.get(wk);
+    if (rush) rush.wait = 0;
+    return s === 'run' ? c : s;
   }
   /** 이번 틱에 교무부장님이 달려갈 자리(보러 가는 방이 있으면 그 방 문 안): 그 조의 free 학생(구출 직후 무적은 뺀다). 숨은 학생 자리는 알려 주지 않는다 */
   private rushAims(wk: number, players: readonly ChaserPlayer[], dt: number): PathPoint[] | undefined {
@@ -1191,7 +1210,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.asked.clear(); this.calls.clear(); this.hides.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.visits.clear(); this.asked.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -1351,7 +1370,7 @@ export class Room {
       const players: ChaserPlayer[] = [];
       for (const p of this.players.values()) if (this.worldKey(p) === wk) players.push(this.chaserPlayer(p, now));
       const w = this.world(wk);
-      const r = stepChaser(c, {
+      const r = stepChaser(this.hurry(wk, c, players, dt, w.states), {
         layout: LAYOUT, players, dt, speedMul: speedMul(wk), objs: w.states,
         noises: this.noises.filter((n) => n.world === wk),
         broadcast: lures.get(wk), calls: calls.get(wk), hid: hides.get(wk),

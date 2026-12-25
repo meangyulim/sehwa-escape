@@ -262,7 +262,7 @@ export function reachPoints(def: InteractableDef): Vec2[] {
  * reachPoints 중 하나라도 플레이어에서 가리지 않고 보여야 한다. walls 에는 그 사물 자신의 문짝을 넣지 않는다.
  */
 export function canReach(pos: { f: FloorId; x: number; z: number }, objFloor: FloorId, def: InteractableDef, walls?: readonly Segment[]): boolean {
-  if (pos.f !== objFloor || Math.hypot(pos.x - def.pos.x, pos.z - def.pos.z) > PLAYER.REACH + SRV.REACH_SLACK) return false;
+  if (pos.f !== objFloor || Math.hypot(pos.x - def.pos.x, pos.z - def.pos.z) > (def.reach ?? PLAYER.REACH) + SRV.REACH_SLACK) return false;
   return !walls || reachPoints(def).some((q) => !segmentsBlock(walls, pos, q));
 }
 

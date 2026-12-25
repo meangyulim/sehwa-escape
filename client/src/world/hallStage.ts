@@ -65,7 +65,7 @@ export function buildHallStage(rm: Rm, o: HallDims): HallStage {
     hang(drape(SLIT[0], ch, d, 0.3), xo, top, zc - 0.02); hang(drape(w - SLIT[1], ch, d, 2.1), xo + d * SLIT[1], top, zc - 0.12);
     glow(rm, new THREE.PlaneGeometry(1.5, 3.4).translate(xo + d * (SLIT[0] + SLIT[1]) / 2, rm.base + top + 1.2, zc - 0.5), POOL, 0xffb870, 1.6).set(0.2);
     hang(drape(4.2, o.H - 1.6, 1, 1.4 + e), xo + d * 0.14, top, rm.z0 + 4.5, Math.PI / 2);
-    for (const hs of rm.ctx.floor.hideSpots) if (hs.roomId === rm.r.id && (hs.pos.x < rm.cx) === (e < 0)) rm.ctx.puzzleSpots.set(`tag|${hs.id}`, { x: hs.pos.x, z: hs.pos.z, r: 0, at: { x: xo + d * (SLIT[0] + SLIT[1]) / 2, h: top + 1.15, z: zc } });
+    for (const hs of rm.ctx.floor.hideSpots) if (hs.roomId === rm.r.id && (hs.pos.x < rm.cx) === (e < 0)) rm.ctx.puzzleSpots.set(`tag|${hs.id}`, { x: hs.pos.x, z: hs.pos.z, r: 0, at: { x: xo + d * (SLIT[0] + SLIT[1]) / 2, h: top + 0.9, z: zc } });
   }
   hang(drape(rm.w, 1.0, 1, 0.9), rm.x0, o.H - 1.0, zc + 0.12);
   hang(drape(rm.w, o.H - 1.3, 1, 3.3), rm.x0, top, rm.z0 + 0.16);

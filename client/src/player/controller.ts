@@ -105,7 +105,8 @@ export class PlayerController {
 
   /** C2S pose 에 그대로 쓴다 */
   getPose(): { f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 } {
-    return { f: this.floor.id, x: this.pos.x, z: this.pos.z, yaw: this.yaw, run: this.running ? 1 : 0, crouch: this.crouching || this.hiddenIn ? 1 : 0 };
+    const at = this.hiddenIn && this.enterPos && this.objs.find((o) => o.id === this.hiddenIn)?.reach ? this.enterPos : this.pos;      // 멀리서 닿는 곳(강당 막 틈)은 숨기를 누른 자리를 알린다: 서버에는 2m 넘게 건너뛴 것으로 보인다
+    return { f: this.floor.id, x: at.x, z: at.z, yaw: this.yaw, run: this.running ? 1 : 0, crouch: this.crouching || this.hiddenIn ? 1 : 0 };
   }
 
   setTerrain(t: Terrain | null): void { this.terrain = t; }
@@ -300,7 +301,7 @@ export class PlayerController {
     for (const o of this.objs) {
       const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d > PLAYER.REACH) continue;
+      if (d > (o.reach ?? PLAYER.REACH)) continue;
       if (o.kind === 'chalk' && this.hasChalk) continue;
       const cos = d > 1e-6 ? (dx * fx + dz * fz) / d : 1;
       if (d > FEEL.NEAR_ANY && cos < FEEL.FACE_COS) continue;

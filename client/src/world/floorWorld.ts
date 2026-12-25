@@ -1,6 +1,7 @@
 // 한 층의 실행 중 상태: 청크 가시성·세부 단계·달빛 그림자 범위·방 조명 프리셋·실내등 점광을 카메라 위치로 갱신한다.
 import * as THREE from 'three';
 import { WORLD } from '@sehwa/shared/constants';
+import { hallStairRise } from '@sehwa/shared/layout';
 import type { ClueCard, FloorLayout, ObjState, Segment } from '@sehwa/shared/types';
 import type { Art } from '../art';
 import { LOOK2, LOOK_UNIFORMS, buildAoMap, type Rect2 } from '../art/look';
@@ -166,7 +167,7 @@ export class FloorWorld {
 
   /** 그 자리 바닥 높이(월드 절대). 계단·층참에서 두 면이 겹치는 곳은 발 높이 nearY 에 가까운 면 */
   groundAt(x: number, z: number, nearY?: number): number {
-    for (const r of this.build.ctx.mezzRooms) if (x >= r.rect.x0 && x <= r.rect.x1 && z >= r.rect.z0 && z <= r.rect.z1) return this.floor.y + (r.dy ?? 0);
+    for (const r of this.build.ctx.mezzRooms) if (x >= r.rect.x0 && x <= r.rect.x1 && z >= r.rect.z0 && z <= r.rect.z1) return this.floor.y + (r.dy ?? 0) + hallStairRise(r, x, z);
     for (const s of this.build.ctx.stairs) {
       if (x < s.x0 || x > s.x1 || z > s.z1 || z < s.z0) continue;
       return this.floor.y + stairGroundRel(s, x, z, nearY === undefined ? NaN : nearY - this.floor.y);

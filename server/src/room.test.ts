@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHASER, DIFFICULTY, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
 import { STYLE_BIT } from '@sehwa/shared/protocol';
-import { getRoom, hallTour, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
+import { FLOOR_INDEX, getRoom, hallTour, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, type S2C } from '@sehwa/shared/protocol';
 import type { FloorId, Vec2 } from '@sehwa/shared/types';
 import { createChaser } from './chaser';
@@ -2209,6 +2209,36 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
     expect((outAt - inAt) / S).toBeGreaterThan(18); expect((outAt - inAt) / S).toBeLessThan(34);
     expect(player(t.room, a.id).state).toBe('hidden'); expect(player(t.room, b.id).state).toBe('hidden');
     expect(a.c.of('hideOpen')).toHaveLength(0);
+  });
+
+  // T5-119·121 (12/25 선생님): 숨으면 바로 오고, 다녀가면 멀리 가서 한동안 오지 않는다
+  const HALL_R = getRoom(LAYOUT, 'm45-hall')!, inHallNow = (room: Room) => { const c = room.chasers.get(0)!; return c.floor === HALL_R.floor && c.pos.x > HALL_R.rect.x0 && c.pos.x < HALL_R.rect.x1 && c.pos.z > HALL_R.rect.z0 && c.pos.z < HALL_R.rect.z1; };
+  const hideIn = (n: ReturnType<typeof night>, who: { s: Session; id: number }, i: 1 | 2 = 1) => { const spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === `m45-hall-h${i}`)!; n.t.room.place(player(n.t.room, who.id), { f: '4F', x: spot.pos.x, z: spot.pos.z, yaw: 0 }, 'spawn', now); now += 400; send(who.s, { t: 'hide', spot: spot.id }); expect(player(n.t.room, who.id).state).toBe('hidden'); };
+  const lightHall = (n: ReturnType<typeof night>) => { const HALL = byId('p-4f-hall'); n.t.room.prog(1).solved.push('p-5f-locker', PIANO.id); into(n.t.room, n.a.id, 'm45-hall'); send(n.a.s, { t: 'puzzleTry', id: HALL.id, answer: pickVariant(HALL, n.t.code, 1)!.answer }); expect(n.a.c.last('puzzleResult')).toMatchObject({ ok: true }); };
+  const comes = (room: Room, max: number) => { for (let i = 1; i <= max * 10; i++) { ticks(1); if (inHallNow(room)) return i / 10; } return Infinity; };
+
+  it('everyone in the hall has hidden: she is at the door a few seconds later, wherever she was (T5-119)', () => {
+    const n = night(); lightHall(n); into(n.t.room, n.b.id, 'm45-hall', 3);
+    ticks(20); hideIn(n, n.a); ticks(20); expect(n.t.room.chasers.get(0)!.floor).toBe('B1');      // 아직 뛰는 조원이 있다: 기다려 준다
+    hideIn(n, n.b, 2); const s = comes(n.t.room, 20);
+    expect(s).toBeGreaterThan(1.5); expect(s).toBeLessThan(CHASER.VISIT_NEAR_S + CHASER.DOOR_OPEN_S + 1);
+    ticks(250); for (const x of [n.a, n.b]) expect(player(n.t.room, x.id).state).toBe('hidden');
+  });
+  it('hiding late, when she is already running: the rest of the way is cut short', () => {
+    const n = night(); lightHall(n); ticks((CHASER.VISIT_WAIT_S + 3) * 10); expect(n.t.room.chasers.get(0)!.mode).toBe('SUSPECT'); expect(n.t.room.chasers.get(0)!.floor).toBe('B1');
+    hideIn(n, n.a); expect(comes(n.t.room, 20)).toBeLessThan(CHASER.VISIT_NEAR_S + CHASER.DOOR_OPEN_S + 1);
+  });
+  it('nobody hides: she comes running all the way, as before', () => { const m = night(); lightHall(m); expect(comes(m.t.room, 60)).toBeGreaterThan(15); });
+  it.each([['a student on the way in', { f: '4F' as const, x: 30, z: 0 }], ['a student looking at her now', { f: 'B1' as const, x: 72, z: 0 }]])('she does not appear out of nothing: %s, so she runs from where she is', (_name, at) => {
+      const n = night(); lightHall(n); n.t.room.place(player(n.t.room, n.c.id), { ...at, yaw: 0 }, 'spawn', now); player(n.t.room, n.c.id).graceUntil = now + 1e9;
+      if (at.f === 'B1') n.t.room.chasers.set(0, createChaser('B1', { x: 60, z: 0 }, 1, Math.PI));
+      hideIn(n, n.a); const before = n.t.room.chasers.get(0)!.floor; ticks(3); expect(n.t.room.chasers.get(0)!.floor).toBe(before); expect(n.t.room.chasers.get(0)!.mode).toBe('SUSPECT');      // 기다림은 끝났다
+  });
+  it('after the visit she shuts the door a student left open, walks two floors away and does not come back for a while (T5-121)', () => {
+    const n = night(), w = n.t.room; lightHall(n); (w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.set('m45-hall-door1', 'open');
+    hideIn(n, n.a); expect(comes(w, 20)).toBeLessThan(8); let left = 0; for (let i = 1; i < 600 && !left; i++) { ticks(1); if (!inHallNow(w)) left = i; } expect(left).toBeGreaterThan(0);
+    let again = 0, on4 = 0, far = false; for (let i = 0; i < CHASER.VISIT_AWAY_S * 10; i++) { ticks(1); if (inHallNow(w)) again++; const f = w.chasers.get(0)!.floor; if (f === '4F') on4++; if (Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX['4F']) >= CHASER.VISIT_FAR) far = true; }
+    expect(again).toBe(0); expect(on4 / 10).toBeLessThan(25); expect(far).toBe(true); expect((w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.get('m45-hall-door1') ?? 'closed').toBe('closed');
   });
 
   it('the hall as the third key: she is announced and comes running, but to the lit hall, and walks the same way past the hiding students (T5-106)', () => {

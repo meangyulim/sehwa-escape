@@ -61,7 +61,7 @@ const nameOf = (s: Step): string => (s.puzzle ? `${s.f === 'B1' ? lines.ui.basem
 /** 옮긴 뒤 그 층이 그려지고 나서 문제가 풀리기까지 / 같은 단추를 두 번 톡톡 눌러도 한 번으로 / 남은 시간이 이보다 적으면 다시 채운다(ms) */
 const SETTLE_MS = 550, AGAIN_MS = 350, REFILL_MS = 15 * 60_000;
 /** 강당: 불이 켜진 뒤 커튼으로 가서 숨기까지, 그때 교무부장님이 서 있는 복도 자리(발소리가 몇 걸음 들린 뒤 들어온다) */
-const HIDE_MS = 3200, CURTAIN = { f: '4F', x: 1.74, z: -19.3, yaw: 0 } as const, FROM = { x: 25, z: 0, yaw: Math.PI } as const;
+const HIDE_MS = 3200, CURTAIN = { f: '4F', x: 1.74, z: -20.6, yaw: 0 } as const, FROM = { x: 25, z: 0, yaw: Math.PI } as const;
 const HALL = getRoom(LAYOUT, 'm45-hall')!, TOUR = hallTour(LAYOUT, 'm45-hall')!;
 
 /** 게임 화면에서 쓰는 것만(시험에서는 흉내 낸 화면) */

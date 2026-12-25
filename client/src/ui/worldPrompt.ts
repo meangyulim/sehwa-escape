@@ -132,7 +132,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
       if (p && o.id === p.def.id) continue;
       if (ctx.holdingChalk && o.kind === 'chalk') continue;
       const d = Math.hypot(o.pos.x - ctx.pos.x, o.pos.z - ctx.pos.z);
-      if (d <= PLAYER.REACH) near.push({ o, d });
+      if (d <= (o.reach ?? PLAYER.REACH)) near.push({ o, d });
     }
     near.sort((a, b) => a.d - b.d);
     let n = 0;

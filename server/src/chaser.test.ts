@@ -1221,3 +1221,12 @@ describe('chaser — 표적 바꾸기(T5-42, GDD 5절)', () => {
     expect(events.some((x) => x.e.t === 'say' && x.e.key === 'chaseStart')).toBe(false);
   });
 });
+
+describe('chaser — 흔적은 한 번만 살핀다 (T5-121)', () => {
+  it('학생이 열어 둔 교실 문: 들어가 보고 닫은 뒤 같은 방에 다시 들어가지 않는다', () => {
+    const door = fl.objects.find((o) => o.kind === 'door' && o.roomId === '2-1')!, objs = new Map<string, ObjState>([[door.id, 'open']]);
+    let looks = 0, on = false;
+    run(createChaser(F, { x: door.pos.x - 8, z: 0 }, 3, 0), 700, { objs, players: [P(1, 100, 0, { state: 'hidden' })], onTick: (s) => { const now = s.tasks.some((t) => t.k === 'tidy' && t.roomId === '2-1'); if (now && !on) looks++; on = now; } });
+    expect(objs.get(door.id) ?? 'closed').toBe('closed'); expect(looks).toBe(1);
+  });
+});

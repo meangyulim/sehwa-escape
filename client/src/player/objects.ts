@@ -56,7 +56,7 @@ export class LocalObjects implements ObjectSync {
     const cur = this.stateOf(def.id);
     const next = nextState(def.kind, cur, action);
     if (!next) return 'notAllowed';
-    if (Math.hypot(def.pos.x - from.x, def.pos.z - from.z) > PLAYER.REACH + FEEL.REACH_SLACK) return 'far';
+    if (Math.hypot(def.pos.x - from.x, def.pos.z - from.z) > (def.reach ?? PLAYER.REACH) + FEEL.REACH_SLACK) return 'far';
     const spec = OBJ[def.kind];
     const f = this.floorOf.get(def.id)!;
     const key = spec.cooldownScope === 'floor' ? `${f}:${def.kind}` : def.id;

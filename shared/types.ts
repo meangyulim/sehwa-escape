@@ -48,7 +48,8 @@ export interface BuildingDef {
 /** width: 이 문만 다른 폭(m, T5-21b). 없으면 WORLD.DOOR_W */
 export interface Door { roomId: string; pos: Vec2; isExit: boolean; width?: number; /** T5-57: 문짝 없는 넓은 트임(서쪽 현관 옆벽). width 만큼 벽이 비고 문 사물이 없다 */ style?: SideDoorStyle; open?: boolean }
 /** capacity = 이 은신처에 같이 숨을 수 있는 인원(BuildingDef.hideCapacity, 기본 1). 조가 달라도 같이 숨는다 */
-export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number }
+/** reach: 손 닿는 거리(m). 없으면 PLAYER.REACH. 강당 막 틈은 옆 계단 발치에서부터 닿는다(T5-120) */
+export interface HideSpot { id: string; roomId: string; pos: Vec2; capacity: number; reach?: number }
 
 // ---- 사물 상호작용 (GDD 4-1, P-13). 종류별 효과는 shared/interactables.ts 의 OBJ 표 ----
 // T5-54: 의자(넘어뜨리기)·블라인드·전자칠판은 사물이 아니다 — 교실 의자·창 블라인드·칠판은 월드 장식으로만 남는다
@@ -58,7 +59,7 @@ export type ObjAction = 'open' | 'close' | 'on' | 'off' | 'pickup' | 'eat' | 'pr
 /** 배치된 사물 하나. id 는 건물 전체에서 유일. roomId 는 방 id, 복도에 붙은 사물(서쪽 연결문)은 'corridor'. state 는 게임 시작 때 상태(서버가 이후 상태를 가진다).
  *  dir: 사물이 보는 방향의 단위 벡터 — 벽 사물(문·스위치·블라인드·전자칠판·분필)은 벽에서 방 안쪽,
  *  엘리베이터 호출 버튼은 벽에서 복도 쪽, 의자는 앉은 학생이 보는 쪽(칠판). 문의 문짝은 dir 에 수직, 폭 WORLD.DOOR_W. */
-export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState; /** 문짝 폭(m). 없으면 OBJ[kind].span */ span?: number }
+export interface InteractableDef { id: string; kind: InteractableKind; roomId: string; pos: Vec2; dir: Vec2; state: ObjState; /** 문짝 폭(m). 없으면 OBJ[kind].span */ span?: number; /** 손 닿는 거리(m). 없으면 PLAYER.REACH */ reach?: number }
 /** 교실 한 좌석. row 0 = 칠판 쪽 첫 행, col 0 = z 가 작은 쪽(북쪽; 남쪽 줄 교실이면 복도 쪽) 첫 열. */
 export interface Seat { row: number; col: number; desk: Vec2; chair: Vec2 }
 /** dy: 그 층 바닥에서 잰 높이(T3-10). 계단참 ±LAYOUT.MEZZ_DY(아래층 소속 층참 +, 위층 소속 −), 계단 U +MEZZ_DY/2·D −MEZZ_DY/2,

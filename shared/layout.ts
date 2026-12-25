@@ -121,19 +121,29 @@ function placeNorth(widths: number[], desired: number[], obstacles: Interval[], 
 
 /** 은신처 정원 기본값(GDD 4절 Q-8). BuildingDef.hideCapacity 에 없는 종류는 이 값 */
 export const HIDE_CAPACITY_DEFAULT = 1;
-/** 강당 무대 막 틈 은신처(T5-106): 양쪽 벽에서 / 북쪽 벽에서 = 무대(5.6m) 옆 계단(1.6m)의 발치. 여기서 '숨기'를 누르면 계단을 올라 막 틈으로 들어간다(눈 자리는 player/hideView.ts, 틈은 world/hallStage.ts SLIT) */
-const HALL_CURTAIN_DX = 1.29, HALL_CURTAIN_DZ = 7.75;
+/** 강당 무대와 옆 계단(T5-120, 12/25 선생님: "숨을 때 계단을 조금 올라갈 수 있었으면"). 방 북쪽 벽(z0)·옆벽에서 잰 m: 무대 앞 끝 · 계단 깊이 · 계단 가운데 · 폭 · 다 오른 높이.
+ *  걷는 높이(world groundAt)와 그림(world/mezz.ts)·막 틈(hideSpotsFor)이 같은 값을 쓴다 */
+export const HALL_STAIR = { FRONT: 5.69, DEPTH: 1.6, DX: 1.29, W: 1.7, H: 1.08 } as const;
+/** 그 자리의 계단 높이(강당 바닥에서 m). 계단 위가 아니면 0. 네 칸을 비스듬한 길로 이어 걷고 맨 위 한 칸은 평평하다 */
+export function hallStairRise(r: RoomLayout, x: number, z: number): number {
+  const S = HALL_STAIR, d = z - r.rect.z0 - S.FRONT, w = Math.min(x - r.rect.x0, r.rect.x1 - x);
+  if (r.type !== 'hall' || d < -0.2 || d > S.DEPTH || Math.abs(w - S.DX) > S.W / 2) return 0;
+  return S.H * Math.min(1, (S.DEPTH - d) / (S.DEPTH - 0.3));
+}
+/** 강당 무대 막 틈 은신처(T5-106): 옆 계단을 다 오른 곳의 막 뒤(옆벽 · 북쪽 벽에서). 계단 발치에서부터 손이 닿는다: 전에는 발치에 점을 두어, 계단에 다가서면 점이 등 뒤가 되어 단추가 꺼졌다.
+ *  눈 자리는 player/hideView.ts, 틈은 world/hallStage.ts SLIT */
+const HALL_CURTAIN_DX = 1.41, HALL_CURTAIN_DZ = 5.2, HALL_CURTAIN_REACH = 2.7;
 /** 강당에 불이 켜져 보러 온 교무부장님의 걸음(T5-106): 문 안(enter) → 무대 앞(stage, 달 moon 을 본다) → 숨은 학생이 있는 막 앞(spots, 막 틈 face 를 본다) → 문 밖(out).
  *  서버(두뇌의 할 일)와 클라(그 자리에서 하는 말)가 같은 자리를 쓴다 */
-export interface HallTour { enter: PathPoint; stage: PathPoint; moon: Vec2; spots: { id: string; at: PathPoint; face: Vec2 }[]; out: PathPoint }
+export interface HallTour { roomId: string; enter: PathPoint; stage: PathPoint; moon: Vec2; spots: { id: string; at: PathPoint; face: Vec2 }[]; out: PathPoint }
 export function hallTour(layout: Layout, roomId: string): HallTour | null {
   const fl = layout.floors.find((f) => f.rooms.some((r) => r.id === roomId)), r = fl?.rooms.find((q) => q.id === roomId), door = r?.doors[0]?.pos;
   if (!fl || !r || !door) return null;
   const { x0, x1, z0, z1 } = r.rect, cx = (x0 + x1) / 2, front = z0 + 0.09 + 5.6, dy = r.dy ?? 0;
   const at = (x: number, z: number): PathPoint => ({ floor: fl.id, pos: { x, z }, dy });
   return {
-    enter: at(door.x, z1 - 1.4), stage: at(cx - 1.2, front + 1.55), moon: { x: cx + 2.4, z: front - 2.9 }, out: at(door.x, z1 + 0.55),
-    spots: fl.hideSpots.filter((h) => h.roomId === roomId).map((h) => { const e = h.pos.x < cx ? 1 : -1; return { id: h.id, at: at(h.pos.x + e * 2.9, h.pos.z - 0.4), face: { x: h.pos.x + e * 0.12, z: front - 0.6 } }; }),
+    roomId, enter: at(door.x, z1 - 1.4), stage: at(cx - 1.2, front + 1.55), moon: { x: cx + 2.4, z: front - 2.9 }, out: at(door.x, z1 + 0.55),
+    spots: fl.hideSpots.filter((h) => h.roomId === roomId).map((h) => { const e = h.pos.x < cx ? 1 : -1; return { id: h.id, at: at(h.pos.x + e * 2.78, h.pos.z + 2.15), face: { x: h.pos.x, z: front - 0.6 } }; }),
   };
 }
 /** 화장실 칸(art/prefabs.ts wcRoom 과 같은 식, 북쪽 줄 방 전용): 칸 3개 중 문이 조금 열린 둘째·셋째 칸 가운데. 벽 두께 절반 0.09 */
@@ -167,7 +177,7 @@ function hideSpotsFor(room: RoomLayout, south: boolean, caps: BuildingDef['hideC
     default: break;
   }
   const capacity = caps?.[room.type] ?? HIDE_CAPACITY_DEFAULT;
-  return pts.map((pos, i) => ({ id: `${room.id}-h${i + 1}`, roomId: room.id, pos, capacity }));
+  return pts.map((pos, i) => ({ id: `${room.id}-h${i + 1}`, roomId: room.id, pos, capacity, ...(room.type === 'hall' ? { reach: HALL_CURTAIN_REACH } : {}) }));
 }
 
 interface StairPlan { idx: number; x: number; south: boolean; host?: string; floors?: FloorId[]; upEast?: boolean }   // idx = stairs.xRatio 의 index
@@ -599,7 +609,8 @@ function placeObjects(rooms: RoomLayout[], hideSpots: HideSpot[]): InteractableD
     const r = rooms.find((q) => q.id === h.roomId)!;
     const c = roomCenter(r);
     const len = Math.hypot(c.x - h.pos.x, c.z - h.pos.z);
-    put(h.id, 'hideSpot', h.roomId, h.pos, len < 1e-6 ? { x: 1, z: 0 } : { x: (c.x - h.pos.x) / len, z: (c.z - h.pos.z) / len });   // 방 가운데 쪽
+    put(h.id, 'hideSpot', h.roomId, h.pos, r.type === 'hall' ? { x: 0, z: 1 } : len < 1e-6 ? { x: 1, z: 0 } : { x: (c.x - h.pos.x) / len, z: (c.z - h.pos.z) / len });   // 방 가운데 쪽(막 틈은 계단 쪽)
+    if (h.reach) out[out.length - 1]!.reach = h.reach;
   }
   return out;
 }

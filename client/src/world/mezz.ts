@@ -3,6 +3,7 @@
 // 벽·창 없는 외벽은 층 공통 벽 생성기(floor.ts)가 layout.walls 대로 세운다. 여기서는 바닥·천장·가구·조명·문틀·문짝 자리, 그리고 건물 바깥 껍데기.
 import * as THREE from 'three';
 import type { Layout, RoomLayout } from '@sehwa/shared/types';
+import { HALL_STAIR } from '@sehwa/shared/layout';
 import type { Art } from '../art';
 import { Batch, box, rbox, cyl, paint, at } from '../art/geo';
 import * as P from '../art/props';
@@ -193,8 +194,17 @@ function buildHall(rm: Rm): void {
   blk(rm, rm.w, 1.1, sd, rm.cx, 0, sz, STAGE, STAGE_D);
   sq(rm, rm.w, 0.04, 0.3, rm.cx, 1.1, rm.z0 + sd - 0.15, 0x15171a);
   solid(rm, rm.cx, sz, rm.w, sd, 1.1);
-  for (const e of [-1, 1]) for (let k = 0; k < 4; k++) blk(rm, 1.0, 0.27 * (k + 1), 0.4, rm.cx + e * (rm.w / 2 - 1.2), 0, rm.z0 + sd + 0.2 + (3 - k) * 0.4, STAGE_D, STAGE);
-  for (const e of [-1, 1]) solid(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.z0 + sd + 0.2 + 0.6, 1.0, 1.6, 1.08);   // 무대 옆 계단(T3-30)
+  // 무대 옆 계단 네 칸(T3-30, 올라가는 것은 T5-120): 막 틈 앞까지 걸어 올라간다. 양옆은 난간, 맨 위는 막이 막는다
+  const S = HALL_STAIR, foot = rm.r.rect.z0 + S.FRONT + S.DEPTH, slope = Math.atan2(S.H, S.DEPTH - 0.3), run = Math.hypot(S.H, S.DEPTH - 0.3);
+  for (const e of [-1, 1]) {
+    const x = e < 0 ? rm.r.rect.x0 + S.DX : rm.r.rect.x1 - S.DX, zc = foot - S.DEPTH / 2, wall = e < 0 ? rm.x0 : rm.x1, out = x + e * S.W / 2;      // out = 벽 쪽 끝
+    for (let k = 0; k < 4; k++) { const z = foot - 0.2 - k * 0.4; blk(rm, S.W, S.H / 4 * (k + 1), 0.4, x, 0, z, STAGE_D, STAGE); sq(rm, S.W - 0.04, 0.012, 0.045, x, S.H / 4 * (k + 1), z + 0.17, 0xd9c48a); }      // 칸마다 앞 끝의 미끄럼막이: 어두워도 칸이 읽힌다
+    solid(rm, (wall + out) / 2, zc, Math.abs(out - wall), S.DEPTH, 1.32, true); solid(rm, x - e * (S.W / 2 + 0.04), zc, 0.08, S.DEPTH, 1.32, true);
+    solid(rm, x, rm.r.rect.z0 + S.FRONT - 0.28, S.W + 0.5, 0.56, 2.4);
+    const rx = x - e * (S.W / 2 + 0.04);      // 가운데 쪽 난간: 기둥 둘과 비스듬한 손잡이
+    for (const [z, h] of [[foot - 0.12, 0], [foot - S.DEPTH + 0.18, S.H]] as const) rm.b.add('metal', at(paint(cyl(0.018, 0.018, 0.82, 8), 0x8f959c), rx, rm.base + h + 0.41, z));
+    rm.b.add('metal', at(paint(cyl(0.024, 0.024, run + 0.1, 8), 0xb4b9bf), rx, rm.base + S.H / 2 + 0.82, foot - 0.12 - (S.DEPTH - 0.3) / 2, 0, slope - Math.PI / 2));
+  }
   // 막(뒤·양옆·다리막·갈라지는 막)과 막 틈의 숨는 곳은 hallStage.ts. 여기는 그리로 올라가는 옆 계단 발치의 옅은 빛(T5-106): 어두운 강당에서 숨을 곳이 어디인지
   for (const e of [-1, 1]) floorGlow(rm, rm.cx + e * (rm.w / 2 - 1.2), rm.base + 0.008, rm.z0 + sd + 2.2, 3.4, 2.6, 0xffb870, 0.16, 1.4);
   // 대형 스크린(희미한 대기 화면)

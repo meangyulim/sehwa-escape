@@ -60,7 +60,7 @@ export async function extractFootprints(): Promise<FootprintFile> {
         const room = mezzRooms.find((r) => cx >= r.rect.x0 && cx <= r.rect.x1 && cz >= r.rect.z0 && cz <= r.rect.z1);
         const base = fl.y + (room?.dy ?? 0);
         if (!(b.max.y > base + BAND_LO && b.min.y < base + BAND_HI)) continue;
-        const row: FootprintRow = [r2(b.min.x), r2(b.min.z), r2(b.max.x), r2(b.max.z), r2(b.max.y - base)];
+        const row: FootprintRow = [r2(b.min.x), r2(b.min.z), r2(b.max.x), r2(b.max.z), r2((b as { see?: true }).see ? Math.min(b.max.y - base, 1.1) : b.max.y - base)];      // 난간(solid see)은 시선을 가리지 않는 높이로
         if (row[2] - row[0] < 0.01 || row[3] - row[1] < 0.01) continue;
         const key = row.join(',');
         if (seen.has(key)) continue;

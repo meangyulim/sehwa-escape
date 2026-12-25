@@ -1,6 +1,6 @@
 // '스토리만 보기'(T5-112): 차례가 규칙에 맞는지, 그리고 진짜 방(Room)에서 '다음'만 눌러 세 결말까지 가는지.
 import { describe, expect, it } from 'vitest';
-import { PLAYER, RULES } from '@sehwa/shared/constants';
+import { RULES } from '@sehwa/shared/constants';
 import { getRoom } from '@sehwa/shared/layout';
 import type { S2C } from '@sehwa/shared/protocol';
 import { canAnswer, endingTier } from '@sehwa/shared/story';
@@ -110,7 +110,7 @@ describe('스토리만 보기 (T5-112)', () => {
     for (let n = 1; n <= 3; n++) b.next();
     expect(STEPS[3]!.id).toBe('p-4f-hall'); b.visit(true); b.advance(4500);
     expect(b.me().state).toBe('hidden'); expect(b.room.chasers.size).toBe(1);
-    const spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === 'm45-hall-h1')!; expect(Math.hypot(spot.pos.x - 1.74, spot.pos.z + 19.3)).toBeLessThan(PLAYER.REACH);
+    const spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === 'm45-hall-h1')!; expect(Math.hypot(spot.pos.x - 1.74, spot.pos.z + 20.6)).toBeLessThan(spot.reach!);
     let inside = false;
     for (let i = 0; i < 120 && b.room.chasers.size; i++) { b.advance(500); const c = [...b.room.chasers.values()][0]; if (c && c.pos.z < -7.5) inside = true; }
     expect(inside).toBe(true); expect(b.room.chasers.size).toBe(0); expect(b.solo.guest).toBe(false); expect(b.me().state).toBe('hidden'); expect(b.got.some((m) => m.t === 'caught')).toBe(false);

@@ -1,7 +1,7 @@
 // Night game over the real net (T2-3c). The server owns positions, objects, the chaser, catching and rescuing;
 // this module only shows what it is told and sends the player's own pose and button presses.
 // Day (낮 대기실) stays in lobby.ts. Single-player practice (?mode=player) does not use this at all.
-import { CHASER, NET, RULES, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
+import { PLAYER, CHASER, NET, RULES, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, getFloor, hallTour, segmentsBlock } from '@sehwa/shared/layout';
 import { startRoomOf } from '@sehwa/shared/memo';
@@ -307,6 +307,8 @@ export function createNight(c: NightCtx) {
   // T5-103: 열쇠 셋이 모이면 달려오는 교무부장님을 피한 뒤 '명단에 한 명이 더 있다'(장면) → 할 일 메모의 둘째 줄. 시간이 모자라면 말하지 않는다
   const oneMoreCard = createOneMoreCard({ root: c.root, audio: c.audio, signal: net.signal, speak: t => speak(t) });
   let more: OneMore = null, keysSeen = -1, cardAt = 0;
+  /** 강당이 셋째 열쇠였고 교무부장님이 방금 강당을 나섰다(T5-122): 할 일부터 적고, 명단 종이는 강당의 그림 뒤에 조용할 때 */
+  let writeNow = false, wroteAt = -99;
   function oneMoreStep(calm: boolean) {
     const st = lastStatus.get(team());
     if (!st || endsAt === null || ended || st.escapedRank != null) return;
@@ -315,9 +317,11 @@ export function createNight(c: NightCtx) {
     if (cardAt && want) {
       if (clock < cardAt) return;
       if (calm && !oneMoreCard.open) { cardAt = 0; oneMoreCard.show(st.keys, mates(), want === 'found', () => { more = want; memo.setOneMore(want); }); }
-      if (cardAt && (told || hallVisit || moments.busy || clock < cardAt + ONE_MORE_LATE_S)) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
+      if (cardAt && (told || hallVisit || (!writeNow && (moments.busy || clock < cardAt + ONE_MORE_LATE_S)))) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
     }
     if (oneMoreCard.open && more === null) return;      // 종이를 거둘 때 적는다
+    if (writeNow && more === null) wroteAt = clock;
+    writeNow = false;
     more = want; memo.setOneMore(want);
   }
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다. 조마다 학교가 따로면(T5-104) 남의 조 교실도 다
@@ -339,9 +343,10 @@ export function createNight(c: NightCtx) {
     if (!hallVisit) return;
     const ci = remote.chaserInfo, here = !!ci && world.roomAt(ci.x, ci.z).id === HALL_ROOM;
     if (here) { hallVisit = 'in'; hallGone = 0; hallCame = true; } else if (hallVisit === 'in' && (hallGone += dt) > 1.2) hallVisit = null;
-    // 숨기는 했는데 아무 일도 없다: 올 때까지 스무 초쯤 걸린다. 처음 하는 학생은 다 끝난 줄 알고 나왔다
+    // 숨기는 했는데 아무 일도 없다: 몇 초 뒤에 온다. 멀리서 뛰어올 때는 스무 초쯤 걸려, 처음 하는 학생은 다 끝난 줄 알고 나왔다
     if (hallVisit === 'wait' && player.hiddenIn && !hushed) { hushed = true; speak(lines.place.hush); }
     if (!inHall() || (hallVisit === 'wait' && hideCueEnd < 0)) hallVisit = null;
+    if (!hallVisit && cardAt) writeNow = true;
     if (!hallVisit) c.world.setHallSeat(true);      // 다녀간 뒤에야 의자 하나에 빛이 떨어진다. 전에는 숨으러 뛸 때 조작대 앞을 비춰 그리로 불러냈다
   }
   /** 바빠서 못 왔을 때(다른 조를 쫓는 중): 숨어 기다린 조에게 끝을 알려 준다(T5-104). 이 층에 와서 다가오는 중이면 조금 더 기다린다 */
@@ -349,8 +354,8 @@ export function createNight(c: NightCtx) {
     if (hideCueEnd < 0 || clock < hideCueEnd || hallVisit === 'in' || (remote.chaserInfo?.mode === CHASER_STATE.SUSPECT && clock < hideCueEnd + 25)) return;
     hideCueEnd = -1; if (!hallCame && inHall()) speak(lines.place.passed);
   };
-  /** 바로 앞까지 갔으면 '숨기' 이름표가 이어받는다 */
-  const atSlit = () => CURTAINS.some(s => Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) < 2);
+  /** 손이 닿는 데까지 갔으면 '숨기' 이름표가 이어받는다 */
+  const atSlit = () => CURTAINS.some(s => Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) < (s.reach ?? PLAYER.REACH));
   const hideCue = () => { const at = clock < hideCueEnd && hallSaid === 0 && !player.hiddenIn && inHall() && !atSlit() ? slitAt() : undefined; return at ? [{ text: lines.place.hideHere, at, n: 0, now: true, done: false }] : []; };
   let hallSolved: boolean | null = null, hallSaid = 0, hallAt = 0, cafeAt = -99, cocoaSayAt = 0, seatTipAt = 0;
   type Status = Parameters<typeof memo.setStatus>[0] & Parameters<typeof puzzle.setStatus>[0];
@@ -362,7 +367,7 @@ export function createNight(c: NightCtx) {
     memo.setStatus(st); puzzle.setStatus(st);
     if (st.team !== team()) return;
     newlySolved(st);
-    if (keysSeen >= 0 && keysSeen < RULES.KEYS_TO_WIN && st.keys.length >= RULES.KEYS_TO_WIN) cardAt = clock + CHASER.RUSH_WAIT_S + 3;
+    if (keysSeen >= 0 && keysSeen < RULES.KEYS_TO_WIN && st.keys.length >= RULES.KEYS_TO_WIN) { cardAt = clock + CHASER.RUSH_WAIT_S + 3; writeNow = false; }
     keysSeen = st.keys.length;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
     lockerDone = st.solved.includes('p-5f-locker');
@@ -396,7 +401,7 @@ export function createNight(c: NightCtx) {
     const ci = remote.chaserInfo;
     let l = 0, r = 0;
     if ((puzzle.open || c.map.isOpen || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
-      const eye = player.hiddenIn ? player.eyeAt : player.pos, dx = ci.x - eye.x, dz = ci.z - eye.z, d = Math.hypot(dx, dz);      // 막 틈의 눈은 은신처 점보다 2.5m 안쪽이다
+      const eye = player.hiddenIn ? player.eyeAt : player.pos, dx = ci.x - eye.x, dz = ci.z - eye.z, d = Math.hypot(dx, dz);      // 숨은 곳의 눈 자리에서 잰다
       if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
     }
     if (puzzle.open || c.map.isOpen) { glowing = true; setEdgeGlow(c.root, l, r); } else if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
@@ -837,7 +842,7 @@ export function createNight(c: NightCtx) {
       hallVisitStep(dt); hallPassed();
       wayStep(dt, nightT >= openedAt && !player.hiddenIn && !chasedMe && !ended && !escapedHeard);
       const calm = !chasedMe && !puzzle.open && !c.map.isOpen && !exitAsk.open && !rushing() && nightT >= openedAt, quiet = speech.textContent === '';
-      moments.step(dt, calm && !oneMoreCard.open && !hallVisit, quiet);
+      moments.step(dt, calm && !oneMoreCard.open && !hallVisit && !writeNow && clock - wroteAt > 4, quiet);      // 방금 적힌 할 일부터 읽게: 낮은 폰에서는 그림이 할 일 띠의 자리에 뜬다
       oneMoreStep(calm && !moments.busy && !hallVisit && quiet);
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       ownSteps();
