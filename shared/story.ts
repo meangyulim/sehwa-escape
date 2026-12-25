@@ -1,7 +1,7 @@
 // '한 명 더' 이야기(T5-102)의 규칙만 모은 것: 어떤 퍼즐이 무엇을 밝히고, 어느 결말로 가는가. 글과 그림은 data/story.json 이고 여기에는 없다.
 // 서버(현관 판정)와 클라(결말·노트)가 같은 함수를 쓴다.
 
-import { RULES } from './constants';
+import { RULES, STORY } from './constants';
 
 /** 초승달의 흔적: 안 풀어도 되는 세 곳(옛 교지 · 책 속지 · 식지 않은 머그) */
 export const TRACES = ['p-2f-pc', 'p-1f-library', 'p-6f-cafe'] as const;
@@ -13,6 +13,11 @@ export const TRACES_TO_ANSWER = 1;
 export const GUIDE_TRACE = 'p-1f-library';
 /** 이만큼은 남아 있어야 '한 명 더 찾기'를 권한다(s). 한번 권했으면 KEEP 까지는 그대로 둔다 */
 export const ONE_MORE = { MIN_S: 240, KEEP_S: 90 } as const;
+
+/** 스토리 시간(T5-125)에 뜨는 것은 퍼즐 id 이거나 이것: 열쇠 셋이 모인 뒤 '명단에 한 명이 더 있다' */
+export const LIST = 'list';
+/** 이만큼(글자, 빈칸 빼고)을 읽는 시간(s) */
+export const readS = (letters: number): number => Math.min(STORY.MAX_S, Math.max(STORY.MIN_S, 3 + letters / 10));
 
 export const tracesOf = (solved: readonly string[]): number => TRACES.filter((id) => solved.includes(id)).length;
 /** 현관에서 '여기 있어요'가 뜨는 조인가 */

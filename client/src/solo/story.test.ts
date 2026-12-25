@@ -35,12 +35,12 @@ function boot(q: string) {
   const c = fakeClock(), query = new URLSearchParams(q), solo = createSolo({ ...parseSolo(query), ...storyOptions(query) }, c.clock);
   const net = createNet({ socket: solo.socket, storage: null, now: c.clock.now, later: (fn, ms) => c.clock.later(fn, ms), cancel: (id) => c.clock.cancel(id) });
   const got: S2C[] = [], log: string[] = [], off = new AbortController();
-  for (const t of ['correct', 'exitAsk', 'caught', 'end', 'teamStatus'] as const) net.on(t, (m) => got.push(m));
+  for (const t of ['correct', 'exitAsk', 'caught', 'end', 'teamStatus', 'story'] as const) net.on(t, (m) => got.push(m));
   void net.connect(''); c.flush(); net.send({ t: 'hello', role: 'student', name: SOLO_NAME, token: solo.token }); c.flush();
   let bar!: BarActions, scene: SceneInfo | null = null, ending = '', visiting = false, ready = false;
   const screen: Screen = {
     root: {} as HTMLElement, net: { signal: off.signal, connect: () => undefined, send: (m) => net.send(m), on: (t, h) => net.on(t, h) },
-    night: { tell: { begin: () => { log.push('begin'); }, get ready() { return ready; }, clear: () => { log.push('clear'); visiting = false; }, list: () => { log.push('list'); }, get visiting() { return visiting; }, passed: () => { log.push('passed'); visiting = false; } }, puzzle: { showNotes: (s) => { log.push(`notes ${s}`); } } },
+    night: { tell: { begin: () => { log.push('begin'); }, get ready() { return ready; }, clear: () => { log.push('clear'); visiting = false; }, get visiting() { return visiting; }, passed: () => { log.push('passed'); visiting = false; } }, puzzle: { showNotes: (s) => { log.push(`notes ${s}`); } } },
     player: { pitch: 0 }, input: { pressInteract: () => { net.send({ t: 'hide', spot: 'm45-hall-h1' }); } }, flow: { cutting: false, seek: (s) => { log.push(`seek ${s}`); } },
   };
   const stage = tellStory(solo, c.clock, query, (_root, _signal, a) => { bar = a; return { hide: () => { scene = null; }, cut: () => undefined, scene: (s) => { scene = s; }, ending: (k) => { ending = k; } }; });
@@ -84,7 +84,9 @@ describe('스토리만 보기 (T5-112)', () => {
       expect(b.prog().solved, s.id).toEqual([...before(n), ...(s.puzzle ? [s.puzzle] : [])]);
       expect({ f: b.me().f, x: b.me().x, z: b.me().z }).toEqual({ f: s.f, x: s.x, z: s.z });
     }
-    expect(b.log).toContain('list'); expect(b.got.some((m) => m.t === 'exitAsk')).toBe(true); expect(b.got.some((m) => m.t === 'caught')).toBe(false);
+    // T5-125: every scene puts up its own page and nothing after it by itself; the hall waits for the visitor
+    expect(b.got.flatMap((m) => (m.t === 'story' ? [m.id] : []))).toEqual(STEPS.flatMap((s) => (s.id === 'list' ? ['list'] : s.puzzle && s.puzzle !== 'p-4f-hall' ? [s.puzzle] : [])));
+    expect(b.got.some((m) => m.t === 'exitAsk')).toBe(true); expect(b.got.some((m) => m.t === 'caught')).toBe(false);
     expect(b.room.chasers.size).toBe(0);
     b.solo.hub.message(b.me().sess!, JSON.stringify({ t: 'useExit', answer: true }), b.clock.now()); b.advance(100);
     expect(b.room.phase).toBe('ended'); expect(b.ending()).toBe('full');
@@ -114,6 +116,7 @@ describe('스토리만 보기 (T5-112)', () => {
     let inside = false;
     for (let i = 0; i < 120 && b.room.chasers.size; i++) { b.advance(500); const c = [...b.room.chasers.values()][0]; if (c && c.pos.z < -7.5) inside = true; }
     expect(inside).toBe(true); expect(b.room.chasers.size).toBe(0); expect(b.solo.guest).toBe(false); expect(b.me().state).toBe('hidden'); expect(b.got.some((m) => m.t === 'caught')).toBe(false);
+    b.advance(1000); expect(b.got.filter((m) => m.t === 'story').at(-1)).toMatchObject({ id: 'p-4f-hall' });
     // 커튼 뒤에서 바로 다음 장면으로 넘어가도 현관을 나갈 수 있다
     for (let n = 4; n < STEPS.length; n++) { b.visit(false); b.next(); expect(b.me().state).toBe('free'); }
     b.solo.hub.message(b.me().sess!, JSON.stringify({ t: 'useExit', answer: false }), b.clock.now()); b.advance(100); expect(b.ending()).toBe('mid');

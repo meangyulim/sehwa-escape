@@ -32,10 +32,10 @@ import * as THREE from 'three';
 import { createNightStyle } from './styleUi';
 import { createPuzzle } from './puzzle';
 import { createExitAsk } from './exitAsk';
-import { createOneMoreCard } from './oneMore';
-import { GUIDE_TRACE, oneMore, type OneMore } from '@sehwa/shared/story';
+import { GUIDE_TRACE, LIST, canAnswer, oneMore, type OneMore } from '@sehwa/shared/story';
 import { createCoach } from './coach';
 import { createMoments } from './moment';
+import { createStoryTime } from './storyTime';
 import { createWay } from './way';
 import { roomOf } from './wayGoal';
 import { momentOf } from './storyScenes';
@@ -100,7 +100,8 @@ const FLASH_HINT_S = 7;
 const pick = (pool: readonly string[] | undefined) => pool?.length ? pool[Math.floor(Math.random() * pool.length)]! : '';
 const chaserLines = lines.chaser as Record<string, string[] | undefined>;
 /** Night hints live in the first minute; the corridor one goes away after this many seconds (or when hiding). */
-const ONE_MORE_LATE_S = 34;     // T5-103: 이만큼 계속 쫓기고 있으면(또는 그림이 밀려 있으면) 장면보다 할 일 메모를 먼저 적는다
+/** 셋째 열쇠를 얻고 이만큼 지나도 명단(스토리 시간)이 오지 않으면 그냥 할 일 메모에 적는다: 강당이 셋째 열쇠면 교무부장님이 다녀가신 뒤에 온다 */
+const LIST_WAIT_S = CHASER.VISIT_WAIT_S + CHASER.VISIT_S + 40;
 /** 셋째 열쇠를 얻어 교무부장님이 달려오는 동안(T5-106): 다른 층에서 오는 데 걸리는 이만큼은 경보만 보인다. 이 층에 와서 찾고 있으면 RUSH_MAX_S 까지 다른 종이를 띄우지 않는다 */
 const RUSH_QUIET_S = CHASER.RUSH_WAIT_S + 12, RUSH_MAX_S = CHASER.RUSH_WAIT_S + 32;
 const HINT_WINDOW_S = 60, HINT_RUN_S = 6, HINT_HIDE_S = 15, HINT_WAY_S = 7, LATE_BLACK_MS = 700;
@@ -197,19 +198,19 @@ export function createNight(c: NightCtx) {
   function hintsStep(dt: number) {
     nightT += dt;
     if (told) { if (!noting && c.hint.textContent !== '') c.hint.textContent = ''; return; }
-    coach.step(dt, c.touch.pushMag, player.yaw, nightT >= openedAt && !ended && !player.hiddenIn && !c.map.isOpen && !puzzle.open && !moments.open && !exitAsk.open && !(remote.chaserInfo?.mode === CHASER_STATE.CHASE && remote.chaserInfo.target === me));
+    coach.step(dt, c.touch.pushMag, player.yaw, nightT >= openedAt && !ended && !player.hiddenIn && !c.map.isOpen && !puzzle.open && !moments.open && !telling.busy && !exitAsk.open && !(remote.chaserInfo?.mode === CHASER_STATE.CHASE && remote.chaserInfo.target === me));
     if (hintStep === 0 && coach.phase === 'done') { hintStep = 1; hintsAt = nightT; }
     if (coach.phase === 'done' && !coachKept) { coachKept = true; try { sessionStorage.setItem(COACH, played); } catch { /* private mode */ } }
     if (!corridorDone && world.roomAt(player.pos.x, player.pos.z).type === 'corridor') { corridorDone = true; corridorAt = nightT; if (hintStep < 2) hintStep = 2; }
     if (corridorAt >= 0 && player.hiddenIn) corridorAt = -1;
     if (player.hiddenIn) everHid = true;
-    if (hideHintAt < 0 && lockerDone && !puzzle.open && !moments.busy) hideHintAt = nightT;
+    if (hideHintAt < 0 && lockerDone && !puzzle.open && !showing()) hideHintAt = nightT;
     if (c.map.isOpen) mapSeen = true;
-    if (moments.busy || c.map.isOpen) { if (corridorAt >= 0) corridorAt += dt; wayHintEnd += dt; }      // 그림이나 지도를 보는 동안은 안내가 기다린다(T5-106: 첫 문제를 푼 순간 넷이 한꺼번에 떴다)
-    if (wayHint === 'idle' && (led() ? !moments.busy && !c.map.isOpen && !puzzle.open && way.inView() : corridorAt >= 0)) { wayHint = mapSeen && !led() ? 'done' : 'on'; wayHintEnd = nightT + HINT_WAY_S; }
+    if (showing() || c.map.isOpen) { if (corridorAt >= 0) corridorAt += dt; wayHintEnd += dt; }      // 그림이나 지도를 보는 동안은 안내가 기다린다(T5-106: 첫 문제를 푼 순간 넷이 한꺼번에 떴다)
+    if (wayHint === 'idle' && (led() ? !showing() && !c.map.isOpen && !puzzle.open && way.inView() : corridorAt >= 0)) { wayHint = mapSeen && !led() ? 'done' : 'on'; wayHintEnd = nightT + HINT_WAY_S; }
     if (wayHint === 'on' && (nightT >= wayHintEnd || mapSeen && !led())) { wayHint = 'done'; if (hideHintAt >= 0) hideHintAt = nightT; if (corridorAt >= 0) corridorAt = nightT; }
     if (noting) return;
-    if (moments.busy || c.map.isOpen) { if (c.hint.textContent !== '') c.hint.textContent = ''; return; }
+    if (showing() || c.map.isOpen) { if (c.hint.textContent !== '') c.hint.textContent = ''; return; }
     let want = hintWanted();
     if (chalkHint === 'pending' && want === '') { chalkHint = 'shown'; chalkHintEnd = nightT + CHALK_HINT_S; }
     if (chalkHint === 'shown') {
@@ -266,9 +267,16 @@ export function createNight(c: NightCtx) {
     todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book'), document.querySelector('.cv-cut.cw'), caught ? document.querySelector('.tc-act') : null], onFresh: n => { freshScenes = n; memo.setFresh(n); }, onClue: (id, name, card) => moments.clue(id, name, card),
   });
   puzzle.load(welcome.memo); refreshBook = () => puzzle.refresh();
-  // T5-106: 푼 순간의 그림 한 장이 조원 모두에게 뜬다. 무엇이 새로 풀렸는지는 teamStatus 의 solved 로 안다(푼 사람에게만 가는 puzzleResult 를 기다리지 않는다)
   const mates = () => c.players().filter(p => p.team === team() && team() > 0).map(p => p.name);
-  const moments = createMoments({ root: c.root, audio: c.audio, signal: net.signal, mates, speak: t => speak(t), open: scene => puzzle.showNotes(scene) });
+  // T5-106: 조원이 찾은 단서는 걸으며 볼 수 있게 작게
+  const moments = createMoments({ root: c.root, audio: c.audio, signal: net.signal, speak: t => speak(t), open: () => puzzle.showNotes(null) });
+  // T5-125: 푼 순간의 이야기는 조원 모두에게 같은 때 화면 가득. 언제 떠서 언제 닫히는지는 서버가 정한다
+  const telling = createStoryTime({ root: c.root, audio: c.audio, signal: net.signal, mates, keys: id => (givesKey.get(id) ? allKeys() : null), allKeys: () => allKeys(), found: () => canAnswer(lastStatus.get(team())?.solved ?? []),
+    on: id => { clearTimeout(speechTimer); speech.textContent = ''; moments.aside(); if (id === HALL) hallOver(); }, off: id => { if (id === LIST) listAt = -1; } });
+  net.on('story', m => { if (!ended) telling.show(m); });
+  const allKeys = () => lastStatus.get(team())?.keys ?? [];
+  /** 그림이 떠 있거나 곧 뜬다: 다른 안내는 그 뒤에 */
+  const showing = () => moments.busy || telling.busy;
   // T5-110 길: 지금 할 일이 있는 방까지. 아주 쉬움(WAY_LEVEL)에서는 바닥에 분필 화살표로 그리고, 다른 난이도에서는 큰 지도를 펴 둔 동안만 찾는다(지도의 노란 방과 타야 할 계단).
   // 그 방에 들어서면 방 안 이름표(guide)가 이어받는다
   const way = createWay(world.root, (x, z, y) => world.groundAt(x, z, y), () => world.colliders(), () => world.walls(), c.camera);
@@ -291,38 +299,28 @@ export function createNight(c: NightCtx) {
   }
   const givesKey = new Map((welcome.memo ?? []).map(s => [s.id, !!s.key]));
   let solvedSeen: Set<string> | null = null;
-  function newlySolved(st: { solved: readonly string[]; keys: readonly string[] }) {
+  function newlySolved(st: { solved: readonly string[] }) {
     const fresh = solvedSeen ? st.solved.filter(id => !solvedSeen!.has(id)) : [];
     solvedSeen = new Set(st.solved);
     if (!active || ended) return;
     for (const id of fresh) {
       const now = momentOf(id)?.now;
       if (now && id === HALL && inHall()) speak(now);      // 강당: 먼저 숨고, 그림은 교무부장님이 나간 뒤에
-      moments.solved(id, givesKey.get(id) ? st.keys : null);
+      moments.solved(id);
     }
   }
   // T5-102: 현관에서 부르는 목소리에 대답하기
   const exitAsk = createExitAsk({ root: c.root, net, audio: c.audio, signal: net.signal, now: serverNow, here: () => !caught && world.roomAt(player.pos.x, player.pos.z).id === EXIT_ROOM,
     keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => { puzzle.close(); c.map.close(); } });
-  // T5-103: 열쇠 셋이 모이면 달려오는 교무부장님을 피한 뒤 '명단에 한 명이 더 있다'(장면) → 할 일 메모의 둘째 줄. 시간이 모자라면 말하지 않는다
-  const oneMoreCard = createOneMoreCard({ root: c.root, audio: c.audio, signal: net.signal, speak: t => speak(t) });
-  let more: OneMore = null, keysSeen = -1, cardAt = 0;
-  /** 강당이 셋째 열쇠였고 교무부장님이 방금 강당을 나섰다(T5-122): 할 일부터 적고, 명단 종이는 강당의 그림 뒤에 조용할 때 */
-  let writeNow = false, wroteAt = -99;
-  function oneMoreStep(calm: boolean) {
+  // T5-103·125: 열쇠 셋이 모이면 '명단에 한 명이 더 있다'(셋째 그림 바로 뒤의 스토리 시간) → 그 종이가 닫히는 순간 할 일 메모의 둘째 줄. 그 뒤에 교무부장님이 달려온다. 시간이 모자라면 말하지 않는다
+  /** listAt = 셋째 열쇠를 얻은 때(clock), 명단이 닫히면 -1 */
+  let more: OneMore = null, keysSeen = -1, listAt = -1;
+  function oneMoreStep() {
     const st = lastStatus.get(team());
     if (!st || endsAt === null || ended || st.escapedRank != null) return;
     const want = oneMore(st.solved, st.keys.length, (endsAt - serverNow()) / 1000, more !== null);
-    if (cardAt && !want) cardAt = 0;
-    if (cardAt && want) {
-      if (clock < cardAt) return;
-      if (calm && !oneMoreCard.open) { cardAt = 0; oneMoreCard.show(st.keys, mates(), want === 'found', () => { more = want; memo.setOneMore(want); }); }
-      if (cardAt && (told || hallVisit || (!writeNow && (moments.busy || clock < cardAt + ONE_MORE_LATE_S)))) return;      // 계속 쫓기는 중: 장면은 미루되 할 일은 적어 준다
-    }
-    if (oneMoreCard.open && more === null) return;      // 종이를 거둘 때 적는다
-    if (writeNow && more === null) wroteAt = clock;
-    writeNow = false;
-    more = want; memo.setOneMore(want);
+    if (listAt >= 0 && want && more === null && (told || clock < listAt + LIST_WAIT_S)) return;
+    listAt = -1; more = want; memo.setOneMore(want);
   }
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다. 조마다 학교가 따로면(T5-104) 남의 조 교실도 다
   const dimOthers = () => { for (let k = 1; k <= RULES.MAX_TEAMS; k++) if (k > (welcome.teams || RULES.MAX_TEAMS) || (c.separate && k !== team())) c.world.setLockerSolved(startRoomOf(k), true); };
@@ -346,9 +344,10 @@ export function createNight(c: NightCtx) {
     // 숨기는 했는데 아무 일도 없다: 몇 초 뒤에 온다. 멀리서 뛰어올 때는 스무 초쯤 걸려, 처음 하는 학생은 다 끝난 줄 알고 나왔다
     if (hallVisit === 'wait' && player.hiddenIn && !hushed) { hushed = true; speak(lines.place.hush); }
     if (!inHall() || (hallVisit === 'wait' && hideCueEnd < 0)) hallVisit = null;
-    if (!hallVisit && cardAt) writeNow = true;
     if (!hallVisit) c.world.setHallSeat(true);      // 다녀간 뒤에야 의자 하나에 빛이 떨어진다. 전에는 숨으러 뛸 때 조작대 앞을 비춰 그리로 불러냈다
   }
+  /** 강당의 이야기가 뜬다(서버가 다녀가신 것을 안다): 기다림을 끝낸다 */
+  function hallOver() { hideCueEnd = -1; if (hallVisit) { hallVisit = null; c.world.setHallSeat(true); } }
   /** 바빠서 못 왔을 때(다른 조를 쫓는 중): 숨어 기다린 조에게 끝을 알려 준다(T5-104). 이 층에 와서 다가오는 중이면 조금 더 기다린다 */
   const hallPassed = () => {
     if (hideCueEnd < 0 || clock < hideCueEnd || hallVisit === 'in' || (remote.chaserInfo?.mode === CHASER_STATE.SUSPECT && clock < hideCueEnd + 25)) return;
@@ -367,7 +366,7 @@ export function createNight(c: NightCtx) {
     memo.setStatus(st); puzzle.setStatus(st);
     if (st.team !== team()) return;
     newlySolved(st);
-    if (keysSeen >= 0 && keysSeen < RULES.KEYS_TO_WIN && st.keys.length >= RULES.KEYS_TO_WIN) { cardAt = clock + CHASER.RUSH_WAIT_S + 3; writeNow = false; }
+    if (keysSeen >= 0 && keysSeen < RULES.KEYS_TO_WIN && st.keys.length >= RULES.KEYS_TO_WIN) listAt = clock;
     keysSeen = st.keys.length;
     // 첫 퍼즐(사물함 자물쇠)을 푼 조는 시작 교실의 번호 자물쇠와 단서 빛을 거둔다(T5-15). 재접속도 teamStatus 가 다시 와서 같다
     lockerDone = st.solved.includes('p-5f-locker');
@@ -415,7 +414,7 @@ export function createNight(c: NightCtx) {
     if (caught) puzzle.closePuzzle();
     if (ended) puzzle.close();
     if (c.map.isOpen && (ended || puzzle.open)) c.map.close();
-    if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; solvedSeen = null; moments.clear(); dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
+    if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; solvedSeen = null; moments.clear(); telling.clear(); dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
     if (!ended) puzzle.update();
     if (clock - caughtAt < .5) return;
     caughtAt = clock;
@@ -494,7 +493,7 @@ export function createNight(c: NightCtx) {
   net.on('caught', m => {
     if (m.id === me) {
       caught = { releaseAt: m.releaseAt };
-      standPending = false; oneMoreCard.close(); moments.aside(); puzzle.close(); c.map.close(); rushOff();
+      standPending = false; moments.aside(); puzzle.close(); c.map.close(); rushOff();
       if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
       heart.stop(); player.hideLocked = false;
       if (hideFx.opening || clock - foundAt < 1) { speak(m.line); foundAt = clock; } else hideFx.clear();
@@ -570,9 +569,9 @@ export function createNight(c: NightCtx) {
   net.on('puzzleResult', m => { if (m.ok) c.audio.sample(m.reward?.key ? 'key' : 'solve', undefined, { delay: .45 }); });
   net.on('teamStatus', ({ status }) => {
     if (status.team !== team() || status.escapedRank == null || escapedHeard) return;
-    escapedHeard = true; rushOff(); way.hide(); c.map.close(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); c.worldPrompt.hide(); escaped();
+    escapedHeard = true; rushOff(); way.hide(); c.map.close(); puzzle.close(); moments.clear(); telling.clear(); exitAsk.close(); c.worldPrompt.hide(); escaped();
   });
-  net.on('end', () => { if (ended) return; ended = true; rushOff(); way.hide(); c.map.close(); cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); moments.clear(); exitAsk.close(); oneMoreCard.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
+  net.on('end', () => { if (ended) return; ended = true; rushOff(); way.hide(); c.map.close(); cocoa.hide(); c.worldPrompt.hide(); puzzle.close(); moments.clear(); telling.clear(); exitAsk.close(); held = false; player.hasChalk = false; memo.setShown(false); if (active) results(0); });     // the pen sounds belong to the ✓ on the sheet (finale.ts)
   net.on('error', m => {
     if (throwSentAt && performance.now() - throwSentAt < 1500) { throwSentAt = 0; held = true; player.hasChalk = true; }     // 던질 수 없었다: 서버는 아직 들고 있다
     if (!active) return;
@@ -712,19 +711,17 @@ export function createNight(c: NightCtx) {
     puzzle,
     /** '스토리만 보기'(?mode=story, solo/story.ts, T5-112)가 장면을 넘기는 손잡이. 수업에서는 아무도 부르지 않는다 */
     tell: {
-      begin() { told = true; coach.skip(); moments.keep(); },
+      begin() { told = true; coach.skip(); moments.keep(); telling.keep(); },
       /** 밤 화면이 열렸나(암전과 프롤로그가 끝났나) */
       get ready() { return active && nightT >= openedAt; },
       /** 떠 있는 것을 모두 거둔다: 다음 장면은 빈 화면에서 시작한다 */
       clear() {
-        moments.clear(); oneMoreCard.close(); exitAsk.close(); puzzle.close(); c.map.close(); clearTimeout(speechTimer); speech.textContent = '';
-        cardAt = 0; hallSaid = 0; hallAt = 0; this.passed();
+        moments.clear(); telling.clear(); exitAsk.close(); puzzle.close(); c.map.close(); clearTimeout(speechTimer); speech.textContent = '';
+        listAt = -1; hallSaid = 0; hallAt = 0; this.passed();
       },
-      /** 열쇠 셋이 모인 뒤의 명단을 기다리지 않고 지금 */
-      list() { cardAt = clock; },
       /** 강당에 불을 켜고 교무부장님이 다녀가기를 기다리는 중인가. passed = 기다림을 끝낸다 → 그림 한 장이 뜬다 */
       get visiting() { return hallVisit !== null; },
-      passed() { hideCueEnd = -1; if (hallVisit) { hallVisit = null; c.world.setHallSeat(true); } },
+      passed: hallOver,
     },
     /** 지금 할 일이 있는 방까지의 길(지도가 쓴다). goal = 그 방, 안에 들어와 있어도 */
     way, get goal() { return way.room ?? hereGoal; },
@@ -770,14 +767,14 @@ export function createNight(c: NightCtx) {
         if (seconds !== lastSecond) { timer.textContent = formatTime(seconds); nightClock(serverNow(), endsAt); }
         lastSecond = seconds;
       }
-      doors.update(serverNow());
+      doors.update(serverNow()); telling.step(now); telling.aside(puzzle.open || c.map.isOpen);
       document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
       document.body.classList.toggle('caught', !!caught);                     // 잡힌 동안: 일반 조작(조이스틱·달리기·웅크리기·조사) 숨김, 잡힘 전용만
       if (caught) {
         c.worldPrompt.hide(); coach.step(0, 0, player.yaw, false); wayStep(dt, false);
         if (pendingPlace && clock - foundAt >= HOLD_FOUND_S) { const s = pendingPlace; pendingPlace = null; place(s); }
         player.seated = cocoa.isShown;
-        if (player.seated) player.lookAround(dt);
+        if (telling.open) c.input.drop(); else if (player.seated) player.lookAround(dt);
         memoStep();
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true, seated: cocoa.isShown });
         c.touch.sync(1, false);
@@ -789,7 +786,7 @@ export function createNight(c: NightCtx) {
         if (cocoa.isShown && !cocoaSayAt) cocoaSayAt = clock + 5;                       // 코코아를 건네며 한마디(T5-102)
         if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; seatTipAt = clock + 5; speak(lines.place.cocoa); }
         if (seatTipAt && clock >= seatTipAt) { seatTipAt = 0; if (!puzzle.open) speak(story.cover.seat); }      // 앉아 있는 동안이 읽을 시간이다(T5-106)
-        moments.step(dt, cocoa.isShown && !puzzle.open && !c.map.isOpen, speech.textContent === '');
+        moments.step(dt, cocoa.isShown && !puzzle.open && !c.map.isOpen && !telling.busy, speech.textContent === '');
         cocoa.setWiping(styleUi.wiping);
         cocoa.update(serverNow());
         edge.set(false);
@@ -803,7 +800,8 @@ export function createNight(c: NightCtx) {
         rescue.classList.remove('on');
         return;
       }
-      player.frozen = exitAsk.open; player.seated = false; cocoaSayAt = 0; seatTipAt = 0;
+      if (telling.open) c.input.drop();
+      player.frozen = exitAsk.open || telling.open; player.seated = false; cocoaSayAt = 0; seatTipAt = 0;
       if (c.input.takeThrow()) throwChalk();
       flashStep(); if (c.input.takeFlash()) toggleFlash();
       flights.update(dt, player.floorId);
@@ -834,20 +832,20 @@ export function createNight(c: NightCtx) {
       hideFx.update(serverNow());
       if (!player.hiddenIn && hideFx.opening) hideFx.cancel();
       player.hideLocked = hideFx.opening || clock - foundAt < HOLD_FOUND_S;
-      const chasedMe = !!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me;
-      const mode = heartMode(ci, me, !!player.hiddenIn);
+      const chasedMe = !telling.open && !!ci && ci.mode === CHASER_STATE.CHASE && ci.target === me;      // 읽는 동안은 쫓기지 않는다
+      const mode = heartMode(telling.open ? null : ci, me, !!player.hiddenIn);
       const depth = heart.update(dt, mode, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       edge.set(chasedMe && !player.hideLocked);
       edge.depth(depth);
       hallVisitStep(dt); hallPassed();
       wayStep(dt, nightT >= openedAt && !player.hiddenIn && !chasedMe && !ended && !escapedHeard);
-      const calm = !chasedMe && !puzzle.open && !c.map.isOpen && !exitAsk.open && !rushing() && nightT >= openedAt, quiet = speech.textContent === '';
-      moments.step(dt, calm && !oneMoreCard.open && !hallVisit && !writeNow && clock - wroteAt > 4, quiet);      // 방금 적힌 할 일부터 읽게: 낮은 폰에서는 그림이 할 일 띠의 자리에 뜬다
-      oneMoreStep(calm && !moments.busy && !hallVisit && quiet);
+      const calm = !chasedMe && !puzzle.open && !c.map.isOpen && !exitAsk.open && !rushing() && !telling.busy && nightT >= openedAt, quiet = speech.textContent === '';
+      moments.step(dt, calm && !hallVisit, quiet);
+      oneMoreStep();
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);
       ownSteps();
       crouchCloth();
-      chaserLinesStep();
+      if (!telling.open) chaserLinesStep();
 
       const target = findRescueTarget();
       if (holding && holding !== target) stopHold();

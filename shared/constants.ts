@@ -158,6 +158,14 @@ export const RULES = {
 export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450, 420, 400, 380, 360], PUZZLE: 100, CAUGHT: -50, RESCUE: 30,
   STYLE: 50,                           // 멋을 유지한 채 탈출: 항목(PlayerInfo.style & STYLE_MASK 의 비트) 하나당 조 점수 ★ (GDD 4-2, T4-7)
 } as const;
+// 스토리 시간(T5-125): 문제를 푼 순간 조원 모두에게 같은 때 화면 가득 뜨는 그림 한 장. 그동안 조작이 쉬고 교무부장님도 그 조를 건드리지 않는다. 차례와 시간은 server/src/tell.ts
+export const STORY = {
+  LEAD_S: 1.5,                         // 풀고 나서 뜨기까지: 자물쇠가 열리는 모습을 보고 종이가 내려가는 사이
+  MIN_S: 5, MAX_S: 8,                  // 한 장이 머무는 시간 ★ = 3초 + 열 글자에 1초, 이 사이(shared/story.ts readS)
+  LIST_S: 8,                           // 열쇠 셋이 모인 뒤의 명단: 조원 이름 하나하나에 표가 되고 한 줄만 남는 것까지
+  CALM_S: 3,                           // 다 보고 나서 이만큼은 교무부장님이 그대로 서 계신다 ★
+  CUT_S: 3.5,                          // 조원이 막 잡혔으면 그 장면이 끝나도록 이만큼 기다렸다 띄운다
+} as const;
 // 멋 부리기와 단속(GDD 4-2, T4-7). 판정은 server/src/style.ts
 export const STYLE = {
   SIGHT: { TINT: 3, HOOD: 0, EARRING: 2 },   // 멋마다 그 학생에 대한 교무부장님 시야 거리 +m ★ (T5-34, GDD 4-2 '다음 판 규칙' — 후드는 장식)

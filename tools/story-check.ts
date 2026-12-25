@@ -46,19 +46,19 @@ for (let n = 2; n <= ORDER.length; n++) {
   if (p === 'p-4f-hall') {
     if (a.fast) { await sleep(1500); await press('.tell-next'); }
     else {
-      const said = new Set<string>(); const lit = await until(async () => { const s = await text('.speech'); if (s) said.add(s); if (said.size === 1) await shot('hall'); return (await page.locator('.mo.on').count()) > 0; }, 75000);
+      const said = new Set<string>(); const lit = await until(async () => { const s = await text('.speech'); if (s) said.add(s); if (said.size === 1) await shot('hall'); return (await page.locator('.st.on').count()) > 0; }, 75000);
       check(lit && [...said].some((s) => s.includes('오랜만에')) && [...said].some((s) => s.includes('숨어 봐서')), `the hall: she came, spoke twice and left (${[...said].join(' | ')})`);
     }
   }
-  if (p) { check(await seen('.mo.on') && (await text('.mo b')).includes(title(p)) && (await text('.mo .mo-say')) === M[p]!.say, `  picture '${title(p)}' with its line`); await sleep(500); await shot(p); }
-  if (n === 3) await tidy('scene', ['.mo', '.tell-letter', '.tell-back', '.tell-next', '.memo-book']);
+  if (p) { check(await seen('.st.on') && (await text('.st-side b')).includes(title(p)) && (await text('.st .st-say')) === M[p]!.say, `  picture '${title(p)}' with its line`); await sleep(500); await shot(p); }
+  if (n === 3) await tidy('scene', ['.st-page', '.tell-letter', '.tell-back', '.tell-next']);
   if (p === 'p-3f-switch') {
     await press('.tell-letter'); check(await seen('.note-sheet.open'), '  the letters open'); await sleep(700); await shot('letter'); await tidy('notebook', ['.note-sheet.open .nb-shut', '.tell-next']);
-    await press('.nb-shut'); check(await seen('.mo.on'), '  the picture is back after the notebook'); await sleep(300); await press('.tell-back'); check(await until(async () => (await scene()) === n - 1, 3000), '  back'); await sleep(700);
-    if (a.fast || !(await page.locator('.mo.on').count())) await press('.tell-next');      // 강당을 처음부터: 다녀가는 것을 건너뛰면 그림
-    check(await seen('.mo.on'), '  skipping the visit shows the picture'); await sleep(400); await press('.tell-next'); await until(async () => (await scene()) === n, 3000); await seen('.mo.on'); await press('.tell-letter'); await seen('.note-sheet.open');
+    await press('.nb-shut'); check(await seen('.st.on'), '  the picture is back after the notebook'); await sleep(300); await press('.tell-back'); check(await until(async () => (await scene()) === n - 1, 3000), '  back'); await sleep(700);
+    if (a.fast || !(await page.locator('.st.on').count())) await press('.tell-next');      // 강당을 처음부터: 다녀가는 것을 건너뛰면 그림
+    check(await seen('.st.on'), '  skipping the visit shows the picture'); await sleep(400); await press('.tell-next'); await until(async () => (await scene()) === n, 3000); await seen('.st.on'); await press('.tell-letter'); await seen('.note-sheet.open');
   }
-  if (n === 9) { check(await seen('.om.blank', 12000), "  tonight's list, one line left"); await sleep(900); await shot('list'); }
+  if (n === 9) { check(await seen('.st-list.blank', 12000), "  tonight's list, one line left"); await sleep(900); await shot('list'); }
   if (n === ORDER.length) { check(await seen('.xa.on'), '  the voice at the door'); await until(async () => { if (await page.locator('.xa-yes').count()) return true; await page.locator('.xa p').click({ timeout: 1000 }).catch(() => undefined); return false; }, 12000); await sleep(300); await shot('door'); await tidy('door', ['.xa-yes', '.xa-no', '.tell-low', '.tell-back']); }
 }
 const ending = async (k: 'full' | 'mid' | 'low') => {

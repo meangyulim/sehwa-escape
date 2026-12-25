@@ -89,10 +89,10 @@ try {
     await shot('locker-typed');
     await sleep(900);
     await page.locator('.dv-go').click();
-    await page.waitForSelector('.mo.on', { timeout: 8000 });
+    await page.waitForSelector('.st.on', { timeout: 8000 });
     await sleep(500);
     await shot('locker-moment');
-    console.log(size, 'moment:', (await text(page, '.mo')).replace(/\n+/g, ' / '));
+    console.log(size, 'moment:', (await text(page, '.st')).replace(/\n+/g, ' / '));
     // T5-78: 보상 손전등이 정말 켜졌나(카메라가 장면 밖이면 빛이 없다)
     await sleep(1200);
     const flash = await page.evaluate(`(() => { var s = window.__sehwa.world.root; while (s.parent) s = s.parent; var v = 0; s.traverse(function (o) { if (o.isSpotLight) v = o.intensity; }); return v; })()`) as number;
@@ -152,10 +152,10 @@ try {
     await shot('sync-wait');
     console.log(size, 'sync wait text:', await text(page, '.pz-wait'));
     await page.evaluate(`(() => { var h = window.__solo.hub, w = window.__pal; h.message(w.sess, JSON.stringify({ t: 'syncPress', id: 'p-3f-switch', roomId: '1-5', down: true }), Date.now()); })()`);
-    await page.waitForSelector('.mo.on', { timeout: 14000 });
+    await page.waitForSelector('.st.on', { timeout: 14000 });
     await sleep(400);
     await shot('sync-solved');
-    console.log(size, 'sync solved:', (await text(page, '.mo')).replace(/\n+/g, ' / '));
+    console.log(size, 'sync solved:', (await text(page, '.st')).replace(/\n+/g, ' / '));
     await page.keyboard.press('Escape');
     // 7. 잡힘: 대기석에서 달력(동그라미)과 노트
     await page.evaluate(`(() => { var room = window.__solo.room; var me = Array.from(room.players.values())[0]; room.catchPlayer(me, Date.now()); })()`);

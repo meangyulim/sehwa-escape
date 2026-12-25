@@ -4,7 +4,7 @@
 // 교무부장님은 강당 장면에만 잠깐 온다(달을 보고, 숨은 커튼 앞에서 한마디 하고 나간다). 잡으러 다니지 않는다.
 import { CHASER, DIFFICULTY, RULES } from '@sehwa/shared/constants';
 import { getRoom, hallTour } from '@sehwa/shared/layout';
-import { endingTier, type EndingTier } from '@sehwa/shared/story';
+import { LIST as ROLL, endingTier, type EndingTier } from '@sehwa/shared/story';
 import type { FloorId, PuzzleDef } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
 import { createChaser } from '../../../server/src/chaser';
@@ -58,15 +58,15 @@ export const storyOptions = (q: URLSearchParams): Pick<SoloOptions, 'chaser' | '
 
 const nameOf = (s: Step): string => (s.puzzle ? `${s.f === 'B1' ? lines.ui.basement : lines.ui.floorNumber.replace('{n}', s.f[0]!)} ${def(s.puzzle).title}` : T[s.id as 'start' | 'list' | 'door']);
 
-/** 옮긴 뒤 그 층이 그려지고 나서 문제가 풀리기까지 / 같은 단추를 두 번 톡톡 눌러도 한 번으로 / 남은 시간이 이보다 적으면 다시 채운다(ms) */
-const SETTLE_MS = 550, AGAIN_MS = 350, REFILL_MS = 15 * 60_000;
+/** 풀린 뒤 그림이 뜨기까지 / 옮긴 뒤 그 층이 그려지고 나서 문제가 풀리기까지 / 같은 단추를 두 번 톡톡 눌러도 한 번으로 / 남은 시간이 이보다 적으면 다시 채운다(ms) */
+const PAGE_MS = 900, SETTLE_MS = 550, AGAIN_MS = 350, REFILL_MS = 15 * 60_000;
 /** 강당: 불이 켜진 뒤 커튼으로 가서 숨기까지, 그때 교무부장님이 서 있는 복도 자리(발소리가 몇 걸음 들린 뒤 들어온다) */
 const HIDE_MS = 3200, CURTAIN = { f: '4F', x: 1.74, z: -20.6, yaw: 0 } as const, FROM = { x: 25, z: 0, yaw: Math.PI } as const;
 const HALL = getRoom(LAYOUT, 'm45-hall')!, TOUR = hallTour(LAYOUT, 'm45-hall')!;
 
 /** 게임 화면에서 쓰는 것만(시험에서는 흉내 낸 화면) */
 export type Screen = Pick<StageHandle, 'root' | 'net'> & {
-  night: { readonly tell: { begin(): void; readonly ready: boolean; clear(): void; list(): void; readonly visiting: boolean; passed(): void }; readonly puzzle: { showNotes(scene: string | null): void } };
+  night: { readonly tell: { begin(): void; readonly ready: boolean; clear(): void; readonly visiting: boolean; passed(): void }; readonly puzzle: { showNotes(scene: string | null): void } };
   player: { pitch: number }; input: { pressInteract(): void }; flow: { readonly cutting: boolean; seek(s: number): void };
 };
 
@@ -95,7 +95,9 @@ export function tellStory(solo: Solo, clock: SoloClock, query: URLSearchParams, 
     if (p.state === 'hidden') room['onHide'](p, null, now);      // 커튼 뒤에서 옮겨 왔다: 숨은 채로는 현관을 나갈 수 없다
     room.place(p, { f: s.f, x: s.x, z: s.z, yaw: s.yaw }, 'release', now);
   }
-  const goHome = () => { solo.guest = false; room.chasers.clear(); room['rushes'].clear(); };
+  /** 그 그림을 화면 가득 띄운다(T5-125). 저절로 닫히지 않고, 다음 장면으로 넘길 때 거둔다 */
+  const page = (id: string) => { const now = clock.now(); room['toTeam'](me().team, { t: 'story', id, ts: now, at: now + PAGE_MS, until: now + REFILL_MS }); };
+  const goHome = () => { solo.guest = false; room.chasers.clear(); room['rushes'].clear(); room['tells'].clear(); };
 
   function ready(h: Screen) {
     const { tell } = h.night;
@@ -113,9 +115,9 @@ export function tellStory(solo: Solo, clock: SoloClock, query: URLSearchParams, 
       bar.scene({ n: n + 1, of: STEPS.length, name: nameOf(s), letter: !!s.puzzle, back: n > 0, door: n === DOOR });
       after(0, () => { tell.clear(); h.player.pitch = s.pitch; });      // 건너뛴 문제들의 그림은 띄우지 않는다
       after(SETTLE_MS, () => {
-        if (s.puzzle) room['solve'](me(), def(s.puzzle));
-        if (s.puzzle && def(s.puzzle).visit) after(HIDE_MS, hide);
-        if (n === LIST) tell.list();
+        if (s.puzzle) { room['solve'](me(), def(s.puzzle)); room['tells'].clear(); }      // 차례는 읽는 사람이 정한다
+        if (s.puzzle && def(s.puzzle).visit) after(HIDE_MS, hide); else if (s.puzzle) page(s.puzzle);
+        if (n === LIST) page(ROLL);
         if (n === DOOR) room['toTeam'](me().team, { t: 'exitAsk', until: clock.now() + REFILL_MS });
       });
     }
@@ -123,7 +125,7 @@ export function tellStory(solo: Solo, clock: SoloClock, query: URLSearchParams, 
       if (!once()) return;
       if (h.flow.cutting) { room.nightAt = clock.now(); room.introAt = room.nightAt - RULES.INTRO_S * 1000; h.flow.seek(RULES.INTRO_S); return; }
       if (!tell.ready) return;
-      if (tell.visiting) { run++; goHome(); tell.passed(); return; }      // 교무부장님이 다녀가는 것은 건너뛰고 그림부터
+      if (tell.visiting) { run++; goHome(); tell.passed(); page(STEPS[n]!.puzzle!); return; }      // 교무부장님이 다녀가는 것은 건너뛰고 그림부터
       if (n < DOOR) go(n + 1);
     }
     // ---------- 강당에 불이 켜진 뒤: 커튼에 숨고, 교무부장님이 다녀간다 ----------
@@ -135,7 +137,7 @@ export function tellStory(solo: Solo, clock: SoloClock, query: URLSearchParams, 
       room['rushes'].set(wk, { team: me().team, wait: 0, left: CHASER.VISIT_S, tour: TOUR });
       const watch = (seen: boolean) => after(200, () => {
         const c = room.chasers.get(wk), r = HALL.rect, here = !!c && c.floor === HALL.floor && c.pos.x > r.x0 && c.pos.x < r.x1 && c.pos.z > r.z0 && c.pos.z < r.z1;
-        if (seen && !here) goHome(); else watch(here);
+        if (seen && !here) { goHome(); after(900, () => page(STEPS[n]!.puzzle!)); } else watch(here);
       });
       watch(false);
     }

@@ -1,0 +1,77 @@
+/* 스토리 시간(T5-125): 그 밖의 것은 모두 어두워지고 그림일기 한 장만 남는다. 걷기·단추·지도·문제 종이 위, '스토리만 보기'의 단추(45) 아래 */
+.st { --h: min(calc(100vh - 92px), 400px); --h: min(calc(100dvh - 92px), 400px); position: fixed; inset: 0; z-index: 44; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 45%, rgba(6, 10, 20, .88), rgba(3, 5, 11, .98)); opacity: 0; transition: opacity .35s ease-out; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: default }
+.st.on { opacity: 1 }
+.st.next { transition: none }
+.st.aside { visibility: hidden }
+.st-page { position: relative; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: center; width: min(940px, 100%); padding: 14px 24px 16px 14px; color: #20262b; background: #fbf8ef; box-shadow: 0 22px 50px rgba(0, 0, 0, .6);
+  transform: translateY(16px) rotate(-1.2deg); transition: transform .5s cubic-bezier(.2, 1, .4, 1) }
+.st.on .st-page { transform: rotate(-.6deg) }
+.st-pic { width: min(calc(var(--h) * 1.3333), 45vw); max-width: 100% }
+.st-pic > img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover }
+.st-moon { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #f1ead8 }
+.st-moon .nb-mark { width: 46%; height: 60%; color: #c99a2e }
+.st-side { min-width: 0 }
+.st-side b { display: block; margin: 2px 0 8px; font: 800 25px/1.25 var(--serif); word-break: keep-all }
+.st-era { display: block; font: 700 16px/1.2 var(--sans); color: #8a6a2c }
+.st-text { display: block; font: 700 30px/1.25 'Gaegu', var(--sans); word-break: keep-all }
+.st-say { display: block; margin-top: 14px; padding: 9px 13px 10px; background: #14211f; color: #fff; font: 600 18px/1.4 var(--sans); word-break: keep-all; animation: st-in .5s 1.6s both }
+.st-gain { display: block; margin-top: 9px; font: 700 17px/1.3 var(--sans); color: var(--stamp); word-break: keep-all }
+@keyframes st-in { from { opacity: 0; transform: translateY(6px) } }
+/* 남은 시간: 아래 가장자리에 차오르는 한 줄 */
+.st-left { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: #c98a2b; transform: scaleX(0); transform-origin: 0 50% }
+.st-note { margin: 0; font: 600 15px/1.3 var(--sans); color: rgba(243, 238, 226, .72); text-align: center; word-break: keep-all }
+/* 오늘 밤 남은 사람(첫 장) */
+.st .nb-roster { box-sizing: border-box; width: 100%; padding: 14px 18px; background: #fbfaf5; box-shadow: inset 0 0 0 1px #ddd7c6; font: 400 34px/1.25 'Sehwa Pen', 'Gaegu', var(--sans); color: #24324f }
+.st .nb-roster p { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0; padding: 2px 0; border-bottom: 1px solid #d3d8d6 }
+.st .nb-roster span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.st .nb-roster .nb-home { flex: none; font-size: .78em; opacity: .75 }
+.st .nb-roster .moon { margin-top: 3px; border: 0; background: linear-gradient(90deg, rgba(255, 200, 120, .62), rgba(255, 200, 120, .12)) }
+.st .nb-roster .moon .nb-mark { width: 1.2em; height: 1.2em; color: #b8892a }
+.st .nb-roster.many { font-size: 27px; line-height: 1.12 }
+/* 열쇠 셋이 모인 뒤의 명단 */
+.st-list { box-sizing: border-box; width: 100% }
+.st-list h4 { margin: 0 0 6px }
+.st-row { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 32px; font: 400 27px/1.2 var(--hand); color: var(--ink) }
+.st-row > span:not(.mr-box) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.st-row .mr-box { flex: none }
+.st-list.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px }
+.st-list.two :is(h4, .moon) { grid-column: 1 / -1 }
+.st-row .nb-mark { width: 26px; height: 26px; color: #b8892a }
+.st-row.moon { margin: 4px -8px 0; padding: 3px 8px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 200, 120, .75), rgba(255, 200, 120, .3)) no-repeat 0 0 / 0 100%; transition: background-size .6s ease-out }
+.st-list.blank .st-row.moon { background-size: 100% 100% }
+.st-key { display: block } .st-key .nb-key { max-width: 380px; margin: 0 0 4px }
+.st-key .nb-key :is(path, text) { transition: transform .9s cubic-bezier(.3, 1.3, .5, 1) .25s }
+.st:not(.on) .st-key .nb-key :is(path, text):nth-of-type(1) { transform: translateX(-34px) }
+.st:not(.on) .st-key .nb-key :is(path, text):nth-of-type(3) { transform: translateX(34px) }
+.st-say:is(.one, .two) { animation: none; opacity: 0; transition: opacity .5s } .st-say:is(.one, .two).on { opacity: 1 }
+.st-say.two { margin-top: 6px }
+/* 읽는 동안 화면 위의 둥근 단추들도 쉰다 */
+body.reading :is(.fs-btn, .snd-btn) { opacity: 0; pointer-events: none }
+.stage.tell .st { padding-right: calc(236px + env(safe-area-inset-right)) }
+.stage.tell :is(.st-note, .st-left) { display: none }
+.stage.tell .st-pic { width: min(calc(var(--h) * 1.3333), 36vw) }
+
+@media (max-height: 460px) {
+  .st { --h: calc(100vh - 88px); --h: calc(100dvh - 88px); gap: 8px }
+  .st-page { gap: 20px; padding: 11px 18px 13px 11px }
+  .st-side b { margin-bottom: 5px; font-size: 21px } .st-era { font-size: 14px }
+  .st-text { font-size: 25px; line-height: 1.2 } .st-say { margin-top: 10px; padding: 7px 11px 8px; font-size: 16px } .st-gain { margin-top: 6px; font-size: 15px }
+  .st-note { font-size: 13px }
+  .st .nb-roster { padding: 9px 14px; font-size: 29px; line-height: 1.2 } .st .nb-roster.many { font-size: 21px; line-height: 1.1 }
+  .st-row { min-height: 27px; font-size: 23px; gap: 8px } .st-row .nb-mark { width: 20px; height: 20px } .st-list { padding: 7px 14px 9px } .st-list h4 { margin-bottom: 2px; font-size: 17px }
+  .st-key .nb-key { max-width: 260px }
+}
+/* 도구막대가 보이는 아이폰은 266~331px 뿐이다 */
+@media (max-height: 345px) {
+  .st { --h: calc(100vh - 48px); --h: calc(100dvh - 48px); padding-top: 6px; padding-bottom: 6px } .st-note { display: none }
+  .st-page { gap: 15px; padding: 9px 14px 11px 9px }
+  .st-side b { margin: 1px 0 3px; font-size: 18px } .st-era { font-size: 12.5px }
+  .st-text { font-size: 21px; line-height: 1.15 } .st-say { margin-top: 7px; padding: 5px 10px 6px; font-size: 14px; line-height: 1.3 } .st-gain { margin-top: 4px; font-size: 13.5px; line-height: 1.2 }
+  .st .nb-roster { font-size: 24px } .st .nb-roster.many { font-size: 16px; line-height: 1.12 }
+  .st-row { min-height: 21px; font-size: 18px } .st-list h4 { font-size: 15px } .st-key .nb-key { max-width: 210px } .st-say.two { margin-top: 4px }
+}
+@media (max-width: 700px) { .stage.tell .st { padding-right: calc(170px + env(safe-area-inset-right)) } .st-pic { width: min(calc(var(--h) * 1.3333), 41vw) } }
+@media (orientation: portrait) and (pointer: coarse) { .st { visibility: hidden } }
+@media (prefers-reduced-motion: reduce) { .st, .st-page, .st-key .nb-key :is(path, text) { transition-duration: .01s } .st-say { animation-duration: .01s } }

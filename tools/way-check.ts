@@ -23,7 +23,7 @@ const open = async (level: string, w: number, h: number, touch: boolean): Promis
   await p.goto(`${base}?mode=solo&intro=0&debug=1&chaser=0&difficulty=${level}`); await p.waitForFunction('window.__sehwa && window.__sehwa.night.active', null, { timeout: 90000 }); await p.waitForSelector('.lobby.memo-on', { timeout: 30000 }); await sleep(600);
   await p.addStyleTag({ content: '.coach{display:none!important}' }); return p;
 };
-const solve = (p: Page, id: string) => p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZ.find((x) => x.id === id))}); })()`);
+const solve = (p: Page, id: string) => p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.solve(q, ${JSON.stringify(PUZ.find((x) => x.id === id))}); r.tells.clear(); })()`);      // 길만 본다: 그동안 걷기를 쉬게 하는 이야기(T5-125)는 건너뛴다
 const way = (p: Page) => p.evaluate(`(() => { const s = window.__sehwa, w = s.night.way; return { shown: w.shown, room: w.room, path: w.path.length, here: s.world.roomAt(s.player.pos.x, s.player.pos.z).id, floor: s.player.floorId }; })()`) as Promise<{ shown: number; room: string | null; path: number; here: string; floor: string }>;
 /** 화살표만 보고 걷기: 다음 점을 바라보고 W 를 누른다. 문 앞이면 E */
 async function follow(p: Page, seconds: number): Promise<{ s: number; here: string; doors: number }> {
@@ -42,7 +42,7 @@ async function follow(p: Page, seconds: number): Promise<{ s: number; here: stri
   return { s: (Date.now() - t0) / 1000, here: (await way(p)).here, doors };
 }
 for (const level of DIFFICULTIES) {
-  const p = await open(level, 844, 390, true); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && (i < 6 || await p.locator('.mo').count()); i++) await sleep(300); await sleep(700);
+  const p = await open(level, 844, 390, true); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && i < 6; i++) await sleep(300); await sleep(700);
   const s = await way(p); ok(`${level}: arrows ${level === WAY_LEVEL ? 'are' : 'are not'} on the floor`, level === WAY_LEVEL ? s.shown > 3 && s.room === '4f-council' : s.shown === 0 && s.path === 0, JSON.stringify(s));
   await p.locator('.minimap').tap(); await sleep(700);
   const m = await p.evaluate(`(() => { const e = document.querySelector('.map-sheet'), r = e.getBoundingClientRect(); return { open: e.classList.contains('open'), head: e.querySelector('.map-head').innerText, goal: [...e.querySelectorAll('.map-floors .goal')].map((k) => k.textContent).join(), box: [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round) }; })()`) as { open: boolean; head: string; goal: string; box: number[] };
@@ -52,7 +52,7 @@ for (const level of DIFFICULTIES) {
   await p.close();
 }
 {
-  const p = await open(WAY_LEVEL, 1366, 768, false); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && (i < 6 || await p.locator('.mo').count()); i++) await sleep(300); await sleep(500);
+  const p = await open(WAY_LEVEL, 1366, 768, false); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && i < 6; i++) await sleep(300); await sleep(500);
   // 조원 하나가 화살표만 따라 앞의 여섯 단계를 돈다(문제는 서버가 풀어 준다)
   const steps: [string, string | null][] = [['4f-council', null], ['4f-music', 'clue'], ['m45-hall', 'p-4f-piano'], ['2-3|1-5', 'p-4f-hall'], ['2f-main-office', 'p-3f-switch'], ['m35-cafeteria', 'p-2f-keybox'], ['m25-cafeteria', 'clue'], ['1f-chem', 'p-2f-tray'], ['1f-door-main', 'p-1f-indicator']];
   for (const [room, before] of steps) {
@@ -77,7 +77,7 @@ for (const level of DIFFICULTIES) {
   await solve(p, 'p-4f-piano'); await solve(p, 'p-4f-hall'); await put('4F', 28.5, -25.5); await sleep(3000); const h = await follow(p, 90); ok('from the far corner of the auditorium', ['2-3', '1-5'].includes(h.here), `${h.here} in ${h.s.toFixed(0)} s`); await p.close();
 }
 {      // 안내 한 줄은 화살표가 보일 때 · 지도 위에서 밀면 걷는다 · 멈춘 동안
-  const p = await open(WAY_LEVEL, 844, 390, true); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && (i < 6 || await p.locator('.mo').count()); i++) await sleep(300); await sleep(1200);
+  const p = await open(WAY_LEVEL, 844, 390, true); await solve(p, 'p-5f-locker'); for (let i = 0; i < 40 && i < 6; i++) await sleep(300); await sleep(1200);
   const hint = () => p.evaluate(`document.querySelector('.hint').textContent`) as Promise<string>;
   const first = await hint(); await p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.place(q, { f: '5F', x: 42, z: 0, yaw: -1.57 }, 'spawn', Date.now()); })()`); await sleep(2500); const then = await hint(); ok('the line about the arrows comes when they are in sight', !/화살표/.test(first) && /화살표/.test(then), `"${first}" → "${then}"`); await p.screenshot({ path: join(out, 'hint.png') });
   await p.locator('.minimap').tap(); await sleep(600); const cdp = await p.context().newCDPSession(p), at = () => p.evaluate(`window.__sehwa.player.pos.x`) as Promise<number>, x0 = await at(), pt = (x: number, y: number) => [{ x, y, id: 7 }];

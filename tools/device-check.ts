@@ -97,11 +97,11 @@ for (const q of PUZZLES) {
     }
     if (q.id === 'p-4f-hall') { await page.waitForFunction(`!document.querySelector('.puzzle-sheet.open')`, undefined, { timeout: 16000 }); await sleep(500); await shot(`${q.id}-3b-visit`); await place('4F', 40, 0.5); }   // the picture waits until the visitor has left, or until I have
     // T5-106: the paper goes down by itself and one picture comes up (the circuit board has only a line to say)
-    await page.waitForFunction(`!document.querySelector('.puzzle-sheet.open') && (${q.id === 'p-b1-circuit'} ? !!document.querySelector('.speech').textContent : !!document.querySelector('.mo.on'))`, undefined, { timeout: 16000 }); await sleep(600);
+    await page.waitForFunction(`!document.querySelector('.puzzle-sheet.open') && (${q.id === 'p-b1-circuit'} ? !!document.querySelector('.speech').textContent : !!document.querySelector('.st.on'))`, undefined, { timeout: 16000 }); await sleep(600);
     await shot(`${q.id}-4-moment`);
     console.log('OK  ', q.id);
   } catch (e) { bad++; await shot(`${q.id}-FAIL`); console.log('FAIL', q.id, String(e).split('\n')[0]); }
-  await page.evaluate('window.__sehwa.night.puzzle.close()'); await sleep(400);
+  await page.evaluate(`(() => { window.__solo.room['tells'].clear(); window.__sehwa.night.tell.clear(); })()`); await sleep(400);      // 이야기를 다 읽지 않고 다음 물건으로(T5-125)
 }
 console.log(bad ? `실패 ${bad}` : '통과', '· 콘솔 오류', errs.length, errs.slice(0, 3));
 await browser.close();

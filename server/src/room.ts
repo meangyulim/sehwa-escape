@@ -3,7 +3,7 @@
 // 판 단계(T3-20, P-26): lobby(2D 대기 화면 — 조 카드만, 위치·snap·교무부장님 없음) → intro(낮 한 컷 RULES.INTRO_S: 입력 무시, 교무부장님 교무실에 정지,
 //  타이머 정지, 일시정지 거부) → playing(밤) ⇄ paused → ended. 추격자는 세계(0 = 공용, separate 모드는 조 번호)마다 하나, 시작 때 대기 방(교무실)에 놓인다.
 // 시계(now, ms)는 바깥에서 넣는다 — 테스트가 가짜 시계로 돌린다.
-import { CHASER, DIFFICULTIES, DIFFICULTY, DIFFICULTY_DEFAULT, NET, PLAYER, RULES, SCORE, STARS, STYLE, WORLD, type Difficulty } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTIES, DIFFICULTY, DIFFICULTY_DEFAULT, NET, PLAYER, RULES, SCORE, STARS, STORY, STYLE, WORLD, type Difficulty } from '@sehwa/shared/constants';
 import type { NoiseKind } from '@sehwa/shared/interactables';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, annexEdge, classroomSeats, floorExtent, getRoom, hallTour, hideCapacity, holdSeats, roomCenter, stairZone, type HallTour, type PathPoint } from '@sehwa/shared/layout';
@@ -15,8 +15,9 @@ import type { FloorId, ObjState, PuzzleDef, RoomLayout, Segment, Vec2 } from '@s
 import { memoSkeleton } from '@sehwa/shared/memo';
 import { chaserCode, createChaser, hurryVisit, pickChaserLine, stepChaser, type ChaserPlayer, type ChaserState } from './chaser';
 import { BUILDING, FLOORS, LAYOUT, LINES, OBJECTS, PUZZLES, QUIZ, SPECIALS, START_ROOMS } from './data';
-import { canAnswer } from '@sehwa/shared/story';
+import { LIST, canAnswer, oneMore } from '@sehwa/shared/story';
 import { applySolve, holdsClue, clueRoomId, escapeScore, exitVerdict, failNoise, freshProg, judge, keyCount, openVerdict, pickQuiz, pickVariant, puzzleRooms, puzzleScore, syncStep, expiredSyncWaits, type SyncState, type SyncWait, type TeamProg } from './puzzles';
+import { Tells, type TellHost, type VisitNow } from './tell';
 import { SRV } from './tuning';
 import { autoAssign, canReach, canThrow, checkMove, checkTeacherMove, checkTeam, cleanTeamName, freshMove, inRoom, type MoveState } from './validate';
 import { startClue } from './variant';
@@ -101,6 +102,8 @@ const ESCAPE_TEXT = '{team}가 중앙현관을 열었다!';
 /** 방 하나 = 조 하나(T5-105). name '' = 'N조', head = 방장 id(0 = 없음), keep = 교사가 열어 비어도 남는 방, low = 밤 동안 가장 낮았던 난이도 */
 interface TeamInfo { name: string; level: Difficulty; head: number; keep: boolean; low: Difficulty | null }
 const lower = (a: Difficulty, b: Difficulty): Difficulty => (DIFFICULTIES.indexOf(a) <= DIFFICULTIES.indexOf(b) ? a : b);
+/** 강당을 보러 오시는 길(PuzzleDef.visit, T5-102) */
+const HALL_TOUR = PUZZLES.flatMap((q) => (q.visit ? [hallTour(LAYOUT, q.roomId)] : []))[0] ?? null;
 /** 열쇠 셋이 모였을 때 그 조에게만(T5-96) */
 const RUSH_TEXT = typeof LINES.rush === 'string' ? LINES.rush : '';
 const STYLE_LINES = (LINES.style ?? {}) as Partial<Record<string, unknown>>;
@@ -236,6 +239,8 @@ export class Room {
   /** 강당을 보러 오기로 한 교무부장님(T5-119): 문 안에 들어서거나 left 초가 지나면 지운다. 그 전에 강당의 학생이 모두 숨으면 바로 온다 */
   private visits = new Map<number, { tour: HallTour; left: number }>();
   private rushes = new Map<number, { team: number; wait: number; left: number; tour?: HallTour }>();   // 세계 → 열쇠 셋을 막 모은 조(T5-96). 교무부장님 틱으로 센다(일시정지면 멈춘다)
+  /** 스토리 시간(T5-125): 조마다 보여 줄 그림의 차례 */
+  private tells = new Tells();
   private asked = new Set<number>();   // 현관에서 한 번 물은 조(T5-102): 무적은 처음 물을 때 한 번만
   private calls = new Map<number, PathPoint[]>();
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
@@ -327,6 +332,7 @@ export class Room {
     this.send(sess, { ...w, ...(late ? { late: true as const } : {}), ...(clue ? { clue } : {}), ...(p.flash ? {} : { flash: false as const }), rooms: this.roomList(), memo: MEMO });
     // 밤 welcome 바로 다음 본인에게 자기 조 진행(T4-0 ⑦ ③) — 메모·손전등이 처음부터 맞게
     if (night && p.team >= 1) this.send(sess, { t: 'teamStatus', status: this.statusOf(p.team) });
+    if (night) this.sendTell(p, now);
     this.send(sess, { t: 'objs', s: diffs(this.worldOf(p)) });
     if (this.phase === 'intro') this.sendIntro(sess, p.team, now);
     // 재접속 복구(T2-5a ③): 들고 있던 분필, 순위표, 잡혀 있으면 코코아
@@ -798,8 +804,10 @@ export class Room {
     const team = p.team, r = q.reward;
     const had = keyCount(this.prog(team).keys);
     this.progress.set(team, applySolve(this.prog(team), q));
-    if (had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN) this.startRush(p, q);
-    else if (q.visit) this.startVisit(p, q);
+    // 셋째 열쇠는 이야기를 다 본 뒤에 달려오신다(T5-125). 강당 조명이 셋째 열쇠였으면 바로: 달려와 보고 가시는 것이 먼저고 이야기는 그 뒤다
+    const third = had < RULES.KEYS_TO_WIN && keyCount(this.prog(team).keys) >= RULES.KEYS_TO_WIN, now = this.lastTick ?? 0;
+    this.tells.add(team, q.id, now, q.visit ? (third ? this.startRush(team, q) : this.startVisit(p, q)) : false);
+    if (third) { this.tells.add(team, LIST, now); if (!q.visit) this.tells.rushAfter(team); }
     this.addScore(team, puzzleScore(q));
     this.syncs.delete(`${team}|${q.id}`); this.syncWaits.delete(`${team}|${q.id}`);
     const reward = { ...(r.key ? { key: r.key } : {}), ...(r.item ? { item: r.item } : {}), ...(r.noteId ? { note: r.noteId } : {}), ...(q.lead ? { lead: q.lead } : {}) };
@@ -810,21 +818,73 @@ export class Room {
 
   /** 열쇠 셋이 모였다(T5-96): 조마다 한 번, 그 세계의 교무부장님이 RUSH_WAIT_S 뒤 그 조에게 달려온다. 알림은 그 조에게만(지금 있는 층까지).
    *  강당 조명이 셋째 열쇠였으면(칠판 순서가 강당으로 끝나는 조, T5-106) 불 켜진 강당으로 달려와 보러 오는 길(hallTour)을 돈다: 숨은 조가 그 장면을 놓치지 않게 */
-  private startRush(p: Player, q: PuzzleDef): void {
-    const wk = this.worldKey(p), c = this.chasers.get(wk), tour = q.visit ? hallTour(LAYOUT, q.roomId) : null;
-    if (!c || c.mode === 'DAY') return;
-    this.rushes.set(wk, { team: p.team, wait: CHASER.RUSH_WAIT_S, left: tour ? CHASER.VISIT_S : CHASER.RUSH_S, ...(tour ? { tour } : {}) });
+  private startRush(team: number, q?: PuzzleDef): boolean {
+    const wk = this.worldOfTeam(team), c = this.chasers.get(wk), tour = q?.visit ? hallTour(LAYOUT, q.roomId) : null;
+    if (!c || c.mode === 'DAY') return false;
+    // 이야기 뒤라면 아직 서 계신 STORY.CALM_S 는 틱으로 세지 않으니 그만큼 뺀다
+    this.rushes.set(wk, { team, wait: Math.max(0, CHASER.RUSH_WAIT_S - (this.tells.still(team, this.lastTick ?? 0) && this.alone(team) ? STORY.CALM_S : 0)), left: tour ? CHASER.VISIT_S : CHASER.RUSH_S, ...(tour ? { tour } : {}) });
     if (tour) this.visits.set(wk, { tour, left: CHASER.VISIT_S });
-    this.toTeam(p.team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
+    this.toTeam(team, { t: 'announce', kind: 'rush', text: RUSH_TEXT.replaceAll('{floor}', floorName(c.floor)), floor: c.floor });
+    return true;
   }
   /** 강당에 불이 켜졌다(PuzzleDef.visit, T5-102): VISIT_WAIT_S 뒤 그 방을 한 번 보러 온다. 학생을 겨누지 않으니 숨을 틈이 있다. 달려오기·방송이 먼저다.
    *  들어와서는 무대 앞에서 달을 보고, 숨은 학생이 있으면 그 막 앞까지 왔다가 나간다(T5-106, hallTour) */
-  private startVisit(p: Player, q: PuzzleDef): void {
+  private startVisit(p: Player, q: PuzzleDef): boolean {
     const wk = this.worldKey(p), c = this.chasers.get(wk), tour = hallTour(LAYOUT, q.roomId);
-    if (!c || c.mode === 'DAY' || !tour || this.rushes.has(wk)) return;
+    if (!c || c.mode === 'DAY' || !tour || this.rushes.has(wk)) return false;
     this.rushes.set(wk, { team: p.team, wait: CHASER.VISIT_WAIT_S, left: CHASER.VISIT_S, tour });
     this.visits.set(wk, { tour, left: CHASER.VISIT_S });
+    return true;
   }
+  // ---------------- 스토리 시간(T5-125, tell.ts) ----------------
+  private readonly host: TellHost = {
+    ready: (team) => {
+      const now = this.lastTick ?? 0, wk = this.worldOfTeam(team);
+      if (this.chasers.get(wk)?.open) return false;
+      for (const p of this.players.values()) if (p.team === team && p.caught && now - (p.caught.releaseAt - RULES.SELF_RELEASE_S * 1000) < STORY.CUT_S * 1000) return false;
+      return true;
+    },
+    visit: (team) => this.visitNow(team),
+    lists: (team) => { const g = this.prog(team); return g.escapedRank === null && oneMore(g.solved, keyCount(g.keys), this.endsAt === null ? 0 : (this.endsAt - (this.lastTick ?? 0)) / 1000) !== null; },
+    show: (team, id, t) => {
+      const now = this.lastTick ?? 0, calm = t.until + STORY.CALM_S * 1000, more = calm - Math.max(now, t.calm);
+      this.toTeam(team, { t: 'story', id, ts: now, at: t.at, until: t.until });
+      for (const p of this.players.values()) {
+        if (p.team !== team) continue;
+        // 멈추지 않는 교무부장님(한 건물에서 함께 · 강당에서 나가시는 길)은 읽는 조를 못 본 척하신다. 멈춘 동안에는 구출 직후의 무적도 흐르지 않는다
+        if (t.walk || !this.alone(team)) p.graceUntil = Math.max(p.graceUntil, calm); else if (p.graceUntil > now) p.graceUntil += more;
+      }
+    },
+    rush: (team) => { this.startRush(team); },
+  };
+  /** 강당에 불을 켠 조가 기다리는 교무부장님은 지금 */
+  private visitNow(team: number): VisitNow {
+    const wk = this.worldOfTeam(team), c = this.chasers.get(wk), tour = HALL_TOUR, room = tour ? getRoom(LAYOUT, tour.roomId) : undefined;
+    if (!c || !room) return 'no';
+    if (c.floor === room.floor && c.pos.x >= room.rect.x0 && c.pos.x <= room.rect.x1 && c.pos.z >= room.rect.z0 && c.pos.z <= room.rect.z1) return 'in';
+    let here = false;
+    for (const p of this.players.values()) if (p.team === team && (p.state === 'free' || p.state === 'hidden') && inRoom(p, room)) here = true;
+    return !here ? 'empty' : this.rushes.has(wk) || c.mode === 'SUSPECT' ? 'coming' : 'no';
+  }
+  /** 떠 있는 그림을 다시 붙은(또는 조를 옮긴) 학생에게 남은 만큼 */
+  private sendTell(p: Player, now: number): void {
+    const t = p.team >= 1 ? this.tells.now(p.team, now) : null;
+    if (t?.id && p.sess) this.send(p.sess, { t: 'story', id: t.id, ts: now, at: t.at, until: t.until });
+  }
+  /** 그 조의 교무부장님을 다른 조와 나누지 않는가: 조마다 학교가 따로이거나, 한 건물이라도 남은 조가 이 조뿐(혼자 하기) */
+  private alone(team: number): boolean {
+    if (this.mode === 'separate') return true;
+    for (const p of this.players.values()) if (p.team >= 1 && p.team !== team && p.state !== 'asleep' && p.state !== 'escaped') return false;
+    return true;
+  }
+  /** 이 세계의 교무부장님이 서 계셔야 하는가(스토리 시간): 쓰는 조가 하나뿐이고 그 조가 읽는 중이다 */
+  private standsStill(wk: number, now: number): boolean {
+    if (wk) return this.tells.still(wk, now);
+    for (const p of this.players.values()) if (p.team >= 1) return this.alone(p.team) ? this.tells.still(p.team, now) : false;
+    return false;
+  }
+  /** 그 조가 사는 세계(worldKey 와 같다, 밤 동안) */
+  private worldOfTeam(team: number): number { return this.mode === 'separate' ? team : 0; }
   /** 강당에 남은 학생이 모두 숨었으면 기다리지 않고 바로 오게 한다(T5-119). 아직 뛰는 학생이 있으면 그대로(그 학생이 잡힌다) */
   private hurry(wk: number, c: ChaserState, players: readonly ChaserPlayer[], dt: number, objs: ReadonlyMap<string, ObjState>): ChaserState {
     const v = this.visits.get(wk);
@@ -883,6 +943,7 @@ export class Room {
     let rank = 1;
     for (const g of this.progress.values()) if (g.escapedRank !== null) rank++;
     const low = this.mode === 'separate' ? this.teamRooms.get(team)?.low : undefined, stars = low ? STARS[low] : undefined;
+    this.tells.drop(team);
     this.progress.set(team, { ...this.prog(team), escapedRank: rank, ...(stars ? { stars } : {}) });
     this.addScore(team, escapeScore(rank));
     const ids = new Set<number>();
@@ -954,6 +1015,7 @@ export class Room {
       case 'resume':
         if (this.phase !== 'paused') return bad();
         this.endsAt = now + this.remainMs;
+        for (const team of this.tells.shift(now - this.pausedAt, this.pausedAt)) for (const p of this.players.values()) if (p.team === team) this.sendTell(p, now);      // phase 보다 먼저: 화면이 다시 움직이기 전에 늦춘 시각을 알게(T5-125)
         this.setPhase('playing');
         this.resendOpens(now);
         return this.shiftTimers(now - this.pausedAt);
@@ -1001,7 +1063,7 @@ export class Room {
       if (p.state === 'caught') this.place(p, this.seatFor(p), 'caught', now);
     }
     // 밤에 옮긴 학생 본인에게 새 조 진행(T4-0 ⑦ ④) — 메모·아이템이 새 조 것으로
-    if ((this.phase === 'playing' || this.phase === 'paused') && p.sess) this.send(p.sess, { t: 'teamStatus', status: this.statusOf(team) });
+    if ((this.phase === 'playing' || this.phase === 'paused') && p.sess) { this.send(p.sess, { t: 'teamStatus', status: this.statusOf(team) }); this.sendTell(p, now); }
     this.tidyRooms();
     this.broadcastRoster();
   }
@@ -1210,7 +1272,7 @@ export class Room {
     for (const [id, state] of resetWorld(this.world(0), OBJECTS)) this.toWorld(0, { t: 'obj', id, state });
     if (this.mode === 'separate') for (const t of this.liveTeams) this.worlds.set(t, createWorld());
     // 3) 교무부장님: 세계마다 대기 방(교무실) 가운데. 컷 동안은 움직이지 않는다
-    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.visits.clear(); this.asked.clear(); this.calls.clear(); this.hides.clear();
+    this.chasers.clear(); this.broadcastAt.clear(); this.broadcastUsed.clear(); this.lures.clear(); this.rushes.clear(); this.visits.clear(); this.tells.clear(); this.asked.clear(); this.calls.clear(); this.hides.clear();
     if (this.mode === 'separate') for (const t of this.liveTeams) this.chasers.set(t, this.newChaser(t));
     else this.chasers.set(0, this.newChaser(0));
     this.scores = Array.from({ length: this.teams }, () => 0);
@@ -1326,6 +1388,7 @@ export class Room {
       }
       this.stepStyles(now);
       this.stepRescues(now);
+      this.tells.step(now, dt, this.host);
       this.stepChasers(now, dt);   // 컷(intro) 동안은 교무실에 서 있다
     }
     if (this.phase === 'playing' && this.endsAt !== null && !this.warned && now >= this.endsAt - RULES.TIME_WARN_MIN * 60_000) {   // B4 5분 전: 방송 차임 + 혼잣말 한 번
@@ -1367,6 +1430,11 @@ export class Room {
     const lures = this.lures, calls = this.calls, hides = this.hides;
     this.lures = new Map(); this.calls = new Map(); this.hides = new Map();
     for (const [wk, c] of this.chasers) {
+      if (this.standsStill(wk, now)) {      // 그 조가 이야기를 보는 동안과 그 뒤 잠깐(T5-125): 쫓던 중이어도 그 자리에 서 계신다. 못 들은 것은 움직이실 때 듣는다
+        const l = lures.get(wk), k = calls.get(wk), h = hides.get(wk);
+        if (l) this.lures.set(wk, l); if (k) this.calls.set(wk, k); if (h) this.hides.set(wk, h);
+        continue;
+      }
       const players: ChaserPlayer[] = [];
       for (const p of this.players.values()) if (this.worldKey(p) === wk) players.push(this.chaserPlayer(p, now));
       const w = this.world(wk);

@@ -119,11 +119,11 @@ try {
       row.paper = await sheetText(); row.paperShot = await shot(`${tag}-c-paper.png`);
       await closeAll();
     } else row.prop = 'no spot';
-    for (let i = 0; i < 40 && await page.locator('.mo').count(); i++) await sleep(300);      // an earlier picture first
+    for (let i = 0; i < 40 && await page.locator('.st').count(); i++) await sleep(300);      // an earlier picture first
     await solve(st.id);
     if (st.id === 'p-4f-hall') { await sleep(2500); await shot(`${tag}-d0-cue.png`); await place('4F', 15.9, -4.2, 0); await sleep(1500); }      // the hall's picture comes after the visit, or on leaving
-    await page.waitForSelector('.mo.on', { timeout: 9000 }).catch(() => 0); await sleep(700);
-    row.moment = await page.evaluate(`(() => { var m = document.querySelector('.mo'); return m ? m.innerText.replace(/\\n+/g, ' / ') : document.querySelector('.speech').textContent; })()`); row.momentShot = await shot(`${tag}-d-moment.png`);
+    await page.waitForSelector('.st.on', { timeout: 9000 }).catch(() => 0); await sleep(700);
+    row.moment = await page.evaluate(`(() => { var m = document.querySelector('.st'); return m ? m.innerText.replace(/\\n+/g, ' / ') : document.querySelector('.speech').textContent; })()`); row.momentShot = await shot(`${tag}-d-moment.png`);
     await closeAll();
     report.push(row); console.log(JSON.stringify({ id: row.id, clue: row.clue, prop: row.prop, paper: String(row.paper).slice(0, 80), moment: String(row.moment).slice(0, 80) }));
     n++;

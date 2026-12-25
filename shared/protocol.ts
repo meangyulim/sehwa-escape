@@ -163,6 +163,10 @@ export type S2C =
   | { t: 'syncWait'; puzzle: string; room: string; until: number }
   // 현관에서의 물음(T5-102): 열쇠·과반이 다 맞고 초승달의 흔적을 하나라도 찾은 조에게. 받은 조는 useExit {answer} 로 대답한다. until 까지 현관 안 조원은 잡히지 않는다(서버 ms)
   | { t: 'exitAsk'; until: number }
+  // 스토리 시간(T5-125): 이 조 모두에게 같은 때 화면 가득 그림 한 장을 띄운다. id = 푼 퍼즐, 또는 shared/story.ts LIST(열쇠 셋이 모인 뒤의 명단). 글과 그림은 클라가 data/story.json 에서 고른다.
+  //  ts = 보낸 서버 시각, at 에 떠서 until 에 저절로 닫힌다(서버 ms; 클라는 ts 와의 차이만 쓰므로 시계가 안 맞아도 된다). 그동안 클라는 조작을 쉬고, until + STORY.CALM_S 까지 교무부장님은 그 조를 건드리지 않는다
+  //  (separate = 그 세계의 교무부장님이 멈춘다, shared = 그 조가 무적). 강당은 교무부장님이 다녀간 뒤에 온다. 일시정지 재개 때 늦춘 시각으로, 도중에 다시 붙은 사람에게는 남은 만큼 다시 온다
+  | { t: 'story'; id: string; ts: number; at: number; until: number }
   | { t: 'teamStatus'; status: TeamStatus }
   | { t: 'board'; teams: TeamStatus[] }                                            // 순위표 (5초마다 + 변동 시)
   | { t: 'announce'; kind: 'broadcast' | 'escape' | 'timeWarn' | 'story' | 'rush'; text: string; floor?: FloorId }   // rush(T5-96): 열쇠 셋이 모인 조원에게만, floor = 교무부장님이 지금 있는 층

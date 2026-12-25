@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CHASER, DIFFICULTY, RULES, SCORE, STYLE } from '@sehwa/shared/constants';
+import { CHASER, DIFFICULTY, RULES, SCORE, STORY, STYLE } from '@sehwa/shared/constants';
+import { LIST } from '@sehwa/shared/story';
 import { STYLE_BIT } from '@sehwa/shared/protocol';
 import { FLOOR_INDEX, getRoom, hallTour, roomCenter, segmentsBlock, stairGeom } from '@sehwa/shared/layout';
 import { CHASER_STATE, CLOSE, type S2C } from '@sehwa/shared/protocol';
@@ -10,7 +11,7 @@ import { startClue } from './variant';
 import { pickQuiz, pickVariant } from './puzzles';
 import { keyLineOrder, memoSkeleton, memoView } from '@sehwa/shared/memo';
 import { Hub } from './hub';
-import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, seatYaw, type Room, type Session } from './room';
+import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, seatYaw, type Player, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
 class FakeConn {
@@ -1881,10 +1882,13 @@ describe('three key pieces: she comes running (T5-96)', () => {
     send(a.s, { t: 'puzzleTry', id: q.id, answer: pickVariant(q, t.code, 1)!.answer });
     return { t, a, b, c };
   }
+  const storyOver = (c: { of(t: 'announce'): { kind: string }[] }) => { for (let i = 0; i < 400 && !c.of('announce').some((m) => m.kind === 'rush'); i++) ticks(1); };
   const rushOf = (c: { of(t: 'announce'): { kind: string; text: string; floor?: string }[] }) => c.of('announce').filter((m) => m.kind === 'rush');
   it('only that team hears it, once, with the floor she is on; after RUSH_WAIT_S she heads for their floor', () => {
     const { t, a, b, c } = threeKeys();
     expect(a.c.last('puzzleResult')).toMatchObject({ ok: true, reward: { key: 'C' } });
+    // T5-125: first the last picture and the list of tonight, and only then does she come
+    expect(rushOf(a.c)).toHaveLength(0); storyOver(a.c); expect(a.c.of('story').map((m) => m.id)).toEqual(['p-1f-indicator', LIST]); expect(b.c.of('story')).toEqual(a.c.of('story')); expect(c.c.of('story')).toHaveLength(0);
     expect(rushOf(a.c)).toHaveLength(1); expect(rushOf(b.c)).toHaveLength(1); expect(rushOf(c.c)).toHaveLength(0);
     expect(rushOf(a.c)[0]!.text).not.toContain('{'); expect(rushOf(a.c)[0]!.floor).toBe(t.room.chasers.get(0)!.floor);
     ticks(CHASER.RUSH_WAIT_S * 10 - 2);
@@ -1900,7 +1904,7 @@ describe('three key pieces: she comes running (T5-96)', () => {
     expect(rushOf(a.c)).toHaveLength(1);
   });
   it('a broadcast turns her away', () => {
-    const { t, b } = threeKeys();
+    const { t, a, b } = threeKeys(); storyOver(a.c);
     ticks(CHASER.RUSH_WAIT_S * 10 + 2);
     const studio = getRoom(LAYOUT, '1f-broadcast')!, m = roomCenter(studio);
     t.room.place(player(t.room, b.id), { f: studio.floor, x: m.x, z: m.z, yaw: 0 }, 'spawn', now);
@@ -1909,10 +1913,74 @@ describe('three key pieces: she comes running (T5-96)', () => {
     expect(t.room.chasers.get(0)!.lure?.floor).toBe('6F');
   });
   it('nobody free to run to: she is not told where they hide', () => {
-    const { t, a, b } = threeKeys();
+    const { t, a, b } = threeKeys(); storyOver(a.c);
     for (const x of [a, b]) player(t.room, x.id).state = 'hidden';
     ticks(CHASER.RUSH_WAIT_S * 10 + 5);
     expect(t.room.chasers.get(0)!.lure).toBeNull();
+  });
+});
+
+describe('story time: the whole team reads one picture at the same moment and is left alone (T5-125)', () => {
+  const LOCK = PUZZLES.find((p) => p.id === 'p-5f-locker')!;
+  function night(separate: boolean) {
+    const t = teacher(), a = student(t.code, 'a'), b = student(t.code, 'b'), c = student(t.code, 'c');
+    if (separate) send(t.s, { t: 'admin', cmd: 'mode', arg: 'separate' });
+    send(t.s, { t: 'setTeam', id: a.id, team: 1 }); send(t.s, { t: 'setTeam', id: b.id, team: 1 }); send(t.s, { t: 'setTeam', id: c.id, team: 2 });
+    begin(t.s); chaserAway(t.room); ticks(1);
+    return { t, a, b, c, wk: separate ? 1 : 0 };
+  }
+  const solve = (r: Room, id: number, puzzle = LOCK) => { (r as unknown as { solve(p: Player, q: typeof LOCK): void }).solve(player(r, id), puzzle); };
+  const M = (ticksN: number) => ticksN / 10;
+  it('one message, the same times for both, nothing for the others; the lock opens first', () => {
+    const { t, a, b, c } = night(true); solve(t.room, a.id); ticks(1);
+    const m = a.c.last('story')!;
+    expect(m).toMatchObject({ id: LOCK.id, ts: now }); expect(m.at - now).toBe(STORY.LEAD_S * 1000); expect((m.until - m.at) / 1000).toBeGreaterThanOrEqual(STORY.MIN_S); expect((m.until - m.at) / 1000).toBeLessThanOrEqual(STORY.MAX_S);
+    expect(b.c.last('story')).toEqual(m); expect(c.c.of('story')).toHaveLength(0);
+    ticks(200); expect(a.c.of('story')).toHaveLength(1);
+  });
+  it('a school of their own: she stands still in the middle of a chase, and goes on CALM_S after the page has closed', () => {
+    const { t, a, b, wk } = night(true), hall = { f: '4F' as const, x: 40, z: 0, yaw: 0 };
+    t.room.place(player(t.room, a.id), hall, 'spawn', now); t.room.place(player(t.room, b.id), { ...hall, f: '6F' }, 'spawn', now);
+    t.room.chasers.set(wk, createChaser('4F', { x: 58, z: 0 }, 3, Math.PI)); for (let i = 0; i < 40 && t.room.chasers.get(wk)!.mode !== 'CHASE'; i++) ticks(1);
+    expect(t.room.chasers.get(wk)!.mode).toBe('CHASE');
+    solve(t.room, b.id); ticks(1); const from = { ...t.room.chasers.get(wk)!.pos }, m = a.c.last('story')!; let still = 0;
+    while (t.room.chasers.get(wk)!.pos.x === from.x && still < 400) { ticks(1); still++; }
+    expect(now).toBeGreaterThanOrEqual(m.until + STORY.CALM_S * 1000); expect(now).toBeLessThan(m.until + STORY.CALM_S * 1000 + 400); expect(M(still)).toBeLessThan(14);
+    expect(t.room.chasers.get(wk)!.mode).toBe('CHASE'); expect(player(t.room, a.id).state).toBe('free');
+  });
+  it('one building for all: she goes on with the others and does not see the ones who read', () => {
+    const { t, a, wk } = night(false); solve(t.room, a.id); ticks(1);
+    const m = a.c.last('story')!; expect(player(t.room, a.id).graceUntil).toBe(m.until + STORY.CALM_S * 1000);
+    const c = t.room.chasers.get(wk)!, t0 = c.t; ticks(20); expect(t.room.chasers.get(wk)!.t).toBeGreaterThan(t0 + 1.5);
+  });
+  it('two solved at once: one after the other, without a gap', () => {
+    const { t, a, b } = night(true); solve(t.room, a.id); ticks(5); solve(t.room, b.id, PUZZLES.find((p) => p.id === 'p-4f-piano')!); ticks(200);
+    const [x, y] = a.c.of('story'); expect([x!.id, y!.id]).toEqual(['p-5f-locker', 'p-4f-piano']); expect(y!.at - x!.until).toBeGreaterThanOrEqual(0); expect(y!.at - x!.until).toBeLessThanOrEqual(150);
+  });
+  it('a teammate has just been caught: their scene first', () => {
+    const { t, a, b } = night(true); (t.room as unknown as { catchPlayer(p: Player, n: number): void }).catchPlayer(player(t.room, b.id), now); solve(t.room, a.id);
+    ticks(20); expect(a.c.of('story')).toHaveLength(0); ticks(20); expect(a.c.of('story')).toHaveLength(1);
+  });
+  it('back in the middle: what is left. A pause moves the end, and the page hears of it before the night goes on', () => {
+    const { t, a } = night(true); solve(t.room, a.id); ticks(30); const m = a.c.last('story')!;
+    send(t.s, { t: 'admin', cmd: 'pause' }); ticks(300); send(t.s, { t: 'admin', cmd: 'resume' });
+    const again = a.c.last('story')!; expect(again.until - m.until).toBe(30_000); expect(again.until - again.ts).toBe(m.until - (m.ts + 2900));
+    const types = a.c.msgs.map((q) => q.t); expect(types.lastIndexOf('story')).toBeLessThan(types.lastIndexOf('phase'));
+    const re = connect(); send(re.s, { t: 'hello', room: '', name: 'a', role: 'student', token: a.w.token }); expect(re.c.last('story')).toMatchObject({ id: LOCK.id, until: again.until });
+  });
+  it('the hall: the picture waits until she has looked and gone; she walks on while they read', () => {
+    const { t, a, wk } = night(true), HALL = PUZZLES.find((p) => p.id === 'p-4f-hall')!, spot = LAYOUT.floors.flatMap((f) => f.hideSpots).find((h) => h.id === 'm45-hall-h1')!, hall = getRoom(LAYOUT, 'm45-hall')!;
+    t.room.place(player(t.room, a.id), { f: '4F', x: spot.pos.x, z: spot.pos.z, yaw: 0 }, 'spawn', now); solve(t.room, a.id, HALL); now += 400; send(a.s, { t: 'hide', spot: spot.id });
+    const inn = () => { const c = t.room.chasers.get(wk)!; return c.floor === '4F' && c.pos.z < hall.rect.z1 && c.pos.x < hall.rect.x1; };
+    let came = false; for (let i = 0; i < 900 && !a.c.of('story').length; i++) { ticks(1); if (inn()) came = true; }
+    expect(came).toBe(true); expect(inn()).toBe(false); expect(a.c.last('story')).toMatchObject({ id: HALL.id }); expect(player(t.room, a.id).state).toBe('hidden');
+    const at = { ...t.room.chasers.get(wk)!.pos }, f = t.room.chasers.get(wk)!.floor; ticks(20); const c = t.room.chasers.get(wk)!; expect(c.floor !== f || Math.hypot(c.pos.x - at.x, c.pos.z - at.z) > .5).toBe(true);
+    expect(player(t.room, a.id).graceUntil).toBeGreaterThan(a.c.last('story')!.until);
+  });
+  it('lit the hall and ran out: the picture does not wait for the visit', () => {
+    const { t, a } = night(true), HALL = PUZZLES.find((p) => p.id === 'p-4f-hall')!, m = roomCenter(getRoom(LAYOUT, 'm45-hall')!);
+    t.room.place(player(t.room, a.id), { f: '4F', x: m.x, z: m.z, yaw: 0 }, 'spawn', now); solve(t.room, a.id, HALL); ticks(10); expect(a.c.of('story')).toHaveLength(0);
+    t.room.place(player(t.room, a.id), { f: '4F', x: 60, z: 0, yaw: 0 }, 'spawn', now); ticks(8); expect(a.c.of('story')).toHaveLength(1);
   });
 });
 
