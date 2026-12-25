@@ -732,12 +732,13 @@ function quitVisit(s: ChaserState, inp: ChaserInput, objs: ReadonlyMap<string, O
   const doors = fl.objects.filter((o) => o.kind === 'door' && o.roomId === roomId && isTrace(o, stateOf(objs, o))).sort((a, b) => dist(a.pos, s.pos) - dist(b.pos, s.pos));
   s.tasks = [...doors.flatMap((o): ChaserTask[] => [...closeTasks(idx, fl.id, o), { k: 'shut', id: o.id }]), ...leaveTo(s, inp, farFloor(s, inp.layout, s.floor, inp.avoid))];
 }
-/** 그 층 복도의 순찰 지점 하나로 떠난다(가는 길에는 가까이서 마주친 학생만 쫓는다) */
+/** 그 층 복도의 순찰 지점 하나로 떠난다(가는 길에는 가까이서 마주친 학생만 쫓는다). 먼저 곁의 계단으로 내려가고 나서 복도를 걷는다: 건너편 끝을 고르면 지금 층 복도를 다 지나 저쪽 계단으로 갔다 */
 function leaveTo(s: ChaserState, inp: ChaserInput, f: FloorId | null): ChaserTask[] {
   const pts = f ? indexOf(inp.layout).patrol.get(f) ?? [] : [], fl = f ? getFloor(inp.layout, f) : null, hall = pts.filter((q) => !q.dy && !roomAt(fl!, q.pos) && !nearHold(inp, q)), from = hall.length ? hall : pts, to = from[Math.floor(rand(s) * from.length)];
   if (!to) return [];
+  const by = from.reduce((a, q) => (Math.abs(q.pos.x - s.pos.x) < Math.abs(a.pos.x - s.pos.x) ? q : a));
   s.leaving = s.floor;
-  return [{ ...go(to, false), hop: true }];
+  return [{ ...go(by, false), hop: true }, go(to, false)];
 }
 
 /** main 의 층 옮기기: 머무는 시간이 찼거나(추격·수색은 +EXTRA 까지 기다림) 순찰 중 지금 층이 비었으면 다음 층으로 간다 */

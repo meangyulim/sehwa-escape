@@ -2234,11 +2234,11 @@ describe('puzzle engines: sequence, quiz, sync (T4-1)', () => {
       if (at.f === 'B1') n.t.room.chasers.set(0, createChaser('B1', { x: 60, z: 0 }, 1, Math.PI));
       hideIn(n, n.a); const before = n.t.room.chasers.get(0)!.floor; ticks(3); expect(n.t.room.chasers.get(0)!.floor).toBe(before); expect(n.t.room.chasers.get(0)!.mode).toBe('SUSPECT');      // 기다림은 끝났다
   });
-  it('after the visit she shuts the door a student left open, walks two floors away and does not come back for a while (T5-121)', () => {
-    const n = night(), w = n.t.room; lightHall(n); (w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.set('m45-hall-door1', 'open');
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('after the visit she shuts the door a student left open, walks two floors away and does not come back for a while (T5-121), seed %i', (seed) => {
+    const n = night(), w = n.t.room; w.chasers.set(0, createChaser('B1', { x: 60, z: 0 }, seed * 7919, 0)); lightHall(n); (w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.set('m45-hall-door1', 'open');
     hideIn(n, n.a); expect(comes(w, 20)).toBeLessThan(8); let left = 0; for (let i = 1; i < 600 && !left; i++) { ticks(1); if (!inHallNow(w)) left = i; } expect(left).toBeGreaterThan(0);
     let again = 0, on4 = 0, far = false; for (let i = 0; i < CHASER.VISIT_AWAY_S * 10; i++) { ticks(1); if (inHallNow(w)) again++; const f = w.chasers.get(0)!.floor; if (f === '4F') on4++; if (Math.abs(FLOOR_INDEX[f] - FLOOR_INDEX['4F']) >= CHASER.VISIT_FAR) far = true; }
-    expect(again).toBe(0); expect(on4 / 10).toBeLessThan(25); expect(far).toBe(true); expect((w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.get('m45-hall-door1') ?? 'closed').toBe('closed');
+    expect(again).toBe(0); expect(on4 / 10).toBeLessThan(15); expect(far).toBe(true); expect((w as unknown as { world(k: number): { states: Map<string, string> } }).world(0).states.get('m45-hall-door1') ?? 'closed').toBe('closed');
   });
 
   it('the hall as the third key: she is announced and comes running, but to the lit hall, and walks the same way past the hiding students (T5-106)', () => {
