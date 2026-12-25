@@ -16,6 +16,9 @@ export function shellOf(ua: string): Shell {
 }
 /** Safari's own version ("Version/26.1" → 26): the OS number in the string is frozen on new phones */
 export const safariMajor = (ua: string): number => Number(/Version\/(\d+)/.exec(ua)?.[1] ?? 0);
+/** iOS 18 and older: Safari folds its bars by itself when the page is pushed up (T5-126, 12/25, the teacher: "아이폰 구버전 쓰는 친구는 전체화면 기능을 쓸 수 있어야할듯").
+ *  The game is one still screen, so there was nothing to push: while the card is open the page is made tall and lets one push through. Not tried on a real old iPhone here */
+export const canSwipe = (major: number): boolean => major > 0 && major < 26;
 /** order of the "hide toolbar" menu: aa = 가가 button (17 and older), more = page button → ⋯ (18, 26), page = page button only (27 on) */
 export const menuOf = (major: number): 'aa' | 'more' | 'page' => (major && major < 18 ? 'aa' : major >= 27 ? 'page' : 'more');
 /** Are the bars taking room? Landscape only (in portrait the page asks to be turned). iOS reports screen.* in portrait numbers whatever the way up.
@@ -57,6 +60,18 @@ const css = `
 .iv-way li svg { width:20px; height:20px } .iv-way li img { width:26px; height:26px; border-radius:6px }
 .iv-aa { font:700 15px/1 system-ui,sans-serif } .iv-aa small { font-size:11px }
 .iv-way p { margin:5px 0 0; font-size:12.5px; font-weight:500; opacity:.75 }
+.iv-swipe { display:flex; align-items:center; gap:14px; min-height:84px }
+.iv-swipe i { flex:none; position:relative; width:46px; height:76px; border-radius:9px; box-shadow:inset 0 0 0 2.5px #1e2a44; overflow:hidden }
+.iv-swipe i::before { content:''; position:absolute; left:50%; top:10px; bottom:10px; width:0; border-left:2.5px dashed rgba(30,42,68,.3) }
+.iv-swipe i::after { content:''; position:absolute; left:50%; bottom:8px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:#c98a2b; box-shadow:0 0 0 5px rgba(201,138,43,.25); animation:iv-up 1.7s ease-in-out infinite }
+.iv-swipe span { font-size:19px; font-weight:800; line-height:1.25 }
+@media (max-height:300px) { .iv-swipe { min-height:62px } .iv-swipe i { width:36px; height:58px } .iv-swipe i::after { bottom:6px; width:16px; height:16px; margin-left:-8px } html.ios-swipe .iv-card { padding:8px 14px 7px } html.ios-swipe .iv-card h3 { margin-bottom:4px; font-size:16px } html.ios-swipe .iv-way { padding:6px 10px } html.ios-swipe .iv-way li { min-height:31px } html.ios-swipe .iv-way p { margin-top:3px; font-size:12px; line-height:1.3 } html.ios-swipe .iv-foot { margin-top:5px } html.ios-swipe .iv-foot button { min-height:40px } }
+@keyframes iv-up { 0%,12% { transform:translateY(0); opacity:0 } 25% { opacity:1 } 70% { transform:translateY(-40px); opacity:1 } 85%,100% { transform:translateY(-40px); opacity:0 } }
+/* the page made tall so that it can be pushed; it stays tall afterwards, because Safari brings the bars back when there is nothing left to scroll. Only the card lets a push through */
+html.ios-tall, html.ios-tall body { height:auto; overflow:visible } html.ios-tall body { min-height:400vh }
+html.ios-tall .stage.lobby { position:fixed }
+html.ios-swipe, html.ios-swipe body, html.ios-swipe .iv, html.ios-swipe .iv * { touch-action:pan-y }
+html.ios-swipe .iv-card { overflow:visible }
 .iv-foot { display:flex; justify-content:flex-end; gap:10px; margin-top:9px }
 .iv-foot button { min-height:44px; padding:0 20px; border:2px solid #1e2a44; border-radius:22px; background:transparent; color:#1e2a44; font:inherit; font-size:15px; cursor:pointer; touch-action:manipulation }
 .iv-foot button.go { border-color:#1e2a44; background:#1e2a44; color:#f3eee2 }
@@ -88,21 +103,29 @@ function way(head: string, steps: readonly Step[], note: string, best: boolean):
 export interface IosGuide {
   /** open the card by itself if the bars are in the way (now, or as soon as they are) */
   open(): void;
+  /** the bars were folded before and are back (typing a name brings them out): ask for one more push */
+  again(): void;
   /** resolves when nothing is in front of the game any more */
   closed(): Promise<void>;
 }
 /** The button (same place and look as the fullscreen one elsewhere) and the card */
 export function mountIosView(o: { css: string; icon: string; iPhone: boolean }): IosGuide {
-  const ua = navigator.userAgent, shell = shellOf(ua), major = safariMajor(ua);
+  const ua = navigator.userAgent, shell = shellOf(ua), major = safariMajor(ua), swipe = o.iPhone && shell === 'safari' && canSwipe(major), page = document.documentElement.classList;
   const style = document.createElement('style'); style.textContent = o.css + css;
   const button = document.createElement('button'); button.type = 'button'; button.className = 'fs-btn';
   button.innerHTML = `${o.icon}<span></span>`; button.querySelector('span')!.textContent = T.button;
   button.setAttribute('aria-label', T.button);
   document.head.append(style); document.body.append(button);
-  let card: HTMLElement | undefined, openH = 0, wide = false;
+  let card: HTMLElement | undefined, openH = 0, wide = false, folded = false;
   let away: (() => void)[] = [];
   const shown = () => barsShown(innerWidth, innerHeight, screen.width, screen.height);
-  const close = () => { card?.remove(); card = undefined; for (const f of away) f(); away = []; };
+  const close = () => {
+    if (swipe && card) {      // folded: the page stays tall but still; not folded: as it was
+      folded = innerWidth > innerHeight && (!shown() || (wide && innerHeight >= openH + 20));
+      page.remove('ios-swipe'); if (!folded) { page.remove('ios-tall'); scrollTo(0, 0); }
+    }
+    card?.remove(); card = undefined; for (const f of away) f(); away = [];
+  };
   function open(): void {
     if (card) return close();
     const title = o.iPhone ? T.title : T.titlePad, ways = document.createElement('div'); ways.className = 'iv-ways';
@@ -112,11 +135,15 @@ export function mountIosView(o: { css: string; icon: string; iPhone: boolean }):
       const p = document.createElement('p'); p.textContent = shell === 'kakao' ? T.kakao : T.inapp; p.style.margin = '0'; ways.append(p);
       if (shell === 'kakao') act(T.openSafari, () => { location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}`; }, true);
     } else {
-      if (shell === 'safari' && o.iPhone) {
-        const m = menuOf(major);
+      const m = menuOf(major);
+      if (swipe) {
+        const box = way(T.quickHead, [['turn', T.stepTurn]], m === 'aa' ? T.swipeNote : T.swipeNoteMore, true), row = document.createElement('div'), t = document.createElement('span');
+        row.className = 'iv-swipe'; row.setAttribute('aria-label', T.stepSwipe); t.textContent = T.stepSwipe; row.append(document.createElement('i'), t); box.querySelector('ol')!.after(row); ways.append(box);
+        page.add('ios-tall', 'ios-swipe');
+      } else if (shell === 'safari' && o.iPhone) {
         ways.append(way(T.quickHead, [['turn', T.stepTurn], ...(m === 'aa' ? [['aa', T.stepAa]] : [['page', T.stepPage]]) as Step[], ...(m === 'more' ? [['more', T.stepMore]] as Step[] : []), ['hide', T.stepHide]], T.quickNote, false));
       }
-      ways.append(way(T.homeHead, [['share', T.stepShare], ['add', major >= 26 ? T.stepAddApp : T.stepAdd], ['icon', T.stepIcon]], T.homeNote, true));
+      ways.append(way(T.homeHead, [['share', T.stepShare], ['add', major >= 26 ? T.stepAddApp : T.stepAdd], ['icon', T.stepIcon]], T.homeNote, !swipe));
     }
     if (ways.childElementCount === 1) ways.classList.add('one');
     act(T.close, close);
@@ -147,6 +174,7 @@ export function mountIosView(o: { css: string; icon: string; iPhone: boolean }):
       };
       addEventListener('resize', first); first();
     },
+    again() { if (swipe && folded && !card && shown()) open(); },
     closed: () => (card ? new Promise<void>(r => { away.push(r); }) : Promise.resolve()),
   };
 }

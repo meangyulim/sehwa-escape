@@ -68,6 +68,8 @@ const css = `
 let mounted = false, guide: IosGuide | null = null;
 /** iPhone only: how to get the bars out of the way, as the first thing on the screen (T5-108). Nothing elsewhere: there the login itself goes full screen */
 export function showFullscreenGuide(): void { guide?.open(); }
+/** in the waiting room: the keyboard of the name brought the bars of an old iPhone back (T5-126) */
+export function refoldBars(): void { guide?.again(); }
 export const fullscreenGuideClosed = (): Promise<void> => guide?.closed() ?? Promise.resolve();
 /** A single toggle button for every screen (iPhone, iPad: a guide instead). Hidden when already running as a home-screen app. */
 export function mountFullscreenButton() {
@@ -133,7 +135,7 @@ function guardGestures() {
   if (guarded) return;
   guarded = true;
   document.addEventListener('touchmove', e => {
-    if (e.cancelable && !scrollableAbove(e.target)) e.preventDefault();
+    if (e.cancelable && !root.classList.contains('ios-swipe') && !scrollableAbove(e.target)) e.preventDefault();      // an old iPhone folds its bars when the page is pushed up (iosView.ts)
   }, { passive: false });
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault());
 }

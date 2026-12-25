@@ -8,6 +8,7 @@ import { full, label, rooms, solo, ui, type Message, type RoundNet } from './ses
 import type { S2C } from '@sehwa/shared/protocol';
 import { renderBoard } from './teamBoard';
 import { createDress, summary } from './dress';
+import { refoldBars } from './fullscreen';
 import { onPress } from './press';
 import { lookOf, readLook } from '@sehwa/shared/look';
 import { engine } from '../audio/engine';
@@ -27,6 +28,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   cover.className = 'wait2d';
   cover.innerHTML = '<header><h2></h2><div class="who"><span class="count"></span><span class="ready"><i></i><b></b></span></div></header><p class="wait-note" role="status"></p><div></div><div class="dr-strip" hidden></div>';
   root.replaceChildren(cover);
+  setTimeout(() => { if (!signal.aborted) refoldBars(); }, 900);      // after the keyboard has gone
   const title = cover.querySelector('h2')!;
   const people = cover.querySelector<HTMLElement>('.count')!;
   const readyEl = cover.querySelector<HTMLElement>('.ready')!;
