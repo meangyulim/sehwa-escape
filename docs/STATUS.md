@@ -1,6 +1,6 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/25) — 학생 눈·귀걸이(T5-114), 편지 끌어 읽기(T5-115), 잡혔을 때 노트(T5-116), 내보내기(T5-117), 거울 앞에서(T5-118). Pages 445da7d, 집 서버 ef45ac2(그 뒤로는 화면만 바뀜). 다음: 선생님 실기
+## 지금 (12/25) — 학생 눈·귀걸이(T5-114), 편지 끌어 읽기(T5-115), 잡혔을 때 노트(T5-116), 내보내기(T5-117), 거울 앞에서(T5-118). Pages 445da7d, 집 서버 ef45ac2(그 뒤로는 화면만 바뀜). 다음: T5-119~122(강당)는 선생님 승인 대기(TASKS '선생님 제보 10차')
 - 거울과 내보내기를 고친 뒤에는 `npx tsx tools/mirror-check.ts`(자기 서버 8799, 폰 크기는 `--size`), 노트는 `tools/note-check.ts`, 그림 한 장(ui/moment)이나 할 일 띠는 `tools/card-check.ts`. 도구막대가 보이는 아이폰은 화면 높이가 266~331px 이다(기종마다 다르다).
 - 학생의 모습(`shared/look.ts`)은 숫자 하나다. 머리·소품을 늘리면 `LOOKS` 와 `ui/dressColors.ts`, `lines.json ui.dress`, `art/characters.ts` 를 같이 고친다. 얼굴 그림은 `art/studentFace.ts paint`: 작은 밉맵까지 크기마다 따로 그리므로 눈을 고치면 먼 거리도 본다.
 - 새 스크롤 칸을 만들면 `touch-action: pan-y` 를 꼭 넣는다(`client/index.html` 이 모두 막는다).
