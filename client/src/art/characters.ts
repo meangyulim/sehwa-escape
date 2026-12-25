@@ -5,6 +5,7 @@ import { PAL, TEAM_COLORS } from './palette';
 import { rbox, cyl, sphere, capsule, paint, at } from './geo';
 import { mergeColored, type Part } from './props';
 import { HEAD_R, SKIN, faceMaterial, faceUv } from './studentFace';
+import { glassesShared, studentGlasses } from './studentGlasses';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial, contactShadowMaterial } from './materials';
 import { hairShell, hairTail } from './hair';
@@ -614,7 +615,7 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
     hairCache.set(hairKey, hairGeo);
   }
   head.add(geoMesh(hairGeo, chaser ? hairMat : characterMaterial(PAL.moon, 0.15, 2.4), true, chaser));
-  if (!chaser && o.deco) head.add(partMesh(decoParts(o.deco, cy, onHead), mat, o.deco !== 2));      // 안경 테는 가늘어서 외곽선을 두르면 검은 고리가 된다
+  if (!chaser && o.deco) head.add(o.deco === 2 ? studentGlasses(onHead, hr * 0.9, new THREE.Vector3(hr * 1.06, hr * 0.9, 0)) : partMesh(decoParts(o.deco, cy), mat));
   head.scale.setScalar(HEAD);
 
   // 얼굴: 교무부장님은 얼굴 앞면에 감긴 평면 그림(buildChaserFace), 학생은 살에 입힌 그림(studentFace.ts). 여기는 멋 부린 학생에게만 얹는 것(틴트 바른 입술·귀걸이). 외곽선 없이 별도 메시
@@ -765,10 +766,9 @@ function buildRig(kind: CharKind, o: CharOpts, mat: THREE.Material, faceMat: THR
 }
 interface StyleRig { apply(bits: number): void; tint(k: number): void; gym(on: boolean): void; dispose(): void }
 
-/** 소품(T5-118, shared/look.ts deco): 1 리본 · 2 둥근 안경 · 3 머리띠. 조 색은 목의 리본과 가방 띠 두 곳뿐이라(Q-14) 흰색·남색·먹색만 쓴다. onHead = 얼굴 겉면의 (x, y) 자리 */
-function decoParts(deco: 1 | 2 | 3, cy: number, onHead: (x: number, y: number, lift: number) => { p: THREE.Vector3; n: THREE.Vector3 }): Part[] {
+/** 소품(T5-118, shared/look.ts deco): 1 리본 · 3 머리띠(2 둥근 안경은 그림, studentGlasses.ts). 조 색은 목의 리본과 가방 띠 두 곳뿐이라(Q-14) 흰색·남색·먹색만 쓴다 */
+function decoParts(deco: 1 | 3, cy: number): Part[] {
   const out: Part[] = [], hr = HEAD_R, front = new THREE.Vector3(0, 0, 1);
-  const tube = (pts: THREE.Vector3[], r: number, col: number, seg = 12): void => { out.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 7, false), col)); };
   if (deco === 1) {
     const w = 0xf4efe6, wd = 0xc9bda9, n = new THREE.Vector3(0.66, 0.6, 0.45).normalize(), q = new THREE.Quaternion().setFromUnitVectors(front, n), o = new THREE.Vector3(0, cy, 0).addScaledVector(n, hr * 1.2);
     const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, rz: number, col: number, low?: number): void => { g.rotateZ(rz); g.translate(x, y, z); g.applyQuaternion(q); g.translate(o.x, o.y, o.z); out.push(C(g, col, low)); };
@@ -777,14 +777,6 @@ function decoParts(deco: 1 | 2 | 3, cy: number, onHead: (x: number, y: number, l
       put(loop, k * 0.062, 0.008, 0, k * 0.22, w, wd); put(rbox(0.03, 0.085, 0.012, 0.005), k * 0.03, -0.055, -0.002, k * 0.42, w, wd);
     }
     put(rbox(0.036, 0.042, 0.034, 0.012), 0, 0, 0.012, 0, wd);
-  } else if (deco === 2) {
-    const col = 0x2a2630, y = hr * 0.9;
-    for (const sx of [-1, 1]) {
-      const { p, n } = onHead(sx * 0.093, y, 0.022), ring = new THREE.TorusGeometry(0.053, 0.0052, 7, 30);
-      ring.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(front, n.clone().lerp(front, 0.35).normalize())); out.push(C(ring.translate(p.x, p.y, p.z), col));
-      tube([onHead(sx * 0.146, y + 0.006, 0.02).p, onHead(sx * 0.225, y + 0.008, 0.02).p, new THREE.Vector3(sx * hr * 1.06, y + 0.008, 0)], 0.005, col);
-    }
-    tube([onHead(-0.04, y + 0.011, 0.024).p, onHead(0, y + 0.018, 0.026).p, onHead(0.04, y + 0.011, 0.024).p], 0.005, col, 8);
   } else {
     const R = hr * 1.165;
     const arc = Array.from({ length: 25 }, (_, k) => { const a = Math.PI * (0.07 + 0.86 * k / 24); return new THREE.Vector3(Math.cos(a) * R, cy + Math.sin(a) * R * 1.015, 0.075 * Math.sin(a)); });
@@ -966,7 +958,7 @@ export function createCharacter(kind: CharKind, o: CharOpts = {}): Character {
     setExpression(e) { setExpr(e); },
     setStyle(bits) { r.style?.apply(bits); },
     dispose() {
-      const shared = new Set<unknown>([...hairCache.values(), outlineMat, hairOutlineMat, steamM]);
+      const shared = new Set<unknown>([...hairCache.values(), ...glassesShared(), outlineMat, hairOutlineMat, steamM]);
       root.removeFromParent(); r.style?.dispose();
       root.traverse((o3) => { const m = o3 as THREE.Mesh; if (!m.isMesh) return; if (!shared.has(m.geometry)) m.geometry.dispose(); for (const q of [m.material].flat()) if (!shared.has(q)) q.dispose(); });
     },

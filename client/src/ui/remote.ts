@@ -224,7 +224,7 @@ export class RemoteView {
   }
   /** T5-85: a hidden student with this hair, so the student shaders are compiled and the shared shapes exist before anyone is seen */
   warmStudent(hair: 0 | 1 | 2): void {
-    const ch = this.art.createCharacter('student', { team: 1, style: 0, gym: false, hair, tone: hair === 1 ? 1 : 0, hoodie: 0 });
+    const ch = this.art.createCharacter('student', { team: 1, style: 0, gym: false, hair, tone: hair === 1 ? 1 : 0, deco: hair === 0 ? 2 : 0, hoodie: 0 });      // one of them with glasses: the only see-through part
     ch.root.visible = false; ch.root.position.y = -1000;
     this.scene.add(ch.root);
   }
