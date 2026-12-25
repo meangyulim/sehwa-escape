@@ -1,0 +1,8 @@
+/* 머리 위 이름(T5-124): 3D 화면 바로 위, 모든 종이·단추·숨은 곳의 가리개 아래 */
+.nt-names { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none }
+.lobby:is(.blackout, .dismissed) .nt-names { visibility: hidden }
+.nt-name { position: absolute; left: 0; top: 0; max-width: 11em; padding: 2px 7px 3px; border-radius: 4px 4px 2px 2px; border-bottom: 2px solid var(--team, #9db8ff); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 700 14px/1.2 var(--sans); color: #fff; background: rgba(14, 22, 38, .62); opacity: 0; visibility: hidden; will-change: transform; transition: opacity .18s, visibility 0s .18s }
+.nt-name.on { opacity: var(--a, 1); visibility: visible; transition: opacity .18s }
+.nt-name[data-size=near] { font-size: 16px }
+.nt-name[data-size=far] { font-size: 12.5px; padding: 1px 6px 2px }

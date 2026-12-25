@@ -143,6 +143,14 @@ export class RemoteView {
     return id === 0 ? this.chaser.character.root : this.others.get(id)?.ch.root;
   }
 
+  /** Where another student's head is (world, at the ear): only while their body is drawn, so never for one who hides (names above heads, T5-124) */
+  head(id: number, out: THREE.Vector3): boolean {
+    const r = this.others.get(id);
+    if (!r || !r.ch.root.visible) return false;
+    r.ch.earring(0, out); out.x = r.ch.root.position.x; out.z = r.ch.root.position.z;
+    return true;
+  }
+
   /** Remote students drawn right now (debug and tests). */
   get visibleCount(): number { let n = 0; for (const r of this.others.values()) if (r.ch.root.visible) n++; return n; }
 

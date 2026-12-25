@@ -2,6 +2,8 @@
 // built by prepare.ts while the class waits (T5-85); this puts the class on it. The waiting screen is 2D and draws nothing (GDD 3-1).
 // lobby.ts hands over here with what it already saw.
 import { DIFFICULTY, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
+import { sightWalls } from '@sehwa/shared/interactables';
+import { getFloor } from '@sehwa/shared/layout';
 import type { ObjState, FloorId } from '@sehwa/shared/types';
 import type { PlayerInfo, RoomMode } from '@sehwa/shared/protocol';
 import type { fakeNet } from './fakeNet';
@@ -17,6 +19,7 @@ import { startFlow } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
 import { createWorldPrompt } from './worldPrompt';
+import { createNameTags } from './nameTags';
 import { createFinale } from './finale';
 import { createAfterEscape } from './afterEscape';
 import { createMorning } from './morning';
@@ -197,6 +200,14 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     },
   });
   const worldPrompt = createWorldPrompt(root,camera,() => input.pressInteract());
+  // T5-124: the others' names above their heads, not through walls or closed doors
+  const names = createNameTags(root,camera);
+  let sightOf = '', sight: ReturnType<typeof sightWalls> = [];
+  function nameStep(dt:number) {
+    const key = `${player.floorId}|${sync.version}`;
+    if (key !== sightOf) { sightOf = key; sight = sightWalls(getFloor(layout,player.floorId),id => states.get(id)); }
+    names.update(dt,remote,players,player.hiddenIn ? player.eyeAt : player.pos,sight);
+  }
   const night = createNight({
     root, net, welcome, separate, art, world, player, input, chaserFloor: () => chaserFloor, touch, remote, audio, hint, worldPrompt, camera,
     hideStory: after => flow.hideStory(after), teamBoard: clue => flow.teamBoard(clue), players: () => players, stateOf: id => states.get(id)!, map: minimap, level: teamLevel
@@ -245,6 +256,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     prev = now;
     perf.frame(now);
     if (!flow.ended && !flow.paused && !after.active && warm) { sampleFrom ||= now; quality.sample(dt*1000, now - sampleFrom); }
+    if (flow.ended || after.active) names.hide();
     if (flow.ended) {     // after the end only the morning cut draws (finale.ts); the rest is paper over black
       if (morning.active && warm) { time += dt; morning.tick(dt,now); world.update(dt,time,camera.position); art.frame(dt,time); }
       return;
@@ -267,7 +279,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const room = world.roomAt(eye.x,eye.z);
     if (room.type !== preset) { preset = room.type; art.applyRoomPreset(preset); }
     if (!flow.cutting) remote.update(dt,smooth ?? lastSnap,{ floor:player.floorId, x:player.pos.x, z:player.pos.z, self:welcome.you, floorY:world.floorY, eyeY:camera.position.y, chaserFloor, pxWorld:2*Math.tan(camera.fov*Math.PI/360)/Math.max(1,innerHeight) },players);
-    if (night.active) minimap.update(now, player);
+    if (night.active) { minimap.update(now, player); nameStep(dt); }
     world.update(dt,time,camera.position);
     art.frame(dt,time);
   }
