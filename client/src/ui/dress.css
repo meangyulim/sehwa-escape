@@ -1,0 +1,93 @@
+/* 거울 앞에서(T5-118): 대기실에서 내 모습을 고르고 바로 본다. 왼쪽 = 나무 테 거울, 오른쪽 = 가정통신문처럼 줄마다 고르는 칸. 버튼 44px 안팎, 폰(높이 293px)부터 한 화면에 */
+.dress-back { position: absolute; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(8, 13, 23, .72); opacity: 0; transition: opacity .16s }
+.dress-back.on { opacity: 1 }
+body:has(.dress-back.on) :is(.fs-btn, .snd-btn) { visibility: hidden }      /* 폰에서 종이의 제목 줄과 겹친다 */
+.paper.dress { box-sizing: border-box; display: grid; grid-template-columns: minmax(200px, 34%) minmax(0, 1fr); gap: 0 26px; width: min(94vw, 980px); height: min(92vh, 600px); height: min(92dvh, 600px); padding: 18px 24px 18px 18px }
+.dr-glass { position: relative; overflow: hidden; border: 9px solid #b8895a; border-radius: 14px; box-shadow: inset 0 0 0 2px #8b6139, 0 6px 14px rgba(40, 30, 10, .35); background: linear-gradient(160deg, #fdfaf3 0, #ebe6da 48%, #dcd9d4 100%); cursor: grab; touch-action: none }
+.dr-glass::before { content: ''; position: absolute; z-index: 1; left: -18%; top: -12%; width: 26%; height: 130%; background: rgba(255, 255, 255, .34); transform: rotate(22deg); pointer-events: none }
+.dr-glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .35s }
+.dr-glass.wait canvas { opacity: 0 }
+.dr-glass small { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 6px 4px 7px; text-align: center; font: 700 14px/1.2 var(--sans); color: var(--ink-soft); background: rgba(247, 243, 233, .86); word-break: keep-all }
+.dr-glass.blind { cursor: default }
+.dr-glass.blind small { top: 50%; bottom: auto; transform: translateY(-50%); background: none }
+.dr-side { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+.dr-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px }
+.dr-head h3 { margin: 0; font: var(--hand-bold) 36px/1.1 var(--hand); color: var(--ink) }
+.dr-head small { font: 600 14px/1.3 var(--sans); color: var(--ink-soft) }
+.dr-row { flex: 1 1 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; min-height: 48px; border-top: 1px solid var(--rule) }
+.dr-row > b { font: 700 15px/1.2 var(--sans); color: var(--ink-soft) }
+.dr-opts { display: flex; flex-wrap: wrap; gap: 8px }
+.dress button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; cursor: pointer }
+.dr-o { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 17px; border: 1.6px dashed var(--ink-faint); border-radius: 7px; background: rgba(255, 255, 255, .4); color: var(--ink-soft); font: 700 17px/1 var(--sans); white-space: nowrap }
+.dr-o[aria-pressed='true'] { border-style: solid; border-color: var(--amber-deep); background: rgba(255, 200, 120, .48); color: var(--ink) }
+.dr-o i { width: 17px; height: 17px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(30, 42, 68, .22) }
+.dr-o.dr-dot { min-width: 54px; padding: 0; border-color: transparent; background: none }
+.dr-opts em { align-self: center; margin-left: 6px; font: 600 15px/1 var(--sans); color: var(--ink) }
+.dr-dot i { width: 32px; height: 32px; box-shadow: inset 0 3px 6px rgba(255, 255, 255, .25), 0 0 0 2px rgba(30, 42, 68, .16) }
+.dr-dot[aria-pressed='true'] { border-color: transparent; background: none }
+.dr-dot[aria-pressed='true'] i { box-shadow: inset 0 3px 6px rgba(255, 255, 255, .25), 0 0 0 3px #f6f1e6, 0 0 0 6px var(--amber-deep) }
+.dr-rules { flex: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 2px 24px; padding-top: 10px; border-top: 1px solid var(--rule) }
+/* .stage button 의 글꼴을 이긴다 */
+.dress .dr-check { display: grid; grid-template-columns: auto auto; align-content: center; gap: 2px 10px; justify-items: start; min-height: 52px; font: var(--hand-bold) 25px/1 var(--hand); text-align: left }
+.dress .dr-check::before { grid-row: 1 / 3 }
+.dr-check[aria-pressed='true'] { background: none }
+.dr-check[aria-pressed='true'] span { background: linear-gradient(transparent 44%, var(--marker) 44% 94%, transparent 94%) }
+.dr-check small { grid-column: 2; font: 600 13px/1.2 var(--sans); color: var(--ink-soft) }
+.dr-gain { margin: 0; font: 600 14px/1.35 var(--sans); color: var(--ink); word-break: keep-all; text-wrap: balance }
+.dress button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
+@media (max-height: 620px) {
+  .dr-row { min-height: 44px }
+}
+@media (max-height: 460px) {
+  .paper.dress { grid-template-columns: minmax(170px, 27%) minmax(0, 1fr); gap: 0 16px; width: min(97vw, 860px); height: calc(100vh - 14px); height: calc(100dvh - 14px); padding: 9px 14px 8px 10px }
+  .dr-glass { border-width: 6px; border-radius: 10px }
+  .dr-glass small { padding: 4px 4px 5px; font-size: 12px }
+  .dr-head { padding-bottom: 5px }
+  .dr-head > div { display: flex; align-items: baseline; gap: 12px; min-width: 0 }
+  .dr-head h3 { font-size: 25px; white-space: nowrap }
+  .dr-head small { font-size: 12.5px }
+  .dr-head .key { min-height: 38px; padding: 0 18px; font-size: 15px }
+  .dr-row { grid-template-columns: 62px minmax(0, 1fr); min-height: 40px }
+  .dr-row > b { font-size: 13px }
+  .dr-opts { flex-wrap: nowrap; gap: 6px }
+  .dr-o { min-height: 36px; padding: 0 12px; font-size: 14.5px }
+  .dr-o i { width: 14px; height: 14px }
+  .dr-o.dr-dot { min-width: 46px }
+  .dr-dot i { width: 25px; height: 25px }
+  .dr-opts em { font-size: 13.5px }
+  .dr-rules { gap: 0 16px; padding-top: 4px }
+  .dress .dr-check { min-height: 40px; padding: 0 2px; font-size: 20px; gap: 1px 7px }
+  .dr-check small { font-size: 11.5px }
+  .dr-gain { font-size: 12px; line-height: 1.25 }
+}
+@media (max-height: 460px) and (max-width: 720px) {
+  .paper.dress { grid-template-columns: 150px minmax(0, 1fr); gap: 0 12px; padding: 8px 10px 7px 8px }
+  .dr-head small { display: none }
+  .dr-row { grid-template-columns: 54px minmax(0, 1fr) }
+  .dr-opts { gap: 5px }
+  .dr-o { padding: 0 9px; font-size: 13.5px; gap: 5px }
+  .dr-gain { font-size: 11px }
+  .dr-rules { gap: 0 10px }
+}
+@media (max-height: 300px) {
+  .dr-row { min-height: 36px }
+  .dr-o { min-height: 33px }
+  .dr-head .key { min-height: 34px }
+  .dress .dr-check { min-height: 36px }
+}
+@media (orientation: portrait) and (pointer: coarse) { .dress-back { display: none } }
+
+/* 대기실의 한 줄: 지금 내 모습 + 거울 여는 단추 */
+.dr-strip { display: flex; align-items: center; gap: 6px 18px; margin: 12px auto 0; padding: 10px 12px 14px 20px; width: max-content; max-width: 94vw; box-sizing: border-box; transform: rotate(-.5deg);
+  background: var(--grain), linear-gradient(176deg, #f7f3e9, var(--paper) 60%, #ece5d4); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(150, 130, 90, .18), 0 2px 0 rgba(10, 16, 30, .25), 0 14px 26px -12px rgba(4, 8, 18, .6); color: var(--ink) }
+.dr-strip[hidden] { display: none }
+.dr-strip b { font: var(--hand-bold) 23px/1.2 var(--hand); white-space: nowrap }
+.dr-strip span { font: 600 16px/1.3 var(--sans); color: var(--ink-soft); word-break: keep-all }
+.dr-strip .key { min-height: 46px; white-space: nowrap }
+@media (max-height: 460px) {
+  .dr-strip { margin-top: 2px; padding: 5px 10px 9px 16px; gap: 4px 12px }
+  .dr-strip b { font-size: 19px }
+  .dr-strip span { font-size: 13.5px }
+  .dr-strip .key { min-height: 38px; padding: 0 14px; font-size: 14.5px }
+}
+@media (prefers-reduced-motion: reduce) { .dress-back, .dr-glass canvas { transition: none } }

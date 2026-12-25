@@ -1,4 +1,5 @@
 // 입력 검증 — 순수 함수만. 클라가 보낸 값은 여기를 거쳐야 방 상태에 들어간다 (CONTRACTS 4절).
+import { readLook } from '@sehwa/shared/look';
 import { DIFFICULTIES, PLAYER, RULES, TEAM_NAME_MAX, type Difficulty } from '@sehwa/shared/constants';
 import type { ObjAction, FloorId, FloorLayout, Rect, Segment, Vec2, InteractableDef } from '@sehwa/shared/types';
 import { FLOOR_INDEX, segmentsBlock } from '@sehwa/shared/layout';
@@ -9,7 +10,7 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'new', 'teams', 'mode', 'difficulty', 'rooms'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'bar', 'unbar', 'new', 'teams', 'mode', 'difficulty', 'rooms'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -44,6 +45,7 @@ export function parseC2S(raw: unknown): C2S | null {
       return { t: 'editTeam', team: m.team, ...(m.name !== undefined ? { name: m.name as string } : {}), ...(m.level !== undefined ? { level: m.level as Difficulty } : {}) };
     case 'load': return isInt(m.pct) && m.pct >= 0 && m.pct <= 100 ? { t: 'load', pct: m.pct } : null;   // 화면 준비(T5-85)
     case 'flash': return typeof m.on === 'boolean' ? { t: 'flash', on: m.on } : null;   // 손전등 켜고 끄기(T5-89)
+    case 'look': return readLook(m.look) ? { t: 'look', look: m.look as number } : null;   // 거울 앞에서 고른 모습(T5-118)
     case 'pose':
       if (!isFloor(m.f) || !isNum(m.x) || !isNum(m.z) || !isNum(m.yaw) || !isBit(m.run) || !isBit(m.crouch)) return null;
       return { t: 'pose', f: m.f, x: m.x, z: m.z, yaw: m.yaw, run: m.run, crouch: m.crouch };

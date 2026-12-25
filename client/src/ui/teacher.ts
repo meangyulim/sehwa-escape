@@ -54,6 +54,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       <fieldset class="difficulty"><legend>${ui.difficulty}</legend>${DIFFICULTIES.map(d => `<button type="button" class="key" data-difficulty="${d}">${ui[d]}</button>`).join('')}<button type="button" class="level-info">${ui.room.info.help}</button></fieldset>
       <button type="button" class="key open-all" data-sfx="paper">${ui.room.openAll}</button></div>
       <div class="lobby-board"></div>
+      <p class="barred" hidden></p>
       <p class="device"><button type="button" class="forget">${ui.who.forget}</button></p>
     </section>
     <section class="paper tape two map">
@@ -63,9 +64,10 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       <div class="storeys"></div>
     </section>
     <section class="paper ranks">
-      <h2>${ui.ranking}<span class="unassigned"></span><span role="alert"></span><button class="move-team" aria-pressed="false">${ui.moveTeam}</button></h2>
+      <h2>${ui.ranking}<span class="unassigned"></span><span role="alert"></span><button class="move-team" aria-pressed="false">${ui.out.tab}</button></h2>
       <table><thead><tr>${[ui.rank,ui.team,ui.members,ui.keys,ui.solved,ui.score].map(s=>`<th>${s}</th>`).join('')}</tr></thead>
       <tbody></tbody></table>
+      <p class="barred" hidden></p>
     </section></div><dialog class="paper"></dialog></div>`;
   const get = <E extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<E>(selector)!;
   const [start,pause,end] = Array.from(root.querySelectorAll('header button')) as [HTMLButtonElement,HTMLButtonElement,HTMLButtonElement];
@@ -86,12 +88,16 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     else spectator.watch({ p:id });
   }
   dialog.onclose = () => move.setAttribute('aria-pressed','false');
+  /** the paper a student's name opens: move to another team, or send them out (T5-117: asked once more, and the device can be kept out for this class) */
+  function heading(text: string, name: string) {
+    dialog.innerHTML = `<h2>${text}<span></span><button class="key" aria-label="${ui.close}">×</button></h2>`;
+    dialog.querySelector('span')!.textContent = name;
+    dialog.querySelector('button')!.onclick = () => dialog.close();
+  }
   function choose(id: number) {
     const player = players.find(p => p.id === id);
     if (!player || phase === 'ended' || phase === 'intro') return;
-    dialog.innerHTML = `<h2>${ui.moveTeam}<span></span><button class="key" aria-label="${ui.close}">×</button></h2>`;
-    dialog.querySelector('span')!.textContent = player.name;
-    dialog.querySelector('button')!.onclick = () => dialog.close();
+    heading(ui.moveTeam, player.name);
     for (const n of teams()) {
       const opt = document.createElement('button');
       opt.className = 'key';
@@ -100,7 +106,31 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       opt.onclick = () => { dialog.close(); (net.live ?? demo)?.move(id,n); };
       dialog.append(opt);
     }
-    dialog.showModal();
+    const out = document.createElement('button');
+    out.type = 'button'; out.className = 'send-out'; out.textContent = ui.out.button; out.onclick = () => sendOut(id, player.name);
+    dialog.append(out);
+    if (!dialog.open) dialog.showModal();
+  }
+  function sendOut(id: number, name: string) {
+    heading(ui.out.ask, name);
+    for (const [cmd, text, note] of [['kick', ui.out.go, ui.out.goNote], ['bar', ui.out.bar, ui.out.barNote]] as const) {
+      const row = document.createElement('div'), b = document.createElement('button'), small = document.createElement('small');
+      row.className = 'out-row'; b.type = 'button'; b.className = 'key out'; b.textContent = text; small.textContent = note;
+      b.onclick = () => { dialog.close(); net.send({ t:'admin', cmd, arg:id }); };
+      row.append(b, small); dialog.append(row);
+    }
+    const stay = document.createElement('button');
+    stay.type = 'button'; stay.className = 'key'; stay.textContent = ui.out.stay; stay.onclick = () => dialog.close();
+    dialog.append(stay);
+  }
+  /** how many may not come back in for now, and one press to let them all in again. No names: this screen is often on the classroom TV */
+  function barredLine(n: number) {
+    root.querySelectorAll<HTMLElement>('.barred').forEach(p => {
+      p.hidden = !n;
+      const free = document.createElement('button');
+      free.type = 'button'; free.textContent = ui.out.free; free.onclick = () => net.send({ t:'admin', cmd:'unbar' });
+      p.replaceChildren(`${label(ui.out.list, n)} `, free);
+    });
   }
   /** what the team is doing now, and for how long nothing was solved. No answers in it: the same words the team reads on its own memo */
   function nowText(team: number): { text: string; stuck: boolean } {
@@ -266,6 +296,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     net.on('snap', m => ensureMap().update(previewOverview(m, phase)));
   }
   net.on('roster', m => { players = m.players; map?.draw(); render(); });
+  net.on('barred', m => barredLine(m.names.length));
   net.on('starting', m => { left = m.left; render(); });
   net.on('phase', m => {
     if (phase === 'lobby' && m.phase !== 'lobby') ensureMap();

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CHASER, STYLE } from '@sehwa/shared/constants';
 import { CHASER_STATE, STATE_CODE, STYLE_BIT, STYLE_GYM, STYLE_MASK, WIPE_CODE, readWipe, type ChaserTuple, type PlayerInfo, type PoseTuple } from '@sehwa/shared/protocol';
+import { lookOf, packLook } from '@sehwa/shared/look';
 import type { FloorId } from '@sehwa/shared/types';
 import type { Art, Character } from '../art';
 import type { GameAudio } from '../audio/gameAudio';
@@ -15,12 +16,14 @@ import { layout } from './session';
 export interface Snapshot { f: FloorId; p: PoseTuple[]; c: ChaserTuple | null; cf?: number }
 /** chaserFloor = server chaserHint.floor: where the chaser really is (differs from `floor` when seen on the stairs from the next floor) */
 export interface Viewer { floor: FloorId; x: number; z: number; self: number; floorY: number; chaserFloor?: FloorId;
+  /** 보는 눈의 높이(세계 y): 귀걸이 반짝임을 눈 쪽으로 조금 당긴다 */
+  eyeY?: number;
   /** 화면 1px 이 1m 거리에서 차지하는 월드 크기(2·tan(fov/2)/화면 높이) — 귀걸이 반짝임 최소 크기(STYLE.SPARKLE.MIN_PX)용. 없으면 반짝임 없음 */
   pxWorld?: number;
   spectator?: { student?: number; groundAt: (x: number, z: number, nearY?: number) => number } }
 export interface ChaserInfo { x: number; z: number; mode: number; target: number }
 
-interface Remote { ch: Character; team: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null; spark: THREE.Sprite | null }
+interface Remote { ch: Character; team: number; look: number; style: number; x: number; z: number; seen: boolean; sat: boolean; acc: number; wipe: WipeView | null; spark: THREE.Sprite | null }
 
 const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
@@ -28,20 +31,13 @@ const JUMP_M = 2;
 const RUN_STRIDE = 1.1;      // metres between two audible running steps of another student
 const OPEN_MAX_S = 6;       // longest she is drawn at a hide spot: opening 1.5 s + hand 2.8 s and some
 const SEAT_SNAP = 1.2;
+const SETTLE_MS = 2500;     // a look unchanged for this long is worth building
 const OFFER_S = 1.8;
 const OPEN_STAND = 1.15;    // 여는 자리: 은신처 안 눈에서 이만큼(m). 교실 뒤 통로(마지막 줄 의자 앞)에 서고, 얼굴이 화면 가운데에 읽힌다
 const OPEN_STAND_LOW = 1.4;        // 다 열린 뒤 빈손을 내밀고 있는 시간(s) — 잡힘 컷이 그 전에 덮는다      // a caught student this close to a waiting-room seat is drawn sitting on it, facing the table
 const holdRoom = layout.floors.flatMap(f => f.rooms).find(r => isHoldRoom(r.id));
 const seats = holdRoom ? holdSeatsIn(holdRoom) : [];
 const table = holdCenter(seats);           // a bigger step between frames is a teleport, not walking
-
-/** Looks that are not in the contract (hair style 0~2, hood colour 0~2), derived from the player id so every client
- *  draws the same student the same way (T3-58). Hashed, not id % 3: teams are often filled round-robin, which would give a whole team one hair style. */
-export function looksOf(id: number): { hair: 0 | 1 | 2; hoodie: number } {
-  let x = Math.imul(id ^ 2950, 0x9e3779b1);
-  x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; x >>>= 0;
-  return { hair: (x % 3) as 0 | 1 | 2, hoodie: (x >>> 8) % 3 };
-}
 
 /** PoseTuple yaw (forward = (-sin yaw, -cos yaw), camera convention) → model rotation.y. The model faces +Z, so turn it half a
  *  circle. T5-49: this used to be applied only in the spectator view, so in play every other student walked backwards (moonwalk). */
@@ -67,7 +63,6 @@ export function wipeView(prev: WipeView | null, posture: number, wiping: boolean
   return { k: Math.max(0.05, k), hold: true };
 }
 
-const SPARK_NEAR = 3;      // 이보다 가까우면 귀걸이 그림이 직접 보이니 반짝임 없음
 /** 귀걸이 반짝임 세기 0~1: 주기(PERIOD_S)마다 ON_S 동안 켜졌다 꺼진다. 학생마다 시작이 달라 한꺼번에 깜빡이지 않는다 */
 export function sparkleLevel(t: number, id: number): number {
   const { PERIOD_S, ON_S } = STYLE.SPARKLE;
@@ -75,17 +70,21 @@ export function sparkleLevel(t: number, id: number): number {
   return ph < ON_S ? Math.sin(Math.PI * ph / ON_S) : 0;
 }
 let sparkTex: THREE.CanvasTexture | null = null;
-/** 네 갈래 별 한 장(공유) */
+/** 반짝이는 별 한 장(공유): 긴 네 갈래 + 사이의 짧은 네 갈래 */
 function sparkTexture(): THREE.CanvasTexture {
   if (sparkTex) return sparkTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  rg.addColorStop(0, 'rgba(255,252,235,1)'); rg.addColorStop(0.18, 'rgba(255,245,210,.55)'); rg.addColorStop(1, 'rgba(255,240,200,0)');
-  g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = 'rgba(255,252,240,.95)';
-  g.beginPath(); g.moveTo(32, 2); g.lineTo(36, 28); g.lineTo(62, 32); g.lineTo(36, 36); g.lineTo(32, 62); g.lineTo(28, 36); g.lineTo(2, 32); g.lineTo(28, 28); g.closePath(); g.fill();
+  const c = document.createElement('canvas'), M = 64;
+  c.width = c.height = 2 * M;
+  const g = c.getContext('2d')!, rg = g.createRadialGradient(M, M, 0, M, M, 40);
+  for (const [at, col] of [[0, '255,250,230,.95'], [0.16, '255,244,208,.5'], [0.45, '255,238,196,.12'], [1, '255,238,196,0']] as const) rg.addColorStop(at, `rgba(${col})`);
+  g.fillStyle = rg; g.fillRect(0, 0, 2 * M, 2 * M);
+  /** 가늘고 긴 네 갈래(위아래가 더 길다) */
+  const rays = (len: number, wide: number, turn: number, alpha: number): void => {
+    g.save(); g.translate(M, M); g.rotate(turn); g.fillStyle = `rgba(255,253,244,${alpha})`; g.beginPath();
+    for (let i = 0; i < 4; i++) { const l = i % 2 ? len : len * 0.72; g.moveTo(0, 0); g.quadraticCurveTo(wide, 0, 0, -l); g.quadraticCurveTo(-wide, 0, 0, 0); g.rotate(Math.PI / 2); }
+    g.fill(); g.restore();
+  };
+  rays(62, 11, Math.PI / 2, 1); rays(26, 7, Math.PI / 4, 0.75);
   sparkTex = new THREE.CanvasTexture(c);
   sparkTex.colorSpace = THREE.SRGBColorSpace;
   return sparkTex;
@@ -114,7 +113,7 @@ export class RemoteView {
   private sparkle(r: Remote, id: number, info: PlayerInfo, state: number, x: number, z: number, v: Viewer, me: PlayerInfo | undefined): void {
     const d = Math.hypot(v.x - x, v.z - z);
     const on = !!me && me.team !== 0 && info.team === me.team && (info.style & STYLE_BIT.EARRING) !== 0 && v.pxWorld !== undefined
-      && state === STATE_CODE.free && d < STYLE.SPARKLE.RANGE && d > SPARK_NEAR;
+      && state === STATE_CODE.free && d < STYLE.SPARKLE.RANGE;
     const a = on ? sparkleLevel(this.clock, id) : 0;
     if (a <= 0) { if (r.spark) r.spark.visible = false; return; }
     if (!r.spark) {
@@ -124,9 +123,13 @@ export class RemoteView {
     }
     const s = r.spark;
     s.visible = true;
-    s.position.set(x, r.ch.root.position.y + 1.42, z);
-    // 멀어도 최소 MIN_PX 픽셀은 보이게, 가까우면 귀 크기(0.1m)에 맞춘다. 켜진 순간에 가장 크다
-    const size = Math.max(0.1, STYLE.SPARKLE.MIN_PX * 1.6 * (v.pxWorld ?? 0) * Math.max(1, d)) * (0.5 + 0.5 * a);
+    // 귀걸이가 있는 자리에서, 한 번은 오른쪽 한 번은 왼쪽(머리에 가려진 쪽이면 반대쪽). 전에는 머리 한가운데 1.42m 라, 머리가 작아진 뒤(T5-80) 정수리에 반달만 떴다(T5-114)
+    const side = (Math.floor((this.clock + id * 0.37) / STYLE.SPARKLE.PERIOD_S) & 1) as 0 | 1, p = r.ch.earring(side, s.position);
+    if ((p.x - x) * (v.x - x) + (p.z - z) * (v.z - z) < -0.03 * d) r.ch.earring(side ? 0 : 1, p);
+    const pull = Math.min(0.26, d * 0.3) / Math.max(d, 0.3);      // 옆머리에 반쯤 잠기지 않게 보는 눈 쪽으로
+    p.x += (v.x - p.x) * pull; p.z += (v.z - p.z) * pull; p.y += ((v.eyeY ?? p.y) - p.y) * pull;
+    // 멀어도 별이 MIN_PX 보다 작아지지 않게, 가까우면 귀걸이에 맞춰 0.2m. 켜진 순간에 가장 크다
+    const size = Math.max(0.2, STYLE.SPARKLE.MIN_PX * (v.pxWorld ?? 0) * Math.max(1, d)) * (0.5 + 0.5 * a);
     s.scale.set(size, size, 1);
     (s.material as THREE.SpriteMaterial).opacity = a;
   }
@@ -184,18 +187,36 @@ export class RemoteView {
   }
 
   private make(info: PlayerInfo): void {
-    const old = this.others.get(info.id);
-    if (old) { this.scene.remove(old.ch.root); if (old.spark) this.scene.remove(old.spark); }
-    const ch = this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...looksOf(info.id) });
+    this.drop(info.id);
+    const look = lookOf(info), ch = this.art.createCharacter('student', { team: info.team, style: info.style & STYLE_MASK, gym: (info.style & STYLE_GYM) !== 0, ...look });
     ch.root.visible = false;
-    this.others.set(info.id, { ch, team: info.team, style: info.style, x: NaN, z: NaN, seen: false, sat: false, acc: 0, wipe: null, spark: null });
+    this.others.set(info.id, { ch, team: info.team, look: packLook(look), style: info.style, x: NaN, z: NaN, seen: false, sat: false, acc: 0, wipe: null, spark: null });
     this.scene.add(ch.root);
   }
+  private drop(id: number): void {
+    const r = this.others.get(id);
+    if (!r) return;
+    this.others.delete(id); this.art.removeCharacter(r.ch); if (r.spark) this.scene.remove(r.spark);
+  }
+  private known: readonly PlayerInfo[] | null = null;
+  /** whoever is not in the class any more (sent out, T5-117, or came back with a new seat) takes their body along */
+  private tidy(players: readonly PlayerInfo[]): void {
+    if (players === this.known) return;
+    this.known = players;
+    for (const id of [...this.others.keys()]) if (!players.some((p) => p.id === id)) this.drop(id);
+  }
+  /** the body drawn for this student is not the one they have now (another team, or they stood in front of the mirror again) */
+  private stale(p: PlayerInfo): boolean { const r = this.others.get(p.id); return !r || r.team !== p.team || r.look !== packLook(lookOf(p)); }
+  private readonly wants = new Map<number, { look: number; at: number }>();
   /** T5-85: build the bodies of the class ahead, hidden, `max` at a time. All 29 in the first night frame froze slow tablets for over a second.
-   *  Returns true when everyone who has a team is there. */
-  prebuild(players: readonly PlayerInfo[], self: number, max = 1): boolean {
+   *  Returns true when everyone who has a team is there. A student still choosing at the mirror (T5-118) is rebuilt once they have left it alone for a while. */
+  prebuild(players: readonly PlayerInfo[], self: number, max = 1, now = performance.now()): boolean {
+    this.tidy(players);
     for (const p of players) {
-      if (p.id === self || p.team < 1 || this.others.get(p.id)?.team === p.team) continue;
+      if (p.id === self || p.team < 1 || !this.stale(p)) continue;
+      const look = packLook(lookOf(p)), w = this.wants.get(p.id);
+      if (!w || w.look !== look) this.wants.set(p.id, { look, at: now });
+      if (this.others.get(p.id)?.team === p.team && now - (w && w.look === look ? w.at : now) < SETTLE_MS) continue;
       if (max-- <= 0) return false;
       this.make(p);
     }
@@ -203,7 +224,7 @@ export class RemoteView {
   }
   /** T5-85: a hidden student with this hair, so the student shaders are compiled and the shared shapes exist before anyone is seen */
   warmStudent(hair: 0 | 1 | 2): void {
-    const ch = this.art.createCharacter('student', { team: 1, style: 0, gym: false, hair, hoodie: 0 });
+    const ch = this.art.createCharacter('student', { team: 1, style: 0, gym: false, hair, tone: hair === 1 ? 1 : 0, hoodie: 0 });
     ch.root.visible = false; ch.root.position.y = -1000;
     this.scene.add(ch.root);
   }
@@ -214,6 +235,7 @@ export class RemoteView {
   update(dt: number, snap: Snapshot | null, v: Viewer, players: readonly PlayerInfo[]): void {
     this.bowLeft = Math.max(0, this.bowLeft - dt);
     this.stepOpening(dt);
+    this.tidy(players);
     if (this.holdLeft > 0) {
       this.holdLeft = Math.max(0, this.holdLeft - dt);
       const lp = this.lastPose;
@@ -234,7 +256,7 @@ export class RemoteView {
         const info = players.find(p => p.id === id);
         if (!info) continue;
         const r = this.others.get(id);
-        if (!r || r.team !== info.team) {     // not built yet (T5-85): the nearest one now, the rest in the next frames
+        if (!r || this.stale(info)) {     // not built yet (T5-85), or drawn with an old look: the nearest one now, the rest in the next frames
           const d = Math.hypot(v.x - x, v.z - z);
           if (d < missDist) { missDist = d; miss = info; }
           continue;

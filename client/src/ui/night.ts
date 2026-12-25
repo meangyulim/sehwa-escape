@@ -263,7 +263,7 @@ export function createNight(c: NightCtx) {
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
     pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
     onOpen: () => { if (hintStep < 2) hintStep = 2; }, wanted: () => (more === 'find' ? GUIDE_TRACE : null),
-    todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book'), document.querySelector('.cv-cut.cw')], onFresh: n => { freshScenes = n; memo.setFresh(n); }, onClue: (id, name, card) => moments.clue(id, name, card),
+    todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book'), document.querySelector('.cv-cut.cw'), caught ? document.querySelector('.tc-act') : null], onFresh: n => { freshScenes = n; memo.setFresh(n); }, onClue: (id, name, card) => moments.clue(id, name, card),
   });
   puzzle.load(welcome.memo); refreshBook = () => puzzle.refresh();
   // T5-106: 푼 순간의 그림 한 장이 조원 모두에게 뜬다. 무엇이 새로 풀렸는지는 teamStatus 의 solved 로 안다(푼 사람에게만 가는 puzzleResult 를 기다리지 않는다)
@@ -777,8 +777,9 @@ export function createNight(c: NightCtx) {
         styleUi.update({ floor: getFloor(layout, player.floorId), pos: player.pos, free: false, caught: true, seated: cocoa.isShown });
         c.touch.sync(1, false);
         c.input.takeThrow(); c.input.takeFlash(); c.touch.setThrow(throwState());
-        c.touch.setPrompt(cocoa.isShown ? (ui as unknown as { puzzle: { lostbox: string } }).puzzle.lostbox : null);
-        if (c.input.takeEdges().interact && cocoa.isShown) puzzle.showLostbox();
+        // 기다리는 1분은 읽을 시간이다: 큰 단추로 노트를 편다(T5-116). 전에는 게임과 상관없는 분실물 상자의 글이 나와, 왜 뜨는지 알 수 없었다
+        c.touch.setPrompt(cocoa.isShown ? (puzzle.bookOpen ? story.cover.close : ui.puzzle.seatNote) : null);
+        if (c.input.takeEdges().interact && cocoa.isShown) puzzle.toggleBook(true);
         if (!cocoa.isShown && clock - foundAt >= HOLD_FOUND_S) { cocoa.setSolo(!c.players().some(p => p.id !== me && !!p.team && p.team === team())); cocoa.show(caught.releaseAt, RULES.SELF_RELEASE_S * 1000); hideFx.cancel(); }
         if (cocoa.isShown && !cocoaSayAt) cocoaSayAt = clock + 5;                       // 코코아를 건네며 한마디(T5-102)
         if (cocoaSayAt > 0 && clock >= cocoaSayAt) { cocoaSayAt = -1; seatTipAt = clock + 5; speak(lines.place.cocoa); }

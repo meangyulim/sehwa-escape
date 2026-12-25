@@ -60,6 +60,7 @@
 
 @media (max-height: 460px) {
   .paper.fin-paper { padding: 14px 14px 12px; overflow: hidden auto }
+  .paper.fin-paper, .paper.fin-paper * { touch-action: pan-y }
   .paper.fin-paper::after { display: none }
   .fin-paper.fin-sheet { width: 98vw }
   .paper.fin-paper { padding-top: 22px }

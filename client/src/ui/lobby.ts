@@ -4,10 +4,12 @@
 import type { fakeNet } from './fakeNet';
 import type { GameStart, Stage } from './game';
 import { landed, roomForm, type RoomForm } from './roomForm';
-import { full, label, rooms, ui, type Message, type RoundNet } from './session';
+import { full, label, rooms, solo, ui, type Message, type RoundNet } from './session';
 import type { S2C } from '@sehwa/shared/protocol';
 import { renderBoard } from './teamBoard';
-import { createStyleToggles } from './styleUi';
+import { createDress, summary } from './dress';
+import { onPress } from './press';
+import { lookOf, readLook } from '@sehwa/shared/look';
 import { engine } from '../audio/engine';
 import { waitMusic } from '../audio/scenes';
 
@@ -23,24 +25,43 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const mine = () => players.find(p => p.id === welcome.you)?.team ?? 0;
   const cover = document.createElement('div');
   cover.className = 'wait2d';
-  cover.innerHTML = '<header><h2></h2><div class="who"><span class="count"></span><span class="ready"><i></i><b></b></span></div></header><p class="wait-note" role="status"></p><div></div><div class="sty"></div>';
+  cover.innerHTML = '<header><h2></h2><div class="who"><span class="count"></span><span class="ready"><i></i><b></b></span></div></header><p class="wait-note" role="status"></p><div></div><div class="dr-strip" hidden></div>';
   root.replaceChildren(cover);
   const title = cover.querySelector('h2')!;
   const people = cover.querySelector<HTMLElement>('.count')!;
   const readyEl = cover.querySelector<HTMLElement>('.ready')!;
   const noteEl = cover.querySelector<HTMLElement>('.wait-note')!;
   const board = cover.querySelector<HTMLElement>('.wait-note + div')!;
-  const styleHost = cover.querySelector<HTMLElement>('.sty')!;
+  const strip = cover.querySelector<HTMLElement>('.dr-strip')!;
   // T5-109: once I sit in a room there is nothing left to do here: the line under the headline teaches the controls, one tip at a time
   const tips = matchMedia('(pointer: coarse)').matches ? ui.waitTips : [`${ui.coach.keys}. ${ui.coach.mouse}.`, ...ui.waitTips.slice(2)];
   let tip = 0;
   const tipping = () => !note && !starting && !entering && !failed && phase === 'lobby' && mine() > 0;
   /** 둘째 줄은 내 방의 난이도 한 줄: 방을 만들지 않은 조원은 난이도 설명을 볼 자리가 없다(T5-110) */
   const tipNow = () => { const lv = mode === 'separate' ? rooms.get(mine())?.level : difficulty, list = lv ? [tips[0]!, `${ui[lv]}: ${ui.room.info[lv].tip}`, ...tips.slice(1)] : tips; return list[tip % list.length]!; };
-  const paintNote = () => { const t = tipping(); noteEl.classList.toggle('tip', t); noteEl.textContent = t ? tipNow() : note || (starting && !entering ? label(ui.ready.wait, starting) : ''); };
+  /** the same words again are not written again: every roster (thirty students choosing their looks) would repaint the whole screen */
+  const put = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
+  const paintNote = () => { const t = tipping(); noteEl.classList.toggle('tip', t); put(noteEl, t ? tipNow() : note || (starting && !entering ? label(ui.ready.wait, starting) : '')); };
   const tipTimer = setInterval(() => { tip++; if (tipping() && cover.isConnected) paintNote(); }, 6000);
   signal.addEventListener('abort', () => clearInterval(tipTimer), { once: true });
-  const toggles = createStyleToggles(styleHost, bits => net.send({ t: 'style', style: bits }));
+  // ---------- in front of the mirror (T5-118): how I look, seen at once. Opens by itself the first time I sit in a room; the class starting closes it ----------
+  const self = () => players.find(p => p.id === welcome.you);
+  const dress = createDress({
+    root, signal, send: m => net.send(m),
+    mine: () => { const p = self(); return { look: lookOf(p ?? { id: welcome.you }), chosen: readLook(p?.look) !== null, style: p?.style ?? 0, team: p?.team ?? 0 }; },
+    onChange: open => { render(); if (!open) ready(); },
+  });
+  const stripText = document.createElement('span'), toMirror = document.createElement('button');
+  toMirror.type = 'button'; toMirror.className = 'key'; toMirror.dataset.sfx = 'paper'; toMirror.textContent = ui.dress.open; onPress(toMirror, () => { if (phase === 'lobby') dress.open(); });
+  strip.append(Object.assign(document.createElement('b'), { textContent: ui.dress.mine }), stripText, toMirror);
+  const alone = solo && !new URLSearchParams(location.search).has('mirror');      // ?mode=solo&mirror=1: to look at the mirror without a class
+  let greeted = alone || (() => { try { return !solo && sessionStorage.getItem('sehwa.mirror') !== null; } catch { return false; } })();      // alone nobody sees me: only when I ask for it
+  function greet() {
+    if (greeted || phase !== 'lobby' || !(mine() || solo) || form?.open || failed) return;
+    greeted = true;
+    try { sessionStorage.setItem('sehwa.mirror', '1'); } catch { /* private mode */ }
+    setTimeout(() => { if (phase === 'lobby' && !signal.aborted && !form?.open) dress.open(); }, 700);
+  }
   signal.addEventListener('abort', () => { clearTimeout(noteTimer); waitMusic(false); }, { once: true });
   function say(text: string) {
     note = text; noteEl.textContent = text;
@@ -86,11 +107,14 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   function render() {
     music();
     if (started && !cover.isConnected) return;     // the game took over: this screen is gone, only its ears are left
-    title.textContent = headline();
+    put(title, headline());
     readyEl.hidden = failed;
-    people.textContent = label(ui.connected, players.length);
+    put(people, label(ui.connected, players.length));
     paintNote();
-    toggles.render(players.find(p => p.id === welcome.you)?.style ?? 0, phase === 'lobby');
+    dress.sync();
+    strip.hidden = phase !== 'lobby' || !(mine() || solo);
+    put(stripText, summary(dress.now.look, dress.now.style));
+    if (phase !== 'lobby') dress.leave(); else greet();
     renderBoard(board, {
       count: count(), players, mine: mine(), me: welcome.you, levels: levels(),
       make: n => openForm(n, false), edit: n => openForm(n, true),
@@ -116,6 +140,8 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
   // ---------- build the 3D behind this screen (T5-85) ----------
   const report = (pct: number) => { if (phase === 'lobby') net.send({ t: 'load', pct }); };
   report(0);
+  /** built, and (alone) done in front of the mirror: a solo round starts as soon as this device says it is ready */
+  function ready() { if (built >= 1 && !(solo && dress.isOpen)) report(100); }
   const loading = import('./game');
   const noScreen = (e: unknown) => {     // no WebGL, or the code did not arrive: say so at once, and do not keep the class waiting for this device
     if (signal.aborted || failed) return;
@@ -128,7 +154,7 @@ export function showLobby(root: HTMLElement, net: RoundNet, welcome: Message<'we
       const was = built;
       built = p;
       renderReady();
-      if (p >= 1 && was < 1) report(100);
+      if (p >= 1 && was < 1) ready();
     },
   }));
   prep.catch(noScreen);

@@ -6,6 +6,7 @@
 .desk .patrol { pointer-events:none }
 .desk .points [data-player],.desk .points [data-chaser] { cursor:pointer }
 .plan-names { display:flex; overflow-x:auto; gap:8px; scrollbar-width:thin }
+.plan-names, .plan-names * { touch-action:pan-x }
 .plan-names button {
   flex:none; min-height:44px; padding:0 6px; border:0; background:none; cursor:pointer;
   font:600 14px var(--sys); color:var(--ink);

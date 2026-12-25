@@ -49,12 +49,12 @@
 .nb-chips { display: flex; flex-wrap: wrap; gap: 6px }
 .nb-chip { min-height: 38px; padding: 0 12px; border: 1.5px dashed var(--ink-faint); border-radius: 5px; background: rgba(255, 255, 255, .35); color: var(--ink-soft); font: 700 14px/1 var(--sans); white-space: nowrap }
 .nb-chip.on { border-style: solid; border-color: var(--amber-deep); background: rgba(255, 200, 120, .42); color: var(--ink) }
-.nb-read { flex: 1; min-height: 0; overflow: hidden auto; padding: 1px 1px 8px }
-.nb-read.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 38px), rgba(0, 0, 0, .08)); mask-image: linear-gradient(#000 calc(100% - 38px), rgba(0, 0, 0, .08)) }
-/* 편지가 더 길면: 누르면 내려간다(미는 것도 된다) */
-.nb-down { position: absolute; right: 8px; bottom: 5px; display: none; min-height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: rgba(30, 42, 68, .88); color: #f3eee2; font: 700 13px/1 var(--sans); white-space: nowrap }
-.nb-down::after { content: ''; display: inline-block; margin-left: 7px; vertical-align: 2px; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0 }
-.nb-read.more + .nb-down { display: block }
+/* 편지가 길면 손가락으로 끌어서 읽는다(T5-115). index.html 이 모든 것의 끌기를 막아 두어(* { touch-action: none }) 여기서 푼다. 더 있는 쪽 끝이 흐려진다 */
+.nb-read { --top: #000; --end: #000; flex: 1; min-height: 0; overflow: hidden auto; padding: 1px 1px 8px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(30, 42, 68, .35) transparent }
+.nb-read, .nb-read *, .nb-todo, .nb-todo * { touch-action: pan-y }
+.nb-read.up { --top: rgba(0, 0, 0, .1) }
+.nb-read.more { --end: rgba(0, 0, 0, .1); cursor: grab }
+.nb-read:is(.up, .more) { -webkit-mask-image: linear-gradient(var(--top), #000 24px calc(100% - 30px), var(--end)); mask-image: linear-gradient(var(--top), #000 24px calc(100% - 30px), var(--end)) }
 .nb button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
 
 /* ---- 종이 ---- */
@@ -84,7 +84,6 @@
 .nb-say span { display: block }
 .nb-key { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto }
 .nb-key text { font-family: var(--serif); font-weight: 800; fill: #3d2a0c; text-anchor: middle }
-.nb-lost h3 { margin: 0 0 6px; font: 800 22px/1.2 var(--serif) }
 
 @media (max-height: 620px) {
   /* 폰: 노트를 펴는 동안 명찰은 치운다(열쇠 고리는 '할 일' 쪽에 있다). 그만큼 종이가 커진다 */
@@ -104,6 +103,7 @@
   .nb-scene figcaption b { font-size: 14px }
   .nb-papers { gap: 5px }
   .nb-chips { gap: 5px; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none }
+  .nb-chips, .nb-chips * { touch-action: pan-x }
   .nb-chip { flex: none; min-height: 32px; padding: 0 9px; font-size: 12.5px }
   .nb-doc { padding: 7px 12px; font-size: 17px; line-height: 1.27 }
   .nb-doc.by-moon { font-size: 20px }
@@ -121,7 +121,6 @@
   .nb-frame .nb-roster.many .nb-mark { height: .95em }
   .nb-doc h4 { margin-bottom: 2px; padding-bottom: 1px }
   .nb-shut { margin: -4px -6px 0 auto; min-height: 38px }
-  .nb-down { min-height: 28px; font-size: 12px }
   .nb-say { padding: 5px 10px; font-size: 13.5px; line-height: 1.4 }
   .nb-empty { font-size: 16px }
 }
@@ -150,4 +149,9 @@
   body:has(.note-sheet.open) .cv-cut.cw .cv-line:not(.cw-secs) { display: none }
   body:has(.note-sheet.open) .cv-cut.cw .cw-secs { grid-column: 1; margin: 0; font-size: 11px; line-height: 1.25; text-align: center }
   body:has(.note-sheet.open) .cv-cut.cw .cv-btn { grid-column: 1; margin-top: 2px; padding: 0 3px; min-height: 48px; font-size: 13px; white-space: normal; word-break: keep-all }
+  /* 앉아서 읽는 동안: 코코아 쪽지가 노트의 왼쪽 글을 덮지 않게 그만큼 좁히고 오른쪽으로(T5-116). '노트 덮기'는 노트 오른쪽 아래에 */
+  body.seated .paper.note-sheet.book { width: min(76vw, 664px); left: calc(50% - 2px) }
+  body.caught.seated:has(.note-sheet.open) .tc-act { min-width: 0; padding: 0 14px }
+  body.caught.seated:has(.note-sheet.open) .tc-act::before { display: none }
 }
+@media (max-width: 775px) { body.caught.seated:has(.note-sheet.open) .tc-act { display: none !important } }      /* 좁은 폰: 단추가 노트에 반쯤 가린다. ✕ 로 덮는다 */

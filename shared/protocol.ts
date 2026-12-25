@@ -42,7 +42,7 @@ export type WatchTarget = { p: number } | { c: number };
 export interface TeamRoom { team: number; name: string; level: Difficulty; head: number }
 export type C2S =
   | { t: 'hello'; room?: string; name: string; role: Role; token?: string; pin?: string; mode?: RoomMode; teams?: number;
-      // 교사(T5-105): device = 이 기기의 무작위 표시(PIN 잠금은 기기마다), keep = 이 기기를 기억해 달라, pass = 전에 받은 기억 표(PIN 대신)
+      // device = 이 기기의 무작위 표시(교사: PIN 잠금은 기기마다 T5-105 / 학생: 교사가 다시 못 들어오게 한 기기인가 T5-117). 교사: keep = 이 기기를 기억해 달라, pass = 전에 받은 기억 표(PIN 대신)
       device?: string; keep?: true; pass?: string }  // token 있으면 재접속
   // 방 만들기·고치기(T5-105, 대기 중): makeTeam = 빈 방 하나를 열고 들어간다(team = 누른 자리, 찼으면 다른 빈 자리). name 은 TEAM_NAME_MAX 글자, 비우면 'N조'.
   //   editTeam = 방장이 자기 방을, 교사는 아무 방이나 언제든(이름은 판이 끝나기 전까지, level 은 separate 에서 밤에도). 이름이 겹치면 error nameTaken, 금칙어·길이는 badTeamName
@@ -54,6 +54,8 @@ export type C2S =
   | { t: 'load'; pct: number }
   // 손전등 켜고 끄기(T5-89): 조가 손전등을 얻은 뒤 사람마다 따로. 끄면 교무부장님이 알아보는 거리가 CHASER.DARK_SIGHT 만큼 짧다. 언제 보내도 받는다
   | { t: 'flash'; on: boolean }
+  // 내 모습(T5-118): 대기(lobby) 중에만, 그 밖에는 버린다. look = shared/look.ts packLook. 바뀌면 S roster(PlayerInfo.look)로 알린다 — 여럿이 한꺼번에 고르므로 SRV.LOOK_MS 에 한 번만
+  | { t: 'look'; look: number }
   | { t: 'pose'; f: FloorId; x: number; z: number; yaw: number; run: 0 | 1; crouch: 0 | 1 }
   | { t: 'hide'; spot: string | null }                                             // 숨기/나오기
   // peek(T5-74): 단서 방에 들어서면 클라가 조용히 묻는다 — 3D 소품에 단서 그림을 그리려고. 순서(requires)·풀었는지·잡혔는지와 무관하게 card(그림 없는 시작 교실 주번은 clue)만. 그 방이 아니면 아무 답도 없음
@@ -74,9 +76,11 @@ export type C2S =
   // difficulty(T3-28) = 대기(lobby) 중에만: arg = 'easy'|'normal'|'hard'(constants DIFFICULTY). 바뀌면 모두에게 S setup. 일시정지 중에도 안 된다
   //   (판 도중에 교무부장님·체력 값이 바뀌면 공정하지 않다). lobby 밖이거나 arg 가 틀리면 error notAllowed. 새 수업은 DIFFICULTY_DEFAULT, 새 판(new)은 그대로.
   // difficulty(T5-105): separate 에서는 열린 방 모두와 앞으로 열릴 방의 난이도. rooms = 대기 중 빈 방을 미리 연다(arg = 자리 번호, 없으면 전부). 교사가 연 방은 비어도 남는다
-  // kick 의 arg = 플레이어 id. new = 끝난 판 다음 새 판(T3-17): 판이 ended 일 때만(아니면 error notAllowed). arg = 새 판 조 수(없으면 지금과 같게), mode 는 그대로.
+  // kick·bar 의 arg = 플레이어 id(T5-117). 본인에게 S kicked 를 보내고 CLOSE.KICKED 로 끊는다. bar 는 그 기기(hello.device)를 SRV.BAR_MS 동안 받지 않는다(다시 들어오면 error barred).
+  //   unbar = 막아 둔 기기를 모두 푼다. 막은 목록이 바뀌면 교사에게 S barred
+  // new = 끝난 판 다음 새 판(T3-17): 판이 ended 일 때만(아니면 error notAllowed). arg = 새 판 조 수(없으면 지금과 같게), mode 는 그대로.
   //   새 수업 방을 열고 지금 연결된 교사·학생을 모두 옮긴다(각자 새 token 의 welcome, phase lobby, 학생 조는 미정 0). 끊겨 있던 학생은 옛 token 이 사라져 다음 hello 때 새로 들어온다
-  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'new' | 'teams' | 'mode' | 'difficulty' | 'rooms'; arg?: string | number }
+  | { t: 'admin'; cmd: 'start' | 'pause' | 'resume' | 'end' | 'kick' | 'bar' | 'unbar' | 'new' | 'teams' | 'mode' | 'difficulty' | 'rooms'; arg?: string | number }
   | { t: 'setTeam'; id: number; team: number }                                     // 교사가 학생 조 옮기기: 판이 끝나기 전까지(밤에도, T2-5a), 1~조 수, 정원 무시(T3-20 — 실제 수업의 조에 맞추는 용도)
   // 관전 시작·바꾸기(target), 그만두기(null) (T3-16). 교사, 또는 탈출한 학생(T4-10, P-27 '돌아보는 학교' — shared 밤·일시정지만,
   //   대상 = { c: 0 } 또는 탈출하지도 끊기지도 않은 학생 { p }, 그 밖의 대상은 { c: 0 } 으로 바꿔 답함). 그 밖은 error notAllowed
@@ -94,7 +98,8 @@ export type C2S =
 // style: 멋 부리기 비트(GDD 4-2, STYLE_BIT) + STYLE_GYM·STYLE_WIPED. 0 = 교복 그대로. 바뀌면(C style, 잡혀서 지움) S `roster` 로 다시 알린다(T4-7).
 //  멋을 유지한 채 탈출 = 조 탈출 때 escaped 이고 style & STYLE_SCORED(틴트·귀걸이, T5-34) 비트 하나당 SCORE.STYLE(점수는 그때 조 점수에 더함). 결과 이름 옆 별·조 전원 칭호 lines.style.titleAllStyled 는 클라가 끝난 roster 로 STYLE_SCORED 를 센다
 // load(T5-85): 대기(lobby) 중 아직 3D 를 준비하는 기기의 정도 0~99. 다 됐거나(100) 알리지 않는 기기, 대기가 끝난 뒤에는 없다
-export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number; load?: number }
+// look(T5-118): 거울 앞에서 고른 모습(shared/look.ts packLook). 없으면 고르지 않은 학생 — 모든 화면이 lookOfId 로 같게 그린다
+export interface PlayerInfo { id: number; name: string; team: number; state: PState; style: number; load?: number; look?: number }
 // broadcastsLeft: 그 조의 남은 전교 방송 횟수(RULES.BROADCASTS_PER_TEAM 에서 줄어듦, T3-13 Q-9) — 마이크 버튼 표시용. 없으면 옛 서버
 // items(T4-0 ⑧): 조가 가진 퍼즐 보상 아이템(PuzzleDef.reward.item — flashlight·officePass·safeHint·broadcastKey 등). **조 공동 소지**:
 //   조원 누가 풀어도 조원 모두가 쓴다(손전등도 조원 모두 켜짐, 방송 requiresItem 도 조 기준, GDD 8절). 주운 물건(분필·간식)은 개인이라 여기 없다.
@@ -113,6 +118,10 @@ export type S2C =
   // ts(T5-85): 보낸 서버 시각(ms). 대기 중에는 snap 이 없어 이것으로 시계를 맞춘다(교실 전체의 음악을 같은 박자로). 없으면 옛 서버
   | { t: 'welcome'; you: number; role: Role; token: string; room: string; phase: Phase; ts?: number; players: PlayerInfo[]; endsAt: number | null; pos: Spot | null; teams: number; mode?: RoomMode; difficulty?: Difficulty; rooms?: TeamRoom[]; pass?: string; late?: true; clue?: string; memo?: MemoStep[]; flash?: false }
   | { t: 'roster'; players: PlayerInfo[] }
+  // 교사가 내보냈다(T5-117): 본인에게만, 바로 뒤에 CLOSE.KICKED 로 끊긴다. barred = 이 기기로는 한동안 다시 들어올 수 없다
+  | { t: 'kicked'; barred?: true }
+  // 다시 못 들어오게 막아 둔 학생들의 별명(T5-117): 교사에게만. 교사가 들어왔을 때(있으면)와 목록이 바뀔 때마다
+  | { t: 'barred'; names: string[] }
   | { t: 'phase'; phase: Phase; endsAt: number | null }                            // intro 동안 endsAt null(밤 시계는 intro.nightAt 부터)
   // 곧 시작(T5-85): 교사가 시작을 눌렀는데 아직 준비 중인 기기가 있어 잠깐 기다리는 중. left = 준비 중인 기기 수, until = 기다림이 끝나는 서버 시각(ms).
   //  left 가 바뀔 때마다 모두에게. 다 되면(또는 until 이 지나면) 평소처럼 S phase intro 가 온다. 교사가 다시 시작을 누르면 바로 시작
@@ -174,7 +183,7 @@ export type S2C =
   | { t: 'hideOpen'; f: FloorId; spot: string; why: HideOpenWhy; step: 'start'; doneAt: number }
   | { t: 'hideOpen'; f: FloorId; spot: string; why: HideOpenWhy; step: 'end'; found: number }
   // noClass(T3-17): 학생 hello 때 지금 수업이 없거나 끝난 판 — 기다리기(클라 net 이 다시 시도). roomNotFound 는 더 쓰지 않는다(옛 클라 호환으로 남김)
-  | { t: 'error'; code: 'roomNotFound' | 'noClass' | 'full' | 'badName' | 'nameTaken' | 'badTeamName' | 'badPin' | 'pinLocked' | 'pinClosed' | 'roomsInUse' | 'notAllowed' | 'cooldown'; msg: string };
+  | { t: 'error'; code: 'roomNotFound' | 'noClass' | 'full' | 'badName' | 'nameTaken' | 'badTeamName' | 'badPin' | 'pinLocked' | 'pinClosed' | 'roomsInUse' | 'notAllowed' | 'cooldown' | 'barred'; msg: string };
 
 export const STATE_CODE: Record<PState, number> = { free: 0, hidden: 1, caught: 2, escaped: 3, asleep: 4 };
 /** PoseTuple 6번째 값. 서버가 그 사람의 최근 pose 의 run/crouch 로 정한다(crouch 가 run 보다 우선). 걷기·멈춤은 클라가 보간 속도로 구분 */

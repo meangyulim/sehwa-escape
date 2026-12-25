@@ -33,6 +33,8 @@ export class Hub {
   current: Room | null = null;
   /** token → 방 코드·플레이어 id(0 = 교사). 판이 끝나도 방이 지워질 때까지 남는다 */
   readonly tokens = new Map<string, { code: string; pid: number }>();
+  /** 교사가 내보낸 학생의 자리표(T5-117) */
+  private readonly sentOut = new Set<string>();
   private readonly pending = new Set<Link>();
   private readonly links = new Set<Link>();
   private readonly probes: Probe[] = [];
@@ -121,12 +123,17 @@ export class Hub {
     if (this.probes.some((q) => q.next === s)) return;   // 같은 별명 확인 중(T5-9)에 다시 온 hello 는 버린다
     // token 재접속: 방이 살아 있으면 이전 자리로. 모르는 token(서버 재시작 등)은 새 입장으로 처리
     if (m.token) {
+      if (this.sentOut.has(m.token)) {      // 화면이 꺼졌거나 와이파이가 끊긴 사이에 내보낸 학생(T5-117): 새 학생으로 들이지 않고 알린다
+        this.reply(s, { t: 'kicked', ...(this.current?.isBarred(m.device, now) ? { barred: true as const } : {}) });
+        s.conn.close(CLOSE.KICKED);
+        return;
+      }
       const rec = this.tokens.get(m.token);
       const room = rec && this.rooms.get(rec.code);
       if (rec && room) {
         if (rec.pid === 0) { room.addTeacher(s, m.token, now); return; }
         const p = room.players.get(rec.pid);
-        if (p) { room.attach(p, s, now); return; }
+        if (p) { if (m.device) p.device = m.device; room.attach(p, s, now); return; }
       }
     }
     if (m.role === 'teacher') return this.teacherHello(s, m, now);
@@ -138,12 +145,13 @@ export class Hub {
       s.openedAt = now;   // 기다리는 동안 다시 보내는 hello 마다 hello 시간 제한을 새로 센다
       return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
     }
+    if (room.isBarred(m.device, now)) return this.reply(s, { t: 'error', code: 'barred', msg: '선생님이 내보냈어요. 다시 들어오려면 선생님께 말씀드리세요' });
     // 같은 별명 = 같은 자리(T5-9, GDD 3-2 P-28): 탭을 닫았거나 기기를 바꿔 token 이 없어도, 그 별명 자리가 끊겨 있으면 그 자리로
     // (조·순번·잡힘·멋·위치 그대로, late 연출 없음). 접속 중이면 옛 연결에 ping 해 SRV.NAME_PROBE_MS 기다린다 — 답이 없으면(태블릿이 갑자기 꺼져
     // 반쯤 살아 있는 소켓) 끊고 새 연결이 잇고, 답이 오면 '이미 쓰는 별명'으로 거절. 새 자리를 만들어 명단에 두 줄이 되지 않게
     const same = room.byName(name);
     if (same) {
-      if (!same.sess) { room.attach(same, s, now); return; }
+      if (!same.sess) { if (m.device) same.device = m.device; room.attach(same, s, now); return; }
       const old = same.sess as Link;
       if (!old.conn.ping || this.probes.some((q) => q.old === old)) return this.nameTaken(s);
       old.alive = false; old.pingAt = now;   // 이 ping 이 하트비트도 겸한다(다음 하트비트는 HEARTBEAT_MS 뒤)
@@ -154,7 +162,7 @@ export class Hub {
     }
     if (room.players.size >= RULES.MAX_PLAYERS) return this.reply(s, { t: 'error', code: 'full', msg: '방이 가득 찼어요' });
     const token = this.opts.newToken();
-    const p = room.addPlayer(name, token, s, now);   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
+    const p = room.addPlayer(name, token, s, now, { device: m.device });   // 밤 진행 중에 들어오면 인원이 가장 적은 조로(room.addPlayer)
     this.tokens.set(token, { code: room.code, pid: p.id });
   }
 
@@ -225,7 +233,8 @@ export class Hub {
     this.current = room;
     if (!old) return room;
     const teachers = [...old.teachers];
-    const students = [...old.players.values()].filter((p) => p.sess).map((p) => ({ name: p.name, sess: p.sess! }));
+    const students = [...old.players.values()].filter((p) => p.sess).map((p) => ({ name: p.name, sess: p.sess!, known: { device: p.device, look: p.look } }));      // 고른 모습은 새 판에도(T5-118)
+    room.barred = old.barred;
     for (const t of teachers) old.detach(t, now);
     for (const st of students) old.detach(st.sess, now);
     this.dropRoom(old);
@@ -233,7 +242,7 @@ export class Hub {
     for (const st of students) {
       if (room.players.size >= RULES.MAX_PLAYERS) { st.sess.conn.close(CLOSE.TIMEOUT); continue; }
       const token = this.opts.newToken();
-      const p = room.addPlayer(st.name, token, st.sess, now);
+      const p = room.addPlayer(st.name, token, st.sess, now, st.known);
       this.tokens.set(token, { code: room.code, pid: p.id });
     }
     return room;
@@ -264,9 +273,16 @@ export class Hub {
     let code = '';
     for (let i = 0; i < 20 && (code === '' || this.rooms.has(code)); i++) code = String(1000 + Math.floor(rnd() * 9000));
     for (let c = 1000; this.rooms.has(code) && c <= 9999; c++) code = String(c);
-    const room = new Room(code, mode, Math.min(RULES.MAX_TEAMS, Math.max(SRV.TEAMS_MIN, teams)), now, (t) => this.tokens.delete(t));
+    const room = new Room(code, mode, Math.min(RULES.MAX_TEAMS, Math.max(SRV.TEAMS_MIN, teams)), now, (t) => this.sendOut(t));
     this.rooms.set(code, room);
     return room;
+  }
+
+  /** 내보낸 학생의 자리표: 그 자리는 없어졌고, 이 표로 다시 오면 '내보냈어요'를 듣는다 */
+  private sendOut(token: string): void {
+    this.tokens.delete(token);
+    this.sentOut.add(token);
+    if (this.sentOut.size > SRV.SENT_OUT_MAX) this.sentOut.delete(this.sentOut.values().next().value!);      // 오래된 것부터 잊는다
   }
 
   private dropRoom(room: Room): void {

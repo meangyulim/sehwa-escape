@@ -92,6 +92,8 @@ export const WAKE_MS = 10_000;
 export const CLASS_RETRY_MS = 3000;
 
 interface Saved { role: Hello['role']; token: string; name?: string }
+/** A student's device mark goes along on every hello, the first try before the class opens and each reconnect too: the teacher may keep this device out (T5-117). The teacher's goes out once, with the PIN */
+const mark = (h: Hello): { device?: string } => (h.role === 'student' && h.device ? { device: h.device } : {});
 
 export function createNet(deps: NetDeps): GameNet {
   const handlers = new Map<string, Set<Handler>>();
@@ -130,7 +132,7 @@ export function createNet(deps: NetDeps): GameNet {
         waitingClass = false;
         if (classTimer !== null) { deps.cancel(classTimer); classTimer = null; }
         snaps.length = 0; offset = m.ts !== undefined ? m.ts - deps.now() : null;     // the first guess of the server clock (T5-85); snaps and intro make it exact
-        if (hello) hello = { t: 'hello', name: hello.name, role: m.role, token: m.token };
+        if (hello) hello = { t: 'hello', name: hello.name, role: m.role, token: m.token, ...mark(hello) };
         save({ role: m.role, token: m.token, ...(hello?.name ? { name: hello.name } : {}) });
         if (room !== null && room !== m.room) watchWant = null;   // new game (admin new): the old target is gone
         room = m.room;
@@ -147,7 +149,7 @@ export function createNet(deps: NetDeps): GameNet {
         // A reconnect into a room that is gone (server restart, room cleaned up): forget the dead token so the next hello is fresh.
         if (!welcomed && (m.code === 'roomNotFound' || m.code === 'badPin' || m.code === 'pinLocked' || m.code === 'pinClosed' || m.code === 'noClass')) {
           save(null);
-          if (hello?.token) hello = { t: 'hello', name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams };
+          if (hello?.token) hello = { t: 'hello', name: hello.name, role: hello.role, mode: hello.mode, teams: hello.teams, ...mark(hello) };
         }
         // No class yet (T3-17): ask again on the same socket in a while
         if (!welcomed && m.code === 'noClass' && hello && !stopped) {
@@ -222,8 +224,8 @@ export function createNet(deps: NetDeps): GameNet {
         // one class per server (T3-17): a saved token of the same role is tried first; the server treats an unknown one as a fresh join
         const saved = load();
         const token = m.token ?? (saved && saved.role === m.role ? saved.token : undefined);
-        hello = { t: 'hello', name: m.name, role: m.role, token, mode: m.mode, teams: m.teams };
-        // the PIN and the remembered-device pass go out once and are not kept here; the device mark only matters together with them (T5-105)
+        hello = { t: 'hello', name: m.name, role: m.role, token, mode: m.mode, teams: m.teams, ...mark(m) };
+        // the PIN and the remembered-device pass go out once and are not kept here, nor is the teacher's device mark that belongs to them (T5-105)
         m = { ...hello, ...(m.pin !== undefined ? { pin: m.pin } : {}), ...(m.device ? { device: m.device } : {}), ...(m.keep ? { keep: true as const } : {}), ...(m.pass ? { pass: m.pass } : {}) };
       }
       if (ws && ws.readyState === OPEN) ws.send(JSON.stringify(m));

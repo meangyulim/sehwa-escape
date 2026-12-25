@@ -148,9 +148,10 @@ describe('style in the room (T4-7)', () => {
   it('lobby toggles go to everyone in roster; style is refused once the cut starts (late joiners stay in uniform)', () => {
     const t = teacher();
     const a = student('a');
-    send(a.s, { t: 'style', style: TINT | HOOD | 64 });
+    const told = () => { for (let i = 0; i < 20; i++) { now += 100; hub.tick(now); } };      // the roster gathers what everyone picks (SRV.LOOK_MS, T5-118)
+    send(a.s, { t: 'style', style: TINT | HOOD | 64 }); told();
     expect(styleOf(t.c, a.id)).toBe(TINT | HOOD);
-    send(a.s, { t: 'style', style: EARRING });
+    send(a.s, { t: 'style', style: EARRING }); told();
     expect(styleOf(a.c, a.id)).toBe(EARRING);
     send(a.s, { t: 'team', team: 1 });
     send(t.s, { t: 'admin', cmd: 'start' });

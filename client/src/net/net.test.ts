@@ -222,6 +222,13 @@ describe('net (CONTRACTS 1)', () => {
     net.send({ t: 'hello', role: 'teacher', name: 'T', pass: 'p' });
     expect(last().sent.at(-1)).toMatchObject({ pass: 'p' }); expect(last().sent.at(-1)).not.toHaveProperty('pin');
   });
+  it('student hello (T5-117): the device mark goes along on every try: before the class opens, on a reconnect, and after a dead token', async () => {
+    const p = net.connect('ws://t'); last().open(); await p;
+    net.send({ t: 'hello', role: 'student', name: '하늘', device: 'd1' }); expect(last().sent.at(-1)).toMatchObject({ role: 'student', device: 'd1' });
+    last().push({ t: 'error', code: 'noClass', msg: '' }); advance(CLASS_RETRY_MS); expect(last().sent.at(-1)).toMatchObject({ role: 'student', name: '하늘', device: 'd1' });
+    last().push(welcome({ token: 'tok-s' })); last().drop(1006); advance(RETRY_MS); last().open(); expect(last().sent[0]).toMatchObject({ role: 'student', token: 'tok-s', device: 'd1' });
+    last().push({ t: 'error', code: 'noClass', msg: '' }); advance(CLASS_RETRY_MS); expect(last().sent.at(-1)).toMatchObject({ device: 'd1' }); expect(last().sent.at(-1)).not.toHaveProperty('token');
+  });
   it('teacher watch/unwatch: sends watch, snaps feed getInterpolated, resent after reconnect, gone clears it (T3-16)', async () => {
     const p = net.connect('ws://t'); last().open(); await p;
     net.send({ t: 'hello', room: '', name: '교사', role: 'teacher', pin: '9999' });

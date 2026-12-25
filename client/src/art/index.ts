@@ -24,6 +24,8 @@ export interface Art {
   /** 낮 → 밤 타임랩스(기본 8초 = 시작 컷 12~20초, STYLE 1-1절). 끝 = 지금 막·방의 밤 프리셋 그대로, onDone 호출. 교무부장님은 끝날 때 랜턴으로 바뀐다 */
   playDusk(duration?: number, onDone?: () => void): void;
   createCharacter(kind: CharKind, opts?: CharOpts): Character;
+  /** 만든 캐릭터를 없앤다(모습·조가 바뀌어 새로 만들 때) */
+  removeCharacter(c: Character): void;
   /** 현재 층 바닥 높이 (재질의 접지 어둠 기준) */
   setFloorY(y: number): void;
   /** 손전등을 켜고 끈다(T4-2-2, 조가 손전등 보상을 얻었는가). 기본 켜짐 — 게임 밤에서만 끈다 */
@@ -85,6 +87,7 @@ export function createArt(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
       if (c.kind === 'chaser') c.setCarry(rig.timeOfDay === 'night' && rig.duskProgress < 0 ? 'lantern' : 'folder');
       return c;
     },
+    removeCharacter(c) { const i = chars.indexOf(c); if (i >= 0) chars.splice(i, 1); c.dispose(); },
     setFloorY(y) { SURFACE_UNIFORMS.uFloorY.value = y; },
     setTier(t) { quality.set(t); },
     resize(w, h) {

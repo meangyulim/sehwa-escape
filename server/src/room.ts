@@ -66,6 +66,8 @@ export interface Player {
   spares: number;                                        // 이번 판에 쓴 봐주기 수(STYLE.SPARE_MAX 까지)
   flash: boolean;                                        // 손전등을 켜 두었는가(C flash, T5-89). 조가 손전등을 얻기 전에는 뜻이 없다
   load: number | null;                                   // 화면 준비 정도 0~100(C load, T5-85). null = 알린 적 없음(옛 클라·봇·다시 붙은 연결) — 시작 때 기다리지 않는다
+  look: number | null;                                   // 대기실의 거울 앞에서 고른 모습(C look, T5-118). null = 고르지 않음
+  device: string;                                        // 학생 기기의 무작위 표시(hello.device, T5-117). '' = 옛 화면
   mirror: { style: number; at: number } | null;          // 거울에서 다시 하는 중: at(서버 시각)에 style 로 바뀐다(T4-7, STYLE.MIRROR_S)
 }
 
@@ -237,6 +239,10 @@ export class Room {
   private hides = new Map<number, number[]>();           // 세계 → 지난 틱 뒤로 숨은 플레이어 id(다음 틱 교무부장님 input.hid, T3-69)
   /** 잡힘·풀려남 뒤의 roster·board 는 다음 틱들로 미뤄 한 틱에 방 전체 방송이 몰리지 않게 한다(틱 ≤5ms) */
   private rosterDue = false;
+  /** 모습이 바뀐 명단을 보낼 시각(T5-118). 0 = 보낼 것 없음 */
+  private lookAt = 0;
+  /** 다시 못 들어오게 막아 둔 기기(T5-117): 표시 → 별명과 풀리는 시각. 새 판으로 이어질 때 Hub 가 옮긴다 */
+  barred = new Map<string, { name: string; until: number }>();
   private boardDue = false;
   private scores: number[];
   private nextId = 1;
@@ -273,11 +279,12 @@ export class Room {
     this.send(sess, { t: 'welcome', you: TEACHER_ID, role: 'teacher', token, room: this.code, phase: this.phase, ts: now, players: this.roster(), endsAt: this.endsAt, pos: null, teams: this.teams, mode: this.mode, difficulty: this.difficulty, rooms: this.roomList(), memo: MEMO, ...(pass ? { pass } : {}) });
     if (this.phase === 'intro') this.sendIntro(sess, 0, now);
     if (this.phase !== 'lobby' && this.phase !== 'intro') this.send(sess, { t: 'board', teams: this.teamStatus() });
+    if (this.barred.size) this.send(sess, this.barredMsg());
   }
 
   /** 처음 들어온 사람(T3-20, GDD 3-2). 대기 중 = 조 미정(대기 화면에서 고른다). 컷 도중 = 시작 때 있던 조 중 인원이 가장 적은 조(같으면 번호 작은 조)
    *  → 그 조 다음 좌석, 밤부터. 밤 중 = 같은 자동 배정 → 그 조 시작 교실 문 앞, CHASER.RESCUE_GRACE_S 무적, welcome.late */
-  addPlayer(name: string, token: string, sess: Session, now: number): Player {
+  addPlayer(name: string, token: string, sess: Session, now: number, known: { device?: string; look?: number | null } = {}): Player {
     const id = this.nextId++;
     const lobby = this.phase === 'lobby', intro = this.phase === 'intro';
     const team = lobby ? 0 : this.autoTeam();
@@ -290,7 +297,7 @@ export class Room {
       chalk: null, desk, eatingUntil: 0, eatAt: { f: spot.f, x: spot.x, z: spot.z }, anchor: null,
       asleepSince: 0, wasState: 'free', movedAsleep: false, caught: null,
       graceUntil: lobby || intro ? 0 : now + CHASER.RESCUE_GRACE_S * 1000, hideSpot: null, hideTravel: 0, hideAt: 0, rescue: null, tryAt: -Infinity, seat: null, hint: '', hintAt: -Infinity, soloAt: -Infinity,
-      wipeSince: null, spare: null, spares: 0, mirror: null, load: null, flash: true,
+      wipeSince: null, spare: null, spares: 0, mirror: null, load: null, flash: true, look: known.look ?? null, device: known.device ?? '',
     };
     this.players.set(id, p);
     this.attach(p, sess, now, !lobby && !intro);
@@ -367,6 +374,7 @@ export class Room {
     if (m.t === 'load') return this.onLoad(p, m.pct, now);
     if (m.t === 'style') return this.onStyle(p, m.style, m.at, now);
     if (m.t === 'flash') { p.flash = m.on; return; }
+    if (m.t === 'look') { if (this.phase === 'lobby' && p.look !== m.look) { p.look = m.look; this.lookAt ||= now + SRV.LOOK_MS; } return; }
     if (this.phase !== 'playing') return;   // 대기·낮 컷·일시정지·끝: 위치·조작은 버린다(T3-20)
     // 잡힌 학생은 '일어나기'만(T4-0 ④). pose 는 조용히 버리고 나머지는 notAllowed
     if (m.t === 'puzzleOpen' && m.peek) return this.onPuzzlePeek(p, m.id);   // 조용한 물음: 어떤 상태에서도 오류를 보내지 않는다(T5-74)
@@ -524,7 +532,7 @@ export class Room {
     if (!p.sess) return;
     if (this.phase === 'lobby') {
       const s = lobbyStyle(style);
-      if (s !== p.style) { p.style = s; this.broadcastRoster(); }
+      if (s !== p.style) { p.style = s; this.lookAt ||= now + SRV.LOOK_MS; }      // 모습(look)처럼 모아서 알린다
       return;
     }
     const e = at !== undefined ? OBJECTS.get(at) : undefined;
@@ -872,9 +880,13 @@ export class Room {
     this.toTeam(team, { t: 'teamStatus', status: this.statusOf(team) });
     this.toAll({ t: 'board', teams: this.teamStatus() });
     this.rosterDue = true;
+    if (this.allOut()) this.end(now);
+  }
+  /** 남아 있는 학생들의 조가 모두 나갔다. 학생이 하나도 없으면 아니다(누가 다시 올 수 있다) */
+  private allOut(): boolean {
     const live = new Set<number>();
     for (const q of this.players.values()) if (q.team >= 1) live.add(q.team);
-    if ([...live].every((t) => this.prog(t).escapedRank !== null)) this.end(now);
+    return live.size > 0 && [...live].every((t) => this.prog(t).escapedRank !== null);
   }
 
   // ---------------- 교사 ----------------
@@ -928,10 +940,11 @@ export class Room {
         return this.shiftTimers(now - this.pausedAt);
       case 'end': return this.phase === 'ended' ? bad() : this.end(now);
       case 'new': return bad();   // 새 판은 Hub 가 받는다(T3-17). 여기 오면 지금 수업이 아닌 방
-      case 'kick': {
+      case 'kick': case 'bar': {
         const p = this.players.get(Number(arg));
-        return p ? this.kick(p, now) : bad();
+        return p ? this.kick(p, now, cmd === 'bar') : bad();
       }
+      case 'unbar': this.barred.clear(); return this.tellBarred();
     }
   }
 
@@ -1232,14 +1245,27 @@ export class Room {
     for (const s of all) { s.room = null; s.pid = null; try { s.conn.close(code); } catch { /* 끊김 */ } }
   }
 
-  private kick(p: Player, now: number): void {
+  /** 이 기기는 아직 막혀 있나(T5-117) */
+  isBarred(device: string | undefined, now: number): boolean {
+    const b = device ? this.barred.get(device) : undefined;
+    if (!b) return false;
+    if (now < b.until) return true;
+    this.barred.delete(device!); this.tellBarred();
+    return false;
+  }
+  private barredMsg(): S2C { return { t: 'barred', names: [...this.barred.values()].map((b) => b.name) }; }
+  private tellBarred(): void { const m = this.barredMsg(); for (const s of this.teachers) this.send(s, m); }
+
+  private kick(p: Player, now: number, bar = false): void {
     const s = p.sess;
     this.players.delete(p.id);
     this.forget(p.token);
-    if (s) { this.watches.delete(s); s.room = null; s.pid = null; s.conn.close(CLOSE.KICKED); }
+    if (bar && p.device) { this.barred.set(p.device, { name: p.name, until: now + SRV.BAR_MS }); this.tellBarred(); }
+    if (s) { this.send(s, { t: 'kicked', ...(bar && p.device ? { barred: true as const } : {}) }); this.watches.delete(s); s.room = null; s.pid = null; s.conn.close(CLOSE.KICKED); }
     if (this.connections() === 0) this.emptySince = now;
     this.tidyRooms();
     this.broadcastRoster();
+    if ((this.phase === 'playing' || this.phase === 'paused') && this.allOut()) this.end(now);      // 안에 남은 마지막 학생을 내보냈다
   }
 
   private setPhase(phase: Phase): void {
@@ -1252,6 +1278,7 @@ export class Room {
     this.ticks++;
     const dt = this.lastTick === null ? 1 / NET.TICK_HZ : clamp((now - this.lastTick) / 1000, 0, SRV.MAX_DT_S);
     this.lastTick = now;
+    if (this.lookAt && now >= this.lookAt) this.rosterDue = true;
     if (this.rosterDue) { this.rosterDue = false; this.broadcastRoster(); }
     else if (this.boardDue) { this.boardDue = false; this.lastBoard = now; this.toAll({ t: 'board', teams: this.teamStatus() }); }
     if (this.starting) this.checkStart(now);
@@ -1610,9 +1637,9 @@ export class Room {
 
   roster(): PlayerInfo[] {
     const wait = this.phase === 'lobby';
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, state: p.state, style: p.style, ...(wait && p.sess && p.load !== null && p.load < 100 ? { load: p.load } : {}) }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, state: p.state, style: p.style, ...(p.look !== null ? { look: p.look } : {}), ...(wait && p.sess && p.load !== null && p.load < 100 ? { load: p.load } : {}) }));
   }
-  private broadcastRoster(): void { this.toAll({ t: 'roster', players: this.roster() }); }
+  private broadcastRoster(): void { this.lookAt = 0; this.toAll({ t: 'roster', players: this.roster() }); }
 
   teamStatus(): TeamStatus[] {
     return Array.from({ length: this.teams }, (_, i) => this.statusOf(i + 1));

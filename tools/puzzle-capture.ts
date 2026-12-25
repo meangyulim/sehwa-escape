@@ -157,7 +157,7 @@ try {
     await shot('sync-solved');
     console.log(size, 'sync solved:', (await text(page, '.mo')).replace(/\n+/g, ' / '));
     await page.keyboard.press('Escape');
-    // 7. 잡힘: 대기석에서 달력(동그라미)과 분실물 상자
+    // 7. 잡힘: 대기석에서 달력(동그라미)과 노트
     await page.evaluate(`(() => { var room = window.__solo.room; var me = Array.from(room.players.values())[0]; room.catchPlayer(me, Date.now()); })()`);
     await page.waitForFunction(`document.body.classList.contains('seated')`, null, { timeout: 40000 }).catch(() => console.log(size, 'never seated; body class:', 'see shot'));
     await sleep(1500);
@@ -170,8 +170,8 @@ try {
     await page.keyboard.press('KeyE');
     await page.waitForSelector('.note-sheet.open', { timeout: 4000 });
     await sleep(300);
-    await shot('lostbox');
-    console.log(size, 'lostbox:', (await text(page, '.nb-lost h3')), '|', (await text(page, '.nt-text')).slice(0, 30));
+    await shot('seat-note');
+    console.log(size, 'notebook in the seat:', (await text(page, '.nb-tab.on')));
     await page.evaluate(`document.querySelector('.note-sheet').parentElement.style.setProperty('--edge-r', '0.9')`);
     await sleep(200);
     await shot('edge');

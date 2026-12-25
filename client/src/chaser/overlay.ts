@@ -28,7 +28,7 @@ const CSS = `
  font:700 19px Pretendard,system-ui,"Malgun Gothic",sans-serif;opacity:0;pointer-events:none;transition:opacity .4s;touch-action:manipulation}
 .cv-btn.on{opacity:1;pointer-events:auto}.cv-btn:active{transform:scale(.94);background:rgba(255,200,120,.5)}
 
-/* T4-2-2 (GDD 4절 '잡힌 60초가 단서가 된다'): 코코아 기다림은 화면을 덮지 않는다 — 대기석에 앉은 채 벽 달력을 읽고 분실물 상자를 조사해야 하므로
+/* T4-2-2 (GDD 4절 '잡힌 60초가 단서가 된다'): 코코아 기다림은 화면을 덮지 않는다 — 대기석에 앉은 채 벽 달력과 노트를 읽어야 하므로
    작은 쪽지 한 장(머그 + 한 줄 + 일어나기)으로 위쪽 가운데에 둔다. T4-9: 반투명 갈색 카드 금지(STYLE 6절) → 테이프 붙인 종이 쪽지.
    미니맵(오른쪽 위)과 겹치지 않게 폭을 줄이고, 좁은 폰에서는 메모 띠 아래 왼쪽으로 내린다. 남은 시간은 머그의 코코아 높이로만 */
 .cv-cut.cw{position:fixed;inset:auto;top:calc(max(16px,env(safe-area-inset-top)) + 58px);left:max(392px,calc(50% - 130px));

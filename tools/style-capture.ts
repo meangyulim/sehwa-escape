@@ -29,10 +29,11 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`${base}?mode=solo&debug=1&chaser=0`);
-  await page.waitForSelector('.sty-toggles:not([hidden]) .sty-toggle', { timeout: 20000 });
-  await page.locator('.sty-toggles .sty-toggle').nth(0).click();
-  await page.locator('.sty-toggles .sty-toggle').nth(1).click();
-  await sleep(300);
+  await page.locator('.dr-strip .key').click({ timeout: 20000 });      // in front of the mirror (T5-118)
+  await page.waitForSelector('.dr-glass:not(.wait)', { timeout: 20000 });
+  await page.locator('.dr-check').nth(0).click();
+  await page.locator('.dr-row').nth(3).locator('.dr-o').nth(1).click();
+  await sleep(1500);
   await page.screenshot({ path: join(out, 'lobby.png') });
   console.log('lobby style', await page.evaluate(solo('return p.style')));
   await page.close();

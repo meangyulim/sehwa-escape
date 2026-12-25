@@ -12,7 +12,7 @@ describe('the notebook glues every paper to one scene of that night (T5-106)', (
     const docs = scenes({ solved: all, answered: true, noteOf }).flatMap((s) => s.docs);
     const key = (d: Doc) => (d.kind === 'paper' ? `${d.puzzle}#${d.at}` : d.kind === 'note' ? d.id : '');
     expect(docs.filter((d) => d.kind === 'paper').map(key).sort()).toEqual(Object.entries(PAPERS).flatMap(([id, a]) => a.flatMap((p, i) => (p.figure === 'roster' ? [] : [`${id}#${i}`]))).sort());      // the roster is the first scene's picture
-    expect(docs.filter((d) => d.kind === 'note').map(key).sort()).toEqual(Object.keys(NOTES).filter((k) => k !== 'lostbox').sort());
+    expect(docs.filter((d) => d.kind === 'note').map(key).sort()).toEqual(Object.keys(NOTES).sort());
     expect(new Set(docs.flatMap((d) => (d.kind === 'tale' ? d.at : []))).size).toBe(TALES.length);
   });
   it('at the start only the hours are written; the first solved puzzle opens the first page', () => {

@@ -1,9 +1,9 @@
 // 멋 부리기 UI (T4-7, GDD 4-2 · CONTRACTS 3절 13번). 판정은 전부 서버(C style · C wipe), 여기는 누르는 것과 보여 주는 것만.
-//   1) 대기 화면 멋 부리기 종이: 제목 + 토글 3개(틴트·사복 후드·귀걸이) + 좋은 점·안 좋은 점 두 줄(Q-18 ③) — createStyleToggles
+//   1) 대기실에서 고르는 것은 dress.ts(거울 앞에서, T5-118)
 //   2) 밤 화장실 거울: 수도꼭지 손 닿는 곳에서 틴트·귀걸이만 다시 하기(2초 무방비, 서버가 묶는다) — createNightStyle.mirror
 //   3) 물티슈(T5-34): 버튼 없음. 교무실 지우기·틴트 봐주기(S spared)는 서버가 저절로 닦고, 여기는 그동안의 물티슈 연출만 — createNightStyle
 // 글자는 전부 data/lines.json (ui.style · style). 사복 후드는 거울로 다시 못 입는다(서버가 후드를 건드리지 않는다).
-import { PLAYER, SCORE, STYLE } from '@sehwa/shared/constants';
+import { PLAYER, STYLE } from '@sehwa/shared/constants';
 import { STYLE_BIT, STYLE_MASK, type PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorLayout } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
@@ -12,13 +12,8 @@ import { layout, type RoundNet } from './session';
 import './styleUi.css';
 
 const L = lines.ui.style;
-// tag = 토글 밑 꼬리표 한 줄(T5-61, lines.json ui.style.tintTag·earringTag·hoodTag). 키가 없으면 그리지 않는다.
-const TAGS = L as unknown as Record<string, string | undefined>;
-const ITEMS = [
-  { bit: STYLE_BIT.TINT, text: L.tint, tag: TAGS.tintTag },
-  { bit: STYLE_BIT.HOOD, text: L.hood, tag: TAGS.hoodTag },
-  { bit: STYLE_BIT.EARRING, text: L.earring, tag: TAGS.earringTag },
-] as const;
+/** 거울에서 다시 할 수 있는 둘(사복 후드는 다시 못 입는다) */
+const ITEMS = [{ bit: STYLE_BIT.TINT, text: L.tint }, { bit: STYLE_BIT.EARRING, text: L.earring }] as const;
 const REDO = STYLE_BIT.TINT | STYLE_BIT.EARRING;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -26,40 +21,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 };
-
-/** 대기 화면: 내 조 카드 아래 멋 부리기 종이(제목·토글 3개·두 줄). 서버가 roster 로 돌려준 값이 원본이라 누른 뒤 그림은 render(bits)로 맞춘다 */
-export function createStyleToggles(host: HTMLElement, onChange: (bits: number) => void) {
-  host.className = 'sty-toggles';
-  const row = el('div', 'sty-row');
-  const title = el('h3', 'sty-head', L.title);
-  const buttons = ITEMS.map(it => {
-    const b = el('button', 'sty-toggle', it.text);
-    b.type = 'button';
-    b.dataset.sfx = 'paper';
-    b.setAttribute('aria-pressed', 'false');
-    const item = el('div', 'sty-item');
-    item.append(b);
-    if (it.tag) { const t = el('span', 'sty-tag', it.tag); t.id = `sty-tag-${it.bit}`; b.setAttribute('aria-describedby', t.id); item.append(t); }
-    row.append(item);
-    return b;
-  });
-  // 맨 아래 한 줄(별 그림 + 점수): 늘 보이고 누르거나 펼치는 것 없음. 안 좋은 점 줄(cost)은 그리지 않는다(T5-61)
-  const gain = el('p', 'sty-line sty-gain');
-  gain.append(el('i', 'sty-star', '\u2605'), L.gain.replace('{score}', String(SCORE.STYLE)));
-  const info = el('div', 'sty-info');
-  info.append(gain);
-  host.append(title, row, info);
-  let bits = 0;
-  buttons.forEach((b, i) => b.addEventListener('click', () => { onChange((bits ^ ITEMS[i]!.bit) & STYLE_MASK); }));
-  return {
-    /** bits = 내 PlayerInfo.style. 조가 없으면(team 0) 숨긴다 */
-    render(style: number, show: boolean) {
-      bits = style & STYLE_MASK;
-      host.hidden = !show;
-      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String((bits & ITEMS[i]!.bit) !== 0)));
-    },
-  };
-}
 
 export interface NightStyleOpts {
   root: HTMLElement;
@@ -90,7 +51,7 @@ export function createNightStyle(o: NightStyleOpts) {
   mirror.setAttribute('role', 'group');
   mirror.setAttribute('aria-label', L.mirror);
   const mTitle = el('span', 'sty-title', L.mirror);
-  const mBtns = [ITEMS[0]!, ITEMS[2]!].map(it => {
+  const mBtns = ITEMS.map(it => {
     const b = el('button', 'sty-toggle', it.text);
     b.type = 'button';
     b.setAttribute('aria-pressed', 'false');

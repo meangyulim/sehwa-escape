@@ -13,7 +13,7 @@ import type { PuzzleSpot } from '../world/types';
 import { BROADCAST_ROOM, EXIT_ROOM } from './specialRooms';
 import lines from '../../../data/lines.json';
 import story from '../../../data/story.json';
-import { clueCanvas, keyArt, lostbox, renderBook, type Book, type BookCtx, type HeldClue, type Tab } from './notebook';
+import { clueCanvas, keyArt, renderBook, type Book, type BookCtx, type HeldClue, type Tab } from './notebook';
 import { known, sceneOf, scenes } from './storyScenes';
 import { goalRooms } from './wayGoal';
 import type { GameAudio } from '../audio/gameAudio';
@@ -148,7 +148,7 @@ export function createPuzzle(o: PuzzleOpts) {
   }
   let opened: Book | null = null;      // 펴 있는 노트
   const noteSheet: PaperSheet = createPaperSheet(root, {
-    className: 'note-sheet', label: '', signal: o.signal, keep: () => o.keep?.() ?? [],
+    className: 'note-sheet book', label: '', signal: o.signal, keep: () => o.keep?.() ?? [],
     onChange: open => { if (open) { o.audio.sample('paper', undefined, { db: -8 }); o.onOpen?.(); } else opened = null; },
   });
   onPushAway(noteSheet.el, noteSheet);
@@ -431,14 +431,12 @@ export function createPuzzle(o: PuzzleOpts) {
   }
 
   // ---------- 노트 ----------
-  /** 노트를 편다(T5-106): 할 일 / 그날 밤. scene = 그날 밤에서 펼 장면. lost = 대기석의 분실물 상자 한 장만 */
-  function showBook(first: Tab, scene: string | null = null, lost = false, only = false) {
+  /** 노트를 편다(T5-106): 할 일 / 그날 밤. scene = 그날 밤에서 펼 장면. only = 그 쪽만 있다 */
+  function showBook(first: Tab, scene: string | null = null, only = false) {
     const body = h('div');
     noteSheet.el.setAttribute('aria-label', story.cover.title);
-    noteSheet.el.classList.toggle('book', !lost);
-    noteSheet.el.replaceChildren(body); opened = null;
-    if (lost) body.append(lostbox());
-    else opened = renderBook(body, book, first, scene, isNew, id => { seenScenes?.add(id); countFresh(); }, only);
+    noteSheet.el.replaceChildren(body);
+    opened = renderBook(body, book, first, scene, isNew, id => { seenScenes?.add(id); countFresh(); }, only);
     sheet.close();
     noteSheet.open();
   }
@@ -578,17 +576,16 @@ export function createPuzzle(o: PuzzleOpts) {
       net.send({ t: 'puzzleOpen', id: step.id, ...(s.atPuzzle ? {} : { clue: true as const }) });
       return true;
     },
-    /** 띠·노트 단추(T5-106): 펴 있으면 덮고, 아니면 편다. book = 노트 단추(안 본 장면이 있으면 그날 밤부터) */
+    /** 띠·노트 단추(T5-106)와 대기석의 큰 단추(T5-116): 펴 있으면 덮고, 아니면 편다. book = 노트 단추(안 본 장면이 있으면 그날 밤부터) */
+    get bookOpen() { return noteSheet.isOpen; },
     toggleBook(asBook = false) { if (noteSheet.isOpen) noteSheet.close(); else if (asBook && freshN > 0) showBook('night', newestNew()); else showBook('todo'); },
     /** 나간 뒤 기다리는 동안(ui/afterEscape.ts): 그날 밤 쪽만 */
-    toggleNight() { if (noteSheet.isOpen) noteSheet.close(); else showBook('night', newestNew(), false, true); },
+    toggleNight() { if (noteSheet.isOpen) noteSheet.close(); else showBook('night', newestNew(), true); },
     /** 뜬 그림을 눌렀다: 그 장면(단서면 할 일 쪽) */
     showNotes: (scene: string | null) => showBook(scene ? 'night' : 'todo', scene),
     close() { sheet.close(); noteSheet.close(); },
-    /** 퍼즐 종이만 내린다(잡혔을 때: 분실물 상자 쪽지는 앉은 채 읽는다) */
+    /** 퍼즐 종이만 내린다(잡혔을 때: 노트는 앉은 채 읽는다) */
     closePuzzle() { sheet.close(); },
-    /** 분실물 상자(notes.lostbox, 대기석에서 '조사') */
-    showLostbox() { showBook('todo', null, true); },
     get open() { return sheet.isOpen || noteSheet.isOpen; },
     /** 시험용: 손에 든 단서 종이의 그림 */
     heldCard: (id: string) => cards.get(id) ?? null,

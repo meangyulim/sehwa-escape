@@ -116,10 +116,17 @@ function key(cls: string, text: string, on: () => void): HTMLButtonElement {
   onPress(b, on);
   return b;
 }
-/** 종이가 화면보다 길면 맨 아래에 '더 있다' 표시(▾)를 붙인다. 끝까지 내리면 사라진다 */
-function markMore(box: HTMLElement): void {
-  const on = () => box.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 10);
-  if (!box.dataset.more) { box.dataset.more = '1'; box.addEventListener('scroll', on, { passive: true }); }
+/** 글이 자리보다 길면 끌어서 읽는다(T5-115, 12/25 선생님: "드래그로 위아래 편히 읽었으면", "더보기말고"). 손가락은 브라우저가 밀고(notebook.css pan-y), 마우스는 여기서.
+ *  더 있는 쪽의 끝이 흐려진다: 위로 올릴 것이 있으면 up, 아래로 내릴 것이 있으면 more */
+function dragRead(box: HTMLElement): void {
+  const on = (): void => { box.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 6); box.classList.toggle('up', box.scrollTop > 6); };
+  box.addEventListener('scroll', on, { passive: true });
+  box.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const y = e.clientY, from = box.scrollTop, off = new AbortController();
+    addEventListener('pointermove', (m) => { box.scrollTop = from + y - m.clientY; }, { signal: off.signal });
+    for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, () => off.abort(), { signal: off.signal });
+  });
   on();
 }
 
@@ -223,9 +230,9 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     el.append(fig, right);
     if (d) {      // 혼잣말은 편지 위에 겹치지 않게 따로 놓는다: 낮은 폰에서는 편지가 반 줄만 보였다(T5-111, 12/24 선생님 화면)
       const e = docEl(d, ctx), box = h('div', 'nb-read'), say = saying(e.say);
-      box.append(e.el); right.append(box, key('nb-down', C.more, () => box.scrollBy({ top: box.clientHeight * .8, behavior: 'smooth' })));
+      box.append(e.el); right.append(box);
       if (say) el.append(say);
-      requestAnimationFrame(() => markMore(box));
+      requestAnimationFrame(() => dragRead(box));
     }
     return el;
   };
@@ -246,10 +253,4 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
   body.replaceChildren(nav, page);
   paint();
   return { refresh: () => { if (sig() !== drawn) paint(); } };
-}
-/** 분실물 상자(대기석) */
-export function lostbox(): HTMLElement {
-  const n = NOTES.lostbox!, d = h('section', 'nb-lost'), doc = h('div', 'nb-doc by-moon list');
-  doc.append(noteText(n.text)); d.append(h('h3', undefined, n.title), doc);
-  return d;
 }

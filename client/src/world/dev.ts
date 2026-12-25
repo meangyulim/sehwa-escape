@@ -130,7 +130,7 @@ const seated: ReturnType<typeof art.createCharacter>[] = [];
     }
     seats.slice(0, n).forEach((s, i) => {
       if (i === cam) return;
-      const ch = art.createCharacter('student', { team: i % 6, hair: (i % 3) as 0 | 1 | 2, hoodie: i % 3, style: i % 2 ? 2 : 0 });
+      const ch = art.createCharacter('student', { team: i % 6, hair: (i % 3) as 0 | 1 | 2, hoodie: (i % 3) as 0 | 1 | 2, style: i % 2 ? 2 : 0 });
       const f = seatFacing(s, c);
       ch.root.position.set(s.x, fy, s.z); ch.root.rotation.y = Math.atan2(f.x, f.z);
       ch.setState('sit'); ch.setCarry('mug');

@@ -1,6 +1,6 @@
 // Team card board (GDD 3-1, P-26): one paper tag per team, 3 columns x 2 rows on a landscape screen.
 // Shared by the student waiting screen (whole card = one button) and the teacher screen (member names = buttons).
-// Pure DOM, rebuilt from data on every roster change. No timers, no animation frames.
+// Pure DOM, drawn from data on every roster change; a card that shows the same as before stays where it is, so a finger already on it still counts (T5-118). No timers, no animation frames.
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import './lobby.css';
 import { RULES, STARS } from '@sehwa/shared/constants';
@@ -27,14 +27,17 @@ export interface BoardOptions {
   me?: number;
 }
 
+/** what each card on screen was drawn from */
+const drawn = new WeakMap<Element, string>();
+
 export function renderBoard(host: HTMLElement, o: BoardOptions) {
   host.classList.add('board');
   host.dataset.n = String(o.count);
   host.style.setProperty('--cols', String(o.count <= 3 ? o.count : o.count === 4 ? 2 : o.count <= 6 ? 3 : o.count <= 8 ? 4 : 5));
   host.classList.toggle('many', o.count > 6);
   const cap = RULES.MAX_PER_TEAM;
-  host.replaceChildren(...Array.from({ length: o.count }, (_, i) => {
-    const n = i + 1, list = members(o.players, n), room = rooms.get(n);
+  const make = (n: number): HTMLElement => {
+    const list = members(o.players, n), room = rooms.get(n);
     if (!room && !list.length) {      // nobody opened this place yet
       const empty = document.createElement(o.make ? 'button' : 'div');
       empty.className = 'team-tag open-place';
@@ -92,5 +95,14 @@ export function renderBoard(host: HTMLElement, o: BoardOptions) {
       card.append(stamp);
     }
     return card;
-  }));
+  };
+  const cards = [...host.children];
+  for (let n = 1; n <= o.count; n++) {
+    const key = JSON.stringify([n, members(o.players, n).map((p) => [p.id, p.name, p.load !== undefined]), rooms.get(n) ?? null, o.mine === n, o.me, o.levels, o.ignoreLimit, !!o.pick, !!o.pickPlayer, !!o.edit, !!o.make]), old = cards[n - 1];
+    if (old && drawn.get(old) === key) continue;
+    const card = make(n);
+    drawn.set(card, key);
+    if (old) old.replaceWith(card); else host.append(card);
+  }
+  for (const extra of cards.slice(o.count)) extra.remove();
 }

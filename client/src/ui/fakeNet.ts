@@ -82,6 +82,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     players = players.map(student => student.id === id ? { ...student, team } : student);
     publish({ t: 'roster', players });
   }
+  const barred: PlayerInfo[] = [];
   function admin(cmd: Extract<C2S, { t: 'admin' }>['cmd'], arg?: string | number) {
     if (!teacher) return;
     if (cmd === 'new' && phase === 'ended') {
@@ -89,6 +90,13 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
       post({ t:'new', room });
       return;
     }
+    if (cmd === 'kick' || cmd === 'bar') {      // T5-117
+      const out = players.find(p => p.id === Number(arg));
+      players = players.filter(p => p !== out); publish({ t: 'roster', players });
+      if (out && cmd === 'bar') { barred.push(out); emit({ t: 'barred', names: barred.map(p => p.name) }); }
+      return;
+    }
+    if (cmd === 'unbar') { barred.length = 0; emit({ t: 'barred', names: [] }); return; }
     if (cmd === 'teams' && phase === 'lobby') {
       net.count = Math.min(RULES.MAX_TEAMS, Math.max(1, Number(arg) || RULES.MAX_TEAMS));
       players = players.map(p => p.team > net.count ? { ...p, team: 0 } : p);
@@ -171,6 +179,9 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
           setInterval(snapshot, 1000 / NET.TICK_HZ);
           break;
         case 'team': move(1, m.team); break;
+        case 'style': case 'look':      // in front of the mirror (T5-118)
+          players = players.map(p => p.id === 1 ? { ...p, ...(m.t === 'look' ? { look: m.look } : { style: m.style }) } : p);
+          publish({ t: 'roster', players }); break;
         case 'makeTeam': {
           const team = m.team && !list.some(r => r.team === m.team) ? m.team : Array.from({ length: net.count }, (_, i) => i+1).find(n => !list.some(r => r.team === n));
           if (!team) { emit({ t: 'error', code: 'full', msg: '' }); break; }

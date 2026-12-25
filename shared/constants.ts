@@ -164,5 +164,5 @@ export const STYLE = {
   MIRROR_S: 2,                         // 화장실 거울에서 틴트·귀걸이 다시 하기: 이 시간 그 자리에 묶이고(무방비) 끝나야 바뀐다 ★
   SPARE_MAX: 2,                        // 틴트 봐주기(그 자리에서 닦고 풀려남)는 한 판에 사람당 이만큼까지 ★ (처음 + 거울 한 번, 지표 미달이면 1)
   SPARE_PAUSE_S: 1.0,                  // 봐주기 때 교무부장님이 멈춰 물티슈를 건네는 시간 ★ (평소 잡힘은 CHASER.CATCH_PAUSE_S)
-  SPARKLE: { RANGE: 40, PERIOD_S: 1.6, ON_S: 0.25, MIN_PX: 5 },   // 귀걸이 반짝임(클라만, 같은 조·같은 층·시야 트임) ★
+  SPARKLE: { RANGE: 40, PERIOD_S: 1.6, ON_S: 0.5, MIN_PX: 12 },   // 귀걸이 반짝임(클라만, 같은 조·같은 층·시야 트임). ON_S = 한 번 켜져 있는 시간, MIN_PX = 멀어도 별이 이보다 작아지지 않는다(px) ★
 } as const;
