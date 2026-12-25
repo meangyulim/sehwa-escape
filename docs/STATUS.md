@@ -1,6 +1,11 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/25) — 학생 눈·귀걸이(T5-114), 편지 끌어 읽기(T5-115), 잡혔을 때 노트(T5-116), 내보내기(T5-117), 거울 앞에서(T5-118). Pages 445da7d, 집 서버 ef45ac2(그 뒤로는 화면만 바뀜). 다음: T5-119~122(강당)는 선생님 승인 대기(TASKS '선생님 제보 10차')
+## 지금 (12/25 낮) — 강당: 숨으면 바로 온다(T5-119) · 옆 계단을 올라가 숨기(T5-120) · 다녀가면 멀리(T5-121) · '한 명 더 찾기' 빨리(T5-122). Pages·집 서버 모두 1d1f48e. 다음: 선생님 실기
+- 강당을 고친 뒤에는 `npx tsx tools/hall-check.ts [--stairs] [--pc] [--base 주소]`. 여러 판을 재는 것은 `tools/out/hall/visit.ts`(저장소 밖)와 `tools/sim-chase.ts`.
+- 가구 충돌을 바꾸면 `npx tsx tools/footprints.ts`(서버가 읽는 가구 지도). 난간처럼 몸만 막는 것은 `solid(…, true)`.
+- 알려진 것(선생님께 말씀드림, 답 없음): 저품질 기기에서 교무부장님 안경이 7m 밖에서 점점이 끊긴다. 고치려면 학생 안경(`art/studentGlasses.ts`)처럼 그림으로, 그림 먼저 보여 드리고.
+
+## 지금 (12/25) — 학생 눈·귀걸이(T5-114), 편지 끌어 읽기(T5-115), 잡혔을 때 노트(T5-116), 내보내기(T5-117), 거울 앞에서(T5-118). Pages 445da7d, 집 서버 ef45ac2(그 뒤로는 화면만 바뀜). 다음: 강당(위)
 - 거울과 내보내기를 고친 뒤에는 `npx tsx tools/mirror-check.ts`(자기 서버 8799, 폰 크기는 `--size`), 노트는 `tools/note-check.ts`, 그림 한 장(ui/moment)이나 할 일 띠는 `tools/card-check.ts`. 도구막대가 보이는 아이폰은 화면 높이가 266~331px 이다(기종마다 다르다).
 - 학생의 모습(`shared/look.ts`)은 숫자 하나다. 머리·소품을 늘리면 `LOOKS` 와 `ui/dressColors.ts`, `lines.json ui.dress`, `art/characters.ts` 를 같이 고친다. 얼굴 그림은 `art/studentFace.ts paint`: 작은 밉맵까지 크기마다 따로 그리므로 눈을 고치면 먼 거리도 본다.
 - 새 스크롤 칸을 만들면 `touch-action: pan-y` 를 꼭 넣는다(`client/index.html` 이 모두 막는다).
