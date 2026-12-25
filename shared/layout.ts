@@ -132,7 +132,7 @@ export function hallStairRise(r: RoomLayout, x: number, z: number): number {
 }
 /** 강당 무대 막 틈 은신처(T5-106): 옆 계단을 다 오른 곳의 막 뒤(옆벽 · 북쪽 벽에서). 계단 발치에서부터 손이 닿는다: 전에는 발치에 점을 두어, 계단에 다가서면 점이 등 뒤가 되어 단추가 꺼졌다.
  *  눈 자리는 player/hideView.ts, 틈은 world/hallStage.ts SLIT */
-const HALL_CURTAIN_DX = 1.41, HALL_CURTAIN_DZ = 5.2, HALL_CURTAIN_REACH = 2.7;
+const HALL_CURTAIN_DX = 1.41, HALL_CURTAIN_DZ = 5.2, HALL_CURTAIN_REACH = 3;
 /** 강당에 불이 켜져 보러 온 교무부장님의 걸음(T5-106): 문 안(enter) → 무대 앞(stage, 달 moon 을 본다) → 숨은 학생이 있는 막 앞(spots, 막 틈 face 를 본다) → 문 밖(out).
  *  서버(두뇌의 할 일)와 클라(그 자리에서 하는 말)가 같은 자리를 쓴다 */
 export interface HallTour { roomId: string; enter: PathPoint; stage: PathPoint; moon: Vec2; spots: { id: string; at: PathPoint; face: Vec2 }[]; out: PathPoint }
