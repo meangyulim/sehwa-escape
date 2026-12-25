@@ -1,5 +1,10 @@
 # STATUS (자율 진행 현황)
 
+## 지금 (12/25 저녁) — 손전등 단추(T5-123), 머리 위 이름(T5-124), 스토리 시간(T5-125), 옛 아이폰 쓸어 올리기(T5-126). Pages·집 서버 모두 e3e1ef6. 실제 주소에서 두 학생으로 확인: 같은 순간에 뜨고(1ms 차이) 7초 뒤 저절로 닫힌다. 다음: 선생님 실기(옛 아이폰은 실제 폰에서만 알 수 있다)
+- 이야기 종이나 차례를 고친 뒤에는 `npx tsx tools/story-time-check.ts`(손가락으로 한 판), `card-check.ts`(모든 그림 × 16개 화면), `story-check.ts`(스토리만 보기), `hall-check.ts`(강당 순서). 시간 값은 `shared/constants.ts STORY`.
+- 시험에서 문제를 잇따라 풀 때(`r.solve`) 이야기가 줄을 선다: 건너뛰려면 `r.tells.clear(); h.night.tell.clear();`.
+- 아이폰 가로의 여백은 크롬 CDP `Emulation.setSafeAreaInsetsOverride` 로 흉내 낼 수 있다(`touch-check`·`card-check`).
+
 ## 지금 (12/25 낮) — 강당: 숨으면 바로 온다(T5-119) · 옆 계단을 올라가 숨기(T5-120) · 다녀가면 멀리(T5-121) · '한 명 더 찾기' 빨리(T5-122). Pages·집 서버 모두 37d99ff. 다음: 선생님 실기
 - 강당을 고친 뒤에는 `npx tsx tools/hall-check.ts [--stairs] [--pc] [--base 주소]`. 여러 판을 재는 것은 `tools/out/hall/visit.ts`(저장소 밖)와 `tools/sim-chase.ts`.
 - 가구 충돌을 바꾸면 `npx tsx tools/footprints.ts`(서버가 읽는 가구 지도). 난간처럼 몸만 막는 것은 `solid(…, true)`.
