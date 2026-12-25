@@ -3,6 +3,7 @@
 import type { GameAudio } from '../audio/gameAudio';
 import type { ClueCard } from '@sehwa/shared/types';
 import story from '../../../data/story.json';
+import { appear } from './appear';
 import { clueCanvas, rich } from './notebook';
 import { dropPaper, onTapThrough } from './press';
 import { momentOf } from './storyScenes';
@@ -58,7 +59,7 @@ export function createMoments(o: MomentOpts) {
     box.type = 'button'; box.dataset.sfx = 'paper'; box.setAttribute('aria-live', 'polite');
     fig.append(clueCanvas(q.card.kind, q.card)); side.append(h('b', '', title), rich(h('span', 'mo-text'), text)); box.append(fig, side);
     onTapThrough(box, () => { close(); o.open(); });
-    o.root.append(box); requestAnimationFrame(() => box.classList.add('on'));
+    o.root.append(box); appear(box);
     el = box; left = whole = holdFor((title + text).replace(/\s/g, '').length);
   }
   return {

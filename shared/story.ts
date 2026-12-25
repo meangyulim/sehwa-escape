@@ -38,3 +38,17 @@ export function oneMore(solved: readonly string[], keys: number, leftS: number, 
   if (canAnswer(solved)) return 'found';
   return leftS >= (offered ? ONE_MORE.KEEP_S : ONE_MORE.MIN_S) ? 'find' : null;
 }
+
+/** 나머지 이야기가 있는 곳(T5-128, 12/26 선생님: "도서관 미션까지는 어찌저찌 가는데 나머지 미션들은 어떻게 정보를 알고가?"). 한 줄 = 한 곳, 단계가 둘이면(지하) 앞을 풀어야 뒤가 열린다. 글은 data/story.json learn */
+export const LEARN: readonly (readonly string[])[] = [[GUIDE_TRACE], ['p-2f-pc'], ['p-b1-circuit', DUTY_LOG], ['p-6f-cafe']];
+/** id = 지금 할 단계(다 했으면 마지막 단계) */
+export interface LearnRow { id: string; done: boolean }
+/** 할 일의 '더 알아보기'(안 해도 나갈 수 있다): 열쇠 셋을 모으고 한 명이 누군지도 안 조에게만. 시간이 모자라면 비운다 — 그때는 현관만 말한다.
+ *  도서관은 풀었으면 '한 명 더 찾기 ✓' 가 그 줄이니 다시 적지 않는다. offered = 이 화면이 이미 적었다 */
+export function learnMore(solved: readonly string[], keys: number, leftS: number, offered = false): LearnRow[] {
+  if (oneMore(solved, keys, leftS, offered) !== 'found' || leftS < (offered ? ONE_MORE.KEEP_S : ONE_MORE.MIN_S)) return [];
+  return LEARN.flatMap((steps) => {
+    const next = steps.find((id) => !solved.includes(id));
+    return !next && steps[0] === GUIDE_TRACE ? [] : [{ id: next ?? steps[steps.length - 1]!, done: !next }];
+  });
+}

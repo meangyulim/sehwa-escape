@@ -32,7 +32,7 @@ import * as THREE from 'three';
 import { createNightStyle } from './styleUi';
 import { createPuzzle } from './puzzle';
 import { createExitAsk } from './exitAsk';
-import { GUIDE_TRACE, LIST, canAnswer, oneMore, type OneMore } from '@sehwa/shared/story';
+import { GUIDE_TRACE, LIST, canAnswer, learnMore, oneMore, type LearnRow, type OneMore } from '@sehwa/shared/story';
 import { createCoach } from './coach';
 import { createMoments } from './moment';
 import { createStoryTime } from './storyTime';
@@ -263,7 +263,7 @@ export function createNight(c: NightCtx) {
     mates: () => mates(), stage: lights => c.world.setStage(lights),
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
     pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
-    onOpen: () => { if (hintStep < 2) hintStep = 2; }, wanted: () => (more === 'find' ? GUIDE_TRACE : null),
+    onOpen: () => { if (hintStep < 2) hintStep = 2; }, wanted: id => (more === 'find' ? id === GUIDE_TRACE : learn.some(r => r.id === id && !r.done)),
     todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book'), document.querySelector('.cv-cut.cw'), caught ? document.querySelector('.tc-act') : null], onFresh: n => { freshScenes = n; memo.setFresh(n); }, onClue: (id, name, card) => moments.clue(id, name, card),
   });
   puzzle.load(welcome.memo); refreshBook = () => puzzle.refresh();
@@ -314,13 +314,17 @@ export function createNight(c: NightCtx) {
     keys: () => lastStatus.get(team())?.keys ?? [], away: t => notify(t, 2), onOpen: () => { puzzle.close(); c.map.close(); } });
   // T5-103·125: 열쇠 셋이 모이면 '명단에 한 명이 더 있다'(셋째 그림 바로 뒤의 스토리 시간) → 그 종이가 닫히는 순간 할 일 메모의 둘째 줄. 그 뒤에 교무부장님이 달려온다. 시간이 모자라면 말하지 않는다
   /** listAt = 셋째 열쇠를 얻은 때(clock), 명단이 닫히면 -1 */
-  let more: OneMore = null, keysSeen = -1, listAt = -1;
+  let more: OneMore = null, learn: readonly LearnRow[] = [], foundFrom = 0, keysSeen = -1, listAt = -1;
   function oneMoreStep() {
     const st = lastStatus.get(team());
     if (!st || endsAt === null || ended || st.escapedRank != null) return;
-    const want = oneMore(st.solved, st.keys.length, (endsAt - serverNow()) / 1000, more !== null);
+    const left = (endsAt - serverNow()) / 1000, want = oneMore(st.solved, st.keys.length, left, more !== null);
     if (listAt >= 0 && want && more === null && (told || clock < listAt + LIST_WAIT_S)) return;
+    if (want !== more) foundFrom = clock;
     listAt = -1; more = want; memo.setOneMore(want);
+    // T5-128: 그 한 명이 누군지 안 뒤에는 남은 이야기가 있는 곳들. 도서관 그림이 닫힌 뒤에 적는다(그림 소식은 푼 소식보다 조금 늦게 온다)
+    const rows = learnMore(st.solved, st.keys.length, left, learn.length > 0);
+    if (learn.length || (clock > foundFrom + 1 && !showing())) { learn = rows; memo.setLearn(rows); }
   }
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다. 조마다 학교가 따로면(T5-104) 남의 조 교실도 다
   const dimOthers = () => { for (let k = 1; k <= RULES.MAX_TEAMS; k++) if (k > (welcome.teams || RULES.MAX_TEAMS) || (c.separate && k !== team())) c.world.setLockerSolved(startRoomOf(k), true); };

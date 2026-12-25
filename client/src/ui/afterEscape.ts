@@ -5,6 +5,7 @@
 import type { PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { ObjState } from '@sehwa/shared/types';
 import lines from '../../../data/lines.json';
+import { appear } from './appear';
 import { onPress } from './press';
 import { label, teamName, ui, type Phase, type RoundNet } from './session';
 import { createSpectatorScene, type Stage } from './spectatorScene';
@@ -133,7 +134,7 @@ export function createAfterEscape(o: AfterEscapeOpts) {
       layer.querySelector<HTMLButtonElement>('.next')!.onclick = () => cycle(1);
       root.append(layer);
       refresh();
-      requestAnimationFrame(() => layer?.classList.add('on'));
+      appear(layer);
       follow({ c: 0 });
       frame = requestAnimationFrame(draw);
       scene = createSpectatorScene(layer, o.stage, true);

@@ -85,7 +85,7 @@ export interface PuzzleOpts {
   /** 노트를 여닫는 단추들: 누르면 '밖을 눌러 덮기'로 치지 않는다 */
   keep?: () => (Element | null)[];
   /** 메모에 없는 줄(extra) 가운데 지금 할 일이 된 퍼즐 id: 그 방에 들어서면 멀리서도 이름이 보인다(T5-103) */
-  wanted?(): string | null;
+  wanted?(id: string): boolean;
   signal: AbortSignal;
 }
 
@@ -529,12 +529,12 @@ export function createPuzzle(o: PuzzleOpts) {
     update: peek,
     /** 다른 길로 알게 된 단서 그림(잡힌 학생의 대기석 달력) */
     card(id: string, card: ClueCard | undefined) { gotCard(id, card); if (card) read.add(id); },
-    /** 지금 이 방에서 풀 수 있는 것의 자리들(T5-101, 12/23 선생님: "열쇠함 여는 방법과 열쇠함 위치를 알 방법이 없네"). 메모에 없는 줄(도서관·카페)은 스스로 찾게 뺀다. wanted = 지금 메모가 시키는 그런 곳(T5-103 '한 명 더 찾기') */
+    /** 지금 이 방에서 풀 수 있는 것의 자리들(T5-101, 12/23 선생님: "열쇠함 여는 방법과 열쇠함 위치를 알 방법이 없네"). 메모에 없는 줄(도서관·카페)은 스스로 찾게 뺀다. wanted = 할 일에 적힌 그런 곳('한 명 더 찾기' T5-103, '더 알아보기' T5-128) */
     guide(): GuideMark[] {
       const t = o.team(), here = o.roomId(), out: GuideMark[] = [];
       if (!t || sheet.isOpen || noteSheet.isOpen) return out;
       for (const s of skel) {
-        if (!s.kind || (s.line === 'extra' && s.id !== o.wanted?.()) || solved.has(s.id) || s.requires?.some(q => !solved.has(q))) continue;
+        if (!s.kind || (s.line === 'extra' && !o.wanted?.(s.id)) || solved.has(s.id) || s.requires?.some(q => !solved.has(q))) continue;
         const r = stepRooms(s, t);
         const cs = r.clue === here && !s.held ? o.spot(`${s.id}|${here}|clue`) : null;
         const ps = !r.puzzle.includes(here) ? null : s.kind === 'sync' ? switchSpot(here) : o.spot(`${s.id}|${here}`);

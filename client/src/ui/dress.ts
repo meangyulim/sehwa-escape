@@ -5,6 +5,7 @@ import { SCORE } from '@sehwa/shared/constants';
 import { packLook, readLook, type Look } from '@sehwa/shared/look';
 import { STYLE_BIT, STYLE_MASK, type C2S } from '@sehwa/shared/protocol';
 import lines from '../../../data/lines.json';
+import { appear } from './appear';
 import { HAIR_SWATCH, HOOD_SWATCH } from './dressColors';
 import type { MirrorView } from './mirror3d';
 import { onPress } from './press';
@@ -102,11 +103,11 @@ export function createDress(o: DressOpts) {
       if (view?.lost) drop();
       view ??= createMirror();
       if (!view) { note.textContent = D.none; glass.classList.add('blind'); return; }
-      glass.prepend(view.canvas); mirror(); view.wake(); note.textContent = D.turn; requestAnimationFrame(() => glass.classList.remove('wait'));
+      glass.prepend(view.canvas); mirror(); view.wake(); note.textContent = D.turn; void glass.offsetWidth; glass.classList.remove('wait');
       const ro = new ResizeObserver(() => view?.fit()); ro.observe(glass); signal.addEventListener('abort', () => ro.disconnect(), { once: true });
     }).catch(() => { note.textContent = D.none; glass.classList.add('blind'); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, { signal });
-    requestAnimationFrame(() => box?.classList.add('on')); o.onChange?.(true);
+    appear(box); o.onChange?.(true);
   }
   function close(): void {
     if (!box) return;

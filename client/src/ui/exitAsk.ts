@@ -2,6 +2,7 @@
 // 언제 묻고 무엇을 받아들일지는 서버가 정한다(S exitAsk → C useExit {answer}). 묻는 동안 현관 안 조원은 잡히지 않는다.
 import story from '../../../data/story.json';
 import type { GameAudio } from '../audio/gameAudio';
+import { appear } from './appear';
 import { keyArt } from './notebook';
 import { onPress } from './press';
 import type { RoundNet } from './session';
@@ -31,7 +32,7 @@ export function createExitAsk(o: ExitAskOpts) {
     box.className = 'xa'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-live', 'polite');
     const line = document.createElement('p'), act = document.createElement('div'); act.className = 'xa-act';
     box.append(keyArt(o.keys()), line, act); o.root.append(box);
-    requestAnimationFrame(() => box.classList.add('on'));
+    appear(box);
     let i = -1;
     const next = () => {
       clearTimeout(timer);

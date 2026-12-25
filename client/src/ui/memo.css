@@ -28,10 +28,11 @@
 .mb-more { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--rule); white-space: nowrap }
 .mb-more[hidden] { display: none }
 .mb-more .mb-text { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 85% / 0 46%; transition: background-size .8s ease-out .3s }
-.mb-more.new .mb-text { background-size: 100% 46% }
+.mb-more.new:not(.done) .mb-text, .mb-more.new.learn .mb-tail { background-size: 100% 46% }
 @starting-style { .mb-more.new .mb-text { background-size: 0 46% } }
 .mb-more .mb-text { flex: none }
-.mb-more.done .mb-tail { display: none }
+.mb-more.done:not(.learn) .mb-tail { display: none }
+.mb-more .mb-tail { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 85% / 0 46%; transition: background-size .8s ease-out .3s }
 .mb-chip { position: absolute; top: 100%; left: 14px; margin-top: -2px; padding: 3px 9px 4px; border: 1.5px solid var(--ink-faint); border-top: 0; border-radius: 0 0 3px 3px; background: var(--paper-2); font: 700 13px/1 var(--sans); color: var(--ink-soft); white-space: nowrap }
 .mb-chip[hidden] { display: none }
 /* 명찰 + 띠가 버튼 하나 */
@@ -51,6 +52,12 @@
 .mrow.done { color: var(--ink-soft) }
 .mrow.spare { color: var(--ink-soft) }
 .mrow.spare .mr-box { visibility: hidden }
+/* 더 알아보기(T5-128): 안 해도 되는 곳들. 머리줄은 낮게, 장소는 한 칸 들여 쓴다 */
+.mr-learn { align-items: baseline; gap: 10px; min-height: 0; padding: 12px 8px 2px; border-bottom: 0 }
+.mr-learn b { font: 700 20px/1.2 var(--hand); color: var(--ink); box-shadow: 0 2px 0 var(--amber-deep) }
+.mr-learn small { font: 700 14px/1.3 var(--sans); color: var(--ink-soft) }
+.mr-place { margin-left: 14px; font-size: 20px }
+.mr-place.done .mr-tip { display: none }
 .mr-ring { flex: none; display: inline-flex; gap: 1px; margin-left: auto }
 .mr-key { --i: var(--i-key); flex: none; width: 23px; height: 23px; color: var(--ink-faint) }
 .mr-key.got { color: var(--amber-deep); filter: drop-shadow(0 1px 0 var(--ink-soft)) }
@@ -67,6 +74,7 @@
   .mb-box, .mr-box { width: 17px; height: 17px }
   .mr-key { width: 18px; height: 18px }
   .mr-rule { font-size: 12.5px }
+  .mr-learn { min-height: 0; padding: 8px 6px 4px } .mr-learn b { font-size: 17px } .mr-learn small { font-size: 12.5px } .mr-place { margin-left: 8px; font-size: 17px }
   .memo-bar > .memo-band { font-size: 20px }
   /* 폰: 종이를 펴면 띠는 숨긴다(명찰 줄과 겹치지 않게 종이는 아래에 붙는다) */
   .lobby:has(.paper-sheet.open) .memo-bar { visibility: hidden }

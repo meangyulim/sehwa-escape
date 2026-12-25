@@ -18,7 +18,7 @@ await page.addInitScript('window.__name = (f) => f;'); await page.goto(`${a.base
 await page.waitForFunction('window.__sehwa && window.__sehwa.night.active && window.__sehwa.night.tell.ready', undefined, { timeout: 90000 }); await sleep(1500);
 const run = (js: string) => page.evaluate(`(() => { const r = window.__solo.room, p = [...r.players.values()][0], n = window.__sehwa.night; ${js} })()`) as Promise<unknown>;
 const shot = async (n: string) => { if (a.shots) await page.screenshot({ path: `${a.shots}/${n}.png` }); };
-await run(`n.tell.begin(); for (const d of ${JSON.stringify(puzzles.puzzles)}) r.solve(p, d);`); await sleep(600); await run('n.tell.clear();');
+await run(`n.tell.begin(); for (const d of ${JSON.stringify(puzzles.puzzles)}) r.solve(p, d);`); await sleep(600); await run('r.tells.clear(); r.rushes.clear(); n.tell.clear();');
 
 const box = () => page.evaluate(`(() => { const e = document.querySelector('.nb-read'), q = e.getBoundingClientRect(); return { top: Math.round(e.scrollTop), room: e.scrollHeight - e.clientHeight, x: q.left + q.width / 2, y: q.top, h: q.height, up: e.classList.contains('up'), more: e.classList.contains('more') }; })()`) as Promise<{ top: number; room: number; x: number; y: number; h: number; up: boolean; more: boolean }>;
 async function drag(from: number, to: number) {

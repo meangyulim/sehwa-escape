@@ -8,12 +8,14 @@
 //      a small "코코아 ✓" beside the ones who were caught, "다 같이 가자~" first if my team never got out, and the last line.
 //   B7 the epilogue: the school's lights go off one by one, "□ 나도 퇴근" ✓, black. Then the 5 second morning (morning.ts) and the credits (credits.ts).
 // Nothing here judges anything: the server says who escaped (teamStatus.escapedRank) and when it is over (S end).
+import { RULES } from '@sehwa/shared/constants';
 import { STYLE_SCORED, type PlayerInfo, type TeamStatus } from '@sehwa/shared/protocol';
 import { endingTier } from '@sehwa/shared/story';
 import lines from '../../../data/lines.json';
 import story from '../../../data/story.json';
 import type { GameAudio } from '../audio/gameAudio';
 import { endingMusic } from '../audio/scenes';
+import { appear, preload, whenReady } from './appear';
 import { checkMark, penSound } from './check';
 import { creditTeams, rollCredits, type CreditTeam } from './credits';
 import { mark, storyImage } from './notebook';
@@ -42,7 +44,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 };
 interface Say { who: string; text: string }
 /** one spoken line of an ending stays this long; the moon's line waits this long for a finger before the pen does it by itself */
-const SAY_MS = 2700, TAP_MS = 9000, PHOTO_MS = 6500;
+const SAY_MS = 2700, TAP_MS = 9000;
+/** the last picture (T5-127): what is behind it goes dark first, then the picture rises for about 2 s, its line comes after it, and it goes away as gently.
+ *  hold = from the moment it starts to rise (finale.css .fin-photo), wait = at most this long for the file */
+const PHOTO = { dark: 900, wait: 2500, hold: 7200, out: 1000 } as const;
+const EPI_MS = { photo: 5000, out: 8600, black: 1200 } as const;
 
 export interface FinaleOpts {
   root: HTMLElement;
@@ -70,6 +76,7 @@ export function createFinale(o: FinaleOpts) {
   let escapedShown = false, resultsShown = false, doorOpen = false, afterDoors: (() => void) | null = null;
   let cast: CreditTeam[] = [];    // names for the credits, taken when the sheet opens
   let nightSeen = false;          // that night's pictures have passed on this device
+  let dimAt = 0;                  // when this layer began to go dark for the last picture (0 = it has not)
   let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
   const clock = () => net.live?.serverTime() ?? Date.now();
   const timers = new Set<number>();
@@ -82,8 +89,15 @@ export function createFinale(o: FinaleOpts) {
   markCaught(o.players());
   net.on('caught', m => { caught.add(m.id); });
   net.on('roster', m => markCaught(m.players));
-  net.on('board', m => { teams = m.teams; });
+  /** the door can open from now on: have its pictures here before they are needed (a phone used to show white paper first) */
+  let fetched = false;
+  const fetchPictures = (t?: TeamStatus) => {
+    if (fetched || !t || t.keys.length < RULES.KEYS_TO_WIN) return;
+    fetched = true; preload([bg, storyImage('d8'), ...nightOf(t).flatMap(s => (s.art ? [storyImage(s.art)] : []))]);
+  };
+  net.on('board', m => { teams = m.teams; fetchPictures(mine()); });
   net.on('teamStatus', ({ status }) => {
+    if (status.team === o.team()) fetchPictures(status);
     const i = teams.findIndex(t => t.team === status.team);
     if (i >= 0) teams[i] = status; else teams.push(status);
     if (status.team === o.team() && status.escapedRank != null && !escapedShown && !resultsShown) {
@@ -92,7 +106,7 @@ export function createFinale(o: FinaleOpts) {
     }
   });
   net.on('end', m => {
-    teams = m.teams;
+    teams = m.teams; preload([bg, nightBg]);
     if (resultsShown) return;
     resultsShown = true;
     endedAt = clock();
@@ -107,14 +121,14 @@ export function createFinale(o: FinaleOpts) {
     if (prev) window.setTimeout(() => prev.remove(), 1300);
     layer = el('section', 'fin');
     layer.setAttribute('aria-live', 'polite');
-    root.append(layer);
-    requestAnimationFrame(() => layer?.classList.add('on'));
+    root.append(layer); dimAt = 0;
+    appear(layer);
     return layer;
   }
   function backdrop(l: HTMLElement) {
     const img = el('img', 'fin-bg');
     img.src = bg; img.alt = ''; img.draggable = false;
-    l.append(img);
+    l.append(img); whenReady(img, 5000, () => appear(img, 'in'));
   }
 
   const styled = (p: PlayerInfo) => p.state === 'escaped' && (p.style & STYLE_SCORED) !== 0;
@@ -157,7 +171,7 @@ export function createFinale(o: FinaleOpts) {
     /** the lines one after another; the speaker's own line changes, the other's stays */
     const talk = (ls: readonly Say[], done: () => void) => ls.reduceRight<() => void>((then, s) => () => {
       const at = s.who === 'chaser' ? chaser : students;
-      at.classList.remove('show'); later(at.textContent ? 260 : 0, () => { at.textContent = s.text; at.classList.add('show'); });
+      at.classList.remove('show'); later(at.textContent ? 260 : 0, () => { at.textContent = s.text; appear(at, 'show'); });
       later(SAY_MS, then);
     }, done)();
     const hush = () => { for (const p of [chaser, students]) p.classList.remove('show'); };
@@ -180,7 +194,7 @@ export function createFinale(o: FinaleOpts) {
     const T = story.endings.full, again = !o.separate && teams.some(t => t.team !== o.team() && t.answered);      // she says 'the first' only to the first (T5-103)
     talk(T.before.map((s, i) => (again && i === 1 ? { ...s, text: T.again } : s)), () => { hush(); names(() => {
       let drawn = false;
-      const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(400, () => recap(nights.slice(0, -1), () => photo(l, doorDone))); })); };
+      const draw = () => { if (drawn) return; drawn = true; tip.remove(); moon.check(); title.textContent = titled(total, total); penSound(audio); later(1500, () => talk(T.after, () => { hush(); later(400, () => { dim(l); recap(nights.slice(0, -1), () => photo(l, doorDone)); }); })); };
       const tip = el('p', 'fin-tap', T.tap);
       moon.el.classList.add('tap'); moon.el.setAttribute('role', 'button'); moon.el.tabIndex = 0; onPress(moon.el, draw);
       paper.append(tip); later(TAP_MS, draw);
@@ -194,14 +208,21 @@ export function createFinale(o: FinaleOpts) {
     if (by) p.append(el('small', 'fr-cocoa', by));
     return { el: p, check() { box.append(checkMark(true)); } };
   }
+  /** what is behind the last picture goes dark; how long until it is dark (ms) */
+  function dim(l: HTMLElement): number {
+    if (!dimAt) { dimAt = performance.now(); const v = el('div', 'fin-dim'); l.append(v); appear(v); l.classList.add('dark'); }
+    return Math.max(0, dimAt + PHOTO.dark - performance.now());
+  }
   /** the last page of the picture diary: the row at the door has no gap any more */
   function photo(l: HTMLElement, done: () => void) {
     const d = story.diary.find(q => q.from === 'answer')!;
     const f = el('figure', 'fin-photo'), im = el('img');
     im.src = storyImage(d.id); im.alt = d.done ?? d.text; im.draggable = false;
     f.append(im, el('figcaption', undefined, d.done ?? '')); l.append(f);
-    requestAnimationFrame(() => f.classList.add('on'));
-    later(PHOTO_MS, done);
+    later(dim(l), () => whenReady(im, PHOTO.wait, () => {
+      appear(f);
+      later(PHOTO.hold, () => { f.classList.add('off'); later(PHOTO.out, done); });
+    }));
   }
 
   // ---------- B6: the checklist ----------
@@ -278,14 +299,19 @@ export function createFinale(o: FinaleOpts) {
     later(4300, () => { audio.sample('switch-off', undefined, { db: -4 }); night.dataset.off = '4'; });
     // somebody answered: her line was already drawn by students, so the night ends on the picture of everyone leaving together
     // (my own team has just seen that picture at the door: for them the line simply shows, already checked)
-    if (!o.separate && teams.some(t => t.answered) && !mine()?.answered) later(5000, () => photo(l, () => {}));
+    const theirs = !o.separate && teams.some(t => t.answered) && !mine()?.answered;
+    if (theirs) later(EPI_MS.photo, () => photo(l, leave));
     else if (mine()?.answered) { box.append(checkMark(false)); later(5300, () => { strip.classList.add('show'); }); }
     else {
       later(5300, () => { strip.classList.add('show'); });
       later(6500, () => { box.append(checkMark(true)); penSound(audio); });
     }
-    later(8600, () => l.classList.add('out'));      // to black (the layer itself stays black: no flash of the game below)
-    later(9800, () => {
+    if (!theirs) later(EPI_MS.out, leave);
+    function leave() {
+      l.classList.add('out');      // to black (the layer itself stays black: no flash of the game below)
+      later(EPI_MS.black, morning);
+    }
+    function morning() {
       l.remove(); layer = null;
       const buns = notesOf(mine()) >= MORNING_MIN_NOTES;
       o.morning(buns, () => later(300, () => {
@@ -294,7 +320,7 @@ export function createFinale(o: FinaleOpts) {
         const n = open(); n.classList.add('epilogue');
         playRecap({ layer: n, audio, signal: o.signal, scenes: list, stop: () => false, done: credits });
       }));
-    });
+    }
   }
 
   /** T5-98: the roll over what used to stay black */

@@ -1,6 +1,10 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/25 저녁) — 손전등 단추(T5-123), 머리 위 이름(T5-124), 스토리 시간(T5-125), 옛 아이폰 쓸어 올리기(T5-126). Pages·집 서버 모두 e3e1ef6. 실제 주소에서 두 학생으로 확인: 같은 순간에 뜨고(1ms 차이) 7초 뒤 저절로 닫힌다. 다음: 선생님 실기(옛 아이폰은 실제 폰에서만 알 수 있다)
+## 지금 (12/26) — 마지막 그림이 서서히 떠오름(T5-127), 도서관 다음의 '더 알아보기'(T5-128). 다음: 선생님 실기
+- 새로 붙인 화면을 서서히 나타나게 할 때는 `client/src/ui/appear.ts`. 전환이 정말 시작되는지는 `transitionrun` 신호로 센다(매 프레임 getComputedStyle 로 재면 고장이 안 보인다).
+- '더 알아보기'·'한 명 더 찾기'를 고친 뒤에는 `npx tsx tools/learn-check.ts [--shots 폴더]`.
+
+## 앞 (12/25 저녁) — 손전등 단추(T5-123), 머리 위 이름(T5-124), 스토리 시간(T5-125), 옛 아이폰 쓸어 올리기(T5-126). Pages·집 서버 모두 e3e1ef6. 실제 주소에서 두 학생으로 확인: 같은 순간에 뜨고(1ms 차이) 7초 뒤 저절로 닫힌다. 다음: 선생님 실기(옛 아이폰은 실제 폰에서만 알 수 있다)
 - 이야기 종이나 차례를 고친 뒤에는 `npx tsx tools/story-time-check.ts`(손가락으로 한 판), `card-check.ts`(모든 그림 × 16개 화면), `story-check.ts`(스토리만 보기), `hall-check.ts`(강당 순서). 시간 값은 `shared/constants.ts STORY`.
 - 시험에서 문제를 잇따라 풀 때(`r.solve`) 이야기가 줄을 선다: 건너뛰려면 `r.tells.clear(); h.night.tell.clear();`.
 - 아이폰 가로의 여백은 크롬 CDP `Emulation.setSafeAreaInsetsOverride` 로 흉내 낼 수 있다(`touch-check`·`card-check`).

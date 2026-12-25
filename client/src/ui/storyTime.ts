@@ -6,6 +6,7 @@ import { RULES } from '@sehwa/shared/constants';
 import { LIST } from '@sehwa/shared/story';
 import type { GameAudio } from '../audio/gameAudio';
 import story from '../../../data/story.json';
+import { appear } from './appear';
 import { checkMark, penSound } from './check';
 import { keyArt, mark, rich, roster, storyImage } from './notebook';
 import { dropPaper, onTapThrough } from './press';
@@ -85,7 +86,7 @@ export function createStoryTime(o: StoryTimeOpts) {
     onTapThrough(e, () => undefined);
     o.audio.sample('paper', undefined, { db: -6 });
     o.root.append(e); el = e; document.body.classList.add('reading');
-    void e.offsetWidth; e.classList.add('on');
+    appear(e);
     o.on(id);
   }
   /** 매 프레임(일시정지 동안에는 부르지 않는다) */
