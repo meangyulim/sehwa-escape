@@ -1,11 +1,12 @@
 // 숨은 선생님(T5-130): 인형 앞에서 누르면 그림이 뜨고, 노트에 모이고, 새로고침해도 남고, 쫓기거나 숨을 때는 끼어들지 않고, 모두 찾으면 크레딧 끝에서 손을 흔드나.
-//   npx tsx tools/teachers-check.ts [--base http://localhost:5173/] [--shots DIR] [--size 874x402] [--only credits]
+//   npx tsx tools/teachers-check.ts [--base http://localhost:5173/] [--shots DIR] [--size 874x402] [--only finder|credits] [--got 3|1|0]
+//   오래 걸리므로 나눠서 동시에 돌린다(메모리 때문에 셋까지): --only finder --size … / --only credits --got 3 / --got 1 / --got 0
 import { mkdirSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from 'playwright';
 import lines from '../data/lines.json';
 
-const { values: a } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:5173/' }, shots: { type: 'string' }, size: { type: 'string' }, only: { type: 'string' } } });
+const { values: a } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:5173/' }, shots: { type: 'string' }, size: { type: 'string' }, only: { type: 'string' }, got: { type: 'string' } } });
 const T = lines.ui.teachers, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), errs: string[] = []; let failed = 0;
 const ok = (what: string, pass: boolean, x: unknown = '') => { if (!pass) failed++; console.log(pass ? 'PASS' : 'FAIL', what, x); };
 if (a.shots) mkdirSync(a.shots, { recursive: true });
@@ -49,7 +50,7 @@ for (const [W, H] of SIZES) {
   ok(`${tag} found`, (await who()) === 'chem,pe,geo', await who()); await ctx.close();
 }
 // 크레딧: 찾은 분은 손을 흔들고, 못 찾은 분은 그림자
-for (const got of [ALL, 1, 0]) {
+for (const got of a.only === 'finder' ? [] : a.got ? [Number(a.got)] : [ALL, 1, 0]) {
   const ctx = await b.newContext({ viewport: { width: 874, height: 402 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.addInitScript('window.__name = (f) => f;');
   await p.goto(`${a.base}?mode=story&end=full&debug=1`); await p.waitForFunction('window.__sehwa && window.__sehwa.night.teachers', undefined, { timeout: 90000 });
   await p.evaluate(`(() => { const t = window.__sehwa.night.teachers; ${got > 1 ? "t.show('chem'); t.show('geo');" : ''} ${got ? "t.show('pe');" : ''} t.close(); })()`);
