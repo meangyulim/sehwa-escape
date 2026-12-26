@@ -17,6 +17,8 @@ const MIN_PX_S = 34, MAX_PX_S = 130;  // a short list does not crawl, a long one
 const FAST = 4;
 /** the director's card before the roll (T5-137): alone in the middle of the screen, the largest letters of the credits, like the name that opens a film. ROLL_AT = when the roll sets off underneath: its first line comes in as the name goes out */
 const CARD_MS = 5400, ROLL_AT = 5000;
+/** how long the last card stands before the scene behind the credits (T5-139); a touch brings it at once */
+const AFTER_MS = 3400;
 const img = (n: string) => `${import.meta.env.BASE_URL}img/${n}.webp`;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -39,8 +41,20 @@ export function creditTeams(teams: readonly TeamStatus[], players: readonly Play
 /** px per second so that the whole way takes about ROLL_S */
 export const rollSpeed = (px: number): number => Math.min(MAX_PX_S, Math.max(MIN_PX_S, px / ROLL_S));
 
-/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only). night = that night's eight pictures as far as this team knows them (T5-106). friends = the hidden teachers this student has found (T5-130): they wave, the others stay a shadow with a question mark. Left out = no such part */
-export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void, night: readonly Scene[] = [], friends?: readonly DollId[]): void {
+/** the scene behind the credits (T5-139): the teachers this student found wave, the others stay a shadow with a question mark */
+function foundTeachers(friends: readonly DollId[]): HTMLElement {
+  const box = el('div', 'cr-after'), row = el('div', 'cr-wave'), W = lines.ui.teachers, left = TEACHERS.filter((id) => !friends.includes(id)).length;
+  for (const id of friends) { const f = el('figure'), i = el('img'); i.src = teacherImage(id, true); i.alt = ''; i.draggable = false; f.append(i, el('figcaption', undefined, teacherText(id).name)); row.append(f); }
+  for (let k = 0; k < left; k++) { const f = el('figure', 'not'); f.innerHTML = SHADOW; f.append(el('figcaption', undefined, '?')); row.append(f); }
+  [...row.children].forEach((f, k) => (f as HTMLElement).style.setProperty('--k', String(k)));
+  row.style.setProperty('--n', String(Math.max(3, TEACHERS.length)));      // side by side on an upright phone too
+  if (friends.length) box.append(el('h3', undefined, W.count.replace('{n}', String(friends.length)).replace('{all}', String(TEACHERS.length))));
+  box.append(row); if (left) box.append(el('p', 'cr-left', friends.length ? W.some.replace('{n}', String(left)) : W.none));
+  return box;
+}
+
+/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only). night = that night's eight pictures as far as this team knows them (T5-106). friends = the hidden teachers this student has found (T5-130): once the credits are over they come out one by one, like the scene hidden behind a film's credits (T5-139). Left out = no such scene. chime = sounds when it opens */
+export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void, night: readonly Scene[] = [], friends?: readonly DollId[], chime?: () => void): void {
   layer.classList.add('credits'); layer.setAttribute('aria-live', 'off');
   const back = el('img', 'cr-back'); back.src = img('title'); back.alt = ''; back.draggable = false;
   const roll = el('div', 'cr-roll');
@@ -82,27 +96,24 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   section('', C.soundHead, [...C.sounds, el('p', 'cr-note', C.soundNote)]);
   section('', C.toolsHead, [rows(C.tools)]);
   section('cr-thanks', null, [...C.thanks]);
-  if (friends) {
-    const row = el('div', 'cr-wave'), W = lines.ui.teachers, left = TEACHERS.filter((id) => !friends.includes(id)).length;
-    for (const id of friends) { const f = el('figure'), i = el('img'); i.src = teacherImage(id, true); i.alt = ''; i.draggable = false; const t = teacherText(id); if (t.bye) f.append(el('p', 'cr-bye', t.bye)); f.append(i, el('figcaption', undefined, t.name)); row.append(f); }
-    for (let k = 0; k < left; k++) { const f = el('figure', 'not'); f.innerHTML = SHADOW; f.append(el('figcaption', undefined, '?')); row.append(f); }
-    section('cr-friends', friends.length ? W.wave : null, [row, ...(left ? [el('p', undefined, friends.length ? W.some.replace('{n}', String(left)) : W.none)] : [])], false);
-  }
   const last = el('section', 'cr-sec cr-last'), card = el('div', 'cr-col');
   card.append(...C.last.map((t, i) => el('p', i ? 'cr-bow' : undefined, t)), el('h2', undefined, C.title));
-  if (home) { const b = el('button', 'cr-home', C.home); b.type = 'button'; b.addEventListener('click', home); card.append(b); }
+  const after = friends ? foundTeachers(friends) : null;
+  if (home) { const b = el('button', 'cr-home', C.home); b.type = 'button'; b.addEventListener('click', home); (after ?? card).append(b); }
   last.append(card); roll.append(last);
   const tip = el('p', 'cr-tip', C.faster);
   const opening = director();
-  layer.replaceChildren(back, roll, opening, tip);
+  layer.replaceChildren(back, roll, opening, ...(after ? [after] : []), tip);
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); roll.prepend(opening); return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); roll.prepend(opening); if (after) roll.append(after); return; }
   const h = layer.clientHeight, end = last.offsetTop + last.offsetHeight / 2 - h / 2, way = h + end;
   const run = roll.animate([{ transform: `translateY(${h}px)` }, { transform: `translateY(${-end}px)` }], { duration: (way / rollSpeed(way)) * 1000, delay: ROLL_AT, fill: 'both' });
   const card0 = opening.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(.985)', offset: 0.24 }, { opacity: 1, transform: 'scale(1.015)', offset: 0.76 }, { opacity: 0, transform: 'scale(1.03)' }], { duration: CARD_MS, fill: 'both' });
   const fast = (on: boolean) => () => { for (const a of [run, card0]) if (a.playState === 'running') a.playbackRate = on ? FAST : 1; };
   layer.addEventListener('pointerdown', fast(true), { signal });
   for (const e of ['pointerup', 'pointercancel', 'pointerleave'] as const) layer.addEventListener(e, fast(false), { signal });
-  signal.addEventListener('abort', () => { run.cancel(); card0.cancel(); }, { once: true });
-  run.finished.then(() => layer.classList.add('done'), () => { /* cancelled */ });
+  let wait = 0;
+  const meet = () => { clearTimeout(wait); if (layer.classList.contains('after')) return; layer.classList.add('after'); chime?.(); };
+  signal.addEventListener('abort', () => { clearTimeout(wait); run.cancel(); card0.cancel(); }, { once: true });
+  run.finished.then(() => { layer.classList.add('done'); if (after) { wait = window.setTimeout(meet, AFTER_MS); layer.addEventListener('pointerdown', meet, { signal, once: true }); } }, () => { /* cancelled */ });
 }

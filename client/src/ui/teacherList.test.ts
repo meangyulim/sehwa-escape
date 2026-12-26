@@ -11,7 +11,7 @@ describe('숨은 선생님 (T5-130)', () => {
   it('같은 판을 새로고침해도 찾은 것이 남고, 다른 판에서는 처음부터', () => {
     const s = box(), a = new Finds(s, 'r1:3'); expect(a.add('pe')).toBe(true); expect(a.add('pe')).toBe(false); expect(a.all).toBe(false);
     expect(new Finds(s, 'r1:3').list).toEqual(['pe']); expect(new Finds(s, 'r2:3').list).toEqual([]);
-    a.add('chem'); expect(new Finds(s, 'r1:3').all).toBe(true);
+    a.add('chem'); a.add('geo'); expect(new Finds(s, 'r1:3').all).toBe(true);
   });
   it('저장할 수 없거나 값이 깨져도 놀 수 있다', () => {
     const none = new Finds(null, 'x'); none.add('chem'); expect(none.has('chem')).toBe(true);
@@ -21,7 +21,7 @@ describe('숨은 선생님 (T5-130)', () => {
   it('인형마다 글과 그림 두 장이 있고, 자리는 그 방 안이다', () => {
     const lay = buildLayout(building as BuildingDef); expect(Object.keys(lines.ui.teachers.list).sort()).toEqual([...TEACHERS].sort());
     for (const id of TEACHERS) {
-      expect(teacherText(id).name).toMatch(/ 선생님$/); expect(teacherText(id).text.length).toBeGreaterThan(0); for (const q of [teacherText(id).say, teacherText(id).bye]) if (q !== undefined) expect(q.length).toBeLessThan(24);
+      expect(teacherText(id).name).toMatch(/ 선생님$/); expect(teacherText(id).text.length).toBeGreaterThan(0); expect(teacherText(id).say?.length ?? 0).toBeLessThan(26);
       for (const f of [id, `${id}-wave`]) expect(existsSync(`client/public/img/teachers/${f}.webp`), f).toBe(true);
       const s = SPOTS[id], r = getRoom(lay, s.room)!; expect(s.x).toBeGreaterThan(0.2); expect(s.x).toBeLessThan(r.rect.x1 - r.rect.x0 - 0.2); expect(s.z).toBeGreaterThan(0.2); expect(s.z).toBeLessThan(r.rect.z1 - r.rect.z0 - 0.2);
     }

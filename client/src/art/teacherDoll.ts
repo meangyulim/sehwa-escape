@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { at, capsule, cyl, rbox, sphere } from './geo';
 import type { Part } from './props';
 import { hairShell, hairTail, type HairShell } from './hair';
-import { AREA, BASE, C, CY, DOLL_SCALE, R, assemble, ball, disc, fingers, flip, label, lathe, limb, lining, move, on, patch, picture, skull, stand, type Prof, type V3 } from './dollKit';
+import { AREA, BASE, C, CY, DOLL_SCALE, R, assemble, ball, disc, fingers, flip, label, lathe, limb, lining, move, on, patch, picture, skull, stand, waveLock, type Lock, type Prof, type V3 } from './dollKit';
+import { geo } from './teacherDollGeo';
 
-export type DollId = 'chem' | 'pe';
+export type DollId = 'chem' | 'pe' | 'geo';
 type Hem = [number, number][];
 const ramp = THREE.MathUtils.smoothstep;
 const put = (x: number, y: number, z: number, e: readonly [number, number, number], k: number): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)), new THREE.Vector3(k, k, k));
@@ -120,15 +121,7 @@ function chem(): THREE.Group {
     hem: [[-180, -40], [-100, -38], [-76, -34], [-64, -26], [-54, -10], [-45, 6], [-36, 19], [-22, 31], [0, 36], [22, 30], [36, 18], [44, 4], [52, -12], [62, -26], [76, -34], [100, -38], [180, -40]],
     lift: (v) => 0.02 * ramp(v.y, 0.35, 0.9),
   }) });
-  /** 물결 가닥: az = 둘레의 자리(도), end = 끝 높이, w = 굵기, k = 물결의 시작, back = 어깨에서 뒤로 넘어가는 각도(팔을 가리지 않는다), wide = 아래로 갈수록 벌어지는 폭(팔 바깥으로 긴 머리가 보인다), flick = 끝이 말리는 정도 */
-  const curl = (az: number, end: number, w: number, k: number, back = 0, wide = 0, flick = 1): void => {
-    const pts: V3[] = [on(az * 0.86, 30, 0.004), on(az * 0.96, 8, 0.016)], n = 9, y0 = CY - 0.045;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, a = (az + Math.sign(az) * back * ramp(t, 0.26, 0.68)) * Math.PI / 180, sx = Math.sin(a), cz = Math.cos(a), swing = 0.024 * Math.sin(k + t * 7.4) * ramp(t, 0.08, 0.4), out = R * 1.045 + swing + 0.06 * flick * ramp(t, 0.8, 1) + wide * ramp(t, 0.35, 0.75) - 0.012 * t, side = 0.018 * Math.cos(k + t * 7.4) * ramp(t, 0.15, 0.5);
-      pts.push([sx * out + cz * side, y0 + (end - y0) * t + 0.03 * flick * ramp(t, 0.9, 1), cz * out - sx * side - 0.008]);
-    }
-    hb.push({ key: 'c', g: hairTail(pts, (t) => w * (0.5 + 0.55 * ramp(t, 0.05, 0.4)) * (1 - 0.86 * ramp(t, 0.74, 1)), 2, 0.0065, b, d, h, 13, 1) });
-  };
+  const curl = (...q: Lock): void => { hb.push(waveLock([b, d, h], ...q)); };
   for (const [az, end, w, k, back, wide, flick] of [[50, 0.37, 0.037, 0.9, 9, -0.004, 0.25], [66, 0.235, 0.045, 1.7, 35, 0.036, 1], [84, 0.225, 0.045, 0.2, 31, 0.04, 1], [103, 0.225, 0.044, 1.4, 25, 0.024, 1], [123, 0.22, 0.044, 0.1, 18, 0.01, 1], [143, 0.22, 0.044, 1.6, 11, 0, 1], [162, 0.215, 0.044, 0.5, 5, 0, 1]] as const) for (const s of [1, -1]) curl(az * s, end, w, k + (s < 0 ? 0.3 : 0), back, wide, flick);
   curl(180, 0.22, 0.044, 1.9);
   const strand = (pts: readonly V3[], w: number): void => { hf.push({ key: 'c', g: hairTail(pts, (t) => w * (0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.08))) * (1 - 0.97 * ramp(t, 0.5, 1)), 1, 0.0016, b, d, h, 7, 0.5) }); };
@@ -225,6 +218,6 @@ function court(g: CanvasRenderingContext2D): void {
 
 /** 인형 하나를 짓는다(받침 밑면이 y 0). 부를 때마다 새로 만드니 한 번만 부르고 들고 있는다 */
 export function teacherDoll(id: DollId): THREE.Group {
-  const g = id === 'chem' ? chem() : pe(), root = new THREE.Group();
+  const g = { chem, pe, geo }[id](), root = new THREE.Group();
   g.position.y = BASE * DOLL_SCALE; root.add(g); root.name = `doll-${id}`; return root;
 }

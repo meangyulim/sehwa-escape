@@ -327,7 +327,7 @@ export function createFinale(o: FinaleOpts) {
   }
 
   /** T5-98: the roll over what used to stay black */
-  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : [], o.friends?.()); }
+  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : [], o.friends?.(), () => audio.sample('xylo', undefined, { db: -8 })); }
 
   return {
     /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */

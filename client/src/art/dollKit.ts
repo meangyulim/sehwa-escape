@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PAL } from './palette';
 import { at, cyl, paint, sphere } from './geo';
 import { mergeColored, type Part } from './props';
+import { hairTail } from './hair';
 import { characterMaterial } from './materials';
 
 /** 놓았을 때의 크기 ÷ 만든 크기 */
@@ -40,6 +41,17 @@ export const on = (az: number, el: number, lift = 0): V3 => {
   const a = az * Math.PI / 180, e = el * Math.PI / 180, r = R + lift;
   return [Math.sin(a) * Math.cos(e) * r * 1.01, CY + Math.sin(e) * r * 0.96, Math.cos(a) * Math.cos(e) * r];
 };
+/** 물결 가닥의 값: az = 둘레의 자리(도), end = 끝 높이, w = 굵기, k = 물결의 시작, back = 어깨에서 뒤로 넘어가는 각도(팔을 가리지 않는다), wide = 아래로 갈수록 벌어지는 폭(팔 바깥으로 긴 머리가 보인다), flick = 끝이 말리는 정도 */
+export type Lock = [az: number, end: number, w: number, k: number, back?: number, wide?: number, flick?: number];
+/** 귀 아래로 물결치며 내려오는 굵은 가닥(긴 머리). tone = 바탕·어두운·밝은 색 */
+export function waveLock(tone: readonly [number, number, number], ...[az, end, w, k, back = 0, wide = 0, flick = 1]: Lock): Part {
+  const sm = THREE.MathUtils.smoothstep, pts: V3[] = [on(az * 0.86, 30, 0.004), on(az * 0.96, 8, 0.016)], n = 9, y0 = CY - 0.045;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, a = (az + Math.sign(az) * back * sm(t, 0.26, 0.68)) * Math.PI / 180, sx = Math.sin(a), cz = Math.cos(a), swing = 0.024 * Math.sin(k + t * 7.4) * sm(t, 0.08, 0.4), out = R * 1.045 + swing + 0.06 * flick * sm(t, 0.8, 1) + wide * sm(t, 0.35, 0.75) - 0.012 * t, side = 0.018 * Math.cos(k + t * 7.4) * sm(t, 0.15, 0.5);
+    pts.push([sx * out + cz * side, y0 + (end - y0) * t + 0.03 * flick * sm(t, 0.9, 1), cz * out - sx * side - 0.008]);
+  }
+  return { key: 'c', g: hairTail(pts, (t) => w * (0.5 + 0.55 * sm(t, 0.05, 0.4)) * (1 - 0.86 * sm(t, 0.74, 1)), 2, 0.0065, ...tone, 13, 1) };
+}
 export const ball = (x: number, y: number, z: number, r: number, sx = 1, sy = 1, sz = 1, seg = 10): THREE.BufferGeometry => { const g = sphere(r, seg, Math.max(5, Math.round(seg * 0.7))); g.scale(sx, sy, sz); return at(g, x, y, z); };
 export const move = (parts: Part[], m: THREE.Matrix4): Part[] => { for (const p of parts) p.g.applyMatrix4(m); return parts; };
 export const fingers = (big: Part[], skin: number, roots: readonly (readonly V3[])[], r = 0.0135): void => { for (const f of roots) big.push(C(limb(f, () => r, 4, 6), skin), C(ball(...f[f.length - 1]!, r * 1.01, 1, 1, 1, 6), skin)); };

@@ -7,11 +7,12 @@ const T = lines.ui.teachers;
 export const SPOTS: Record<DollId, { room: string; x: number; z: number; h: number; ry: number }> = {
   chem: { room: '1f-chem', x: 9.64, z: 6.37, h: 0.925, ry: -2.2 },
   pe: { room: 'b1-pe-office', x: 1.44, z: 6.9, h: 0.76, ry: Math.PI - 0.2 },
+  geo: { room: 'b1-edutech', x: 16.6, z: 3.8, h: 1.16, ry: -1.72 },
 };
 export const TEACHERS = Object.keys(SPOTS) as DollId[];
 export const teacherImage = (id: string, wave = false): string => `${import.meta.env.BASE_URL}img/teachers/${id}${wave ? '-wave' : ''}.webp`;
-/** say = 찾았을 때, bye = 크레딧에서. 실제로 자주 하시는 말만(없는 분은 없다) */
-export const teacherText = (id: DollId): { name: string; text: readonly string[]; say?: string; bye?: string } => T.list[id];
+/** say = 찾았을 때 뜨는, 실제로 자주 하시는 말(없는 분은 없다) */
+export const teacherText = (id: DollId): { name: string; text: readonly string[]; say?: string } => T.list[id];
 /** 찾은 선생님(화면이 없는 순수 상태). 판이 바뀌면 처음부터 */
 export class Finds {
   private ids: DollId[] = [];
