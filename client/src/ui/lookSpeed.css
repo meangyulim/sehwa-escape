@@ -1,0 +1,37 @@
+/* 회전 빠르기(T5-129): 단추는 소리 단추(soundButton.ts)와 같은 모양으로 그 오른쪽, 띠는 그 줄을 덮으며 펴진다 */
+.look-btn {
+  position: fixed; z-index: 60; top: max(8px, env(safe-area-inset-top)); left: calc(50% + 92px); height: 44px; min-width: 44px; padding: 0 9px; display: flex; align-items: center; justify-content: center;
+  border: 2px solid rgba(243, 238, 226, .78); border-radius: 22px; color: #f3eee2; background: rgba(14, 22, 38, .74); box-shadow: 0 3px 10px rgba(4, 8, 18, .35); opacity: .62; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: opacity .15s, transform .08s;
+}
+.look-btn svg { width: 24px; height: 24px; flex: none }
+.look-btn:active { opacity: 1; transform: translateY(2px) }
+@media (hover: hover) { .look-btn:hover { opacity: .95 } }
+.look-btn:focus-visible, .look-bar button:focus-visible { outline: 3px solid #ffc878; outline-offset: 2px; opacity: 1 }
+/* '소리 켜기' 글자가 붙어 있는 동안은 그만큼 비켜 선다 */
+body:has(.snd-btn.ask) .look-btn { left: calc(50% + 158px) }
+/* 막대가 떠 있는 낮은 폰: 오른쪽에 작은 지도가 올라와 있다(minimap.css) → 전체화면 단추의 왼쪽. 긴 조 이름은 그 앞에서 줄인다 */
+@media (max-height: 374px) {
+  .look-btn, body:has(.snd-btn.ask) .look-btn { left: calc(50% - 86px) }
+  body:has(.fs-btn.fs-back) .look-btn { left: calc(50% - 122px) }
+  .night .team b { max-width: max(2.2em, calc(50vw - 262px - max(16px, env(safe-area-inset-left)))); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+}
+
+.look-bar {
+  position: fixed; z-index: 61; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 2px 2px 2px 14px;
+  border-radius: 4px; color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px rgba(150, 130, 90, .18), 0 2px 0 rgba(10, 16, 30, .25), 0 10px 22px -8px rgba(4, 8, 18, .6); font: 700 15px/1.15 var(--sans); white-space: nowrap;
+}
+.look-bar.on { display: flex }
+.look-bar b { margin-right: 4px; white-space: pre-line; font-size: 13px; text-align: center }
+.look-bar button { min-width: 66px; height: 44px; padding: 0 8px; border: 2px solid transparent; border-radius: 22px; color: var(--ink); background: rgba(30, 42, 68, .1); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.look-bar button[aria-pressed="true"] { color: #f3eee2; background: #1e2a44; border-color: #ffc878 }
+.look-bar .shut { min-width: 44px; padding: 0; background: none; font-size: 18px }
+body:has(.look-bar.on) :is(.fs-btn, .snd-btn, .snd-hint, .look-btn) { visibility: hidden }
+/* 폰: 띠가 펴진 동안 명찰은 비켜 준다. 더 좁거나 낮으면 같은 줄까지 올라온 작은 지도도 */
+@media (max-height: 620px) { .lobby:has(.look-bar.on) .team { visibility: hidden } }
+@media (max-height: 374px), (max-width: 700px) { .lobby:has(.look-bar.on) .minimap { visibility: hidden } }
+
+/* 쓸 데가 없는 동안: 밤이 열리기 전, 다른 사람을 지켜볼 때, 이야기를 읽을 때, 종이·노트·지도를 편 동안, 결말 */
+.lobby.dismissed :is(.look-btn, .look-bar), body:is(.watching, .reading, .ending) :is(.look-btn, .look-bar), .lobby:has(.paper.open) :is(.look-btn, .look-bar) { display: none }
+@media (orientation: portrait) and (pointer: coarse) { .look-btn, .look-bar { display: none } }
+@media (prefers-reduced-motion: reduce) { .look-btn { transition: none } }

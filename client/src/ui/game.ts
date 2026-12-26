@@ -14,6 +14,7 @@ import { createAmbience } from '../audio/ambience';
 import { awayMusic, nightFloor } from '../audio/scenes';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
+import { createLookSpeed } from './lookSpeed';
 import { colors, layout, rooms, teamName, ui, type RoundNet, type Message, type Phase } from './session';
 import { startFlow } from './transition';
 import { createNight } from './night';
@@ -158,6 +159,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const input = new InputState();
   const touch = new TouchControls(input,ui,root);
   const unbind = bindKeyboardMouse(input,canvas);
+  createLookSpeed(root, signal);
   signal.addEventListener('abort', () => {
     unbind();
     touch.dispose();

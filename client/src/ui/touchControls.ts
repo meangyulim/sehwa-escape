@@ -1,5 +1,6 @@
 // 태블릿 터치 조작 UI (가로 화면). 왼쪽 반 = 떠 있는 조이스틱(손을 떼면 왼쪽 아래에 흐리게 남아 있다, T5-109: 처음 하는 학생은 아무것도 없는 화면 어디를 눌러야 하는지 모른다), 오른쪽 빈 곳 = 한 손가락 드래그 시점,
 // 오른쪽 아래 = 조사·달리기(토글)·웅크리기(토글)·손전등(토글, 얻은 뒤에만, T5-89). 점프는 T5-54에서 뺐다. 모든 버튼 52px 이상, 모양은 STYLE 6절(theme.css 아이콘). 글자는 호출자가 lines.json 의 ui 에서 넘긴다.
+import { fingerTurn, mouseTurn } from '../player/look';
 import { FEEL } from '../player/tuning';
 import { Fingers } from './fingers';
 import { breathe, unlockHudAudio } from './hudAudio';
@@ -130,7 +131,7 @@ export class TouchControls {
     addEventListener('pointermove', (e) => {
       if (!F.has(e.pointerId)) return;
       const d = F.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-      if (d) this.input.addLook(-d.dx * FEEL.LOOK_TOUCH, -d.dy * FEEL.LOOK_TOUCH); else this.stick();
+      if (d) this.input.addLook(...(e.pointerType === 'mouse' ? mouseTurn(d.dx, d.dy) : fingerTurn(d))); else this.stick();
     }, opt);
     for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => { if (F.has(e.pointerId)) { F.up(e.pointerId); this.stick(); } }, opt);
     // 떠난 신호를 놓쳤어도 다음에 손을 대거나 뗄 때 풀린다: 터치 이벤트에는 지금 닿아 있는 손가락이 모두 들어 있다

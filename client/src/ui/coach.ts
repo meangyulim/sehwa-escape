@@ -7,8 +7,8 @@ import lines from '../../../data/lines.json';
 import { checkMark, penSound } from './check';
 import './coach.css';
 
-/** 미는 시간(s) · 돌린 각도(rad) · 둘을 같이 한 시간(s): 이만큼 해 보면 익힌 것으로 친다. BOTH_MAX_S 는 끝내 같이 못 써도 넘어가는 시간 */
-export const COACH = { PUSH: .25, WALK_S: 1.2, LOOK_RAD: 1.2, TURN_RATE: .35, BOTH_S: .9, BOTH_MAX_S: 14, TAPS: 2, TAP_PX: 10 } as const;
+/** 미는 시간(s) · 돌린 각도(rad: 천천히 미는 학생이 전과 같은 만큼 밀면 된다, T5-129) · 둘을 같이 한 시간(s): 이만큼 해 보면 익힌 것으로 친다. BOTH_MAX_S 는 끝내 같이 못 써도 넘어가는 시간 */
+export const COACH = { PUSH: .25, WALK_S: 1.2, LOOK_RAD: 1.4, TURN_RATE: .35, BOTH_S: .9, BOTH_MAX_S: 14, TAPS: 2, TAP_PX: 10 } as const;
 export type CoachPhase = 'two' | 'both' | 'done';
 /** 무엇을 얼마나 해 봤나(화면이 없는 순수 상태) */
 export class CoachState {

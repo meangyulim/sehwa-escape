@@ -1,5 +1,5 @@
 // 입력 상태 하나에 키보드·마우스와 터치 UI가 같이 쓴다. 컨트롤러는 이것만 읽는다.
-import { FEEL } from './tuning';
+import { mouseTurn } from './look';
 
 export class InputState {
   kbX = 0; kbY = 0;            // 키보드 이동 (-1..1, Y+ = 앞)
@@ -64,7 +64,7 @@ export function bindKeyboardMouse(input: InputState, canvas: HTMLElement): () =>
   const onMouseUp = (): void => { dragging = false; };
   const onMouseMove = (e: MouseEvent): void => {
     if (!(e.buttons & 1)) dragging = false;      // 창 밖에서 뗐다
-    if (dragging) input.addLook(-e.movementX * FEEL.LOOK_MOUSE, -e.movementY * FEEL.LOOK_MOUSE);
+    if (dragging) input.addLook(...mouseTurn(e.movementX, e.movementY));
   };
 
   addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp); addEventListener('blur', onBlur);

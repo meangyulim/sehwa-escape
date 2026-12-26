@@ -5,7 +5,7 @@
 import { FEEL } from '../player/tuning';
 
 export type Side = 'walk' | 'look';
-interface Finger { side: Side; /** 닿은 자리 = 조이스틱의 가운데 */ cx: number; cy: number; x: number; y: number; /** 마지막으로 움직인 때(ms) */ at: number; /** 이만큼 밀기 전에는 시점을 안 돌린다(단추나 종이 위에서 시작한 손가락) */ slop: number }
+interface Finger { side: Side; /** 닿은 자리 = 조이스틱의 가운데 */ cx: number; cy: number; x: number; y: number; /** 마지막으로 움직인 때(ms) */ at: number; /** 이만큼 밀기 전에는 시점을 안 돌린다(단추나 종이 위에서 시작한 손가락) */ slop: number; /** 미는 빠르기(px/ms, 고르게 편 값, T5-129) */ v: number }
 
 export const FINGER = {
   /** 다른 손가락이 조이스틱을 넘겨받으려면 이만큼(px) 밀어야 한다 */
@@ -16,6 +16,10 @@ export const FINGER = {
   NEAR: 120,
   /** 이만큼(px) 떨어진 손가락은 다른 손이다 */
   APART: 120,
+  /** 미는 빠르기를 이만큼(ms)에 걸쳐 고르게 편다: 손가락 신호 하나가 튀어도 시점이 튀지 않게 */
+  EVEN_MS: 30,
+  /** 이보다 빠른 것(px/ms)은 신호가 뭉쳐 온 것이다 */
+  FASTEST: 4,
 } as const;
 
 export class Fingers {
@@ -32,17 +36,19 @@ export class Fingers {
     const w = this.walker(); let side = zone;
     if (side === 'walk' && w && this.pushing(w) && x > width * .35 && x - w.x > FINGER.APART) side = 'look';
     else if (side === 'look' && !w && x < width * .58 && [...this.all.values()].some(f => f.side === 'look' && f.x - x > FINGER.APART)) side = 'walk';
-    this.all.set(id, { side, cx: x, cy: y, x, y, at: now, slop });
+    this.all.set(id, { side, cx: x, cy: y, x, y, at: now, slop, v: 0 });
     if (side === 'walk' && (!w || !this.pushing(w))) this.holder = id;      // 아무도 밀고 있지 않으면 새로 댄 손가락이 잡는다(손바닥이 먼저 닿아 있어도)
     return side;
   }
-  /** 움직였다. 둘러보는 손가락이면 돌아볼 만큼(px) */
-  move(id: number, x: number, y: number, now: number): { dx: number; dy: number } | null {
+  /** 움직였다. 둘러보는 손가락이면 돌아볼 만큼(px)과 미는 빠르기(px/ms) */
+  move(id: number, x: number, y: number, now: number): { dx: number; dy: number; v: number } | null {
     const f = this.all.get(id);
     if (!f) return null;
     if (f.side === 'look') {
+      const dt = Math.max(4, now - f.at);
+      f.v += (Math.min(FINGER.FASTEST, Math.hypot(x - f.x, y - f.y) / dt) - f.v) * (1 - Math.exp(-dt / FINGER.EVEN_MS));      // 가만히 있던 손가락은 dt 가 길어 저절로 느린 것이 된다
       if (f.slop) { if (Math.hypot(x - f.cx, y - f.cy) < f.slop) return null; f.slop = 0; f.x = x; f.y = y; f.at = now; return null; }
-      const d = { dx: x - f.x, dy: y - f.y }; f.x = x; f.y = y; f.at = now; return d;
+      const d = { dx: x - f.x, dy: y - f.y, v: f.v }; f.x = x; f.y = y; f.at = now; return d;
     }
     if (id !== this.holder && now - f.at > FINGER.REST_MS) { f.cx = f.x; f.cy = f.y; }      // 가만히 있던 손가락은 있던 자리부터 다시 잰다: 조금씩 밀린 손바닥이 엄지에게서 넘겨받지 않게
     if (x !== f.x || y !== f.y) f.at = now;

@@ -181,6 +181,7 @@
     "title": "세하여고 탈출하기",
     "fullscreen": "전체화면", "sound": {"on": "소리 켜짐", "off": "소리 꺼짐", "teacherOn": "교실 스피커 켜짐", "teacherOff": "교실 스피커 꺼짐", "fx": "효과음만", "fxHint": "음악만 껐어요. 발소리와 효과음은 그대로 들려요.", "hint": "이어폰을 쓰면 방향이 더 잘 들려요.", "ask": "소리 켜기"},
     "exitFullscreen": "전체화면 끄기",
+    "look": { "_note": "회전 빠르기 고르기(T5-129, ui/lookSpeed.ts). 밤 화면 위 소리 단추 옆. levels 는 느린 것부터 셋", "title": "회전 빠르기", "label": "회전\n빠르기", "levels": ["느리게", "보통", "빠르게"], "close": "닫기" },
     "elevatorCall": "야간 운행 정지 — 엘리베이터는 오지 않는다. '딩'은 크게 울렸다.",
     "addToHome": "공유 → '홈 화면에 추가'로 열면 주소창 없이 볼 수 있어요.",
     "iosHide": {
