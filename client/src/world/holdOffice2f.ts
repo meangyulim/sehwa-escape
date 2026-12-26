@@ -563,29 +563,30 @@ function ledClock(rm: Rm, x: number, h: number, zb: number): void {
 
 /** 대기석(T5-131, 12/26 선생님 "가림벽 뒤에 큰 테이블이 있어야 해"): 가림벽에 붙은 원목 큰 작업대. 창 쪽에 흰 의자 넷, 양 끝에 둘씩(data holdSeats). 살 쪽 가장자리에 골판지 상자들(사진), 코코아 쟁반, 스탠드 */
 function table(rm: Rm, p: Plan, seats: HoldSeat[], paper: THREE.BufferGeometry[], shades: THREE.BufferGeometry[]): void {
-  const c = holdCenter(seats), xs = seats.map((s) => s.x), zN = rm.z0 + SCREEN_Z + 0.19, zS = Math.max(...seats.map((s) => s.z)) - 0.68;
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (zN + zS) / 2, L = Math.max(...xs) - Math.min(...xs) - 1.36, D = zS - zN;
-  P.place(rm.b, workTable(D, L), cx, rm.base, cz, Math.PI / 2); solid(rm, cx, cz, L, D, 0.72); blob(rm, cx, cz, L + 0.6, D + 0.6);
+  // 세로로 길다: 남쪽 끝이 티비 벽(아래 냉난방기)에 붙고, 북쪽 끝과 가림벽 사이 약 0.8m 는 달력 앞이자 양쪽을 오가는 길(12/26 선생님: "티비쪽에 붙어서 세로로")
+  const c = holdCenter(seats), xs = seats.map((s) => s.x), zN = Math.min(...seats.map((s) => s.z)) - 0.38, zS = p.zf - 0.29;
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (zN + zS) / 2, W = Math.max(...xs) - Math.min(...xs) - 1.36, L = zS - zN;
+  P.place(rm.b, workTable(W, L), cx, rm.base, cz); solid(rm, cx, cz, W, L, 0.72); blob(rm, cx, cz, W + 0.6, L + 0.6);
   const cols = [0xc99a96, 0xe8dcc4, 0xa4b08e];
   const xfs = seats.map((s) => { const f = seatFacing(s, c); return { x: s.x - f.x * 0.1, y: rm.base, z: s.z - f.z * 0.1, ry: face(f.x, f.z) }; });
   inst(rm, shellChair(), xfs);
   xfs.forEach((t, i) => { solid(rm, t.x, t.z, 0.46, 0.46, 0.5); blob(rm, t.x, t.z, 0.7, 0.7); if (i % 3 === 0) P.place(rm.b, chairBlanket(cols[(i / 3) % 3]!), t.x, t.y, t.z, t.ry); });
-  // 작업대 위: 살 쪽 가장자리에 골판지 상자 셋(보드마카 · 종이 · 분실물). 가운데는 달력이 보이게 비운다
-  const y = rm.base + 0.72, put = (q: P.Part[], x: number, z: number, ry = 0) => P.place(rm.b, q, x, y, z, ry), q = Math.PI / 2, bz = zN + 0.24, lx = cx + L / 2 - 0.42;
-  put(openCarton(0.3, 0.17, 0.4, true), cx - L / 2 + 0.3, bz, q + 0.05); put(openCarton(0.28, 0.15, 0.36), cx - L / 2 + 0.74, bz + 0.01, q - 0.04); put(openCarton(0.32, 0.2, 0.42), lx, bz, q);
+  // 작업대 위: 가림벽 쪽 끝에 골판지 상자(보드마카 · 종이 · 분실물, 사진). 앉은 눈높이에서 달력을 가리지 않게 낮은 것만
+  const y = rm.base + 0.72, put = (q: P.Part[], x: number, z: number, ry = 0) => P.place(rm.b, q, x, y, z, ry), q = Math.PI / 2, bz = zN + 0.24, lx = cx + W / 2 - 0.3;
+  put(openCarton(0.3, 0.17, 0.4, true), cx - W / 2 + 0.29, bz, q + 0.05); put(openCarton(0.28, 0.15, 0.36), cx - W / 2 + 0.27, bz + 0.36, q - 0.06); put(openCarton(0.32, 0.2, 0.42), lx, bz, q);
   paper.push(sign(A.lost, 0.2, lx, y + 0.1, bz + 0.33 * 0.5 + 0.012));
   // 분실물 상자 안: 머리끈·필통·우산 손잡이
   sq(rm, 0.07, 0.05, 0.18, lx - 0.06, 0.8, bz, 0xd98aa0); sq(rm, 0.22, 0.05, 0.05, lx + 0.02, 0.82, bz - 0.08, 0x4a6fae);
   rm.b.add('props', at(paint(cyl(0.012, 0.012, 0.34, 6), 0x7a4a2a), lx + 0.14, y + 0.2, bz, 0, 0.3, 0.5)); rm.b.add('props', at(paint(new THREE.TorusGeometry(0.03, 0.007, 5, 10).rotateX(1.2), 0xf0d060), lx - 0.12, y + 0.125, bz + 0.04));
   // 쟁반과 코코아, 물티슈, 시험지 몇 장
-  const tx = cx - 0.05, tz = cz + 0.12;
-  blk(rm, 0.46, 0.02, 0.34, tx, 0.72, tz, 0xefe9da);
-  for (const [mx, mz, col] of [[-0.12, 0.02, 0xf1e6d2], [0.02, -0.07, 0xd9776c], [0.13, 0.05, 0x7f9fd0], [-0.95, 0.32, 0xf1e6d2], [0.86, 0.3, 0xe8c66a]] as const) {
-    const up = Math.abs(mx) < 0.3 ? 0.02 : 0;
+  const tx = cx + 0.02, tz = cz + 0.02;
+  blk(rm, 0.34, 0.02, 0.46, tx, 0.72, tz, 0xefe9da);
+  for (const [mx, mz, col] of [[0.02, -0.12, 0xf1e6d2], [-0.07, 0.03, 0xd9776c], [0.05, 0.14, 0x7f9fd0], [-0.4, -0.42, 0xf1e6d2], [0.36, 0.5, 0xe8c66a], [-0.38, 1.0, 0xa4b08e]] as const) {
+    const up = Math.abs(mz) < 0.3 ? 0.02 : 0;
     rm.b.add('props', at(paint(cyl(0.042, 0.038, 0.095, 12), col), tx + mx, y + up + 0.0475, tz + mz)); rm.b.add('props', at(paint(cyl(0.035, 0.035, 0.004, 12), 0x5a3422), tx + mx, y + up + 0.0965, tz + mz));
   }
-  blk(rm, 0.2, 0.07, 0.12, tx + 0.46, 0.72, tz - 0.04, 0xf4f1e8); sq(rm, 0.09, 0.02, 0.06, tx + 0.46, 0.79, tz - 0.04, 0x8fc4e8);   // 물티슈
-  for (const [du, dv, r] of [[-0.62, 0.42, 0.2], [-0.5, 0.36, -0.1], [0.6, 0.44, 0.1], [1.0, 0.1, 1.4]] as const) rm.b.add('props', at(paint(box(0.21, 0.004, 0.3), 0xf8f6ef), cx + du, y + 0.004 + dv * 0.002, cz + dv, r));
+  blk(rm, 0.12, 0.07, 0.2, tx - 0.02, 0.72, tz + 0.46, 0xf4f1e8); sq(rm, 0.06, 0.02, 0.09, tx - 0.02, 0.79, tz + 0.46, 0x8fc4e8);   // 물티슈
+  for (const [du, dv, r] of [[-0.36, 0.12, 0.2], [-0.33, 0.24, -0.1], [0.38, -0.36, 1.5], [0.36, 1.0, 1.7], [-0.36, 0.66, 1.45]] as const) rm.b.add('props', at(paint(box(0.21, 0.004, 0.3), 0xf8f6ef), cx + du, y + 0.004 + Math.abs(dv) * 0.002, cz + dv, r));
   // 창가 스탠드: 큰 갓이 빛난다(대기석이 방에서 가장 따뜻한 자리)
   const fx = p.dx + 2.72, fz = rm.z1 - 0.42;
   sq(rm, 0.3, 0.03, 0.3, fx, 0, fz, 0x3a3f47); rm.b.add('metal', at(cyl(0.016, 0.016, 1.38, 6), fx, rm.base + 0.72, fz));

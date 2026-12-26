@@ -67,7 +67,7 @@ function daisy(x: number, z: number, r: number, fine: Part[]): void {
   const c = sphere(r * 0.36, 7, 5); c.rotateX(0.55); fine.push(C(at(c, x, r * 0.72, z + r * 0.05), 0xf4c542, 0xd99a26), C(ball(x + r * 0.8, r * 0.16, z - r * 0.35, r * 0.6, 1.2, 0.3, 0.6, 6), 0x6f9a5d));
 }
 
-// ---- 화학 선생님: 긴 생머리와 비치는 앞머리, 실험복. 볼을 괴고 삼각 플라스크를 들었다. 설인 인형과 하치와레는 발 앞에 앉아 있다(12/26 선생님) ----
+// ---- 화학 선생님: 긴 생머리와 비치는 앞머리, 실험복. 한 손은 실험복 주머니에 넣고 한 손은 삼각 플라스크를 들고 편하게 섰다(12/26 선생님: "일반적인 포즈로"). 설인 인형과 하치와레는 발 앞에 있다 ----
 function chem(): THREE.Group {
   const SKIN = 0xffdcc6, SKIN2 = 0xf6bda2, KNIT = 0x8fa37c, KNIT2 = 0x6c8160, COAT = 0xfbf6ec, COAT2 = 0xdedad6, PANTS = 0x575058, PANTS2 = 0x413c44, GOLD = 0xefc65f, SHOE = 0xf6ead6, SHOE2 = 0xd6c4a8;
   const big: Part[] = [], fine: Part[] = [];
@@ -96,18 +96,23 @@ function chem(): THREE.Group {
   const px = Math.sin(0.86) * 0.203, pz = Math.cos(0.86) * 0.203 * 0.86;
   fine.push(C(at(rbox(0.074, 0.068, 0.014, 0.006), px, 0.2, pz, 0.94), 0xffffff, COAT2));
   for (const [o, col] of [[-0.012, 0x4d5f8c], [0.012, 0xb99ad0]] as const) fine.push(C(at(capsule(0.0075, 0.04, 2, 6), px + o * 0.6, 0.243, pz - o * 0.8), col));
-  // 팔: 한 손은 볼에, 다른 손은 플라스크를 들어 보인다. 걷어 올린 소매
-  const SL = (t: number) => 0.057 - 0.007 * t;
-  big.push(C(ball(-0.142, 0.392, 0.004, 0.06), COAT), C(limb([[-0.142, 0.392, 0.004], [-0.242, 0.304, 0.05], [-0.25, 0.35, 0.11], [-0.204, 0.424, 0.13]], SL, 10, 10), COAT, COAT2),
-    C(limb([[-0.213, 0.409, 0.127], [-0.196, 0.437, 0.1335]], () => 0.0555, 1, 10), 0xffffff, COAT2), C(limb([[-0.206, 0.42, 0.129], [-0.176, 0.492, 0.133]], () => 0.034, 2, 8), SKIN, SKIN2));
-  const [qx, qy, qz] = [0.2, 0.236, 0.272];      // 플라스크 바닥 가운데
-  big.push(C(ball(0.142, 0.392, 0.004, 0.06), COAT), C(limb([[0.142, 0.392, 0.004], [0.272, 0.312, 0.03], [0.316, 0.29, 0.11], [0.294, 0.324, 0.196]], SL, 10, 10), COAT, COAT2),
-    C(limb([[0.302, 0.314, 0.178], [0.29, 0.328, 0.206]], () => 0.0555, 1, 10), 0xffffff, COAT2), C(limb([[0.295, 0.322, 0.192], [0.272, 0.345, 0.238]], () => 0.034, 2, 8), SKIN, SKIN2), C(at(ball(0, 0, 0, 0.041, 0.72, 1, 1), 0.264, 0.35, 0.262, 0.2), SKIN, SKIN2));
-  fine.push(C(ball(0.2955, 0.3215, 0.193, 0.05), COAT2), C(ball(-0.2045, 0.4235, 0.13, 0.05), COAT2));      // 소매 안쪽을 채운다: 비어 있으면 외곽선의 검은 안면이 보인다
-  fingers(big, SKIN, [0, 1, 2, 3].map((i): V3[] => { const y = 0.379 - i * 0.0195, r = FLASK.r(y - qy) + 0.0125, p = (d: number, k = 1): V3 => [qx + Math.sin(d) * r * k, y, qz + Math.cos(d) * r * k]; return [p(1.45, 1.15), p(0.75, 1.04), p(-0.05 - (i % 3 === 0 ? 0 : 0.18))]; }), 0.0145);
+  // 팔: 어깨에서 몸을 따라 내려온다(12/26 선생님: "팔이 너무 이상"). 한 손은 주머니에, 다른 손은 팔꿈치를 굽혀 플라스크를 든다. 걷어 올린 소매
+  const SL = (t: number) => 0.05 - 0.007 * t, CUFF = 0.0465, WR = 0.0265;
+  const sleeve = (pts: readonly V3[], c0: V3, c1: V3): void => {      // 소매 + 접어 올린 단 + 단 속을 채우는 마개(비어 있으면 외곽선의 검은 안면이 보인다)
+    big.push(C(ball(pts[0]![0], pts[0]![1], pts[0]![2], 0.051, 1, 1, 1, 12), COAT), C(limb(pts, SL, 12, 12), COAT, COAT2), C(limb([c0, c1], () => CUFF, 1, 14), 0xffffff, COAT2));
+    fine.push(C(ball((c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2, (c0[2] + c1[2]) / 2, CUFF - 0.004, 1, 1, 1, 12), COAT2));
+  };
+  sleeve([[-0.136, 0.395, 0], [-0.196, 0.345, -0.004], [-0.234, 0.277, 0.002], [-0.228, 0.226, 0.05]], [-0.2315, 0.244, 0.033], [-0.2265, 0.221, 0.056]);
+  big.push(C(limb([[-0.229, 0.232, 0.045], [-0.212, 0.205, 0.078], [-0.193, 0.178, 0.09]], (t) => WR - 0.008 * t, 4, 10), SKIN, SKIN2));
+  // 주머니: 손이 들어가 불룩하다. 입구 솔기
+  big.push(C(at(rbox(0.112, 0.096, 0.052, 0.02), -0.182, 0.156, 0.088, -1.06), 0xffffff, COAT2)); fine.push(C(at(rbox(0.114, 0.011, 0.055, 0.005), -0.182, 0.198, 0.088, -1.06), COAT2));
+  const [qx, qy, qz] = [0.168, 0.25, 0.214];      // 플라스크 바닥 가운데
+  sleeve([[0.136, 0.395, 0], [0.2, 0.342, 0], [0.244, 0.274, 0.028], [0.232, 0.302, 0.112]], [0.2395, 0.287, 0.086], [0.23, 0.306, 0.119]);
+  big.push(C(limb([[0.234, 0.298, 0.105], [0.226, 0.328, 0.158], [0.214, 0.35, 0.196]], () => WR, 4, 10), SKIN, SKIN2), C(at(ball(0, 0, 0, 0.034, 0.78, 1.12, 0.95, 12), 0.2105, 0.357, 0.209, 0.35), SKIN, SKIN2));
+  fingers(big, SKIN, [0, 1, 2, 3].map((i): V3[] => { const y = 0.386 - i * 0.0185, r = FLASK.r(y - qy) + 0.0095, p = (d: number, k = 1): V3 => [qx + Math.sin(d) * r * k, y - (k - 1) * 0.02, qz + Math.cos(d) * r * k]; return [p(1.5, 1.2), p(0.8, 1.04), p(-0.1 - (i % 3 === 0 ? 0 : 0.2))]; }), 0.0118);
   flask(qx, qy, qz, fine);
-  const yb: Part[] = [], yf: Part[] = [], ym = put(0.02, 0.121, 0.268, [0, 0, 0], 0.78); snowman(yb, yf); big.push(...move(yb, ym)); fine.push(...move(yf, ym));
-  // 머리: 가운데에서 갈라져 양쪽 모두 귀를 덮고 어깨까지 한 면으로 이어진다. 볼을 괸 손은 옆머리 위에 얹힌다(12/26 선생님: "왜 옆이 자꾸 비지" — 앞머리 끝과 옆머리 사이에 살이 드러나지 않게 볼을 감싼다. 끝은 어깨에서 바깥으로 말린다)
+  const yb: Part[] = [], yf: Part[] = [], ym = put(0.075, 0.113, 0.262, [0, -0.06, 0], 0.73); snowman(yb, yf); big.push(...move(yb, ym)); fine.push(...move(yf, ym));
+  // 머리: 가운데에서 갈라져 양쪽 모두 귀를 덮고 어깨까지 한 면으로 이어진다. (12/26 선생님: "왜 옆이 자꾸 비지" — 앞머리 끝과 옆머리 사이에 살이 드러나지 않게 볼을 감싼다. 끝은 어깨에서 바깥으로 말린다)
   const hb: Part[] = [], hf: Part[] = [], [b, d, h] = [0x3d302e, 0x1a1312, 0x87695c];
   // 정수리에서 귀까지는 한 겹, 그 아래는 물결치는 굵은 가닥(12/26 선생님: "이런 느낌이면 좋겠는데 귀엽고", "웨이브 표현이 안되나"). 가닥은 한 번 들어갔다 나오고 끝이 바깥으로 말린다
   hb.push({ key: 'c', g: hairShell({
@@ -115,29 +120,27 @@ function chem(): THREE.Group {
     hem: [[-180, -40], [-100, -38], [-76, -34], [-64, -26], [-54, -10], [-45, 6], [-36, 19], [-22, 31], [0, 36], [22, 30], [36, 18], [44, 4], [52, -12], [62, -26], [76, -34], [100, -38], [180, -40]],
     lift: (v) => 0.02 * ramp(v.y, 0.35, 0.9),
   }) });
-  /** 물결 가닥: az = 둘레의 자리(도), end = 끝 높이, w = 굵기, k = 물결의 시작 */
-  const curl = (az: number, end: number, w: number, k: number): void => {
-    const a = az * Math.PI / 180, sx = Math.sin(a), cz = Math.cos(a), pts: V3[] = [on(az * 0.86, 30, 0.004), on(az * 0.96, 8, 0.016)], n = 9, y0 = CY - 0.045;
+  /** 물결 가닥: az = 둘레의 자리(도), end = 끝 높이, w = 굵기, k = 물결의 시작, back = 어깨에서 뒤로 넘어가는 각도(팔을 가리지 않는다), wide = 아래로 갈수록 벌어지는 폭(팔 바깥으로 긴 머리가 보인다), flick = 끝이 말리는 정도 */
+  const curl = (az: number, end: number, w: number, k: number, back = 0, wide = 0, flick = 1): void => {
+    const pts: V3[] = [on(az * 0.86, 30, 0.004), on(az * 0.96, 8, 0.016)], n = 9, y0 = CY - 0.045;
     for (let i = 0; i <= n; i++) {
-      const t = i / n, swing = 0.024 * Math.sin(k + t * 7.4) * ramp(t, 0.08, 0.4), out = R * 1.045 + swing + 0.06 * ramp(t, 0.8, 1) - 0.012 * t, side = 0.018 * Math.cos(k + t * 7.4) * ramp(t, 0.15, 0.5);
-      pts.push([sx * out + cz * side, y0 + (end - y0) * t + 0.03 * ramp(t, 0.9, 1), cz * out - sx * side - 0.008]);
+      const t = i / n, a = (az + Math.sign(az) * back * ramp(t, 0.26, 0.68)) * Math.PI / 180, sx = Math.sin(a), cz = Math.cos(a), swing = 0.024 * Math.sin(k + t * 7.4) * ramp(t, 0.08, 0.4), out = R * 1.045 + swing + 0.06 * flick * ramp(t, 0.8, 1) + wide * ramp(t, 0.35, 0.75) - 0.012 * t, side = 0.018 * Math.cos(k + t * 7.4) * ramp(t, 0.15, 0.5);
+      pts.push([sx * out + cz * side, y0 + (end - y0) * t + 0.03 * flick * ramp(t, 0.9, 1), cz * out - sx * side - 0.008]);
     }
     hb.push({ key: 'c', g: hairTail(pts, (t) => w * (0.5 + 0.55 * ramp(t, 0.05, 0.4)) * (1 - 0.86 * ramp(t, 0.74, 1)), 2, 0.0065, b, d, h, 13, 1) });
   };
-  for (const [az, end, w, k] of [[50, 0.32, 0.04, 0.4], [68, 0.27, 0.044, 1.7], [87, 0.25, 0.044, 0.2], [106, 0.235, 0.044, 1.4], [125, 0.225, 0.044, 0.1], [144, 0.22, 0.044, 1.6], [163, 0.215, 0.044, 0.5], [180, 0.22, 0.044, 1.9],
-    [-163, 0.215, 0.044, 0.3], [-144, 0.22, 0.044, 1.5], [-125, 0.225, 0.044, 0], [-106, 0.235, 0.044, 1.6], [-90, 0.33, 0.042, 0.3], [-73, 0.4, 0.04, 1.5]] as const) curl(az, end, w, k);
+  for (const [az, end, w, k, back, wide, flick] of [[50, 0.37, 0.037, 0.9, 9, -0.004, 0.25], [66, 0.235, 0.045, 1.7, 35, 0.036, 1], [84, 0.225, 0.045, 0.2, 31, 0.04, 1], [103, 0.225, 0.044, 1.4, 25, 0.024, 1], [123, 0.22, 0.044, 0.1, 18, 0.01, 1], [143, 0.22, 0.044, 1.6, 11, 0, 1], [162, 0.215, 0.044, 0.5, 5, 0, 1]] as const) for (const s of [1, -1]) curl(az * s, end, w, k + (s < 0 ? 0.3 : 0), back, wide, flick);
+  curl(180, 0.22, 0.044, 1.9);
   const strand = (pts: readonly V3[], w: number): void => { hf.push({ key: 'c', g: hairTail(pts, (t) => w * (0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.08))) * (1 - 0.97 * ramp(t, 0.5, 1)), 1, 0.0016, b, d, h, 7, 0.5) }); };
   // 비치는 앞머리: [뿌리 방위각, 끝 방위각, 끝 높이각, 굵기]
   for (const [a0, a1, e1, w] of [[-2, -5, 8, 0.0098], [-1, -1.5, 12, 0.0076], [5, 8.5, 9, 0.0098], [8, 12.5, 12, 0.0076], [-9, -14.5, 8, 0.0098], [-11, -18, 11.5, 0.0076], [13, 21, 7, 0.0102], [16, 24.5, 10.5, 0.0076], [-17, -27, 5, 0.0105], [-20, -31, 9, 0.0078], [21, 32, 3, 0.0108], [25, 36.5, 7, 0.008], [-25, -38.5, -1, 0.012], [30, 41, -3, 0.012], [-30, -45, -20, 0.0145], [34, 46, -22, 0.0145]] as const) {
     const m = (t: number): number => a0 + (a1 - a0) * t ** 1.15, el = (t: number): number => 60 + (e1 - 60) * t;
     strand([on(m(0), el(0), 0.012), on(m(0.33), el(0.33), 0.0265), on(m(0.68), el(0.68), 0.0225), on(m(1), el(1), 0.0085)], w * 1.12);
   }
-  const [hx, hy, hz] = on(-51, -43, 0.022); hb.push(C(at(ball(0, 0, 0, 0.046, 0.8, 1.1, 0.95), hx, hy, hz, 0.5), SKIN, SKIN2));
-  fingers(hb, SKIN, [0, 1, 2, 3].map((i) => { const a0 = -61 + i * 8.6, a1 = a0 + 3 + i * 0.6, l = 0.0145; return [on(a0 + 1, -42, 0.02), on(a0 + 1.6, -32, 0.022), on(a1, [-20, -15, -14.5, -19][i]!, l)]; }), 0.0156);
-  const tilt = new THREE.Matrix4().makeTranslation(0, 0.46, 0).multiply(new THREE.Matrix4().makeRotationZ(0.1)).multiply(new THREE.Matrix4().makeTranslation(0, -0.46, 0)), sk = skull(0.17, true);
+  const tilt = new THREE.Matrix4().makeTranslation(0, 0.46, 0).multiply(new THREE.Matrix4().makeRotationZ(0.035)).multiply(new THREE.Matrix4().makeTranslation(0, -0.46, 0)), sk = skull(0.17, true);
   sk.applyMatrix4(tilt); big.push(...move(hb, tilt)); fine.push(...move(hf, tilt));
   // 발치: 하치와레와 데이지
-  const cb: Part[] = [], cf: Part[] = [], cm = put(-0.205, 0, 0.165, [0, 0.2, 0], 1.05); hachiware(cb, cf); big.push(...move(cb, cm)); fine.push(...move(cf, cm));
+  const cb: Part[] = [], cf: Part[] = [], cm = put(-0.125, 0, 0.255, [0, 0.08, 0], 0.84); hachiware(cb, cf); big.push(...move(cb, cm)); fine.push(...move(cf, cm));
   daisy(0.235, 0.205, 0.034, fine); daisy(0.285, 0.12, 0.028, fine); daisy(0.165, 0.272, 0.026, fine);
   flip(big); flip(fine); const pic = [flip([{ key: 'c', g: sk }])[0]!.g];
   stand(big, pic, 0x8b8590, 0x625d69, 0x9d97a2);
