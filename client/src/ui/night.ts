@@ -45,6 +45,7 @@ import { edgeGlowOf, setEdgeGlow } from './paperSheet';
 import type { InputState } from '../player';
 import type { TouchControls } from './touchControls';
 import type { createWorldPrompt } from './worldPrompt';
+import { createHiddenTeachers } from './hiddenTeachers';
 
 export interface NightCtx {
   root: HTMLElement;
@@ -258,12 +259,14 @@ export function createNight(c: NightCtx) {
   net.on('roster', () => memo.setStyle(mineStyle()));
   net.signal.addEventListener('abort', () => styleUi.dispose(), { once: true });
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
+  // T5-130: 숨은 선생님 인형. 이 기기에서만, 탈출과 상관없이
+  const teachers = createHiddenTeachers({ root: c.root, world, audio: c.audio, signal: net.signal, round: played, onFind: () => puzzle.refresh() });
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     mates: () => mates(), stage: lights => c.world.setStage(lights),
     roomId: () => world.roomAt(player.pos.x, player.pos.z).id,
     pos: () => player.pos, yaw: () => player.yaw, spot: key => world.puzzleSpot(key), onCard: (id, card) => c.world.setClueCard(id, card), onStartClue: clue => c.teamBoard(clue),
-    onOpen: () => { if (hintStep < 2) hintStep = 2; }, wanted: id => (more === 'find' ? id === GUIDE_TRACE : learn.some(r => r.id === id && !r.done)),
+    onOpen: () => { teachers.close(); if (hintStep < 2) hintStep = 2; }, teachers: () => teachers.found, wanted: id => (more === 'find' ? id === GUIDE_TRACE : learn.some(r => r.id === id && !r.done)),
     todo: () => memo.todo(), keep: () => [...memo.keep(), document.querySelector('.after-book'), document.querySelector('.cv-cut.cw'), caught ? document.querySelector('.tc-act') : null], onFresh: n => { freshScenes = n; memo.setFresh(n); }, onClue: (id, name, card) => moments.clue(id, name, card),
   });
   puzzle.load(welcome.memo); refreshBook = () => puzzle.refresh();
@@ -403,11 +406,11 @@ export function createNight(c: NightCtx) {
   function edgeStep() {
     const ci = remote.chaserInfo;
     let l = 0, r = 0;
-    if ((puzzle.open || c.map.isOpen || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
+    if ((puzzle.open || teachers.open || c.map.isOpen || player.hiddenIn) && ci && (c.chaserFloor() ?? player.floorId) === player.floorId) {
       const eye = player.hiddenIn ? player.eyeAt : player.pos, dx = ci.x - eye.x, dz = ci.z - eye.z, d = Math.hypot(dx, dz);      // 숨은 곳의 눈 자리에서 잰다
       if (d < 9) { const g = edgeGlowOf(d, dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw)); l = g.left; r = g.right; }
     }
-    if (puzzle.open || c.map.isOpen) { glowing = true; setEdgeGlow(c.root, l, r); } else if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
+    if (puzzle.open || teachers.open || c.map.isOpen) { glowing = true; setEdgeGlow(c.root, l, r); } else if (glowing) { glowing = false; setEdgeGlow(c.root, 0, 0); }
     player.hideView.light(l, r);
   }
   /** ids just freed (clock s): the interpolated snapshot still says 'caught' for a moment, so the "office N" chip must not count them (T5-55) */
@@ -416,6 +419,7 @@ export function createNight(c: NightCtx) {
     const sitting = !!caught && cocoa.isShown;     // 잡힘 연출 중에는 숨기고, 대기석에 앉아 있는 동안은 보인다
     memo.setShown(!ended && nightT >= openedAt && (!caught || sitting));
     if (caught) puzzle.closePuzzle();
+    if (teachers.open && (caught || ended || player.hiddenIn || puzzle.open || c.map.isOpen || telling.open || exitAsk.open)) teachers.close();
     if (ended) puzzle.close();
     if (c.map.isOpen && (ended || puzzle.open)) c.map.close();
     if (team() !== statusTeam) { statusTeam = team(); keysSeen = -1; solvedSeen = null; moments.clear(); telling.clear(); dimOthers(); const st = lastStatus.get(statusTeam); if (st) status(st); }   // the teacher moved me: the new team's status can arrive before the roster that says so (H-54)
@@ -712,7 +716,7 @@ export function createNight(c: NightCtx) {
     get caught() { return caught !== null; },
     /** T4-2a memo handle (debug / captures: load(skeleton), setStatus(fake team status)) */
     memo,
-    puzzle,
+    puzzle, teachers,
     /** '스토리만 보기'(?mode=story, solo/story.ts, T5-112)가 장면을 넘기는 손잡이. 수업에서는 아무도 부르지 않는다 */
     tell: {
       begin() { told = true; coach.skip(); moments.keep(); telling.keep(); },
@@ -771,7 +775,7 @@ export function createNight(c: NightCtx) {
         if (seconds !== lastSecond) { timer.textContent = formatTime(seconds); nightClock(serverNow(), endsAt); }
         lastSecond = seconds;
       }
-      doors.update(serverNow()); telling.step(now); telling.aside(puzzle.open || c.map.isOpen);
+      doors.update(serverNow()); telling.step(now); telling.aside(puzzle.open || c.map.isOpen || teachers.open);
       document.body.classList.toggle('seated', !!caught && cocoa.isShown);     // 대기석: 이동 버튼·걷기 안내 숨김
       document.body.classList.toggle('caught', !!caught);                     // 잡힌 동안: 일반 조작(조이스틱·달리기·웅크리기·조사) 숨김, 잡힘 전용만
       if (caught) {
@@ -820,13 +824,17 @@ export function createNight(c: NightCtx) {
         lastSent = now;
       }
       const key = player.prompt?.key;
-      const claim = puzzle.label(player.prompt, !!player.hiddenIn);
+      const at = remote.chaserInfo, chased = !!at && at.mode === CHASER_STATE.CHASE && at.target === me;      // 쫓기는 동안 단추는 숨기와 문의 것이다
+      if (chased) teachers.close();
+      const puzzled = puzzle.label(player.prompt, !!player.hiddenIn), free = !puzzled && !chased && !player.hiddenIn && !puzzle.open && !c.map.isOpen && !telling.open && !exitAsk.open && !ended && !escapedHeard;
+      teachers.update(dt, { floor: player.floorId, pos: player.pos, yaw: player.yaw, eyeY: player.camY(), room: world.roomAt(player.pos.x, player.pos.z).id, walls: world.walls() }, free);
+      const claim = puzzled ?? teachers.label;
       c.hint.style.opacity = claim ? '0' : '';     // T5-55: at the puzzle prop the bottom note would cover it
       c.touch.setPrompt(claim ?? (key && !player.hideLocked ? (ui.act as Record<string, string>)[key] ?? null : null));
       c.worldPrompt.update({
         guides: [...puzzle.guide(), ...hideCue()],
         floor: getFloor(layout, player.floorId), stateOf: id => c.stateOf(id), groundAt: (x, z, y) => c.world.groundAt(x, z, y),
-        prompt: player.prompt, label: claim, labelAt: claim ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : null, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || c.root.classList.contains('puzzle-open') || exitAsk.open || ended || escapedHeard,
+        prompt: player.prompt, label: claim, labelAt: puzzled ? puzzle.labelSpot(player.prompt, !!player.hiddenIn) : teachers.spot, anchor: id => c.world.puzzleSpot(`tag|${id}`)?.at ?? null, pos: player.pos, holdingChalk: held, suppressed: !!player.hiddenIn || teachers.open || c.root.classList.contains('puzzle-open') || exitAsk.open || ended || escapedHeard,
       });
       c.touch.sync(player.stamina, player.crouching, c.audio.volume, !!player.hiddenIn);
       c.touch.setThrow(throwState());
@@ -843,7 +851,7 @@ export function createNight(c: NightCtx) {
       edge.depth(depth);
       hallVisitStep(dt); hallPassed();
       wayStep(dt, nightT >= openedAt && !player.hiddenIn && !chasedMe && !ended && !escapedHeard);
-      const calm = !chasedMe && !puzzle.open && !c.map.isOpen && !exitAsk.open && !rushing() && !telling.busy && nightT >= openedAt, quiet = speech.textContent === '';
+      const calm = !chasedMe && !puzzle.open && !teachers.open && !c.map.isOpen && !exitAsk.open && !rushing() && !telling.busy && nightT >= openedAt, quiet = speech.textContent === '';
       moments.step(dt, calm && !hallVisit, quiet);
       oneMoreStep();
       danger(!!player.hiddenIn, chasedMe, ci ? Math.hypot(ci.x - player.pos.x, ci.z - player.pos.z) : Infinity);

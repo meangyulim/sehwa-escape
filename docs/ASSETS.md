@@ -35,11 +35,14 @@
 | tex-brick.webp | 2.0 m | 바깥 벽돌(3단계 외벽·엔딩) (#B4513E) | 붉은 벽돌, 고른 회색 줄눈, 길이 방향 가로 |
 
 ## 실행 방법
-- `codex --help`, `codex exec --help`로 비대화형 실행 옵션을 확인했다(Codex CLI 0.169.0). 프로젝트 폴더에서 `codex exec -C . -m gpt-6.2-sol -s workspace-write "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`로 생성 항목을 넘긴다.
+- `codex --help`, `codex exec --help`로 비대화형 실행 옵션을 확인했다(Codex CLI 0.169.0). 프로젝트 폴더에서 `codex exec -C . -m gpt-6.2-sol -s workspace-write "AGENTS.md를 먼저 읽고 docs/HANDOFF.md의 H-<번호>를 처리해."`로 생성 항목을 넘긴다. 노력 단계는 높음이 기본이다(12/26 선생님, `~/.codex/config.toml` 의 `model_reasoning_effort = "high"`. 그림 모델 자체는 내장 도구에서 고를 수 없다).
 - 세션에서 이미지 생성 스킬의 내장 `image_gen`을 호출한다. 프롬프트에는 목록의 요지와 공통 스타일을 붙이고, 텍스처에는 '텍스처 공통' 문구를 쓴다. H-1의 `note-paper.webp`는 이 내장 도구로 생성했다.
 - `$CODEX_HOME/generated_images/`에 나온 PNG를 목록의 크기로 변환해 `client/public/img/`에 지정한 파일명으로 저장한다. 텍스처는 변환된 WebP를 2×2로 붙여 양쪽 반복 경계를 확인한다.
 - 결과(H-22, 12/13) 내장 `image_gen`으로 참고 사진 없이 밤 학교 그림을 생성해 `client/public/img/title.webp`(1920×1080, 246,054바이트)로 변환하고 교사·학생 입장 화면에 적용했다.
 - 파생(T3-25, 12/13 art-director): `client/public/apple-touch-icon.png`(180) · `icon-192.png` · `icon-512.png` = title.webp의 불 켜진 창 부분(250,380~950,1080)에 같은 그림의 달을 옮겨 붙여 256색으로 줄임(새로 생성하지 않음).
+
+## T5-130 숨은 선생님 (12/26, GPT 이미지)
+`client/public/img/teachers/{chem,pe}.webp`(620×1000) + `{chem,pe}-wave.webp`(높이 760, 투명). 눌렀을 때와 크레딧에서만 내려받는다. 선생님이 두 분의 허락을 확인하고 사진을 Codex 에 넘기라고 하셨다(이 두 분에 한한 예외 — 다른 분은 다시 여쭌다). 넘기기 전에 다른 사람·계정 이름·실제 학교 이름을 지우고, 저장소 밖 임시 폴더에서 `codex exec --ephemeral` 로 만든 뒤 사본을 지웠다. 손 흔드는 그림은 사진 없이 완성된 그림만 보고 만들었다(초록 바탕을 잘라 냄).
 
 ## T5-102 '한 명 더' 그림일기 (12/23, GPT 이미지)
 `client/public/img/story/d1~d8.webp`(880×660, 한 장 35~58KB) + `mug.webp`(720×540). 처음 볼 때만 내려받는다. 원본 PNG 와 요청문은 저장소 밖(`tools/out/story/diary/`, `prompt2~4.md`). 규칙: 같은 손의 연필 + 옅은 수채, 바탕은 흰 스케치북, 초승달은 노란 초승달 머리핀, 글자 없음, 실제 인물의 얼굴 없음(d8 의 교무부장님은 뒷모습).

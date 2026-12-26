@@ -84,6 +84,8 @@ export interface PuzzleOpts {
   todo: () => HTMLElement;
   /** 노트를 여닫는 단추들: 누르면 '밖을 눌러 덮기'로 치지 않는다 */
   keep?: () => (Element | null)[];
+  /** 찾은 선생님 인형(노트의 '선생님' 쪽, T5-130) */
+  teachers?(): readonly string[];
   /** 메모에 없는 줄(extra) 가운데 지금 할 일이 된 퍼즐 id: 그 방에 들어서면 멀리서도 이름이 보인다(T5-103) */
   wanted?(id: string): boolean;
   signal: AbortSignal;
@@ -241,7 +243,7 @@ export function createPuzzle(o: PuzzleOpts) {
   const noteOf = (puzzle: string) => { const n = skel.find(s => s.id === puzzle)?.note; return n && teamNotes.includes(n) ? n : undefined; };
   const book: BookCtx = {
     get solved() { return status?.solved ?? []; }, get answered() { return answered(); }, noteOf,
-    mates: () => o.mates?.() ?? [], todo: () => o.todo(), close: () => noteSheet.close(),
+    mates: () => o.mates?.() ?? [], todo: () => o.todo(), close: () => noteSheet.close(), teachers: () => o.teachers?.() ?? [],
     held: from => { const s = skel.find(q => q.held === from); return s && cards.get(s.id); },
     // 지금 할 일에 쓰는 것부터
     clues: () => {

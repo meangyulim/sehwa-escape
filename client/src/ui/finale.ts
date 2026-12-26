@@ -24,6 +24,7 @@ import { playRecap } from './recap';
 import { scenes, type Scene } from './storyScenes';
 import { SHEET, epilogueAfterMs } from './sheetTime';
 import { solo, teamCall, teamName, ui, type RoundNet } from './session';
+import type { DollId } from '../art/teacherDoll';
 import './finale.css';
 
 const E = lines.ending;
@@ -65,6 +66,8 @@ export interface FinaleOpts {
   afterDoor?(): void;
   /** button on the last card of the credits (solo: play again) */
   home?(): void;
+  /** 이 학생이 찾은 숨은 선생님들(T5-130): 크레딧 끝에서 손을 흔든다 */
+  friends?(): readonly DollId[];
   signal: AbortSignal;
 }
 
@@ -324,7 +327,7 @@ export function createFinale(o: FinaleOpts) {
   }
 
   /** T5-98: the roll over what used to stay black */
-  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : []); }
+  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : [], o.friends?.()); }
 
   return {
     /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */

@@ -169,7 +169,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   }, { once:true });
   const player: PlayerController = new PlayerController(layout,camera,input,sync,{floor:spawn.f,pos:{x:spawn.x,z:spawn.z},yaw:spawn.yaw},{
     onHide: spot => { net.send({t:'hide',spot}); hideSound(spot); },
-    beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
+    beforeInteract: p => night.puzzle.interact(p, !!player.hiddenIn) || night.teachers.press(), onLoot: kind => { if (kind === 'chalk') audio.sample('chalk-pickup'); },
     onLocked: def => audio.sample('door-locked', { x:def.pos.x, z:def.pos.z }),
     onFloorChange: id => { world.setFloor(id); art.setFloorY(world.floorY); art.setAct(actOf(id)); nightFloor(actOf(id)); ambience.reset(); }
   });
@@ -230,7 +230,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const checkOut = () => { if (iAmOut() && !finale.shown) setTimeout(() => { if (!finale.shown && iAmOut()) { finale.skipDoor(); follow(); } }, 1500); };
   net.on('roster', checkOut);
   const finale = createFinale({
-    root, net, audio, me: welcome.you, team, players: () => players, signal, separate, afterDoor: follow,
+    root, net, audio, me: welcome.you, team, players: () => players, signal, separate, afterDoor: follow, friends: () => night.teachers.found,
     ...(new URLSearchParams(location.search).get('mode') === 'solo' ? { home: start.stage?.home ?? (() => location.reload()) } : {}),
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });

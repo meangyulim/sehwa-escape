@@ -8,6 +8,8 @@ import { CLUE_SIZE, clueAlt, drawClue, whenHandReady, type ClueKind } from '../a
 import { MARKS, shapesSvg } from '../art/storyArt';
 import { checkMark } from './check';
 import { onPress } from './press';
+import { TEACHERS, teacherImage, teacherText } from './teacherList';
+import lines from '../../../data/lines.json';
 import { NOTES, PAPERS, TALES, known, scenes, type Doc, type Found, type Paper, type Scene } from './storyScenes';
 import './notebook.css';
 
@@ -22,6 +24,8 @@ export interface BookCtx extends Found {
   held(puzzle: string): ClueCard | undefined;
   todo(): HTMLElement;
   clues(): readonly HeldClue[];
+  /** 찾은 선생님 인형(T5-130). 하나라도 있어야 '선생님' 쪽이 생긴다 */
+  teachers(): readonly string[];
   /** 노트를 덮는다(✕) */
   close(): void;
 }
@@ -200,6 +204,15 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     }
     return [left, right];
   };
+  const who = (): Node[] => {
+    const got = ctx.teachers(), W = lines.ui.teachers;
+    return [...TEACHERS.map((id) => {
+      const on = got.includes(id), t = teacherText(id), d = h('div', on ? 'nb-who' : 'nb-who not'), text = h('div');
+      if (on) { const im = h('img'); im.src = teacherImage(id); im.alt = ''; im.draggable = false; d.append(im); text.append(h('b', undefined, t.name), ...t.text.map((x) => h('p', undefined, x))); }
+      else { d.append(h('i', undefined, C.unknown)); text.append(h('p', undefined, W.hidden)); }
+      d.append(text); return d;
+    }), ...(got.length === TEACHERS.length ? [h('p', 'nb-who-all', W.all)] : [])];
+  };
   const night = (): Node[] => {
     const all = scenes(ctx), open = all.filter(known);
     const newest = [...ctx.solved].reverse().map((p) => open.find((s) => s.docs.some((d) => d.kind === 'paper' && d.puzzle === p))).find((s) => !!s);
@@ -237,15 +250,15 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     return el;
   };
   /** 노트에 그려질 것 전부. 순위판이 올 때마다 다시 그려 읽던 자리를 잃지 않게, 달라졌을 때만 그린다 */
-  const sig = (): string => JSON.stringify([ctx.solved, ctx.answered, ctx.mates(), ctx.clues().map((c) => c.id), ctx.solved.map((p) => !!ctx.held(p)), ctx.todo().outerHTML]);
+  const sig = (): string => JSON.stringify([ctx.solved, ctx.answered, ctx.mates(), ctx.clues().map((c) => c.id), ctx.solved.map((p) => !!ctx.held(p)), ctx.teachers(), ctx.todo().outerHTML]);
   let drawn = '', read = '';
   function paint(): void {
     const top = page.querySelector('.nb-read')?.scrollTop ?? 0;
     const n = scenes(ctx).slice(1), count = `${n.filter(known).length}/${n.length}`;
-    nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).filter((k) => !only || k === first).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k === 'night') b.append(h('em', undefined, ` ${count}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
+    nav.replaceChildren(...(Object.keys(C.tabs) as Tab[]).filter((k) => (!only || k === first) && (k !== 'who' || ctx.teachers().length)).map((k) => { const b = key(k === tab ? 'nb-tab on' : 'nb-tab', C.tabs[k], () => { tab = k; paint(); }); if (k !== 'todo') b.append(h('em', undefined, k === 'night' ? ` ${count}` : ` ${ctx.teachers().length}/${TEACHERS.length}`)); b.setAttribute('aria-pressed', String(k === tab)); return b; }));
     const shut = key('nb-shut', '✕', ctx.close); shut.setAttribute('aria-label', C.close); nav.append(shut);
     page.className = `nb-main ${tab}`;
-    page.replaceChildren(...(tab === 'todo' ? todo() : night()));
+    page.replaceChildren(...(tab === 'todo' ? todo() : tab === 'who' ? who() : night()));
     const now = `${tab}|${at}|${doc}`, box = page.querySelector('.nb-read');
     if (box && now === read) box.scrollTop = top;
     read = now; drawn = sig();

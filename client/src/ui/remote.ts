@@ -71,7 +71,7 @@ export function sparkleLevel(t: number, id: number): number {
 }
 let sparkTex: THREE.CanvasTexture | null = null;
 /** 반짝이는 별 한 장(공유): 긴 네 갈래 + 사이의 짧은 네 갈래 */
-function sparkTexture(): THREE.CanvasTexture {
+export function sparkTexture(): THREE.CanvasTexture {
   if (sparkTex) return sparkTex;
   const c = document.createElement('canvas'), M = 64;
   c.width = c.height = 2 * M;
