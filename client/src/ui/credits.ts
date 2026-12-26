@@ -15,6 +15,8 @@ const C = lines.credits;
 const ROLL_S = 46;                    // the ending tune has about 58 s left when the roll starts (scenes.ts endingMusic)
 const MIN_PX_S = 34, MAX_PX_S = 130;  // a short list does not crawl, a long one can still be read
 const FAST = 4;
+/** the director's card before the roll (T5-137): alone in the middle of the screen, the largest letters of the credits, like the name that opens a film. ROLL_AT = when the roll sets off underneath: its first line comes in as the name goes out */
+const CARD_MS = 5400, ROLL_AT = 5000;
 const img = (n: string) => `${import.meta.env.BASE_URL}img/${n}.webp`;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -60,6 +62,7 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
     for (const [a, b] of list) d.append(el('dt', undefined, a), el('dd', undefined, b));
     return d;
   };
+  const director = () => { const d = el('div', 'cr-director'); d.append(el('p', undefined, C.director.role), el('h2', undefined, C.director.name)); return d; };
   section('cr-title', null, [el('h2', undefined, C.title), el('p', undefined, C.sub)], false);
   if (night.length) {
     const grid = el('div', 'cr-night');
@@ -90,14 +93,16 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   if (home) { const b = el('button', 'cr-home', C.home); b.type = 'button'; b.addEventListener('click', home); card.append(b); }
   last.append(card); roll.append(last);
   const tip = el('p', 'cr-tip', C.faster);
-  layer.replaceChildren(back, roll, tip);
+  const opening = director();
+  layer.replaceChildren(back, roll, opening, tip);
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); roll.prepend(opening); return; }
   const h = layer.clientHeight, end = last.offsetTop + last.offsetHeight / 2 - h / 2, way = h + end;
-  const run = roll.animate([{ transform: `translateY(${h}px)` }, { transform: `translateY(${-end}px)` }], { duration: (way / rollSpeed(way)) * 1000, fill: 'forwards' });
-  const fast = (on: boolean) => () => { if (run.playState === 'running') run.playbackRate = on ? FAST : 1; };
+  const run = roll.animate([{ transform: `translateY(${h}px)` }, { transform: `translateY(${-end}px)` }], { duration: (way / rollSpeed(way)) * 1000, delay: ROLL_AT, fill: 'both' });
+  const card0 = opening.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(.985)', offset: 0.24 }, { opacity: 1, transform: 'scale(1.015)', offset: 0.76 }, { opacity: 0, transform: 'scale(1.03)' }], { duration: CARD_MS, fill: 'both' });
+  const fast = (on: boolean) => () => { for (const a of [run, card0]) if (a.playState === 'running') a.playbackRate = on ? FAST : 1; };
   layer.addEventListener('pointerdown', fast(true), { signal });
   for (const e of ['pointerup', 'pointercancel', 'pointerleave'] as const) layer.addEventListener(e, fast(false), { signal });
-  signal.addEventListener('abort', () => run.cancel(), { once: true });
+  signal.addEventListener('abort', () => { run.cancel(); card0.cancel(); }, { once: true });
   run.finished.then(() => layer.classList.add('done'), () => { /* cancelled */ });
 }
