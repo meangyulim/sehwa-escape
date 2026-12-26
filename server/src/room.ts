@@ -128,7 +128,7 @@ export const HOLD_SEATS = holdSeats(LAYOUT, BUILDING);
 
 /** 앉자마자 보는 쪽: 유리 칸막이 문 옆 기둥에 걸린 큰 달력(열쇠함 단서, P-25). 칸막이가 없으면 방의 복도 쪽 벽 */
 export function seatYaw(x: number, z: number): number {
-  const p = HOLD.partition, ax = p ? p.x : (HOLD.rect.x0 + HOLD.rect.x1) / 2, az = p ? p.doorZ + 1.3 : HOLD.rect.z0;
+  const { x0, x1, z0, z1 } = HOLD.rect, { u, v } = BUILDING.holdLook ?? { u: 0.5, v: 0 }, ax = x0 + u * (x1 - x0), az = z0 + v * (z1 - z0);
   return Math.atan2(-(ax - x), -(az - z));
 }
 

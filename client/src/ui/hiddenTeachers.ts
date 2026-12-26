@@ -52,7 +52,7 @@ export function createHiddenTeachers(o: HiddenOpts) {
   function show(id: DollId): void {
     const fresh = finds.add(id), t = teacherText(id), fig = h('figure'), im = document.createElement('img'), side = h('div', 'who-side'), shut = h('button', 'who-shut', '✕') as HTMLButtonElement;
     im.src = teacherImage(id); im.alt = t.name; im.draggable = false; fig.append(im);
-    side.append(h('h3', '', t.name), ...t.text.map((x) => h('p', '', x)), h('p', 'who-count', finds.all ? T.all : T.count.replace('{n}', String(finds.list.length)).replace('{all}', String(TEACHERS.length))));
+    side.append(h('h3', '', t.name), ...(t.say ? [h('p', 'who-say', `“${t.say}”`)] : []), ...t.text.map((x) => h('p', '', x)), h('p', 'who-count', finds.all ? T.all : T.count.replace('{n}', String(finds.list.length)).replace('{all}', String(TEACHERS.length))));
     shut.type = 'button'; shut.setAttribute('aria-label', T.close); onPress(shut, () => sheet.close());
     sheet.el.setAttribute('aria-label', t.name); sheet.el.classList.toggle('fresh', fresh); sheet.el.replaceChildren(fig, side, shut);
     sheet.open(); o.audio.sample(fresh ? 'xylo' : 'paper', undefined, { db: -6 });

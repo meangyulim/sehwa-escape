@@ -42,6 +42,11 @@ export function entryPanes(dx: number): { panes: [number, number][]; x0: number;
   const panes: [number, number][] = [[dx - 2 * PANE, dx - PANE], [dx - PANE, dx], [dx, dx + PANE], [dx + PANE, dx + 2 * PANE]];
   return { panes, x0: dx - 2 * PANE, x1: dx + 2 * PANE };
 }
+/** 유리문 동쪽(들어가서 왼쪽 통로)의 복도 창(사진: 낮은 장 위 창). 건의함(dx+3.25) 옆부터 교감실 문 앞까지. floor.ts 가 벽을 뚫고 holdOffice2f 가 안쪽 판을 비운다 */
+export function entryEastWindow(r: { rect: { x1: number } }, dx: number): [number, number] | null {
+  const a = entryPanes(dx).x1 + 1.75, b = r.rect.x1 - 1.95;
+  return b - a > 1.5 ? [a, b] : null;
+}
 /** 자동문 두 짝(문짝 원점 = 짝 가운데). 다 열리면 각 짝이 ENTRY_OPEN/2 씩 바깥 고정 칸 뒤로 겹쳐 들어가 가운데 약 1.6m 가 빈다.
  *  variant 0 = 서쪽 짝('통'), 1 = 동쪽 짝('입' + 위 작은 종이) */
 export const ENTRY_LEAF_W = PANE + 0.02, ENTRY_OPEN = 1.6;

@@ -1,6 +1,9 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/26 오후 2) — 숨은 선생님 찾기(T5-130). 화면만 바뀌어 Pages 만 올린다(집 서버 그대로). 다음: 중앙교무실 큰 테이블을 가림벽 바로 뒤로(T5-131, 선생님께 도면을 보여 드리고 승인 기다림)
+## 지금 (12/26 저녁) — 중앙교무실을 사진대로(T5-131), 화학 선생님 인형의 웨이브 머리(T5-132)·자주 하시는 말(T5-133)·플라스크를 든 자세(T5-134). 다 만들고 시험 통과, **아직 안 올림**(선생님께 화면을 보여 드렸다. "올려줘" 뒤에 Pages 와 집 서버를 같이)
+- 교무실을 고친 뒤: `npx tsx tools/footprints.ts` → `collide-check.ts --floors 2F` → 잡혀 앉는 모습은 `tools/out/doll/office.mjs`, 사진과 같은 자리는 `ofshots.mjs`(저장소 밖).
+
+## 앞 (12/26 오후 2) — 숨은 선생님 찾기(T5-130). 화면만 바뀌어 Pages 만 올린다(집 서버 그대로). Pages 51bf469
 - 선생님을 더할 때: `ui/teacherList.ts`(자리) · `art/teacherDoll.ts`(3D) · `lines.json ui.teachers`(과목 이름, 소개 글) · `img/teachers/{id}.webp`·`{id}-wave.webp`. 고친 뒤 `npx tsx tools/teachers-check.ts [--size 874x402] [--shots 폴더]`.
 - 교무실 사진(12/13·12/14)은 저장소 밖 대화 첨부에 있다. 배치를 고치기 전에 글(SPACES)만 보지 말고 사진을 다시 본다: 큰 원목 테이블은 가림벽 바로 뒤, 그 옆 창 쪽 벽에 TV와 빨간 숫자 시계, 책상은 그 양옆이다.
 

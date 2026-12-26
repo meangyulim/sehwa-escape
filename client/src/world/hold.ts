@@ -13,9 +13,11 @@ export const HOLD_NEXT_PRESET = 'holdNext';
 export const isHoldRoom = (id: string): boolean => id === HOLD_ROOM_ID;
 
 /** 대기석 월드 좌표(잡힌 순서). r = 대기 방 */
-export function holdSeatsIn(r: RoomLayout): Vec2[] {
+export interface HoldSeat extends Vec2 { /** 앉아서 보는 축 방향(테이블 쪽). 데이터에 없으면 가운데를 향한다 */ f?: Vec2 }
+const WAY = { n: { x: 0, z: -1 }, s: { x: 0, z: 1 }, e: { x: 1, z: 0 }, w: { x: -1, z: 0 } } as const;
+export function holdSeatsIn(r: RoomLayout): HoldSeat[] {
   const { x0, x1, z0, z1 } = r.rect;
-  return (def.holdSeats ?? []).map(({ u, v }) => ({ x: x0 + u * (x1 - x0), z: z0 + v * (z1 - z0) }));
+  return (def.holdSeats ?? []).map(({ u, v, face }) => ({ x: x0 + u * (x1 - x0), z: z0 + v * (z1 - z0), ...(face ? { f: WAY[face] } : {}) }));
 }
 
 /** 대기석 가운데(낮은 탁자 자리) */
@@ -25,7 +27,8 @@ export function holdCenter(seats: Vec2[]): Vec2 {
 }
 
 /** 자리에서 탁자 쪽을 보는 축 방향(+x·-x·+z·-z 중 하나) */
-export function seatFacing(s: Vec2, c: Vec2): Vec2 {
+export function seatFacing(s: HoldSeat, c: Vec2): Vec2 {
+  if (s.f) return s.f;
   const dx = c.x - s.x, dz = c.z - s.z;
   return Math.abs(dx) >= Math.abs(dz) ? { x: Math.sign(dx) || 1, z: 0 } : { x: 0, z: Math.sign(dz) || 1 };
 }

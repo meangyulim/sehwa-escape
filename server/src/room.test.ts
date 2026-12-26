@@ -11,6 +11,7 @@ import { startClue } from './variant';
 import { pickQuiz, pickVariant } from './puzzles';
 import { keyLineOrder, memoSkeleton, memoView } from '@sehwa/shared/memo';
 import { Hub } from './hub';
+import { BUILDING } from './data';
 import { HOLD, HOLD_SEATS, SEAT_YAW, doorSpot, releaseSpot, seatSpot, seatYaw, type Player, type Room, type Session } from './room';
 import { SRV } from './tuning';
 
@@ -1041,10 +1042,10 @@ describe('hold seats & hide capacity (T3-4 data)', () => {
     expect(player(t.room, c!.id).seat).toBe(0);
     for (let i = 1; i <= 30; i++) for (const s of HOLD_SEATS) expect(Math.hypot(releaseSpot(i).x - s.x, releaseSpot(i).z - s.z)).toBeGreaterThan(SRV.ANCHOR_R + 0.5);
   });
-  it('a caught player looks at the calendar on the pier beside the glass door from every seat (T5-82)', () => {
-    const p = HOLD.partition!;
+  it('a caught player looks at the calendar behind the slat screen from every seat (T5-82, T5-131)', () => {
+    const l = BUILDING.holdLook!, r = HOLD.rect, at = { x: r.x0 + l.u * (r.x1 - r.x0), z: r.z0 + l.v * (r.z1 - r.z0) };
     for (const q of HOLD_SEATS) {
-      const yaw = seatYaw(q.x, q.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = p.x - q.x, dz = p.doorZ + 1.3 - q.z;
+      const yaw = seatYaw(q.x, q.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), dx = at.x - q.x, dz = at.z - q.z;
       expect((fx * dx + fz * dz) / Math.hypot(dx, dz)).toBeGreaterThan(0.999);
     }
     const { t, ss: [a] } = started(1);

@@ -5,6 +5,7 @@
 .who-side { min-width: 0; word-break: keep-all }
 .who-side h3 { margin: 0 0 12px; font: 800 26px/1.2 var(--serif); color: var(--ink) }
 .who-side p { margin: 0 0 6px; font: 400 23px/1.35 var(--hand); color: var(--ink) }
+.who-side .who-say { margin-bottom: 10px; text-wrap: balance; font: var(--hand-bold) 27px/1.3 var(--hand); color: #8a3b2c }
 .who-side .who-count { margin-top: 16px; font: 700 16px/1.4 var(--sans); color: var(--ink-soft) }
 .who-shut { position: absolute; right: 6px; top: 6px; min-width: 48px; min-height: 44px; border: 0; background: none; color: var(--ink); font: 700 21px/1 var(--sys); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
 .who-shut:focus-visible { outline: 3px solid var(--amber); outline-offset: -4px }
@@ -19,7 +20,8 @@
   .who-sheet figure img { height: min(68vh, 300px) }
   .who-side h3 { margin-bottom: 7px; padding-right: 40px; font-size: 21px }
   .who-side p { margin-bottom: 3px; font-size: 19px }
-  .who-side .who-count { margin-top: 10px; font-size: 14px }
+  .who-side .who-say { margin-bottom: 6px; font-size: 22px }
+  .who-side .who-count { margin-top: 8px; font-size: 14px }
 }
 @media (orientation: portrait) and (pointer: coarse) { .paper.who-sheet { display: none } }
 
@@ -31,6 +33,7 @@
 .nb-who i { display: grid; place-items: center; box-sizing: border-box; border: 2px dashed var(--ink-faint); background: none; font: 800 34px/1 var(--serif); font-style: normal; color: var(--ink-faint) }
 .nb-who b { display: block; margin-bottom: 6px; font: 800 19px/1.25 var(--serif) }
 .nb-who p { margin: 0 0 3px; font: 400 19px/1.35 var(--hand) }
+.nb-who .nb-who-say { font-weight: var(--hand-bold); color: #8a3b2c }
 .nb-who.not p { color: var(--ink-soft) }
 .nb-main.who > .nb-who-all { flex: 1 0 100%; margin: 0; font: 700 16px/1.4 var(--sans); color: var(--ink-soft) }
 @media (max-height: 620px) {
@@ -44,10 +47,13 @@
 
 /* ---- 크레딧 끝의 인사 ---- */
 .cr-wave { display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 3vw, 44px); margin: 6px 0 4px }
-.cr-wave figure { margin: 0; text-align: center }
-.cr-wave img { display: block; height: clamp(170px, 46vh, 380px); width: auto; transform-origin: 50% 96%; animation: cr-wave 1.5s ease-in-out infinite alternate }
+.cr-wave figure { position: relative; margin: 0; text-align: center }
+/* 손을 흔들며 하는 말: 머리 위 종이 말풍선 */
+.cr-wave .cr-bye { display: inline-block; margin: 0 0 9px; padding: 5px 13px 6px; border-radius: 12px; position: relative; color: var(--ink); background: var(--paper); font: var(--hand-bold) clamp(16px, 1.9vw, 23px)/1.2 var(--hand); white-space: nowrap }
+.cr-wave .cr-bye::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--paper) }
+.cr-wave img { display: block; height: clamp(150px, 42vh, 380px); width: auto; margin: 0 auto; transform-origin: 50% 96%; animation: cr-wave 1.5s ease-in-out infinite alternate }
 .cr-wave figure:nth-child(even) img { animation-delay: -.7s; animation-duration: 1.7s }
-.cr-wave svg { display: block; height: clamp(170px, 46vh, 380px); width: auto; fill: #0b1120; stroke: rgba(205, 222, 248, .34); stroke-width: 1.6; stroke-dasharray: 5 4 }
+.cr-wave svg { display: block; height: clamp(150px, 42vh, 380px); width: auto; fill: #0b1120; stroke: rgba(205, 222, 248, .34); stroke-width: 1.6; stroke-dasharray: 5 4 }
 .cr-wave svg text { font: 800 40px/1 var(--serif); fill: rgba(205, 222, 248, .6); stroke: none }
 .cr-friends .cr-col > p { margin-top: 12px; font-size: clamp(17px, 2vw, 24px); color: var(--chalk-soft) }
 .cr-wave figure.not figcaption { visibility: hidden }

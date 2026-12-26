@@ -21,7 +21,7 @@ describe('숨은 선생님 (T5-130)', () => {
   it('인형마다 글과 그림 두 장이 있고, 자리는 그 방 안이다', () => {
     const lay = buildLayout(building as BuildingDef); expect(Object.keys(lines.ui.teachers.list).sort()).toEqual([...TEACHERS].sort());
     for (const id of TEACHERS) {
-      expect(teacherText(id).name).toMatch(/ 선생님$/); expect(teacherText(id).text.length).toBeGreaterThan(0);
+      expect(teacherText(id).name).toMatch(/ 선생님$/); expect(teacherText(id).text.length).toBeGreaterThan(0); for (const q of [teacherText(id).say, teacherText(id).bye]) if (q !== undefined) expect(q.length).toBeLessThan(24);
       for (const f of [id, `${id}-wave`]) expect(existsSync(`client/public/img/teachers/${f}.webp`), f).toBe(true);
       const s = SPOTS[id], r = getRoom(lay, s.room)!; expect(s.x).toBeGreaterThan(0.2); expect(s.x).toBeLessThan(r.rect.x1 - r.rect.x0 - 0.2); expect(s.z).toBeGreaterThan(0.2); expect(s.z).toBeLessThan(r.rect.z1 - r.rect.z0 - 0.2);
     }

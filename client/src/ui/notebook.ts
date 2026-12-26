@@ -208,7 +208,7 @@ export function renderBook(body: HTMLElement, ctx: BookCtx, first: Tab, scene: s
     const got = ctx.teachers(), W = lines.ui.teachers;
     return [...TEACHERS.map((id) => {
       const on = got.includes(id), t = teacherText(id), d = h('div', on ? 'nb-who' : 'nb-who not'), text = h('div');
-      if (on) { const im = h('img'); im.src = teacherImage(id); im.alt = ''; im.draggable = false; d.append(im); text.append(h('b', undefined, t.name), ...t.text.map((x) => h('p', undefined, x))); }
+      if (on) { const im = h('img'); im.src = teacherImage(id); im.alt = ''; im.draggable = false; d.append(im); text.append(h('b', undefined, t.name), ...(t.say ? [h('p', 'nb-who-say', `“${t.say}”`)] : []), ...t.text.map((x) => h('p', undefined, x))); }
       else { d.append(h('i', undefined, C.unknown)); text.append(h('p', undefined, W.hidden)); }
       d.append(text); return d;
     }), ...(got.length === TEACHERS.length ? [h('p', 'nb-who-all', W.all)] : [])];

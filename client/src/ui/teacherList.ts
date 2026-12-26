@@ -10,7 +10,8 @@ export const SPOTS: Record<DollId, { room: string; x: number; z: number; h: numb
 };
 export const TEACHERS = Object.keys(SPOTS) as DollId[];
 export const teacherImage = (id: string, wave = false): string => `${import.meta.env.BASE_URL}img/teachers/${id}${wave ? '-wave' : ''}.webp`;
-export const teacherText = (id: DollId): { name: string; text: readonly string[] } => T.list[id];
+/** say = 찾았을 때, bye = 크레딧에서. 실제로 자주 하시는 말만(없는 분은 없다) */
+export const teacherText = (id: DollId): { name: string; text: readonly string[]; say?: string; bye?: string } => T.list[id];
 /** 찾은 선생님(화면이 없는 순수 상태). 판이 바뀌면 처음부터 */
 export class Finds {
   private ids: DollId[] = [];

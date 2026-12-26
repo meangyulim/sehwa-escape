@@ -24,7 +24,7 @@ import { dressCorridor34, is34F } from './floor34';
 import { dressHall6F } from './westDecor';
 import { themeOf } from './floorTheme';
 import { buildPartition } from './partition';
-import { is2F, isDressedFloor, baseboard, leafOverlay, woodInteriorWindow, entryPanes, entryDoor, entryLeaves, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
+import { is2F, isDressedFloor, baseboard, leafOverlay, woodInteriorWindow, entryEastWindow, entryPanes, entryDoor, entryLeaves, buildEntrance, dressCorridor2F, signText2F } from './floor2f';
 
 const EPS = 1e-6;
 const FLOOR_ORDER: FloorId[] = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
@@ -312,7 +312,7 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
     if (doors.length >= 2) {
       const w0 = doors[0]!.pos.x + 0.75, w1 = entry ? entryPanes(entry.x).x0 - 0.25 : doors[1]!.pos.x - 0.75;
       if (w1 - w0 > 1.0) {
-        ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1]);
+        ctx.addHole(wallZ, w0, w1, IWIN[0], IWIN[1], true);      // bleed: 창이 벽 묶음 경계를 지나는 방(교무실)에서 6cm 벽 조각이 창 가운데 남지 않게
         const win = entry ? woodInteriorWindow(w1 - w0, IWIN[1] - IWIN[0], 'warmFrost') : slidingWindow(w1 - w0, IWIN[1] - IWIN[0], 0.62, hold ? 2 : 3 + Math.floor(rnd() * 5), 11 + Math.floor(rnd() * 60));
         if (hold) {
           for (const q of win) if (q.key === 'frost') q.key = 'warmFrost';
@@ -322,6 +322,13 @@ export function* buildFloorSteps(art: Art, floor: FloorLayout, nb: FloorNeighbor
         blindRig.set(r.id, { x0: w0, x1: w1, z: wallZ, side });
         if (onSouth && floor.id !== 'B1') ctx.spill.push([w0 + 0.1, w1 - 0.1, 0.15, 1.42]);
       }
+    }
+    const we = entry && entryEastWindow(r, entry.x);
+    if (we) {
+      ctx.addHole(wallZ, we[0], we[1], IWIN[0], IWIN[1], true);   // 벽이 묶음 경계(북쪽 방 경계)에서 갈리는 자리를 지난다: bleed 가 없으면 6cm 벽 조각이 창 가운데 남는다
+      P.place(ch.batch, woodInteriorWindow(we[1] - we[0], IWIN[1] - IWIN[0], 'warmFrost'), (we[0] + we[1]) / 2, Y(IWIN[0]), wallZ, Math.PI);
+      ctx.warmSpill?.wins.push({ x0: we[0], x1: we[1], n: Math.round((we[1] - we[0]) / 0.95) });
+      ctx.spill.push([we[0] + 0.1, we[1] - 0.1, 0.15, 1.42]);
     }
     if (onSouth && doors[0] && floor.id !== 'B1') ctx.spill.push([doors[0].pos.x - 0.6, doors[0].pos.x + 0.6, -0.4, 1.45]);
   }

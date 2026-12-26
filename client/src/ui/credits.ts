@@ -81,7 +81,7 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   section('cr-thanks', null, [...C.thanks]);
   if (friends) {
     const row = el('div', 'cr-wave'), W = lines.ui.teachers, left = TEACHERS.filter((id) => !friends.includes(id)).length;
-    for (const id of friends) { const f = el('figure'), i = el('img'); i.src = teacherImage(id, true); i.alt = ''; i.draggable = false; f.append(i, el('figcaption', undefined, teacherText(id).name)); row.append(f); }
+    for (const id of friends) { const f = el('figure'), i = el('img'); i.src = teacherImage(id, true); i.alt = ''; i.draggable = false; const t = teacherText(id); if (t.bye) f.append(el('p', 'cr-bye', t.bye)); f.append(i, el('figcaption', undefined, t.name)); row.append(f); }
     for (let k = 0; k < left; k++) { const f = el('figure', 'not'); f.innerHTML = SHADOW; f.append(el('figcaption', undefined, '?')); row.append(f); }
     section('cr-friends', friends.length ? W.wave : null, [row, ...(left ? [el('p', undefined, friends.length ? W.some.replace('{n}', String(left)) : W.none)] : [])], false);
   }

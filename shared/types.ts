@@ -38,9 +38,11 @@ export interface BuildingDef {
   /** 서쪽 끝 잠긴 연결문(세하고 쪽, T3-0). 그 층 서쪽 벽(x=0)에 'locked' 문 사물(id `<층 소문자>-westlink`)만 둔다. 지나갈 수 없다 */
   westLink?: { floors: FloorId[] };
   holdRoomId: string;                                               // 잡힌 사람이 가는 대기 방 id(GDD 4절). lines.teamCaught 의 {room} = 이 방의 name. 2단계 3f-rights, 3단계부터 2f-main-office(P-24)
-  /** 대기석(SPACES office: 소파 3개 + 보조 의자 = 8자리). u·v = holdRoomId 방 rect 안의 비율(u: x0→x1, v: z0→z1).
+  /** 대기석(SPACES office: 가림벽 바로 뒤 큰 원목 테이블 둘레 8자리, T5-131). u·v = holdRoomId 방 rect 안의 비율(u: x0→x1, v: z0→z1), face = 앉아서 보는 쪽(n = −z 복도, s = +z 창, e = +x, w = −x).
    *  월드 좌표는 holdSeats(layout, def). 잡힌 사람이 앉는 자리이고 순서대로 채운다(T3-4) */
-  holdSeats?: { u: number; v: number }[];
+  holdSeats?: { u: number; v: number; face?: 'n' | 's' | 'e' | 'w' }[];
+  /** 잡힌 학생이 앉자마자 보는 곳(벽 달력의 자리, 방 rect 비율). 없으면 방 가운데 */
+  holdLook?: { u: number; v: number };
   /** 은신처 정원(GDD 4절 Q-8): 방 종류(= 은신처 종류) → 한 은신처에 같이 숨는 최대 인원. 없는 종류는 HIDE_CAPACITY_DEFAULT(1) */
   hideCapacity?: Partial<Record<RoomType, number>>;
 }
