@@ -1,6 +1,9 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/27) — 숨은 선생님 세 분을 블렌더로 다시 빚은 피규어로 바꿨다(T5-140, 선생님 승인: 화학 선생님은 1번 앞머리). 화면만 바뀌어 Pages 만 올린다(집 서버는 35cbf5c 그대로). 다음: 선생님 실기(실제 폰·태블릿에서 1층·지하층에 처음 갈 때 끊기지 않는지)
+## 지금 (12/27 밤) — 중앙계단을 가운데 쪽으로 4.2m 옮겨 2층 중앙교무실 큰 문·4층 3학년부 교무실 정면에 세웠다. 교육정보실은 휴게실만 한 기사님 관리실(T5-142, 선생님 승인: "이게 맞다"). shared·data·server 가 바뀌어 Pages 와 집 서버를 같이 올린다. 다음: 선생님 실기
+- 배치를 고친 뒤: `npx tsx tools/footprints.ts` → vitest → `collide-check`(층을 둘로 나눠) → `story-check --fast`·`way-check`·`device-check`·`learn-check`. collide-check 의 m45-hall 둘은 전부터 있던 것(무대 옆 계단)이다.
+
+## 앞 (12/27) — 숨은 선생님 세 분을 블렌더로 다시 빚은 피규어로 바꿨다(T5-140, 선생님 승인: 화학 선생님은 1번 앞머리). 화면만 바뀌어 Pages 만 올린다(집 서버는 35cbf5c 그대로). 다음: 선생님 실기(실제 폰·태블릿에서 1층·지하층에 처음 갈 때 끊기지 않는지)
 - 피규어를 고치거나 더할 때: `tools/figurine/README.md` → `client/public/models/teachers/{id}.glb`, 받침은 `art/teacherDoll.ts STANDS`, 머리끝 높이는 `DOLL_TOP`. 카드 그림과 머리·자세가 같아야 한다.
 - 고친 뒤: `npx tsx tools/teachers-check.ts --only finder --size 874x402`(1180x820, 667x331, 1366x768 도. 한 번에 셋까지), 크레딧은 `--only credits --got 3`.
 

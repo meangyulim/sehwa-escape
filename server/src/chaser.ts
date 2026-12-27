@@ -187,6 +187,8 @@ interface LayoutIndex {
   peek: Map<FloorId, Segment[]>;
   /** 문 닫을 때 설 쪽: 1 = dir 쪽(방 안), -1 = 반대쪽. 방과 방 사이 문은 복도에 가까운 쪽에서 닫는다(T3-10 ②) */
   closeSide: Map<string, 1 | -1>;
+  /** 방과 방 사이 문(T5-142): 양쪽 방과, 그 방에서 이 문을 지나지 않고 복도로 나갈 문이 따로 있는지 */
+  inner: Map<string, { side: 1 | -1; room: string; free: boolean }[]>;
 }
 const indexCache = new WeakMap<Layout, LayoutIndex>();
 const NO_PATROL = new Set(['locked', 'elevator']);
@@ -197,7 +199,7 @@ const PATROL_DOOR_GAP = 0.8;
 function indexOf(layout: Layout): LayoutIndex {
   let idx = indexCache.get(layout);
   if (!idx) {
-    idx = { objs: new Map(), patrol: new Map(), lure: new Map(), spans: new Map(), traces: new Map(), peek: new Map(), closeSide: new Map() };
+    idx = { objs: new Map(), patrol: new Map(), lure: new Map(), spans: new Map(), traces: new Map(), peek: new Map(), closeSide: new Map(), inner: new Map() };
     for (const f of layout.floors) {
       for (const o of f.objects) idx.objs.set(o.id, o);
       idx.spans.set(f.id, f.objects.filter((o) => OBJ[o.kind].span && OBJ[o.kind].blocksSightWhen));
@@ -221,6 +223,10 @@ function indexOf(layout: Layout): LayoutIndex {
         if (!roomAt(f, side(-1).pos) || !roomAt(f, side(1).pos)) continue;
         const len = (q: PathPoint) => { const pth = findPath(layout, q, hall); let l = 0; if (!pth) return Infinity; for (let i = 1; i < pth.length; i++) l += dist(pth[i - 1]!.pos, pth[i]!.pos); return l; };
         if (len(side(1)) < len(side(-1)) - EPS) idx.closeSide.set(o.id, 1);
+        idx.inner.set(o.id, ([-1, 1] as const).map((k) => {
+          const room = roomAt(f, side(k).pos)!;
+          return { side: k, room: room.id, free: room.doors.some((d) => !d.isExit && dist(d.pos, o.pos) > EPS && f.objects.some((q) => q.kind === 'door' && dist(q.pos, d.pos) < EPS && (!roomAt(f, { x: q.pos.x + q.dir.x * CHASER.STAND_OFF, z: q.pos.z + q.dir.z * CHASER.STAND_OFF }) || !roomAt(f, { x: q.pos.x - q.dir.x * CHASER.STAND_OFF, z: q.pos.z - q.dir.z * CHASER.STAND_OFF })))) };
+        }));
       }
     }
     indexCache.set(layout, idx);
@@ -765,9 +771,8 @@ function floorTurn(s: ChaserState, inp: ChaserInput): void {
   // 떠나기 전에 이 층에서 직접 열어 둔 문(가까운 순)을 닫는다 — 영구 개방 방지
   const fl = getFloor(inp.layout, s.floor);
   const idx = indexOf(inp.layout);
-  const doors = s.own.filter((id) => !s.ownStuck.includes(id)).map((id) => idx.objs.get(id)).filter((o): o is InteractableDef => !!o && fl.objects.includes(o))
-    .sort((a, b) => dist(a.pos, s.pos) - dist(b.pos, s.pos));
-  s.tasks = [...doors.flatMap((o): ChaserTask[] => [...closeTasks(idx, fl.id, o), { k: 'shut', id: o.id }]), { ...go(q, false), hop: true }];
+  const doors = ownDoors(s, idx, fl), here = roomAt(fl, s.pos)?.id;
+  s.tasks = [...doors.flatMap((o): ChaserTask[] => [...closeTasks(idx, fl.id, o, here), { k: 'shut', id: o.id }]), { ...go(q, false), hop: true }];
 }
 
 /**
@@ -800,6 +805,15 @@ function leaveGrace(s: ChaserState, inp: ChaserInput, idx: LayoutIndex): void {
   s.tasks = [go(to, false)];
 }
 
+/** 이 층에서 직접 열어 둔 문 가운데 지금 닫으러 갈 것(가까운 순). 방과 방 사이 문은 그 두 방 중 하나에 있을 때만, 먼저 닫는다(T5-142):
+ *  복도에서 안쪽 문을 닫으러 가면 방금 닫은 바깥문을 다시 열게 되어 닫을 문이 끝없이 생겼다(생물실 ↔ 준비실 ↔ 화학실) */
+function ownDoors(s: ChaserState, idx: LayoutIndex, fl: FloorLayout): InteractableDef[] {
+  const here = roomAt(fl, s.pos)?.id, rank = (o: InteractableDef): number => (idx.inner.has(o.id) ? 0 : 1);
+  return s.own.filter((id) => !s.ownStuck.includes(id)).map((id) => idx.objs.get(id))
+    .filter((o): o is InteractableDef => !!o && fl.objects.includes(o) && (idx.inner.get(o.id)?.some((q) => q.room === here) ?? true))
+    .sort((a, b) => rank(a) - rank(b) || dist(a.pos, s.pos) - dist(b.pos, s.pos));
+}
+
 /** 할 일이 비었을 때 다음 계획 */
 function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] = [], avoid?: FloorId, hold?: ChaserInput['hold']): void {
   const fl = getFloor(layout, s.floor);
@@ -818,13 +832,8 @@ function plan(s: ChaserState, layout: Layout, players: readonly ChaserPlayer[] =
   }
   // PATROL: 직접 열어 두고 지나온 문(같은 층, 가까운 순)부터 바깥에서 닫는다 — 영구 개방 방지(GDD 4-1절)
   const idx = indexOf(layout);
-  let door: InteractableDef | undefined, doorD = Infinity;
-  for (const id of s.own) {
-    const o = idx.objs.get(id);
-    if (!o || s.ownStuck.includes(id) || !fl.objects.includes(o)) continue;
-    if (dist(o.pos, s.pos) < doorD) { door = o; doorD = dist(o.pos, s.pos); }
-  }
-  if (door) { s.tasks = [...closeTasks(idx, fl.id, door), { k: 'shut', id: door.id }]; return; }
+  const door = ownDoors(s, idx, fl)[0];
+  if (door) { s.tasks = [...closeTasks(idx, fl.id, door, roomAt(fl, s.pos)?.id), { k: 'shut', id: door.id }]; return; }
   // 기억하는 흔적이 있는 방(같은 층, 가까운 순)을 먼저 살핀다
   let room: RoomLayout | undefined, roomD = Infinity;
   for (const tr of Object.values(s.traces)) {
@@ -858,19 +867,21 @@ function tidyTasks(s: ChaserState, layout: Layout, objs: ReadonlyMap<string, Obj
   const list = fl.objects.filter((o) => o.roomId === roomId && OBJ[o.kind].chaserReverts && isTrace(o, stateOf(objs, o)));
   const byDist = (a: InteractableDef, b: InteractableDef) => dist(a.pos, s.pos) - dist(b.pos, s.pos);
   const inner = list.filter((o) => o.kind !== 'door').sort(byDist);
-  const doors = list.filter((o) => o.kind === 'door').sort(byDist);
+  const idx = indexOf(layout), here = roomAt(fl, s.pos)?.id, rank = (o: InteractableDef): number => (idx.inner.has(o.id) ? 0 : 1);   // 방과 방 사이 문 먼저, 복도 문은 나가면서(T5-142)
+  const doors = list.filter((o) => o.kind === 'door').sort((a, b) => rank(a) - rank(b) || byDist(a, b));
   const out: ChaserTask[] = [];
-  const idx = indexOf(layout);
-  for (const o of [...inner, ...doors]) out.push(...closeTasks(idx, fl.id, o));
+  for (const o of [...inner, ...doors]) out.push(...closeTasks(idx, fl.id, o, here));
   return out;
 }
 
 /** 사물 앞(문은 닫는 쪽, 보통 방 바깥쪽)에 서서 처음 상태로 되돌리는 작업.
  *  문: 닫는 쪽 반대편(그 방 안)에 있으면 먼저 그 문 앞으로 가서 그 문으로 나간다 — 길찾기가 닫힌 다른 문으로 돌아 나가며 새로 여는 것을 막는다.
- *  방과 방 사이 문은 복도에 가까운 쪽에서 닫는다(LayoutIndex.closeSide, T3-10 ②) */
-function closeTasks(idx: LayoutIndex, floor: FloorId, o: InteractableDef): ChaserTask[] {
+ *  방과 방 사이 문은 복도에 가까운 쪽에서 닫는다(LayoutIndex.closeSide, T3-10 ②). 다만 지금 있는 방(here)에 복도로 나갈 문이 따로 있으면 그 자리에서 닫는다(T5-142) */
+function closeTasks(idx: LayoutIndex, floor: FloorId, o: InteractableDef, here?: string): ChaserTask[] {
   const at = (k: number): PathPoint => ({ floor, pos: { x: o.pos.x + o.dir.x * k, z: o.pos.z + o.dir.z * k } });
   if (o.kind !== 'door') return [go(at(CHASER.STAND_OFF), false), { k: 'revert', id: o.id, left: CHASER.REVERT_S }];
+  const stay = here === undefined ? undefined : idx.inner.get(o.id)?.find((q) => q.room === here && q.free);
+  if (stay) return [go(at(stay.side * CHASER.STAND_OFF), false), { k: 'revert', id: o.id, left: CHASER.REVERT_S }];
   if (idx.closeSide.get(o.id) === 1) return [go(at(CHASER.STAND_OFF), false), { k: 'revert', id: o.id, left: CHASER.REVERT_S }];
   return [go(at(CHASER.STAND_OFF), false, o.roomId), go(at(-CHASER.STAND_OFF), false), { k: 'revert', id: o.id, left: CHASER.REVERT_S }];
 }

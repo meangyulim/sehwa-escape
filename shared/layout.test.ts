@@ -194,7 +194,7 @@ describe('glass partition between 교무실 and 교감실 (T3-42)', () => {
     expect(vice.rect.x1 - vice.rect.x0).toBeCloseTo(0.28 * unit, 3);
     expect(vice.doors.filter((d) => Math.abs(d.pos.z - WORLD.CORRIDOR_HALF) < 1e-6)).toHaveLength(1);
     expect(main.rect.x1).toBeCloseTo(vice.rect.x0, 6);
-    expect(getRoom(layout, '2f-lounge-m')!.rect.x0).toBeCloseTo(7.2 * unit, 3);   // 폭 합이 그대로라 뒤 방 위치는 변하지 않는다
+    expect(getRoom(layout, '2f-lounge-m')!.rect.x0).toBeCloseTo(vice.rect.x1, 6);
   });
   it('one shared glass door; the corridor door stays doors[0] of both rooms; wall has a gap there', () => {
     expect(main.partition).toEqual({ x: main.rect.x1, to: '2f-vice', doorZ: expect.any(Number) });
@@ -461,6 +461,13 @@ describe('T3-10 계단·반층', () => {
 });
 
 describe('T5-21b wide office entrance', () => {
+  it('stands straight across from the central stair; the info room beside it is lounge-sized with one door (T5-142)', () => {
+    const f = layout.floors.find((q) => q.id === '2F')!, st = f.stairs[1]!, info = getRoom(layout, '2f-info')!, main = getRoom(layout, '2f-main-office')!, lounge = getRoom(layout, '2f-lounge-m')!;
+    expect(main.doors[1]!.pos.x).toBeCloseTo((st.x0 + st.x1) / 2, 2);
+    expect(info.rect.x1).toBeCloseTo(main.rect.x0, 6);
+    expect(info.rect.x1 - info.rect.x0).toBeCloseTo(lounge.rect.x1 - lounge.rect.x0, 3);
+    expect(info.doors).toHaveLength(1);
+  });
   it('2f-main-office-door2 is 1.6m: open 0.2m from each edge, closed 1.0m beyond the centre-line gap; other doors stay 1.0m', () => {
     const f = layout.floors.find((q) => q.id === '2F')!;
     const room = getRoom(layout, '2f-main-office')!;

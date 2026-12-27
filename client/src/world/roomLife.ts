@@ -9,7 +9,7 @@ import type { Chunk, FloorCtx } from './ctx';
 import { CEIL_CLASS, IWIN, T, WIN_S } from './dims';
 import { blk, blob, face, inst, lights, makeRm, solid, southWindows, sq, type Rm, type Xf } from './furn';
 import { speaker } from './instruments';
-import { boxStack, chargeCart, coffeeMachine, groupTable, gymBag, lockerRow, longBench, microwave, serverRack, simpleChair, steelShelf, waterPurifier } from './kit';
+import { boxStack, coffeeMachine, groupTable, gymBag, lockerRow, longBench, microwave, simpleChair, steelShelf, waterPurifier } from './kit';
 import * as K from './lifeKit';
 import { flatCart, openCarton } from './officeKit';
 import { Wall, warmPosters } from './posters';
@@ -149,8 +149,8 @@ const LIFE: Record<string, (rm: Rm) => void | Generator<void, void, void>> = {
     put(rm, flatCart(), x(5.35), z(4.75), 0.2); solid(rm, x(5.35), z(4.75), 0.95, 0.7, 0.9); put(rm, [pp(at(rbox(0.42, 0.44, 0.42, 0.02), 0, 0.23, 0), 0x4f86c0, 0x35608c), bx(0.36, 0.01, 0.36, 0xf0ece0, 0, 0.44, 0), bxr(0.21, 0.004, 0.29, 0xfaf7ee, 0.02, 0.448, 0, 0.4)], x(0.5), z(5.4), 0); solid(rm, x(0.5), z(5.4), 0.42, 0.42, 0.5); put(rm, P.clock(10, 10), rm.x1 - 0.01, z(4.4), Math.PI, 2.1);
   },
   '1f-office': (rm) => {
-    const { x, z } = at2(rm); put(rm, [cy(0.5, 0.5, 0.03, 0xe6dccb, 0, 0.72, 0, 36, 0xbfb29a), cy(0.035, 0.035, 0.7, 0x8a9098, 0, 0.36, 0, 14), cy(0.26, 0.28, 0.02, 0x8a9098, 0, 0.01, 0, 28)], x(5.35), z(4.75)); solid(rm, x(5.35), z(4.75), 0.9, 0.9, 0.75); inst(rm, simpleChair(0x6f8aa0), [{ x: x(4.65), y: rm.base, z: z(4.75), ry: F.w }, { x: x(6.05), y: rm.base, z: z(4.75), ry: F.e }]);
-    put(rm, K.flowerVase(0xe8a0a8), x(5.35), z(4.7), 0, 0.735); put(rm, [bxr(0.21, 0.012, 0.29, 0x5a8ab0, 0, 0.006, 0, 0.4)], x(5.15), z(4.95), 0, 0.735); put(rm, leafyPlant(41), x(0.5), z(5.45)); solid(rm, x(0.5), z(5.45), 0.4, 0.4, 0.9); put(rm, P.bulletin(1.5, 0.85, 17), rm.x1 - 0.01, z(1.55), Math.PI, 1.6); put(rm, K.airPurifier(), rm.x1 - 0.25, z(5.55), F.e); solid(rm, rm.x1 - 0.25, z(5.55), 0.3, 0.38, 0.65);
+    const { x, z } = at2(rm); put(rm, [cy(0.5, 0.5, 0.03, 0xe6dccb, 0, 0.72, 0, 36, 0xbfb29a), cy(0.035, 0.035, 0.7, 0x8a9098, 0, 0.36, 0, 14), cy(0.26, 0.28, 0.02, 0x8a9098, 0, 0.01, 0, 28)], x(5.23), z(4.75)); solid(rm, x(5.23), z(4.75), 0.9, 0.9, 0.75); inst(rm, simpleChair(0x6f8aa0), [{ x: x(4.65), y: rm.base, z: z(4.75), ry: F.w }, { x: x(6.05), y: rm.base, z: z(4.75), ry: F.e }]);
+    put(rm, K.flowerVase(0xe8a0a8), x(5.23), z(4.7), 0, 0.735); put(rm, [bxr(0.21, 0.012, 0.29, 0x5a8ab0, 0, 0.006, 0, 0.4)], x(5.03), z(4.95), 0, 0.735); put(rm, leafyPlant(41), x(0.5), z(5.45)); solid(rm, x(0.5), z(5.45), 0.4, 0.4, 0.9); put(rm, P.bulletin(1.5, 0.85, 17), rm.x1 - 0.01, z(1.55), Math.PI, 1.6); put(rm, K.airPurifier(), rm.x1 - 0.25, z(5.55), F.e); solid(rm, rm.x1 - 0.25, z(5.55), 0.3, 0.38, 0.65);
   },
   '2f-meeting': (rm) => {
     const { x, z } = at2(rm), w = new Wall(rm); for (const [i, c] of [0x7f8f9a, 0x9fb0b8, 0x8c9ca6].entries()) sq(rm, 5.2 - i * 0.16, 0.006 + i * 0.004, 3.3 - i * 0.16, x(3.5), 0, z(2.6), c);
@@ -169,11 +169,6 @@ const LIFE: Record<string, (rm: Rm) => void | Generator<void, void, void>> = {
     put(rm, K.lowShelf(2.0, 1.16, 3, 71), x(1.4), rm.z1 - 0.18, F.s); solid(rm, x(1.4), rm.z1 - 0.18, 2.0, 0.36, 1.18); put(rm, K.flowerVase(0xf2d27a), x(0.75), rm.z1 - 0.19, 0, 1.16); put(rm, [cy(0.07, 0.09, 0.018, 0x4a3a2a, 0, 0.009, 0, 20), pp(at(sphere(0.11, 20, 14), 0, 0.2, 0), 0x3f7fb0, 0x2a5a86), pp(at(new THREE.SphereGeometry(0.1115, 10, 7, 0.4, 1.3, 0.7, 0.9), 0, 0.2, 0), 0x8fb070), rod([0, 0.018, 0], [0, 0.09, 0], 0.01, 0xb08a4a, 8)], x(1.95), rm.z1 - 0.19, 0, 1.16);
     w.put('path', 0.68, x(5.35), 1.6, rm.z1 - 0.012, Math.PI); w.put('future', 0.6, rm.x1 - 0.012, 1.6, z(1.35), -Math.PI / 2); w.done(); put(rm, K.floorLamp(0xe6dcc0), x(6.5), z(5.0));
     const dx = x(0.5), dz = z(4.35) - 0.35; put(rm, [pp(at(rbox(0.56, 0.03, 1.1, 0.01), 0, 0.72, 0), 0xd2b083, 0xa88a5e), ...[-0.5, 0.5].map((s) => bx(0.5, 0.7, 0.03, 0xb99668, 0, 0.35, s))], dx, dz, F.w); solid(rm, dx, dz, 0.56, 1.1, 0.75); put(rm, K.openLaptop(), dx - 0.02, dz, F.w, 0.737); inst(rm, simpleChair(0x6a7a8a), [{ x: dx + 0.55, y: rm.base, z: dz, ry: F.e }]);
-  },
-  '2f-info': (rm) => {
-    const { x, z } = at2(rm), w = new Wall(rm); for (const u of [5.45, 6.55, 7.65]) { put(rm, chargeCart(0x8fa3b4, u < 7), x(u), rm.z0 + 0.32, F.n); solid(rm, x(u), rm.z0 + 0.32, 0.86, 0.54, 0.95); }
-    put(rm, serverRack(), rm.x1 - 0.45, z(6.75), F.e); solid(rm, rm.x1 - 0.45, z(6.75), 0.8, 0.66, 1.6); put(rm, blkCab(0.5, 0.72, 1.2, 0xd4dade), rm.x0 + 0.3, z(6.55), F.w); solid(rm, rm.x0 + 0.3, z(6.55), 0.5, 1.2, 0.75); put(rm, K.printer3d(), rm.x0 + 0.3, z(6.3), F.w, 0.74); put(rm, K.roverBot(), rm.x0 + 0.3, z(6.85), F.w + 0.3, 0.74);
-    w.put('coding', 0.68, rm.x0 + 0.03, 1.66, z(2.6), Math.PI / 2); w.put('future', 0.68, rm.x0 + 0.03, 1.66, z(3.6), Math.PI / 2); w.done();
   },
   '2f-computer': (rm) => {   // 뒤쪽 빈 바닥: 모둠 탁자 둘 + 책장
     const { x, z } = at2(rm), w = new Wall(rm), ch: Xf[] = []; [[13.7, 2.75, 0x3a9a8a], [13.7, 5.55, 0xe08a4a]].forEach(([u, v, c]) => { put(rm, groupTable(c!), x(u!), z(v!), Math.PI / 2); solid(rm, x(u!), z(v!), 1.9, 1.1, 0.8); blob(rm, x(u!), z(v!), 2.5, 2.2); for (const d of [-0.5, 0.5]) { ch.push({ x: x(u!) + d, y: rm.base, z: z(v!) - 0.82, ry: F.n }, { x: x(u!) + d, y: rm.base, z: z(v!) + 0.82, ry: F.s }); put(rm, K.openLaptop(0xb9c4cc), x(u!) + d, z(v!) - 0.22, F.n, 0.74); } put(rm, K.roverBot(c!), x(u!), z(v!) + 0.22, 0.6, 0.74); });

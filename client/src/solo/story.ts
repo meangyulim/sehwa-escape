@@ -33,15 +33,15 @@ export const STEPS: readonly Step[] = [
   at('p-4f-piano', '4F', 2.6, 5.2, 0.28, -0.12),
   at('p-4f-hall', '4F', 15.95, -13.4, 0, -0.03),
   at('p-3f-switch', '3F', 30.67, 3.25, 0.18, -0.05),
-  at('p-2f-keybox', '2F', 59.35, 3.85, 1.5, -0.05),
+  at('p-2f-keybox', '2F', 58.6, 3.85, 1.5, -0.05),
   at('p-2f-tray', '2F', 12.12, -14.2, 2.32, -0.5),
-  at('p-1f-indicator', '1F', 123.86, 4.08, -1.14, -0.08),
-  { id: 'list', f: '1F', x: 78.4, z: 0, yaw: 3.14, pitch: 0 },
+  at('p-1f-indicator', '1F', 123.58, 4.08, -1.14, -0.08),
+  { id: 'list', f: '1F', x: 74.17, z: 0, yaw: 3.14, pitch: 0 },
   at('p-1f-library', '1F', 21.73, 2.87, 1.5, -0.15),
   at('p-b1-earth', 'B1', 84.25, 3.96, 1.04, -0.18, ['p-b1-circuit']),
-  at('p-2f-pc', '2F', 36.28, 5.8, -2.9, -0.2),
+  at('p-2f-pc', '2F', 41.41, 5.8, -2.9, -0.2),
   at('p-6f-cafe', '6F', 2.99, 3.78, 1.76, -0.12),
-  { id: 'door', f: '1F', x: 78.4, z: 5.2, yaw: 3.14, pitch: -0.03 },
+  { id: 'door', f: '1F', x: 74.17, z: 5.2, yaw: 3.14, pitch: -0.03 },
 ];
 const LIST = STEPS.findIndex((s) => s.id === 'list'), DOOR = STEPS.length - 1;
 /** n번째 장면이 시작할 때 이미 풀려 있는 문제들 */

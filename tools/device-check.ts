@@ -68,11 +68,13 @@ const ENTER: Record<string, (a: string | string[]) => Promise<void>> = {
 };
 const WRONG: Record<string, string | string[]> = { 'p-5f-locker': '9999', 'p-2f-keybox': '4444', 'p-1f-library': '012', 'p-6f-cafe': '525', 'p-4f-piano': ['도', '도', '도', '도'], 'p-1f-indicator': ['보라', '보라', '보라'], 'p-b1-circuit': [], 'p-4f-hall': [], 'p-2f-tray': [] };
 let bad = 0;
+/** 이야기 그림을 다 읽지 않고 넘긴다(T5-125). 건너뛴 퍼즐의 그림이 다음 물건의 손 버튼을 덮지 않게 한다(T5-142: --only 로 돌리면 열쇠함에서 멈췄다) */
+const skipStory = async () => { await page.evaluate(`(() => { window.__solo.room['tells'].clear(); window.__sehwa.night.tell.clear(); })()`); await sleep(400); };
 const shot = (name: string) => page.screenshot({ path: join(out, `${w}-${name}.png`) });
 for (const q of PUZZLES) {
   if (!PLACE[q.id]) continue;
-  if (only.length && !only.includes(q.id)) { await page.evaluate(`(() => { var r = window.__solo.room, p = Array.from(r.players.values())[0]; r.solve(p, ${JSON.stringify(q)}); })()`); await sleep(1400); await page.evaluate('window.__sehwa.night.puzzle.close()'); continue; }
-  for (const id of q.requires ?? []) if (!(await page.evaluate(`window.__solo.room.prog(${me.team}).solved.includes('${id}')`))) { await page.evaluate(`(() => { var r = window.__solo.room, p = Array.from(r.players.values())[0]; r.solve(p, ${JSON.stringify(PUZZLES.find((x) => x.id === id))}); })()`); await sleep(1300); await page.evaluate('window.__sehwa.night.puzzle.close()'); }
+  if (only.length && !only.includes(q.id)) { await page.evaluate(`(() => { var r = window.__solo.room, p = Array.from(r.players.values())[0]; r.solve(p, ${JSON.stringify(q)}); })()`); await sleep(1400); await page.evaluate('window.__sehwa.night.puzzle.close()'); await skipStory(); continue; }
+  for (const id of q.requires ?? []) if (!(await page.evaluate(`window.__solo.room.prog(${me.team}).solved.includes('${id}')`))) { await page.evaluate(`(() => { var r = window.__solo.room, p = Array.from(r.players.values())[0]; r.solve(p, ${JSON.stringify(PUZZLES.find((x) => x.id === id))}); })()`); await sleep(1300); await page.evaluate('window.__sehwa.night.puzzle.close()'); await skipStory(); }
   const [f, room, dx, dz] = PLACE[q.id]!;
   try {
     await place(f, 40, 0.5);
@@ -101,7 +103,7 @@ for (const q of PUZZLES) {
     await shot(`${q.id}-4-moment`);
     console.log('OK  ', q.id);
   } catch (e) { bad++; await shot(`${q.id}-FAIL`); console.log('FAIL', q.id, String(e).split('\n')[0]); }
-  await page.evaluate(`(() => { window.__solo.room['tells'].clear(); window.__sehwa.night.tell.clear(); })()`); await sleep(400);      // 이야기를 다 읽지 않고 다음 물건으로(T5-125)
+  await skipStory();
 }
 console.log(bad ? `실패 ${bad}` : '통과', '· 콘솔 오류', errs.length, errs.slice(0, 3));
 await browser.close();

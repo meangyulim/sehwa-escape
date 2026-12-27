@@ -9,7 +9,7 @@ const say = (f: FloorId, x: number, z: number, id: string, dy = 0) => { const r 
 describe('지도의 한 줄 (T5-110)', () => {
   it('다른 층이면 가까운 계단과 몇 층', () => {
     expect(say('5F', 74, 0, '4f-council')).toMatchObject({ title: '4층 학생회실', how: '가운데 계단으로 한 층 내려가요.' });
-    expect(say('5F', 24, 5, '4f-council').how).toBe('서쪽 계단으로 한 층 내려가요.');
+    expect(say('5F', 24, 5, '2-10').how).toBe('서쪽 계단으로 한 층 내려가요.');
     expect(say('1F', 110, 0, '3-1').how).toMatch(/계단으로 네 층 올라가요\.$/);
     expect(say('2F', 80, 0, 'b1-physics').how).toMatch(/계단으로 두 층 내려가요\.$/);
   });

@@ -16,6 +16,7 @@ import { B1_BUILDERS } from './roomsB1';
 import { mergeAll } from './util';
 import { buildHoldOffice } from './holdOffice2f';
 import { deskUnit, officeChair } from './officeKit';
+import { buildPcRoom } from './pcRoom';
 import { BOOK_COLORS, BookBuf, NOVEL_COLORS } from '../art/books';
 import {
   artClutter, artShelf, backdrop, barStool, bookTruck, bpMonitor, cableCoil, clinicBed, clinicBench, discShelf, drawEyeChart, drawHandWash, drawHealthSign, drawPainting, dressingCart, dryingRack, easel, floorCable,
@@ -1329,28 +1330,6 @@ function laptop(): P.Part[] {
     at0r(pp(box(0.01, 0.2, 0.32), 0x15181c), -0.05, 0.83, 0, 0, 0, -0.2),
   ];
 }
-/** 교육정보실(2f-info) = 컴퓨터실: 노트북이 놓인 책상 4개씩 모둠(2×2 섬) 5곳, 가운데 교사 컴퓨터 책상. 문 앞 1.5m 비움.
- *  T5-100: 방 폭 8.8 → 13.1m(12/23 선생님: "거기 사이즈 작아"), 모둠 사이 통로 0.7 → 1.7m 이상 */
-function buildInfoRoom(rm: Rm): void {
-  const desks: Xf[] = [], chairs: Xf[] = [];
-  for (const [cxx, czz] of [[rm.cx - 4.2, 4.1], [rm.cx - 4.2, 7.1], [rm.cx + 4.2, 4.1], [rm.cx + 4.2, 7.1], [rm.cx, 7.1]] as const) {
-    for (const dz of [-0.36, 0.36]) for (const s of [-1, 1]) {
-      const ry = s < 0 ? Math.PI : 0;
-      desks.push({ x: cxx + s * 0.25, y: rm.base, z: czz + dz, ry });
-      chairs.push({ x: cxx + s * 0.95, y: rm.base, z: czz + dz, ry });
-    }
-    solid(rm, cxx, czz, 1.0, 1.45, 0.8); blob(rm, cxx, czz, 2.6, 1.9);
-  }
-  inst(rm, [...P.desk(), ...laptop()], desks); inst(rm, P.chair(), chairs);
-  // 가운데 교사 컴퓨터 책상(앉는 쪽 = 남쪽, 모둠 쪽을 본다 → 책상 부품 앞이 북쪽)
-  const tx = rm.cx, tz = 4.6;
-  inst(rm, deskUnit(true, 0), [{ x: tx, y: rm.base, z: tz, ry: face(0, -1) }]);
-  solid(rm, tx, tz, 1.5, 1.0, 1.1); blob(rm, tx, tz, 2.2, 1.8);
-  put(rm, wallTV(1.6), rm.x0, rm.cz, Math.PI);   // 서쪽 벽 대형 화면(대기 붉은 점)
-  put(rm, whiteboard(2.4, 1.0, 'erased'), rm.x1, 4.9, face(-1, 0));
-  lights(rm, 4, 2, CEIL_CLASS, 1);
-}
-
 /** 교직원 회의실(2f-meeting, 북쪽 줄): 긴 회의 탁자(생수병 줄·자료 묶음) + 회색 사무 의자 8, 북쪽 벽 지우다 만 화이트보드, 동쪽 벽 TV */
 function buildMeetingRoom(rm: Rm): void {
   const N = rm.z0, tz = rm.cz - 0.4, tLen = 3.8, tDep = 1.1;
@@ -1844,7 +1823,7 @@ function buildTeachData(rm: Rm): void {
 const ROOM_BUILDERS: Record<string, (rm: Rm) => void> = {
   '2f-teach-data': buildTeachData,
   '3f-blank1': buildLockedBlank, '3f-blank2': buildLockedBlank, '3f-rights': buildRights, '4f-council': buildCouncil, '5f-career': buildCareer,
-  '2f-chair': buildChairman, '2f-info': buildInfoRoom, '2f-lounge-m': () => undefined, '2f-lounge-f': () => undefined /* 통째로 roomLife.ts 가 짓는다(T5-84) */, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
+  '2f-chair': buildChairman, '2f-info': buildPcRoom, '2f-lounge-m': () => undefined, '2f-lounge-f': () => undefined /* 통째로 roomLife.ts 가 짓는다(T5-84) */, '2f-meeting': buildMeetingRoom, '2f-exam': buildExamRoom,
   '1f-meeting': buildMeeting1F, '1f-admin': buildAdmin, '1f-counsel': buildCounsel, '1f-print': buildPrint, '1f-sci-prep': buildSciPrep, '1f-data': buildData,
   ...B1_BUILDERS,   // 지하층(T3-46c): roomsB1.ts
 };

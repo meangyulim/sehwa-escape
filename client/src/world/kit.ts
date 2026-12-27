@@ -83,12 +83,12 @@ export function serverRack(): P.Part[] {
     const y = 0.16 + k * 0.125;
     const kind = k % 4;
     p.push(bx(0.05, 0.1, W - 0.1, kind === 2 ? 0x34383f : 0x262a30, -D / 2 + 0.05, y, 0));  // 장비(1U 느낌)
-    p.push(bx(0.006, 0.012, W - 0.2, 0x0e1012, -D / 2 + 0.077, y + 0.03, 0));               // 환기 줄
+    p.push(bx(0.006, 0.012, W - 0.2, 0x0e1012, -D / 2 + 0.024, y + 0.03, 0));               // 환기 줄
     // LED 점: 초록은 늘, 파란은 가끔 — 줄마다 위치를 달리해 '살아 있는' 무늬
     const nl = 2 + (k % 3);
     for (let j = 0; j < nl; j++) {
       const z = -W / 2 + 0.11 + j * 0.05 + (k % 2) * 0.02;
-      p.push(lit(j === 1 && k % 3 !== 2 ? 'moonGlow' : 'exitGlow', 0.018, -D / 2 + 0.082, y - 0.02, z));
+      p.push(lit(j === 1 && k % 3 !== 2 ? 'moonGlow' : 'exitGlow', 0.018, -D / 2 + 0.02, y - 0.02, z));
     }
   }
   p.push(part('glass', at(box(0.012, H - 0.04, W - 0.06), -D / 2 + 0.01, H / 2 + 0.04, 0)));  // 앞 유리문
