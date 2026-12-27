@@ -78,6 +78,7 @@ def hair():
     ms = []; rg = np.random.default_rng(5); unit = lambda *v: np.array(v, float)/np.linalg.norm(v)
     def slerp(a, b, t): w = math.acos(np.clip(a@b, -1, 1)); return (math.sin((1-t)*w)*a+math.sin(t*w)*b)/math.sin(w)
     def full(q, n=2.4): return q if q[1] <= 0 else q/(math.hypot(q[0], q[2])**n+q[1]**n)**(1/n)      # the crown a little squarer than a ball
+    def back(q): return .115*float(ss(np.array(-q[2]), .28, .88))*math.exp(-((q[1]-.22)/.50)**2)      # a little fullness behind, none at the nape
     sheen = lambda q: ss(np.abs((q[:, 1]-C[1])/R[1]-.68-.09*np.sin(np.abs(q[:, 0])*6+.6)), .14, .03)*ss(q[:, 2], -.9, .2)*.7
     NY = lambda az: float(np.interp(abs(az), [0, 38, 48, 58, 68, 78, 90, 100, 111, 125, 140, 158, 180], [-.150, -.165, -.24, -.45, -.62, -.44, -.36, -.43, -.66, -.80, -.87, -.90, -.91]))
     def fall(az, ny, zr, w, th, out, bow=0., curl=0., tuck=.05, tip=.45, dip=.05, root=.4, low=13, seed=0):
@@ -88,7 +89,7 @@ def hair():
             elif t < .55: q = slerp(top, m, t/.55)
             else: y = .2873+(ny-.2873)*(t-.55)/.45; w_ = math.sqrt(1-(y*(1 if y > 0 else float(np.interp(abs(az), [100, 150], [.70, 1.]))))**2); q = np.array([math.sin(a)*w_, y, math.cos(a)*w_])
             tw = bow*math.sin(math.pi*min(1, t*1.05))+curl*float(ss(np.array(t), .45, 1.)); q = np.array([q[0]*math.cos(tw)+q[2]*math.sin(tw), q[1], -q[0]*math.sin(tw)+q[2]*math.cos(tw)])
-            pts.append(C+R*full(q)*(1+out*math.sin(math.pi*min(1, t*1.1+.12))**.7-tuck*float(ss(np.array(t), .7, 1.))-dip*(1-float(ss(np.array(t), 0, .2)))))
+            pts.append(C+R*full(q)*(1+back(q)+out*math.sin(math.pi*min(1, t*1.1+.12))**.7-tuck*float(ss(np.array(t), .7, 1.))-dip*(1-float(ss(np.array(t), 0, .2)))))
         ms.append(lock(pts, w, th, C, H, seed=seed, tip=tip, root=root, rise=.35, rows_=90, low=low, sheen=sheen, thin=((0, .55, 1), (1, 1, .6))))
     def both(i, az, ny, zr, w, th, out, bow=0., curl=0., **o):
         for s in ((1,) if az % 180 == 0 else (-1, 1)): fall(s*az, ny, zr, w, th, out, bow*s, curl*s, seed=i, **o)
