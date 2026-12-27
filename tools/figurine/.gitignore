@@ -1,0 +1,10 @@
+# made by the scripts
+*/parts/
+*/light/
+*.npz
+*/bake-*.png
+*/tex-*.png
+*-test.png
+*/big.png
+__pycache__/
+*.glb

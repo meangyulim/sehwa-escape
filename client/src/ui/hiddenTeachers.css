@@ -36,6 +36,11 @@
 .nb-who .nb-who-say { font-weight: var(--hand-bold); color: #8a3b2c }
 .nb-who.not p { color: var(--ink-soft) }
 .nb-main.who > .nb-who-all { flex: 1 0 100%; margin: 0; font: 700 16px/1.4 var(--sans); color: var(--ink-soft) }
+/* 태블릿·PC: 세 분이 한 줄에 서면 옆에 글 자리가 없다. 그림 아래로(T5-140) */
+@media (min-height: 621px) {
+  .nb-who { flex-basis: 200px; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; justify-items: center; text-align: center }
+  .nb-who img, .nb-who i { height: min(34vh, 250px) }
+}
 @media (max-height: 620px) {
   .nb-main.who { gap: 6px 14px }
   .nb-who { flex-basis: 220px; gap: 10px }

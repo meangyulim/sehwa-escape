@@ -260,7 +260,7 @@ export function createNight(c: NightCtx) {
   net.signal.addEventListener('abort', () => styleUi.dispose(), { once: true });
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
   // T5-130: 숨은 선생님 인형. 이 기기에서만, 탈출과 상관없이
-  const teachers = createHiddenTeachers({ root: c.root, world, audio: c.audio, signal: net.signal, round: played, onFind: () => puzzle.refresh() });
+  const teachers = createHiddenTeachers({ root: c.root, world, audio: c.audio, signal: net.signal, round: played, compile: obj => c.art.compileObject(obj), onFind: () => puzzle.refresh() });
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     mates: () => mates(), stage: lights => c.world.setStage(lights),

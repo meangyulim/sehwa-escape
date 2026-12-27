@@ -15,6 +15,8 @@ const HEIGHT: Record<InteractableKind, number> = {
 };
 const HAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 013 0V10m0-1.5a1.5 1.5 0 013 0V11m0-1a1.5 1.5 0 013 0v5a6 6 0 01-6 6h-1.5a5 5 0 01-4-2L4.5 14a1.6 1.6 0 012.5-2L9 14"/></svg>';
 const MAX_DOTS = 3, MAX_GUIDES = 4;
+/** px: a tag with a foot stays below the mission strip; it comes back up only with some room to spare, so it does not flicker while walking */
+const TOP_BARS = 122, BACK_UP = 18;
 
 export interface WorldPromptCtx {
   floor: FloorLayout;
@@ -25,7 +27,8 @@ export interface WorldPromptCtx {
   /** the big button's text when a puzzle claimed it (T5-11): the tag shows the same words, so tag and button are always one target */
   label?: string | null;
   /** where the puzzle's own prop is (T5-55): when a puzzle claims the button the tag sits there, not on the nearest object */
-  labelAt?: { x: number; z: number; h?: number } | null;
+  /** foot (T5-140): when the tag above the thing would run into the bars at the top of the screen, it goes under this height instead */
+  labelAt?: { x: number; z: number; h?: number; foot?: number } | null;
   /** furniture-top anchor for objects whose hit position is not the furniture itself (classroom podium hide spot, T5-11) */
   anchor?(id: string): { x: number; h: number; z: number } | null;
   /** 분필을 들고 있음: 다른 분필에는 꼬리표도 점도 없다(GDD 4-1) */
@@ -90,7 +93,7 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
     });
   }
 
-  let shownKey = '';
+  let shownKey = '', under = false;
   /** the tag's size and the hint note's top edge, read only when they can have changed: reading layout every frame cost 14% of a slow device's time (T5-76) */
   let sizedKey = '', tagW = 0, tagH = 0, hintTop = Infinity, hintAt = 0;
   function readHint(now: number): void {
@@ -123,7 +126,8 @@ export function createWorldPrompt(root: HTMLElement, camera: THREE.PerspectiveCa
       // keep a gap above the bottom hint note (phone 812×375: the tag sat on the note and read as one paper)
       if (!ln) readHint(performance.now());
       const ceilY = ln ? Infinity : hintTop - 12 - tagH;
-      tag.style.transform = `translate(${Math.round(at.x - tagW / 2)}px,${Math.round(Math.min(at.y - tagH - 10, ceilY))}px)`;
+      const foot = ln?.foot !== undefined && at.y - tagH - 10 < TOP_BARS + (under ? BACK_UP : 0) ? projectAt(ctx, ln, ln.foot, ln, true) : null; under = !!foot;
+      tag.style.transform = `translate(${Math.round(at.x - tagW / 2)}px,${Math.round(foot ? foot.y + 12 : Math.min(at.y - tagH - 10, ceilY))}px)`;
     } else tag.classList.remove('on');
 
     // other reachable objects: nearest few, dots only

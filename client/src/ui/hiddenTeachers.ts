@@ -7,7 +7,7 @@ import type { FloorId, Segment, Vec2 } from '@sehwa/shared/types';
 import type { GameAudio } from '../audio/gameAudio';
 import type { World } from '../world';
 import { quality } from '../art/quality';
-import { teacherDoll, type DollId } from '../art/teacherDoll';
+import { DOLL_TOP, dropFigure, loadFigure, teacherDoll, type DollId } from '../art/teacherDoll';
 import lines from '../../../data/lines.json';
 import { Finds, SPOTS, TEACHERS, teacherImage, teacherText } from './teacherList';
 import { createPaperSheet } from './paperSheet';
@@ -19,6 +19,8 @@ import './hiddenTeachers.css';
 const T = lines.ui.teachers;
 /** 누를 수 있는 거리(m)와 똑바로 보는 정도(cos). 별은 이 거리(m) 안에서 */
 const REACH = 1.55, FACE_COS = 0.93, SPARK_M = 7, DRAW_M = 14;
+/** 인형 파일을 못 받았을 때 다시 해 보기까지(초) */
+const AGAIN_S = 20;
 
 const session = (): Storage | null => { try { return window.sessionStorage; } catch { return null; } };
 
@@ -29,6 +31,8 @@ export interface HiddenOpts {
   signal: AbortSignal;
   /** 이 판을 가리키는 말(다른 판이면 새로 찾는다) */
   round: string;
+  /** 새로 온 3D 물건의 셰이더를 미리 짓는다(처음 볼 때 멈추지 않게) */
+  compile(obj: THREE.Object3D): Promise<void>;
   /** 처음 찾았다(노트를 다시 그린다) */
   onFind(): void;
 }
@@ -40,9 +44,18 @@ export function createHiddenTeachers(o: HiddenOpts) {
     const s = SPOTS[id], fl = layout.floors.find((f) => f.rooms.some((r) => r.id === s.room))!, r = fl.rooms.find((q) => q.id === s.room)!;
     const at = { x: r.rect.x0 + s.x, z: r.rect.z0 + s.z }, y = fl.y + s.h, body = teacherDoll(id);
     body.position.set(at.x, y, at.z); body.rotation.y = s.ry; body.visible = false; o.world.root.add(body);
-    return { id, room: s.room, floor: fl.id, at, y, h: s.h, body };
+    return { id, room: s.room, floor: fl.id, at, y, h: s.h, top: DOLL_TOP[id], body, figure: null as THREE.Mesh | null, askAt: 0 };
   });
   type Doll = (typeof dolls)[number];
+  /** 그 층에 처음 왔을 때 사람을 데려온다(하나 0.5~0.7MB). 안 가 본 층의 것은 받지 않는다 */
+  function fetchFigure(d: Doll): void {
+    d.askAt = Infinity;
+    loadFigure(d.id).then(async (e) => {
+      if (o.signal.aborted) { dropFigure(e); return; }
+      const box = new THREE.Group(); box.add(e); await o.compile(box).catch(() => undefined);
+      if (o.signal.aborted) dropFigure(e); else { d.figure = e; d.body.add(e); }
+    }).catch(() => { d.askAt = clock + AGAIN_S; });
+  }
   const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, toneMapped: false }));
   star.visible = false; star.renderOrder = 20; o.world.root.add(star);
 
@@ -60,12 +73,13 @@ export function createHiddenTeachers(o: HiddenOpts) {
   }
 
   let near: Doll | null = null, clock = 0;
-  o.signal.addEventListener('abort', () => { sheet.dispose(); for (const d of dolls) d.body.removeFromParent(); star.removeFromParent(); }, { once: true });
+  o.signal.addEventListener('abort', () => { sheet.dispose(); for (const d of dolls) { if (d.figure) dropFigure(d.figure); d.body.removeFromParent(); } star.removeFromParent(); }, { once: true });
   return {
     /** 매 프레임. free = 지금 눌러도 된다(쫓기지 않고, 숨지 않았고, 다른 종이를 펴지 않았다) */
     update(dt: number, v: Look, free: boolean): void {
       clock += dt; near = null; let shine: Doll | null = null, shineD = SPARK_M;
       for (const d of dolls) {
+        if (d.floor === v.floor && clock >= d.askAt) fetchFigure(d);
         const dx = d.at.x - v.pos.x, dz = d.at.z - v.pos.z, m = Math.hypot(dx, dz), here = d.floor === v.floor && m < DRAW_M;
         d.body.visible = here; if (here) d.body.getObjectByName('outline')!.visible = quality.tier === 'high';      // 저품질: 외곽선 없이
         if (!here || v.room !== d.room) continue;
@@ -75,13 +89,14 @@ export function createHiddenTeachers(o: HiddenOpts) {
       const a = shine ? sparkleLevel(clock, 1) : 0; star.visible = a > 0;
       if (shine && a > 0) {      // 보는 눈에서 머리 오른쪽 위. 앞으로 조금 당겨 머리에 잠기지 않게
         const k = 0.1 / Math.max(shineD, 0.4), s = Math.max(0.17, 0.045 * shineD) * (0.5 + 0.5 * a), dx = (v.pos.x - shine.at.x) / shineD, dz = (v.pos.z - shine.at.z) / shineD;
-        star.position.set(shine.at.x + (v.pos.x - shine.at.x) * k + dz * 0.085, shine.y + 0.27 + (v.eyeY - shine.y - 0.27) * k, shine.at.z + (v.pos.z - shine.at.z) * k - dx * 0.085); star.scale.set(s, s, 1); star.material.opacity = a;
+        star.position.set(shine.at.x + (v.pos.x - shine.at.x) * k + dz * 0.085, shine.y + shine.top - 0.03 + (v.eyeY - shine.y - shine.top + 0.03) * k, shine.at.z + (v.pos.z - shine.at.z) * k - dx * 0.085); star.scale.set(s, s, 1); star.material.opacity = a;
       }
       if (sheet.isOpen && !dolls.some((d) => d.floor === v.floor && Math.hypot(d.at.x - v.pos.x, d.at.z - v.pos.z) < 3.2)) sheet.close();      // 멀리 걸어갔다
     },
     /** 큰 단추와 꼬리표의 글(없으면 null) */
     get label(): string | null { return sheet.isOpen ? T.close : near ? T.look : null; },
-    get spot(): { x: number; z: number; h: number } | null { return near && !sheet.isOpen ? { ...near.at, h: near.h + 0.3 } : null; },
+    /** 꼬리표가 설 자리: 머리끝 바로 위. 거기가 화면 위쪽 띠에 걸리면 받침 아래(foot) */
+    get spot(): { x: number; z: number; h: number; foot: number } | null { return near && !sheet.isOpen ? { ...near.at, h: near.h + near.top + 0.015, foot: near.h } : null; },
     /** 조사를 눌렀다: 가져갔으면 true */
     press(): boolean { if (sheet.isOpen) { sheet.close(); return true; } if (!near) return false; show(near.id); return true; },
     close(): void { sheet.close(); },

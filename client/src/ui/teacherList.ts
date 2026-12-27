@@ -1,4 +1,4 @@
-// 숨은 선생님의 목록(T5-130): 자리·글·그림 이름과 찾은 것의 기억. 3D 와 화면이 없어 노트·크레딧·시험이 가볍게 쓴다. 선생님을 더할 때는 여기와 art/teacherDoll.ts, lines.json ui.teachers, img/teachers/ 두 장.
+// 숨은 선생님의 목록(T5-130): 자리·글·그림 이름과 찾은 것의 기억. 3D 와 화면이 없어 노트·크레딧·시험이 가볍게 쓴다. 선생님을 더할 때는 여기와 art/teacherDoll.ts(받침), models/teachers/{id}.glb(tools/figurine), lines.json ui.teachers, img/teachers/ 두 장.
 import type { DollId } from '../art/teacherDoll';
 import lines from '../../../data/lines.json';
 
