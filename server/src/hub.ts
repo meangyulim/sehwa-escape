@@ -1,10 +1,12 @@
 // 접속 관리: hello(입장·교사 PIN·token 재접속), 지금 수업 방(T3-17: 서버에 하나, 방 코드 없음)·새 판, 메시지 속도 제한, 하트비트, 방 정리.
 // ws 를 직접 모른다 — index.ts 가 Conn 으로 감싸 넘긴다(테스트는 가짜 Conn).
-import { RULES, type Difficulty } from '@sehwa/shared/constants';
+import { CLASS_NAME_MAX, RULES, type Difficulty } from '@sehwa/shared/constants';
 import { CLOSE, TEACHER_ID, type C2S, type RoomMode, type S2C } from '@sehwa/shared/protocol';
+import type { Shelf } from './board';
+import { Hall } from './hall';
 import { Room, type Conn, type Session } from './room';
 import { SRV } from './tuning';
-import { cleanName, parseC2S } from './validate';
+import { cleanName, cleanTeamName, parseC2S } from './validate';
 
 interface Link extends Session {
   openedAt: number; tokens: number; refillAt: number; dropped: number;
@@ -23,6 +25,8 @@ export interface HubOptions {
   newToken: () => string;
   pinEquals?: (a: string, b: string) => boolean;
   random?: () => number;
+  /** 반마다 찾은 것을 두는 곳(T5-143). 없으면 수업 동안만 기억한다 */
+  shelf?: Shelf;
   /** 선생님이 '이 기기 기억하기'를 고른 기기(T5-105): issue = 새 기억 표, ok = 아직 쓸 수 있는 표인가. 없으면 기억하지 않는다 */
   trust?: { issue(now: number, device: string): string; ok(pass: string, now: number, device: string): boolean };
 }
@@ -35,6 +39,8 @@ export class Hub {
   readonly tokens = new Map<string, { code: string; pid: number }>();
   /** 교사가 내보낸 학생의 자리표(T5-117) */
   private readonly sentOut = new Set<string>();
+  /** 자유롭게 하는 수업(Hall)이 닫힐 때 그 반 학생들의 자리표 */
+  private readonly past = new Set<string>();
   private readonly pending = new Set<Link>();
   private readonly links = new Set<Link>();
   private readonly probes: Probe[] = [];
@@ -79,6 +85,7 @@ export class Hub {
     const m = parseC2S(raw);
     if (!m) return;
     if (m.t === 'hello') return this.hello(s, m, now);
+    if (m.t === 'admin' && m.cmd === 'new' && s.room instanceof Hall && s.pid === TEACHER_ID) return this.nextClass(s, s.room, m.arg, now);
     if (m.t === 'admin' && m.cmd === 'new' && s.room && s.pid === TEACHER_ID) return this.newGame(s, s.room, m.arg, now);
     if (s.room) s.room.handle(s, m, now);
   }
@@ -102,7 +109,7 @@ export class Hub {
     for (const room of this.rooms.values()) {
       room.tick(now);
       if (room.endedAt !== null && now - room.endedAt > SRV.ENDED_KEEP_MS) { room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
-      else if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS) this.dropRoom(room);
+      else if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS) { if (room instanceof Hall) room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
     }
     if (now - this.prunedAt > SRV.PIN_WINDOW_MS) {
       this.prunedAt = now;
@@ -128,10 +135,11 @@ export class Hub {
         s.conn.close(CLOSE.KICKED);
         return;
       }
+      if (this.past.has(m.token)) { this.reply(s, { t: 'kicked', over: true }); s.conn.close(CLOSE.KICKED); return; }      // 화면이 꺼진 사이에 그 수업이 끝났다(T5-143): 다음 반의 수업에 옛 별명으로 저절로 들어가지 않게
       const rec = this.tokens.get(m.token);
       const room = rec && this.rooms.get(rec.code);
       if (rec && room) {
-        if (rec.pid === 0) { room.addTeacher(s, m.token, now); return; }
+        if (rec.pid === 0) { if (m.screen && room instanceof Hall) room.addScreen(s, m.token, now); else room.addTeacher(s, m.token, now); return; }
         const p = room.players.get(rec.pid);
         if (p) { if (m.device) p.device = m.device; room.attach(p, s, now); return; }
       }
@@ -141,7 +149,7 @@ export class Hub {
     const name = cleanName(m.name);
     if (!name) return this.reply(s, { t: 'error', code: 'badName', msg: '이름은 1~8자, 바른 말로 써 주세요' });
     const room = this.current;
-    if (!room || room.phase === 'ended') {
+    if (!room || room.phase === 'ended' || (room instanceof Hall && room.state === 'done')) {
       s.openedAt = now;   // 기다리는 동안 다시 보내는 hello 마다 hello 시간 제한을 새로 센다
       return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
     }
@@ -208,11 +216,11 @@ export class Hub {
     if (m.device) { if (this.goodDevices.size >= 200) this.goodDevices.clear(); this.goodDevices.add(m.device); }
     // 기억한 기기로 주소만 열었을 때(PIN 을 넣지 않음), 학생들이 아직 결과를 보고 있으면 그 판에 붙는다. 새 수업은 '새 판'을 눌러야 열린다
     const cur = this.current;
-    if (known && m.pin === undefined && cur?.phase === 'ended' && [...cur.players.values()].some((p) => p.sess)) return this.addTeacher(cur, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined);
+    if (known && m.pin === undefined && cur?.phase === 'ended' && [...cur.players.values()].some((p) => p.sess)) return this.addTeacher(cur, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined, m.screen);
     // 끝나지 않은 지금 수업이 있으면 거기에 붙고, 없으면 새로 연다(T3-17). hello.room 은 무시
-    const room = this.openClass(m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
+    const room = this.openClass(m.screen ? 'free' : m.mode ?? 'shared', m.teams ?? SRV.TEAMS_DEFAULT, now);
     if (!room) return this.reply(s, { t: 'error', code: 'full', msg: '지금은 수업을 열 수 없어요. 잠시 뒤에 다시 해 보세요' });
-    this.addTeacher(room, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined);
+    this.addTeacher(room, s, now, m.keep && m.device ? this.opts.trust?.issue(now, m.device) : undefined, m.screen);
   }
 
   /** 교사 admin new(T3-17): 끝난 판 다음 새 판. 지금 수업의 끝난 판에서만 */
@@ -222,9 +230,25 @@ export class Hub {
     if (!this.openClass(room.mode, teams, now, room.difficulty)) this.reply(s, { t: 'error', code: 'full', msg: '지금은 새 판을 열 수 없어요' });
   }
 
+  /** 자유롭게 하는 수업의 다음 수업(T5-143, 교사 admin new, arg = 반 이름): 교사와 앞 화면은 새 수업으로, 학생은 첫 화면으로 돌려보낸다(다음 시간의 다른 학생일 수 있다) */
+  private nextClass(s: Link, old: Hall, arg: string | number | undefined, now: number): void {
+    const name = arg === undefined || arg === '' ? '' : cleanTeamName(String(arg), CLASS_NAME_MAX);
+    if (name === null) return this.reply(s, { t: 'error', code: 'badTeamName', msg: '쓸 수 없는 반 이름이에요' });
+    const room = this.createRoom('free', RULES.ROOM_NO_MAX, now);
+    if (!(room instanceof Hall)) return this.reply(s, { t: 'error', code: 'full', msg: '지금은 새 수업을 열 수 없어요' });
+    room.difficulty = old.difficulty;
+    const { teachers, screens } = old.handOver(now);
+    old.closeAll(CLOSE.KICKED);
+    this.dropRoom(old);
+    this.current = room;
+    if (name) room.nameClass(name);
+    for (const t of teachers) this.addTeacher(room, t, now);
+    for (const t of screens) this.addTeacher(room, t, now, undefined, true);
+  }
+
   /** 지금 수업을 돌려준다. 없거나 끝난 판이면 새 방을 열고, 끝난 판에 붙어 있던 연결(교사·학생)은 새 방으로 옮긴다.
    *  옛 방은 바로 지운다 — 끊겨 있던 학생의 옛 token 은 사라져 다음 hello 때 새로 들어온다 */
-  private openClass(mode: RoomMode, teams: number, now: number, difficulty?: Difficulty): Room | null {
+  private openClass(mode: RoomMode | 'free', teams: number, now: number, difficulty?: Difficulty): Room | null {
     const old = this.current;
     if (old && old.phase !== 'ended') return old;
     const room = this.createRoom(mode, teams, now);
@@ -248,10 +272,10 @@ export class Hub {
     return room;
   }
 
-  private addTeacher(room: Room, s: Session, now: number, pass?: string): void {
+  private addTeacher(room: Room, s: Session, now: number, pass?: string, screen = false): void {
     const token = this.opts.newToken();
     this.tokens.set(token, { code: room.code, pid: TEACHER_ID });
-    room.addTeacher(s, token, now, pass);
+    if (screen && room instanceof Hall) room.addScreen(s, token, now, pass); else room.addTeacher(s, token, now, pass);
   }
 
   private pinFailed(dev: string, ip: string, now: number): void {
@@ -267,13 +291,13 @@ export class Hub {
   }
 
   /** 4자리 숫자 방 코드 (ARCHITECTURE 4절, T3-17부터는 서버 안쪽 판 번호). 방이 MAX_ROOMS 개면 null. 무작위로 몇 번 뽑고 안 되면 빈 코드를 차례로 찾는다 */
-  createRoom(mode: RoomMode, teams: number, now: number): Room | null {
+  createRoom(mode: RoomMode | 'free', teams: number, now: number): Room | null {
     if (this.rooms.size >= SRV.MAX_ROOMS) return null;
     const rnd = this.opts.random ?? Math.random;
     let code = '';
     for (let i = 0; i < 20 && (code === '' || this.rooms.has(code)); i++) code = String(1000 + Math.floor(rnd() * 9000));
     for (let c = 1000; this.rooms.has(code) && c <= 9999; c++) code = String(c);
-    const room = new Room(code, mode, Math.min(RULES.MAX_TEAMS, Math.max(SRV.TEAMS_MIN, teams)), now, (t) => this.sendOut(t));
+    const room = mode === 'free' ? new Hall(code, now, (t) => this.sendOut(t), this.opts.shelf ?? null, rnd) : new Room(code, mode, Math.min(RULES.MAX_TEAMS, Math.max(SRV.TEAMS_MIN, teams)), now, (t) => this.sendOut(t));
     this.rooms.set(code, room);
     return room;
   }
@@ -281,23 +305,28 @@ export class Hub {
   /** 내보낸 학생의 자리표: 그 자리는 없어졌고, 이 표로 다시 오면 '내보냈어요'를 듣는다 */
   private sendOut(token: string): void {
     this.tokens.delete(token);
-    this.sentOut.add(token);
-    if (this.sentOut.size > SRV.SENT_OUT_MAX) this.sentOut.delete(this.sentOut.values().next().value!);      // 오래된 것부터 잊는다
+    this.keep(this.sentOut, token);
+  }
+  private keep(set: Set<string>, token: string): void {
+    set.add(token);
+    if (set.size > SRV.SENT_OUT_MAX) set.delete(set.values().next().value!);      // 오래된 것부터 잊는다
   }
 
   private dropRoom(room: Room): void {
     this.rooms.delete(room.code);
     if (this.current === room) this.current = null;
-    for (const [t, rec] of this.tokens) if (rec.code === room.code) this.tokens.delete(t);
+    for (const [t, rec] of this.tokens) if (rec.code === room.code) { this.tokens.delete(t); if (room instanceof Hall && rec.pid !== TEACHER_ID) this.keep(this.past, t); }
   }
 
   private reply(s: Session, msg: S2C): void {
     try { s.conn.send(JSON.stringify(msg)); } catch { /* 끊김 */ }
   }
 
-  stats(): { rooms: number; players: number; conns: number } {
+  stats(): { rooms: number; games?: number; players: number; conns: number } {
     let players = 0, conns = this.pending.size;
     for (const r of this.rooms.values()) { players += r.players.size; conns += r.connections(); }
-    return { rooms: this.rooms.size, players, conns };
+    let games = 0;
+    for (const r of this.rooms.values()) if (r instanceof Hall) games += r.games.size;
+    return { rooms: this.rooms.size, ...(games ? { games } : {}), players, conns };
   }
 }

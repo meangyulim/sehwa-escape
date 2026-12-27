@@ -2,6 +2,7 @@
 // npx tsx tools/multi-check.ts [--base https://host/path/] [--server wss://host/] [--out DIR]
 // --seen-hide checks the T3-72 segment instead: hide in the chaser's sight -> hideOpen(seen) -> caught -> waiting room.
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
+import { startAll, endAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -226,7 +227,7 @@ try {
   }
   check(await until('team 1 cards', async () => (await A.locator('.wait2d .team-tag').first().getAttribute('aria-pressed')) === 'true' &&
     (await B.locator('.wait2d .team-tag').first().getAttribute('aria-pressed')) === 'true', 5000), 'both students are in team 1 (card pressed)');
-  await teacher.click('header .key.amber');
+  await startAll(teacher);
   // start -> 20 s day cut (3D is built then) -> night; allow the cut plus the 3D build
   check(await until('night active', async () => (await state(A))?.active === true && (await state(B))?.active === true, 60000), 'wait -> day cut -> night on both tabs');
   // recorders: what each tab saw at any moment (the chaser may arrive while we are still walking)
@@ -380,7 +381,7 @@ try {
   check(ra1.seen >= 1 && rb1.seen >= 1, `A and B draw each other (A saw ${ra1.seen}, B saw ${rb1.seen})`);
 
   await teacher.screenshot({ path: join(out, 'teacher.png') });
-  await teacher.click('header .key >> nth=2');
+  await endAll(teacher);
   await sleep(800);
   check(Object.values(errors).every(e => e.length === 0), `console errors 0 (${JSON.stringify(Object.fromEntries(Object.entries(errors).filter(([, e]) => e.length)))})`);
   if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1;

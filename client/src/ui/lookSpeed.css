@@ -35,3 +35,13 @@ body:has(.look-bar.on) :is(.fs-btn, .snd-btn, .snd-hint, .look-btn) { visibility
 .lobby.dismissed :is(.look-btn, .look-bar), body:is(.watching, .reading, .ending) :is(.look-btn, .look-bar), .lobby:has(.paper.open) :is(.look-btn, .look-bar) { display: none }
 @media (orientation: portrait) and (pointer: coarse) { .look-btn, .look-bar { display: none } }
 @media (prefers-reduced-motion: reduce) { .look-btn { transition: none } }
+/* 자유롭게 하는 수업(T5-143): 띠 끝의 '방 나가기'와 한 번 더 묻는 종이 */
+.look-bar .quit { margin-left: 8px; color: var(--stamp); background: none; border-color: rgba(181, 69, 47, .45) }
+.quit-ask { width: min(430px, 92vw); margin: auto; padding: 22px 26px 24px; border: 0; border-radius: 4px; color: var(--ink) }
+.quit-ask::backdrop { background: rgba(8, 13, 23, .6) }
+.quit-ask h2 { margin: 0 0 8px; font: var(--hand-bold) 30px/1.2 var(--hand) }
+.quit-ask p { margin: 0 0 18px; font: 500 16px/1.45 var(--sans); word-break: keep-all }
+.quit-ask div { display: flex; gap: 12px }
+.quit-ask .key { flex: 1; min-height: 52px; font-size: 18px }
+@media (max-height: 460px) { .quit-ask { padding: 12px 20px 16px } .quit-ask h2 { font-size: 25px } .quit-ask p { margin-bottom: 12px; font-size: 15px } .quit-ask .key { min-height: 46px } }
+@media (max-width: 700px) { .look-bar button { min-width: 54px } .look-bar .quit { margin-left: 2px } }

@@ -1,5 +1,5 @@
 import './fonts/names.css';
-import { label, roundNet, setRooms, ui, type Net, type Hello } from './session';
+import { klass, label, roundNet, setRooms, ui, type Net, type Hello } from './session';
 import type { GameNet } from '../net';
 import type { fakeNet } from './fakeNet';
 import type { Stage } from './game';
@@ -128,9 +128,9 @@ export async function enterWith(net: GameNet, hello: Hello, query: URLSearchPara
 }
 
 // ---------- 이 기기(T5-105): PIN 잠금은 기기마다, 선생님이 고르면 기억 표를 둔다 ----------
-/** why this tab is back at the form: 'kicked' | 'barred' (T5-117) */
+/** why this tab is back at the form: 'kicked' | 'barred' (T5-117), 'over' = the next class was opened (T5-143) */
 const OUT = 'sehwa.out';
-const DEVICE = 'sehwa.device', PASS = 'sehwa.teacher', ROOM_COUNT = 'sehwa.rooms';
+const DEVICE = 'sehwa.device', PASS = 'sehwa.teacher';
 const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const store = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저: 기억만 안 된다 */ } };
 function deviceId(): string {
@@ -138,20 +138,18 @@ function deviceId(): string {
   if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); store(DEVICE, v); }
   return v;
 }
-/** 선생님이 지난번에 정한 방 개수: 새 수업을 그 수로 연다 */
-export const keepRoomCount = (n: number) => store(ROOM_COUNT, String(n));
 export const remembered = () => !!stored(PASS);
 export const forgetDevice = () => store(PASS, null);
 /** 같은 주소에서 학생 ↔ 선생님. 새로고침해도 그 화면이 남게 주소에 적는다 */
 function otherDoor(teacher: boolean): string {
   const q = new URLSearchParams(location.search);
-  q.delete('mode'); q.delete('teacher');
+  for (const k of ['mode', 'teacher', 'screen']) q.delete(k);
   if (teacher) q.set('teacher', '1');
   return `${location.pathname}${q.size ? `?${q}` : ''}`;
 }
 
 export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
-  const teacher = mode === 'teacher';
+  const teacher = mode === 'teacher', screen = teacher && query.get('screen') === '1';      // the picture for the classroom TV (T5-143)
   const fake = query.get('fake') === '1';
   const root = mountStage(teacher, query);
   const seat = (() => { try { return sessionStorage.getItem('sehwa.session') !== null; } catch { return false; } })();      // net/index.ts TOKEN_KEY: this tab goes straight back to its seat
@@ -167,7 +165,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     <div class="brand"><h1 aria-label="${ui.title}">${titleLines}<svg class="swash" viewBox="0 0 240 26" preserveAspectRatio="none" aria-hidden="true">
       <path pathLength="1" stroke-width="8" d="M5 17C48 9 120 6 200 9"/><path pathLength="1" d="M150 18C178 15 208 15 234 17"/></svg></h1></div>
     <div class="gate-wrap"><form class="paper ruled tape two gate" autocomplete="off">
-      <h2>${teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
+      <h2>${screen ? ui.free.screen.door : teacher ? ui.teacher : ui.student}</h2><span class="stamp" aria-hidden="true">${ui.stamp}</span>
       ${teacher ? `<label>${ui.pin}<input type="password" name="pin" inputmode="numeric" required autocomplete="off"></label>
       <label class="keep"><input type="checkbox" name="keep" id="keep-device"><span>${ui.who.keep}<small>${ui.who.keepNote}</small></span></label>`
       : `<label>${ui.name}<input required name="nickname" autocomplete="off"></label>`}
@@ -197,7 +195,7 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
   const error = form.querySelector('p[role=alert]')!;
   const status = form.querySelector('p[role=status]')!;
   const nickname = form.querySelector<HTMLInputElement>('[name=nickname]');
-  if (!teacher) try { const why = sessionStorage.getItem(OUT); sessionStorage.removeItem(OUT); if (why === 'kicked' || why === 'barred') error.textContent = ui[why]; } catch { /* private mode */ }
+  if (!teacher) try { const why = sessionStorage.getItem(OUT); sessionStorage.removeItem(OUT); if (why === 'kicked' || why === 'barred' || why === 'over') error.textContent = ui[why]; } catch { /* private mode */ }
   let stopLogin = () => {};
   let auto = false;   // T5-3: this attempt came from a saved seat, not from the form
   function fail(text: string) {
@@ -221,12 +219,12 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
     if (nickname) nickname.readOnly = true;
     const hello: Hello = teacher
       ? { t: 'hello', role: 'teacher', name: ui.teacher,
-          mode: 'separate', ...(data.get('pin') ? { pin: String(data.get('pin')) } : {}),
-          ...(Number(stored(ROOM_COUNT)) ? { teams: Number(stored(ROOM_COUNT)) } : {}), device: deviceId(), ...(data.get('keep') ? { keep: true as const } : {}), ...(auto && stored(PASS) ? { pass: stored(PASS)! } : {}) }
+          mode: 'free', ...(screen ? { screen: true as const } : {}), ...(data.get('pin') ? { pin: String(data.get('pin')) } : {}),
+          device: deviceId(), ...(data.get('keep') ? { keep: true as const } : {}), ...(auto && stored(PASS) ? { pass: stored(PASS)! } : {}) }
       : { t: 'hello', role: 'student', name: fake ? label(ui.demoStudent,1) : String(data.get('nickname')).trim(), device: deviceId() };
     if (teacher) (form.elements.namedItem('pin') as HTMLInputElement).value = '';
     try {
-      const mount = teacher ? (await import('./teacher')).showTeacher : (await import('./lobby')).showLobby;
+      const mount = screen ? (await import('./frontScreen')).showScreen : teacher ? (await import('./teacher')).showTeacher : (await import('./lobby')).showLobby;
       let demo: Preview | undefined;
       let net: Net;
       let url = '';
@@ -254,11 +252,12 @@ export async function enter(mode: 'teacher' | 'lobby', query: URLSearchParams) {
       let room: string | undefined, seat: number | undefined;
       net.on('setup', m => setRooms(m.rooms));      // 조 이름은 어느 화면보다 먼저 바뀌어 있어야 한다
       // the teacher sent me out (T5-117), now or while this tab was asleep: back to this form with one line that says so. The seat is forgotten first, or the reload would walk straight back in
-      const out = (why: 'kicked' | 'barred') => { try { sessionStorage.removeItem('sehwa.session'); sessionStorage.setItem(OUT, why); } catch { /* private mode */ } location.reload(); };
-      net.on('kicked', m => out(m.barred ? 'barred' : 'kicked'));
+      const out = (why: 'kicked' | 'barred' | 'over') => { try { sessionStorage.removeItem('sehwa.session'); sessionStorage.setItem(OUT, why); } catch { /* private mode */ } location.reload(); };
+      net.on('kicked', m => out(m.over ? 'over' : m.barred ? 'barred' : 'kicked'));
+      net.on('klass', m => { klass.name = m.name; klass.state = m.state; klass.names = m.names ?? klass.names; });      // before every screen that draws it (T5-143)
       net.on('error', m => { if (room !== undefined && m.code === 'barred') out('barred'); });
       const offWelcome = net.on('welcome', m => {
-        setRooms(m.rooms);
+        setRooms(m.rooms); klass.free = !!m.free;
         if (teacher && m.pass) store(PASS, m.pass);
         if (m.role !== hello.role || (room === m.room && seat === m.you)) return;      // the same seat again: a reconnect
         offError();

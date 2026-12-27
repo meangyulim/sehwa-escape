@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- capture script pokes debug globals on window */
 // 엔딩 캡처 (T4-3): 가짜 네트워크로 밤까지 간 뒤 B5 문 / B6 체크리스트 / B7 / 아침을 디버그 훅으로 불러 찍는다.
 //   npx tsx tools/finale-capture.ts [--out tools/out/finale]
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -35,8 +36,8 @@ try {
   await pickTeam(student, 3);
   await sleep(500);
   await teacher.bringToFront();
-  for (let i = 0; i < 5 && !(await teacher.locator('header .key.amber').isVisible()); i++) { await teacher.fill('[name=pin]', '0000').catch(() => {}); await teacher.click('form .key').catch(() => {}); await sleep(1500); }
-  await teacher.click('header .key.amber');
+  for (let i = 0; i < 5 && !(await teacher.locator('.start-all').isVisible()); i++) { await teacher.fill('[name=pin]', '0000').catch(() => {}); await teacher.click('form .key').catch(() => {}); await sleep(1500); }
+  await startAll(teacher);
   await student.bringToFront();
   await student.waitForFunction(() => (window as any).__sehwa?.night?.active === true, null, { timeout: 90000 });
   await sleep(1500);

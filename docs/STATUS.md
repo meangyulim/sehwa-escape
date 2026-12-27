@@ -1,6 +1,13 @@
 # STATUS (자율 진행 현황)
 
-## 지금 (12/28) — 중앙계단을 가운데 쪽으로 4.2m 옮겨 2층 중앙교무실 큰 문·4층 3학년부 교무실 정면에 세웠다. 교육정보실은 휴게실만 한 기사님 관리실(T5-142, 선생님 승인: "이게 맞다"). shared·data·server 가 바뀌어 Pages 와 집 서버를 같이 올렸다. Pages·집 서버 모두 d9a9954. 마지막 배치에서 way-check 와 multi-check(둘이 접속, 잡힘, 구하기)를 끝까지 돌려 통과. 다음: 선생님 실기
+## 지금 (12/28 오후) — 수업을 방마다 스스로 시작·끝·한 판 더 하는 방식으로 바꾸고, 교실 앞 화면(`?screen=1`)과 반마다 이어 모으기를 넣었다(T5-143, 선생님 승인: "오케이"). shared·data·server·client 가 모두 바뀌어 Pages 와 집 서버를 함께 올린다. 다음: 선생님 실기(실제 태블릿 여러 대, 교실 TV 에서 글씨가 읽히는지)
+- 규칙은 GDD 3-0절, 메시지는 CONTRACTS 3절 1번 '자유롭게 하는 수업'. 서버의 수업은 `Hall`, 방마다의 판은 `Room`. 교사 화면은 늘 `mode: 'free'` 로 연다. `separate`·`shared` 는 혼자 하기와 시험 도구만 쓴다.
+- 고친 뒤: `npx tsx tools/free-check.ts --out DIR`(교사·앞 화면·폰·태블릿으로 한 수업 전체, 그림도 남긴다). 부하: `PORT=8799 npx tsx tools/bots.ts --local --rooms 30 --stagger 0.3 --cycle 4 --minutes 2`.
+- 반 기록 파일은 집 서버의 `server/.data/classes.json`(`CLASS_FILE` 로 바꿀 수 있다, 저장소 밖). 방 이름과 찾은 것만 남고 별명은 없다. 지우려면 서버를 멈추고 파일을 지운다.
+- 밤 배경 음악은 서버 시계로 고른다(`audio/scenes.ts common`): 한 교실의 여러 방이 같은 곡을 듣게.
+- 학생 화면과 앞 화면 어디에도 다른 결말이 있다고 적지 않는다. 교사 화면의 달 그림만 예외.
+
+## 앞 (12/28) — 중앙계단을 가운데 쪽으로 4.2m 옮겨 2층 중앙교무실 큰 문·4층 3학년부 교무실 정면에 세웠다. 교육정보실은 휴게실만 한 기사님 관리실(T5-142, 선생님 승인: "이게 맞다"). shared·data·server 가 바뀌어 Pages 와 집 서버를 같이 올렸다. Pages·집 서버 모두 d9a9954. 마지막 배치에서 way-check 와 multi-check(둘이 접속, 잡힘, 구하기)를 끝까지 돌려 통과. 다음: 선생님 실기
 - 배치를 고친 뒤: `npx tsx tools/footprints.ts` → vitest → `collide-check`(층을 둘로 나눠) → `story-check --fast`·`way-check`·`device-check`·`learn-check`. collide-check 의 m45-hall 둘은 전부터 있던 것(무대 옆 계단)이다.
 
 ## 앞 (12/27) — 숨은 선생님 세 분을 블렌더로 다시 빚은 피규어로 바꿨다(T5-140, 선생님 승인: 화학 선생님은 1번 앞머리). 화면만 바뀌어 Pages 만 올린다(집 서버는 35cbf5c 그대로). 다음: 선생님 실기(실제 폰·태블릿에서 1층·지하층에 처음 갈 때 끊기지 않는지)

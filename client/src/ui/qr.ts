@@ -1,6 +1,13 @@
 // T5-47: 아주 작은 QR 인코더(바이트 모드, 오류정정 M, 버전 1~10 = 최대 213바이트). 외부 패키지 없음.
 // 입장 주소(짧은 URL)만 만들면 되므로 마스크는 8개를 모두 시험해 벌점이 가장 낮은 것을 쓴다.
 
+/** 학생 입장 주소: 지금 열린 주소에서 교사·앞 화면 표시만 빼고 대기실로(서버 지정 등 다른 값은 그대로). 코드에 박지 않는다 */
+export function joinUrl(): string {
+  const q = new URLSearchParams(location.search);
+  for (const k of ['teacher', 'pin', 'mode', 'screen']) q.delete(k);
+  return `${location.origin}${location.pathname}${q.size ? `?${q}` : ''}`;      // 주소 하나(T5-105)
+}
+
 const TOTAL = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];       // 버전별 전체 코드워드
 const ECC_PER = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];           // 블록당 오류정정 코드워드(M)
 const BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];                       // 블록 수(M)

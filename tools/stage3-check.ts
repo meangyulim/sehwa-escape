@@ -6,6 +6,7 @@
 //   chase : (2) local server, two browser students, chaser follows a fleeing student across floors via stairs
 //   load  : (3) 30 bots + 2 browser students for N minutes of night, tick avg/max from the server's own stats lines
 // (4) console errors are collected from every page of every step. Only the processes started here are stopped.
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -295,7 +296,7 @@ async function closeStack(st: Stack | undefined) {
   await sleep(500);
 }
 async function startNight(st: Stack, ...tabs: Page[]) {
-  await st.teacher.click('header .key.amber');
+  await startAll(st.teacher);
   const t0 = Date.now();
   for (;;) {
     const ss = await Promise.all(tabs.map(dbgState));

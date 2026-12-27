@@ -1109,6 +1109,13 @@
 - [x] **T5-134 화학 선생님 인형의 자세** (선생님: "예티도 발 앞으로 옮기고 플라스크 손에 들고 있게 바꾸면 어떨까") — 분홍 물약이 든 삼각 플라스크의 목을 잡아 들고, 설인 인형은 하치와레와 나란히 발 앞에 앉았다. 이어서 볼을 괸 자세를 한 손을 실험복 주머니에 넣고 편하게 선 자세로 바꿨다(선생님: "포즈 변경 좀 일반적인 포즈로"). 카드 그림과 크레딧 그림도 같은 자세로 맞춘다(Codex, 사진 없이 완성된 그림만 보고).
 - [x] **T5-133 화학 선생님이 자주 하시는 말** — 본인이 알려 주신 말만: 찾았을 때 카드·노트에 "유감입니다.. 그래도 해야죠.."(`say`), 크레딧에서 손을 흔들며 "건강하세요. 감사합니다."(`bye`). 체육 선생님은 아직 없어 비워 둔다. `lines.json ui.teachers`.
 
+### 자유롭게 하는 수업 (12/28) — 선생님 "아이들이 방을 만들고 이렇게 게임을 시작하는 거를 좀 자유롭게", 앞 화면 그림을 보고 "오케이"
+- [x] **T5-143 방마다 스스로 시작·끝·한 판 더, 교실 앞 화면, 반마다 이어 모으기** — 규칙은 GDD 3-0절, 메시지는 CONTRACTS 3절 1번 '자유롭게 하는 수업', 교사 안내는 TEACHER_GUIDE 3·4절
+  서버: `hall.ts`(수업), `board.ts`(찾은 것), `shelf.ts`(반 기록 파일), 판은 그대로 `room.ts`. 화면: `ui/lobby.ts`(대기실), `ui/teacher.ts`·`desk.css`(교사), `ui/frontScreen.ts`·`frontText.ts`(앞 화면), 그림자 그림 `img/teachers/sil-*.webp`.
+  시험(12/28): 혼자 하는 방 30개를 30명이 0.3초마다 만들고 4초마다 하나씩 끝내고 다시 시작 — 틱 평균 0.6ms·최대 4.6ms, 끊김 0. 여섯 방이 20초 간격으로 시작하고 40초마다 하나씩 다시 시작하며 8분 — 최대 4.7ms, 힙 15~20MB 에서 늘지 않음.
+  독립 검토(새 에이전트)가 찾은 아홉을 고침: 결과를 보다 새로고침하면 갇히던 것, 결과를 보다 폰이 잠기면 1초 만에 자리가 없어지던 것, 시작한 방이 교사 화면에 '곧 시작'으로 남던 것, 방을 만든 뒤 반 이름을 적으면 그 방의 지난 기록과 갈라지던 것, 잠든 태블릿이 다음 반 수업에 저절로 들어가던 것, 그 밖의 넷. 서버 쪽 일곱은 `hall.test.ts`, 새로고침은 free-check 에도 시험이 있다. 화면 쪽 둘(다시 붙을 때 준비 정도 알리기, 놓친 선생님 찾기 다시 보내기)은 코드로만 확인.
+  고친 뒤: `npx tsx tools/free-check.ts --out DIR`(교사·앞 화면·폰·태블릿으로 한 수업을 처음부터 끝까지, 자기 서버를 안에서 띄운다), 부하는 `PORT=8799 npx tsx tools/bots.ts --local --rooms 30 --stagger 0.3 --cycle 4 --minutes 2`.
+
 ### 숨은 선생님 (12/26) — 선생님 "다른 선생님들의 이스터에그도 넣어볼까", 그림은 2번 안. 올리기 전에 화면을 보여 드린다
 - [x] **T5-142 중앙계단을 가운데 쪽으로 옮겨 중앙교무실 큰 문·3학년부 교무실 정면에 · 교육정보실은 기사님의 컴퓨터 관리실** (12/27 선생님: "중앙교무실 그 중간 문이 딱 계단을 내려왔을 때 앞에 딱 있어야", "교육정보실은 더 작은 공간이긴해 휴게실만큼", "문이 하나고 사실상 컴퓨터 관리하는 공간이야 기사님이 관리하는", "계단 자체를 중간쪽으로 옮기는 게 맞는 것 같긴한데" → 그림을 보고 "이게 맞다")
   계단: `stairs.xRatio[1]` 0.603 → 0.5705(x 78.39 → 74.17, 모든 층). 엘리베이터(gapM)와 1층 중앙현관(atStair)은 따라온다. 4층 3학년부 교무실 가운데(74.17)와도 다시 맞는다: T3-67 에서 맞췄던 것이 음악실이 8m 로 준 뒤 4m 어긋나 있었다. 서쪽 계단·강당·식당은 그대로.
@@ -1150,6 +1157,7 @@
 - [ ] 설치 중 관리자 권한 창이 뜨면 승인, `gh auth login`의 브라우저 로그인 1회 (설치 자체는 T0-0에서 총괄이 터미널로 함)
 
 ## 계약 변경 기록
+- 12/28 · T5-143 protocol C `hello.mode 'free'`·`hello.screen`, C `go`·`back {stay}`·`found {who}`, C `admin` `hold`·`open`·`finish`·`class`·`clear` 와 방 번호 arg, S `klass`·`news`, `welcome.free`, `TeamRoom.live·found·kept`, `TeamStatus.outS`, `PlayerInfo.after`, `kicked.over`, error `held` / constants `RULES.ROOM_NO_MAX` 99·`seatNo`·`CLASS_NAME_MAX` 12 / story `SCENES`·`sceneFrom`·`HIDDEN` / server 환경변수 `CLASS_FILE`(없으면 `.data/classes.json`) / lines `ui.free` · 방마다 따로 시작하는 수업 · 총괄
 - 12/25 · T5-119~121 constants `CHASER.VISIT_NEAR_S`·`VISIT_UNSEEN_R`·`VISIT_AWAY_S`·`VISIT_FAR` / layout `HALL_STAIR`·`hallStairRise`, `HallTour.roomId`, 강당 막 틈 은신처 자리 / types `HideSpot.reach?`·`InteractableDef.reach?` / 프로토콜 변경 없음 · 총괄
 - 12/25 · T5-117·118 shared `look.ts`(`packLook`·`readLook`·`lookOf`) / protocol C `look`, C `hello.device`(학생도, hello 마다), C `admin` `bar`·`unbar`, `PlayerInfo.look?`, S `kicked {barred?}`, S `barred {names}`, error `barred` / constants `STYLE.SPARKLE` / 대기 중 `style` 도 `SRV.LOOK_MS` 로 모아 알림 / lines `ui.dress`·`ui.out`·`ui.kicked`·`ui.barred`·`ui.puzzle.seatNote`, notes `lostbox` 없앰 · 총괄
 - 12/24 · T5-110 shared `furniture.ts`(server/src 에서 옮김), `layout.pathsTo`, constants `WAY_LEVEL` / lines `ui.map`·`ui.room.info`(옛 `ui.room.note` 없앰)·`ui.nightHints` 여섯 줄 / 프로토콜 변경 없음 · 총괄

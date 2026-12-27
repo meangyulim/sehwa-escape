@@ -2,6 +2,7 @@
 // B6 귀가 명단 30명 한 장 검수 (T5-8): 6조x5명, 두 조 미탈출, 코코아 ✓ 포함. 보통 별명 / 최대 길이(8자) 별명 두 번, 태블릿·폰 크기로 찍고
 // 스크롤·잘림(scrollHeight, 이름 글자 크기)을 숫자로 낸다. 공용 5173 을 쓴다(꺼져 있으면 멈춘다).
 //   npx tsx tools/finale-sheet-capture.ts [--out tools/out/t58]
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -36,8 +37,8 @@ try {
     await pickTeam(student, 3);
     await sleep(500);
     await teacher.bringToFront();
-    for (let i = 0; i < 5 && !(await teacher.locator('header .key.amber').isVisible()); i++) { await teacher.fill('[name=pin]', '0000').catch(() => {}); await teacher.click('form .key').catch(() => {}); await sleep(1500); }
-    await teacher.click('header .key.amber');
+    for (let i = 0; i < 5 && !(await teacher.locator('.start-all').isVisible()); i++) { await teacher.fill('[name=pin]', '0000').catch(() => {}); await teacher.click('form .key').catch(() => {}); await sleep(1500); }
+    await startAll(teacher);
     await student.bringToFront();
     await student.waitForFunction(() => (window as any).__sehwa?.night?.active === true, null, { timeout: 90000 });
     await sleep(1500);

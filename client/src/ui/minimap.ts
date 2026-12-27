@@ -1,12 +1,13 @@
 import { NET, WORLD } from '@sehwa/shared/constants';
 import { FLOOR_INDEX, floorExtent, getFloor, getRoom, type PathPoint } from '@sehwa/shared/layout';
+import { startRoomOf } from '@sehwa/shared/memo';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, Vec2 } from '@sehwa/shared/types';
 import { M, floorName, mapName, stairName, wayText, type WayText } from './mapText';
 import { createPaperSheet } from './paperSheet';
 import { onTapThrough } from './press';
 import type { RemoteView } from './remote';
-import { colors, label, layout, teamOf, ui, type Message, type Net } from './session';
+import { colorOf, klass, label, layout, teamOf, ui, type Message, type Net } from './session';
 import './minimap.css';
 
 export interface MapPlayer { floorId: FloorId; pos: Vec2; yaw: number }
@@ -30,7 +31,13 @@ const GOAL = '#ffbf47';
 interface Mark { goal: string | null; /** 타야 할 계단의 x */ stair: number | null }
 // Static ink layer. Use the actual walls, including the gaps at doors and stair entrances.
 /** big = 큰 지도(방 이름까지), k = 그림을 몇 배로 촘촘히(크게 보기). 자리는 k 와 상관없이 1800칸 위에서 센다 */
-function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number, mark: Mark, big = false, k = 1) {
+/** 방 id → 거기서 깨어난 조(0 = 아니다): 지도에 그 조의 색을 칠한다. 자유롭게 하는 수업은 방마다 학교가 따로라 우리 반 하나뿐이다(T5-143) */
+type Home = (id: string) => number;
+const homeOf = (group: Group | undefined): Home => (id) => {
+  const mine = klass.free ? group?.players().find(p => p.id === group.welcome.you)?.team ?? 0 : 0;
+  return klass.free ? (mine && id === startRoomOf(mine) ? mine : 0) : teamOf(id, group?.welcome.teams ?? 0);
+};
+function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, home: Home, mark: Mark, big = false, k = 1) {
   const width = floorExtent(f);
   const north = Math.min(...f.stairs.map(s => s.z0), ...f.rooms.map(r => r.rect.z0));
   const south = Math.max(...f.rooms.map(r => r.rect.z1));
@@ -50,10 +57,10 @@ function drawPlan(canvas: HTMLCanvasElement, f: FloorLayout, teams: number, mark
   }
   fill({ x0: 0, x1: width, z0: -WORLD.CORRIDOR_HALF, z1: WORLD.CORRIDOR_HALF }, '#e2dbc8');
   for (const { id, rect: r } of f.rooms) {
-    const team = teamOf(id, teams);
-    fill(r, team ? colors[team] + '3a' : '#fbf8ef');
+    const team = home(id);
+    fill(r, team ? colorOf(team) + '3a' : '#fbf8ef');
     if (team) {
-      ctx.fillStyle = colors[team]!;
+      ctx.fillStyle = colorOf(team);
       ctx.fillRect(x(r.x0) + 2, z(r.z1) - 8, (r.x1 - r.x0) * sx - 4, 6);
     }
   }
@@ -124,7 +131,7 @@ export function createMinimap(root: HTMLElement, group?: Group) {
     const snap = group?.remote.snapshot, pose = snap?.f === f ? snap.p.find(t => t[0] === p.id) : undefined, mate = mates.find(t => t[0] === p.id);
     return pose ? { x: pose[1], z: pose[2] } : mate?.[1] === f ? { x: mate[2], z: mate[3] } : null;
   }
-  const big = createSchoolMap(root, { signal: group?.signal, teams: group?.welcome.teams ?? 0, friends, spotOn }, button);
+  const big = createSchoolMap(root, { signal: group?.signal, home: homeOf(group), friends, spotOn }, button);
 
   function resize() {
     dots.width = plan.width / 3;
@@ -140,7 +147,7 @@ export function createMinimap(root: HTMLElement, group?: Group) {
 
   function drawGroup(f: FloorLayout, radius: number) {
     if (!group) return;
-    const list = friends(), color = colors[list[0]?.team ?? 0]!;
+    const list = friends(), color = colorOf(list[0]?.team ?? 0);
     const elsewhere = new Map<string, number>();
     for (const p of list) {
       const at = spotOn(p, f.id);
@@ -175,7 +182,7 @@ export function createMinimap(root: HTMLElement, group?: Group) {
     const say = room ? wayText(getFloor(layout, room.floor), room, f, pos, group!.path()) : null;
     mark.stair = say?.stair ?? null;
     const shown: Mark = group?.led() ? mark : { goal: null, stair: null }, sig = `${f.id}|${shown.goal}|${shown.stair === null ? '' : stairName(shown.stair)}`;
-    if (sig !== drawn) { drawn = sig; floor = f; project = drawPlan(plan, f, group?.welcome.teams ?? 0, shown); resize(); next = now + 1000 / NET.POSE_HZ; }
+    if (sig !== drawn) { drawn = sig; floor = f; project = drawPlan(plan, f, homeOf(group), shown); resize(); next = now + 1000 / NET.POSE_HZ; }
     if (!floor) return;
     big.update(player, pos, mark, say);
     const name = floorName(floor, pos.x, pos.z, true);
@@ -220,7 +227,7 @@ const FLOORS: readonly FloorId[] = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1'];
 const ZOOM = 2.2, SHARP = 1.7;
 /** 작은 지도를 누르면 펴지는 큰 지도: 방 이름이 모두 적혀 있고, 층 단추로 다른 층도 본다. 갈 방은 노란색, 다른 층이면 타야 할 계단이 노란색.
  *  폰에서는 방 이름이 작아서 지도를 톡 누르면 그 자리가 크게 보인다. 손을 대고 밀면 걷는다(지도는 덮인다): 지도가 조이스틱 자리까지 덮어서, 쫓기는 학생이 서 있기만 했다 */
-function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined; teams: number; friends(): PlayerInfo[]; spotOn(p: PlayerInfo, f: FloorId): Vec2 | null }, button: HTMLElement) {
+function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined; home: Home; friends(): PlayerInfo[]; spotOn(p: PlayerInfo, f: FloorId): Vec2 | null }, button: HTMLElement) {
   const sheet = createPaperSheet(root, { className: 'map-sheet', label: M.title, ...(o.signal ? { signal: o.signal } : {}), keep: () => [button], onChange: open => { button.setAttribute('aria-expanded', String(open)); if (open) { floor = null; zoomAt(null); } } });
   const head = document.createElement('p'), tabs = document.createElement('nav'), box = document.createElement('div'), lens = document.createElement('div'), plan = document.createElement('canvas'), dots = document.createElement('canvas');
   const shut = document.createElement('button'); shut.type = 'button'; shut.className = 'map-shut'; shut.textContent = '✕'; shut.dataset.sfx = 'paper'; shut.setAttribute('aria-label', ui.foldMap);
@@ -258,7 +265,7 @@ function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined
       const id = floor ?? here, f = getFloor(layout, id), goal = mark.goal ? getRoom(layout, mark.goal) : undefined;
       const sig = `${id}|${here}|${mark.goal}|${mark.stair}|${say?.title}|${say?.how}`;
       if (sig !== drawn || !project) {
-        drawn = sig; project = drawPlan(plan, f, o.teams, { goal: mark.goal, stair: id === here ? mark.stair : null }, true, zoomed ? SHARP : 1); dots.width = plan.width; dots.height = plan.height; if (zoomed) ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+        drawn = sig; project = drawPlan(plan, f, o.home, { goal: mark.goal, stair: id === here ? mark.stair : null }, true, zoomed ? SHARP : 1); dots.width = plan.width; dots.height = plan.height; if (zoomed) ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
         const b = document.createElement('b'); b.textContent = say?.title ?? M.title; head.replaceChildren(b, ` ${say?.how ?? ''}`);
         for (const k of keys) { k.b.classList.toggle('on', k.id === id); k.b.classList.toggle('goal', k.id === goal?.floor); k.b.classList.toggle('here', k.id === here); }
       }
@@ -269,7 +276,7 @@ function createSchoolMap(root: HTMLElement, o: { signal: AbortSignal | undefined
       for (const p of o.friends()) {
         const at = o.spotOn(p, id); if (!at) continue;
         const x = project.x(at.x), z = project.z(at.z);
-        ctx.beginPath(); ctx.arc(x, z, 15, 0, 2 * Math.PI); ctx.fillStyle = colors[p.team ?? 0]!; ctx.fill(); ctx.strokeStyle = paper; ctx.lineWidth = 5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, z, 15, 0, 2 * Math.PI); ctx.fillStyle = colorOf(p.team ?? 0); ctx.fill(); ctx.strokeStyle = paper; ctx.lineWidth = 5; ctx.stroke();
         ctx.font = "800 28px 'Sehwa Sans', 'Malgun Gothic', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.strokeStyle = paper; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeText(p.name, x, z - 18); ctx.fillStyle = ink; ctx.fillText(p.name, x, z - 18);
       }
       if (id === here) arrow(ctx, project.x(pos.x), project.z(pos.z), player.yaw, 19);

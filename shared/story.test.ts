@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import puzzlesJson from '../data/puzzles.json';
+import buildingJson from '../data/building.json';
 import storyJson from '../data/story.json';
 import notesJson from '../data/notes.json';
-import { DUTY_LOG, GUIDE_TRACE, LEARN, ONE_MORE, TRACES, canAnswer, endingTier, learnMore, oneMore } from './story';
+import { DUTY_LOG, GUIDE_TRACE, HIDDEN, LEARN, ONE_MORE, SCENES, TRACES, canAnswer, endingTier, learnMore, oneMore } from './story';
 import type { PuzzleDef } from './types';
 
 const PUZZLES = (puzzlesJson as unknown as { puzzles: PuzzleDef[] }).puzzles;
 const byId = (id: string) => PUZZLES.find((p) => p.id === id)!;
 const REQUIRED = PUZZLES.filter((p) => ['first', 'A', 'B', 'C'].includes(p.memoLine!)).map((p) => p.id);
+
+describe('the front screen (T5-143) counts what the notebook shows', () => {
+  it('eight scenes from the same puzzles as the diary, and hidden teachers in rooms that exist', () => {
+    expect(SCENES.map(([id, from]) => ({ id, from }))).toEqual((storyJson as unknown as { diary: { id: string; from: string }[] }).diary.map((d) => ({ id: d.id, from: d.from })));
+    const rooms = JSON.stringify(buildingJson);
+    for (const r of Object.values(HIDDEN)) expect(rooms).toContain(`"${r}"`);
+  });
+});
 
 describe('one more (T5-102): who learns what', () => {
   it('the traces and the duty log are places nobody has to solve', () => {

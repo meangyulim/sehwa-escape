@@ -15,7 +15,7 @@ import { awayMusic, nightFloor } from '../audio/scenes';
 import { PlayerController, InputState, bindKeyboardMouse, type ObjectSync } from '../player';
 import { TouchControls } from './touchControls';
 import { createLookSpeed } from './lookSpeed';
-import { colors, layout, rooms, teamName, ui, type RoundNet, type Message, type Phase } from './session';
+import { colorOf, layout, rooms, solo, teamName, ui, type RoundNet, type Message, type Phase } from './session';
 import { startFlow } from './transition';
 import { createNight } from './night';
 import { createMinimap } from './minimap';
@@ -26,6 +26,7 @@ import { createAfterEscape } from './afterEscape';
 import { createMorning } from './morning';
 import type { Snapshot } from './remote';
 import { START_FLOOR, type Prepared } from './prepare';
+import lines from '../../../data/lines.json';
 
 export { prepareGame } from './prepare';
 
@@ -85,7 +86,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const panel = root.querySelector<HTMLElement>('.team')!;
   const hint = root.querySelector<HTMLElement>('.hint')!;
   function roster() {
-    panel.style.setProperty('--color', colors[team()]!);
+    panel.style.setProperty('--color', colorOf(team()));
     panel.querySelector('b')!.textContent = teamName(team());
   }
   roster();
@@ -159,7 +160,7 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   const input = new InputState();
   const touch = new TouchControls(input,ui,root);
   const unbind = bindKeyboardMouse(input,canvas);
-  createLookSpeed(root, signal);
+  createLookSpeed(root, signal, welcome.free ? { alone: () => players.filter(p => p.team === team() && p.state !== 'asleep').length < 2, go: () => net.send({ t: 'back', stay: false }) } : undefined);
   signal.addEventListener('abort', () => {
     unbind();
     touch.dispose();
@@ -231,7 +232,9 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
   net.on('roster', checkOut);
   const finale = createFinale({
     root, net, audio, me: welcome.you, team, players: () => players, signal, separate, afterDoor: follow, friends: () => night.teachers.found,
-    ...(new URLSearchParams(location.search).get('mode') === 'solo' ? { home: start.stage?.home ?? (() => location.reload()) } : {}),
+    free: !!welcome.free,
+    acts: solo ? [{ text: lines.credits.home, run: () => (start.stage ? start.stage.home() : location.reload()) }]
+      : welcome.free ? [{ text: ui.free.again, run: () => net.send({ t: 'back', stay: true }) }, { text: ui.free.rooms, run: () => net.send({ t: 'back', stay: false }) }] : [],
     morning: (buns, done) => { root.querySelector<HTMLElement>('.caption')!.textContent = ''; flow.boardMode('morning'); morning.start(buns, done); },
   });
   start.stage?.ready({ root, net, night, player, input, flow });

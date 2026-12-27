@@ -1,6 +1,6 @@
-import { RULES } from '@sehwa/shared/constants';
+import { RULES, seatNo } from '@sehwa/shared/constants';
 import { buildLayout } from '@sehwa/shared/layout';
-import type { C2S, PlayerInfo, S2C, TeamRoom } from '@sehwa/shared/protocol';
+import type { C2S, ClassState, PlayerInfo, S2C, TeamRoom } from '@sehwa/shared/protocol';
 import type { BuildingDef } from '@sehwa/shared/types';
 import type { GameNet } from '../net';
 import building from '../../../data/building.json';
@@ -37,7 +37,13 @@ export const ui = lines.ui;
 export const layout = buildLayout(building as BuildingDef);
 export const floor = layout.floors.find(f => f.id === '3F')!;
 export const colors = ['#9DB8FF', '#E0463C', '#F08A2C', '#F2C94C', '#3FAE5A', '#3A78D8', '#8A58C8', '#1D9C9C', '#E86A9A', '#8A5A3C', '#5F7086'];
+/** 방 번호의 색(0 = 미정). 열한 번째 방부터는 색과 시작 교실을 다시 쓴다(T5-143) */
+export const colorOf = (n: number): string => colors[n > 0 ? seatNo(n) : 0]!;
 export const label = (template: string, n: number) => template.replace('{n}', String(n));
+/** 방 번호의 시작 교실('3-4반') */
+export const classOf = (n: number): string => label(ui.classOf, seatNo(n));
+/** 자유롭게 하는 수업인가와 그 상태(T5-143, S welcome.free·klass). entry.ts 가 가장 먼저 받아 적는다 */
+export const klass: { free: boolean; name: string; state: ClassState; names: string[] } = { free: false, name: '', state: 'open', names: [] };
 /** 열려 있는 방(조)들(T5-105): S welcome·setup 이 올 때마다 바뀐다(entry.ts 가 가장 먼저 받는다). 이름은 어디서나 teamName 으로 */
 export const rooms = new Map<number, TeamRoom>();
 export function setRooms(list: readonly TeamRoom[] | undefined) { rooms.clear(); for (const r of list ?? []) rooms.set(r.team, r); }

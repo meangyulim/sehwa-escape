@@ -2,6 +2,7 @@
 // T5-5a capture: two student tabs on a private in-process server. A (tint on) is caught; B stands next to A's seat in the
 // waiting room and watches A rub with the wet tissue (hand up, tint fading) and let go (hand down, tint kept where it was).
 //   npx tsx tools/wipe-remote-capture.ts [--out tools/out/t5-5a]   (own server port 8799 and own Vite port; touches neither 8787 nor 5173)
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -50,7 +51,7 @@ try {
   };
   const A = await enter('A'), B = await enter('B');
   await sleep(500);
-  await teacher.click('header .key.amber');
+  await startAll(teacher);
   const active = (p: Page) => p.evaluate(() => (window as any).__sehwa?.night?.active === true);
   for (let i = 0; i < 240 && !((await active(A)) && (await active(B))); i++) await sleep(250);
   await sleep(2000);

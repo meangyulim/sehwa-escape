@@ -53,8 +53,10 @@ function foundTeachers(friends: readonly DollId[]): HTMLElement {
   return box;
 }
 
-/** Fill the (black) ending layer with the roll. home = shown as a button on the last card (solo only). night = that night's eight pictures as far as this team knows them (T5-106). friends = the hidden teachers this student has found (T5-130): once the credits are over they come out one by one, like the scene hidden behind a film's credits (T5-139). Left out = no such scene. chime = sounds when it opens */
-export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, home?: () => void, night: readonly Scene[] = [], friends?: readonly DollId[], chime?: () => void): void {
+/** a button on the last card: alone = play again, a free class = one more game in this room / pick a room (T5-143) */
+export interface CreditAct { text: string; run(): void }
+/** Fill the (black) ending layer with the roll. acts = the buttons on the last card (none in a class that ends together); note = a line above them. Returns a way to go straight to that card. night = that night's eight pictures as far as this team knows them (T5-106). friends = the hidden teachers this student has found (T5-130): once the credits are over they come out one by one, like the scene hidden behind a film's credits (T5-139). Left out = no such scene. chime = sounds when it opens */
+export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], signal: AbortSignal, acts: readonly CreditAct[] = [], night: readonly Scene[] = [], friends?: readonly DollId[], chime?: () => void, note = ''): () => void {
   layer.classList.add('credits'); layer.setAttribute('aria-live', 'off');
   const back = el('img', 'cr-back'); back.src = img('title'); back.alt = ''; back.draggable = false;
   const roll = el('div', 'cr-roll');
@@ -99,13 +101,18 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   const last = el('section', 'cr-sec cr-last'), card = el('div', 'cr-col');
   card.append(...C.last.map((t, i) => el('p', i ? 'cr-bow' : undefined, t)), el('h2', undefined, C.title));
   const after = friends ? foundTeachers(friends) : null;
-  if (home) { const b = el('button', 'cr-home', C.home); b.type = 'button'; b.addEventListener('click', home); (after ?? card).append(b); }
+  if (acts.length) {
+    const box = el('div', 'cr-acts');
+    for (const a of acts) { const b = el('button', 'cr-home', a.text); b.type = 'button'; b.addEventListener('click', a.run); box.append(b); }
+    if (note) box.prepend(el('p', undefined, note));
+    (after ?? card).append(box);
+  }
   last.append(card); roll.append(last);
   const tip = el('p', 'cr-tip', C.faster);
   const opening = director();
   layer.replaceChildren(back, roll, opening, ...(after ? [after] : []), tip);
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); roll.prepend(opening); if (after) roll.append(after); return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !roll.animate) { layer.classList.add('still'); roll.prepend(opening); if (after) roll.append(after); return () => { layer.scrollTop = layer.scrollHeight; }; }
   const h = layer.clientHeight, end = last.offsetTop + last.offsetHeight / 2 - h / 2, way = h + end;
   const run = roll.animate([{ transform: `translateY(${h}px)` }, { transform: `translateY(${-end}px)` }], { duration: (way / rollSpeed(way)) * 1000, delay: ROLL_AT, fill: 'both' });
   const card0 = opening.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(.985)', offset: 0.24 }, { opacity: 1, transform: 'scale(1.015)', offset: 0.76 }, { opacity: 0, transform: 'scale(1.03)' }], { duration: CARD_MS, fill: 'both' });
@@ -116,4 +123,5 @@ export function rollCredits(layer: HTMLElement, teams: readonly CreditTeam[], si
   const meet = () => { clearTimeout(wait); if (layer.classList.contains('after')) return; layer.classList.add('after'); chime?.(); };
   signal.addEventListener('abort', () => { clearTimeout(wait); run.cancel(); card0.cancel(); }, { once: true });
   run.finished.then(() => { layer.classList.add('done'); if (after) { wait = window.setTimeout(meet, AFTER_MS); layer.addEventListener('pointerdown', meet, { signal, once: true }); } }, () => { /* cancelled */ });
+  return () => { card0.finish(); run.finish(); layer.classList.add('done'); if (after) meet(); };
 }

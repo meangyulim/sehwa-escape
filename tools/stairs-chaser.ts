@@ -1,6 +1,7 @@
 // Stairwell chaser capture (T3-2c): reuses multi-check scaffolding. TEACHER_PIN must be set in the environment. Defaults to a local server and Vite.
 // npx tsx tools/multi-check.ts [--base https://host/path/] [--server wss://host/] [--out DIR]
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
+import { startAll, endAll } from './lib/desk.ts';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -171,7 +172,7 @@ try {
     await teacher.click('dialog .key:has-text("1조")');
     await sleep(400);
   }
-  await teacher.click('header .key.amber');
+  await startAll(teacher);
   check(await until('night active', async () => (await state(A))?.active === true && (await state(B))?.active === true, 60000), 'day -> night on both tabs');
   await until('night snapshots', async () => !!(await state(A))?.snapP && !!(await state(B))?.snapP, 10000);
   // A -> 4F stairwell entrance, B stays 5F stairwell entrance. Both face north (into the shaft) and wait for the chaser to use the stairs.
@@ -242,7 +243,7 @@ try {
     await B.screenshot({ path: join(out, 'b-enters-hold-seated-A.png') });
   }
   check(shots.length >= 2, `captured chaser on the stairs from another floor: ${shots.join(', ') || 'none'}`);
-  await teacher.click('header .key >> nth=2');
+  await endAll(teacher);
   await sleep(800);
   check(Object.values(errors).every(e => e.length === 0), `console errors 0 (${JSON.stringify(Object.fromEntries(Object.entries(errors).filter(([, e]) => e.length)))})`);
   if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1;

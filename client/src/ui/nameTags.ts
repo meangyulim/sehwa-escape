@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { segmentsBlock } from '@sehwa/shared/layout';
 import type { PlayerInfo } from '@sehwa/shared/protocol';
 import type { Segment } from '@sehwa/shared/types';
-import { colors } from './session';
+import { colorOf } from './session';
 import type { RemoteView } from './remote';
 import './nameTags.css';
 
@@ -52,7 +52,7 @@ export function createNameTags(root: HTMLElement, camera: THREE.PerspectiveCamer
       if (t.blocked || !front || Math.abs(v.x) > 1.1 || v.y > 1.05 || v.y < -1) return;
       t.seen = true;
       const sig = `${n.p.team}|${n.p.name}`, size = nameSize(n.d);
-      if (sig !== t.sig) { t.sig = sig; t.el.textContent = n.p.name; t.el.style.setProperty('--team', colors[n.p.team] ?? colors[0]!); }
+      if (sig !== t.sig) { t.sig = sig; t.el.textContent = n.p.name; t.el.style.setProperty('--team', colorOf(n.p.team)); }
       if (size !== t.size) { t.size = size; t.el.dataset.size = size; }
       t.el.style.setProperty('--a', nameAlpha(n.d).toFixed(2)); t.el.style.zIndex = String(MOST - i);
       t.el.style.transform = `translate(${((v.x * .5 + .5) * innerWidth).toFixed(1)}px,${(Math.max(26, (-v.y * .5 + .5) * innerHeight)).toFixed(1)}px) translate(-50%,-100%)`;

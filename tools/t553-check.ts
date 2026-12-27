@@ -4,6 +4,7 @@
 //   m = multi rehearsal: teacher + 4 Playwright students (3 on team 1, 1 on team 2) + 26 bots (tools/bots.ts --room). Rescue hand (1), re-catch timing (2), fps, errors, end of round
 //   a = solo start classrooms: locker hand button / name tag (4)
 //   h = solo hiding in storage / cleaning cabinet (3)   s = solo caught + stand up (solo variant of 1)
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -87,7 +88,7 @@ try {
     const roster = () => [...room.players.values()].map((p: any) => ({ n: p.name, t: p.team }));
     report.rosterBeforeStart = { total: roster().length, teamed: roster().filter((r: any) => r.t > 0).length };
     sayRow('roster', report.rosterBeforeStart);
-    await teacher.click('header .key.amber');
+    await startAll(teacher);
     const active = (p: Page) => p.evaluate(() => (window as any).__sehwa?.night?.active === true);
     const t0 = Date.now();
     for (let i = 0; i < 400 && !((await active(S1)) && (await active(S2)) && (await active(S3)) && (await active(S4))); i++) await sleep(250);

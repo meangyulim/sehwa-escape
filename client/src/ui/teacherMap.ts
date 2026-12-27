@@ -2,7 +2,7 @@ import { WORLD } from '@sehwa/shared/constants';
 import { annexEdge, floorExtent } from '@sehwa/shared/layout';
 import { CHASER_STATE, type OverviewChaser, type OverviewPlayer, type PlayerInfo, type WatchTarget } from '@sehwa/shared/protocol';
 import type { FloorId, FloorLayout, Rect, RoomLayout } from '@sehwa/shared/types';
-import { colors, label, layout, teamName, teamOf, ui, type Message, type Phase } from './session';
+import { colorOf, label, layout, teamName, teamOf, ui, type Message, type Phase } from './session';
 
 const floors = [...layout.floors].sort((a,b) => b.y - a.y);
 const x = (v: number) => v * 10;
@@ -29,7 +29,7 @@ function plan(floor: FloorLayout, count: number) {
       ${rect(corridor, '#e2dbc8')}
       ${floor.rooms.map(({id,rect:r}) => {
         const team = teamOf(id,count);
-        return rect(r, team ? colors[team]+'3a' : '#f8f4ea');
+        return rect(r, team ? colorOf(team)+'3a' : '#f8f4ea');
       }).join('')}
       ${floor.stairs.map(r => rect(r,'#cbc1aa')).join('')}
     </g>
@@ -41,7 +41,7 @@ function plan(floor: FloorLayout, count: number) {
         const y = r.z1 > 0 ? z(bottom)+29 : z(r.z0)+31;
         const fits = name.length * size * (type === 'classroom' ? .54 : 1) < x(r.x1-r.x0);
         return `${fits ? `<text class="${type === 'classroom' ? '' : 'room-label'}" x="${x((r.x0+r.x1)/2)}" y="${y}">${name}</text>` : ''}
-          ${team ? `<path stroke="${colors[team]}" stroke-width="6" d="M${x(r.x0)+3} ${z(r.z1)-3}H${x(r.x1)-3}"/>` : ''}`;
+          ${team ? `<path stroke="${colorOf(team)}" stroke-width="6" d="M${x(r.x0)+3} ${z(r.z1)-3}H${x(r.x1)-3}"/>` : ''}`;
       }).join('')}
     </g><g class="points"></g></svg>`;
 }
@@ -69,7 +69,7 @@ export function place(box: Element, marks: readonly Mark[]) {
 
 function planPoints(people: OverviewPlayer[], chasers: OverviewChaser[], teams: Map<number,number>): Mark[] {
   return [...people.map(([id,,px,pz]): Mark => ({ tag:'circle', attrs:{ 'data-player':String(id), cx:String(x(px)), cy:String(z(pz)), r:'12',
-    fill:colors[teams.get(id) ?? 0]!, stroke:'#f8f4ea', 'stroke-width':'3' } })),
+    fill:colorOf(teams.get(id) ?? 0), stroke:'#f8f4ea', 'stroke-width':'3' } })),
   ...chasers.map(([,world,cx,cz]): Mark => ({ tag:'g', attrs:{ 'data-chaser':String(world), transform:`translate(${x(cx)} ${z(cz)})` },
     inner:`<circle r="32" fill="#ffc878" opacity=".25"/><circle r="22" fill="#ffc878" opacity=".4"/>
     <circle r="14" fill="#ffc878" stroke="#8a5a1c" stroke-width="3"/>` }))];
@@ -104,7 +104,7 @@ function storey(floor: FloorLayout) {
     // Stagger nearby dots vertically without changing their east-west position.
     const lanes = [-Infinity,-Infinity,-Infinity];
     for (const [id,,px,pz] of people.sort((a,b) => a[2]-b[2])) {
-      const color = colors[teams.get(id) ?? 0];
+      const color = colorOf(teams.get(id) ?? 0);
       if (onLanding(px,pz)) {
         inset.push({ tag:'i', attrs:{ 'data-player':String(id), style:`background:${color}` } });
       } else {
@@ -117,7 +117,7 @@ function storey(floor: FloorLayout) {
     total.textContent = label(ui.people,people.length);
     if (half) half.textContent = String(inset.length);
     for (const c of chasers) {
-      const marker: Mark = { tag:'i', attrs:{ 'data-chaser':String(c[1]), class:'lantern', style:`left:${position(c[2])}%${c[1] ? `;--ring:${colors[c[1]]}` : ''}`, title:status(c) } };
+      const marker: Mark = { tag:'i', attrs:{ 'data-chaser':String(c[1]), class:'lantern', style:`left:${position(c[2])}%${c[1] ? `;--ring:${colorOf(c[1])}` : ''}`, title:status(c) } };
       if (onLanding(c[2],c[3])) inset.push(marker);
       else dots.push(marker);
     }
@@ -141,7 +141,7 @@ export function teacherMap(root: HTMLElement, count: number, phase: Phase, roste
   let lastNames = '';
   function legend(people: OverviewPlayer[], chasers: OverviewChaser[]) {
     const entries = roster().filter(p => people.some(([id]) => id === p.id))
-      .map(p => ({ key:'player', id:p.id, name:p.name, color:colors[p.team] }));
+      .map(p => ({ key:'player', id:p.id, name:p.name, color:colorOf(p.team) }));
     for (const [,world] of chasers) entries.push({ key:'chaser', id:world,
       name: world ? `${teamName(world)} ${ui.chaser}` : ui.chaser, color:'var(--amber)' });
     const key = JSON.stringify(entries);

@@ -14,7 +14,8 @@ if (query.get('mode') === 'story') {
   history.replaceState(null, '', `${location.pathname}?${query}${location.hash}`);
 }
 // 주소 하나(T5-105): 아무것도 안 붙은 주소 = 학생 입장(거기서 선생님도 들어간다). 기준 장면은 ?mode=lookdev, 또는 그 도구들이 쓰는 ?view=
-const mode = query.get('teacher') === '1' ? 'teacher' : query.get('mode') ?? (query.has('view') || query.has('shot') ? 'lookdev' : 'lobby');
+// ?screen=1 = 교실 앞 화면(T5-143): 선생님의 문으로 들어가 조작 없는 그림만 띄운다
+const mode = query.get('teacher') === '1' || query.get('screen') === '1' ? 'teacher' : query.get('mode') ?? (query.has('view') || query.has('shot') ? 'lookdev' : 'lobby');
 if (mode === 'teacher' || mode === 'lobby') void import('./ui/entry').then(m => m.enter(mode, query));
 if (mode === 'solo') void import('./solo').then(m => m.enterSolo(query));
 if (mode === 'sound') void import('./audio/soundTest').then(m => m.soundTest());

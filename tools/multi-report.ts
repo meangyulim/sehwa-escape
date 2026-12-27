@@ -31,7 +31,7 @@ export function writeLoadReport(out: string) {
   const expected = Math.floor(first.duration! / 30000);
   const started = rows.find(s => s.start);
   const complete = !!last.done && samples.length === expected && samples.every(s =>
-    s.server.players === first.count && s.server.conns === first.count! + 1);
+    s.server.players === first.count && s.server.conns >= first.count! + 1);      // the teacher, and the front screen of a free class
   const report = [
     '# T2-4 멀티플레이 부하 시험', '',
     `학생 봇 ${first.count}명과 교사 1명, 설정 시간 ${first.duration! / 60000}분. 첫 서버 표본은 ${base.stats}.`,

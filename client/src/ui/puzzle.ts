@@ -19,7 +19,7 @@ import { goalRooms } from './wayGoal';
 import type { GameAudio } from '../audio/gameAudio';
 import type { Prompt } from '../player';
 import { createPaperSheet, type PaperSheet } from './paperSheet';
-import { layout, type Message, type RoundNet } from './session';
+import { layout, rooms, type Message, type RoundNet } from './session';
 import './puzzle.css';
 
 const L = lines.ui.puzzle, LC = lines.ui.clue;
@@ -244,6 +244,7 @@ export function createPuzzle(o: PuzzleOpts) {
   const book: BookCtx = {
     get solved() { return status?.solved ?? []; }, get answered() { return answered(); }, noteOf,
     mates: () => o.mates?.() ?? [], todo: () => o.todo(), close: () => noteSheet.close(), teachers: () => o.teachers?.() ?? [],
+    before: () => rooms.get(o.team())?.found?.s ?? [],      // T5-143: what this room found in its earlier games stays in the notebook
     held: from => { const s = skel.find(q => q.held === from); return s && cards.get(s.id); },
     // 지금 할 일에 쓰는 것부터
     clues: () => {

@@ -25,7 +25,7 @@ const DAY_IN_S = 1.8, NIGHT_IN_S = 5;
 const HURRY_IN_S = 2.4;
 
 /** What the night plays under everything. `on` between B0 and the end; the office and the last five minutes come before the act. */
-const night = { on: false, solo: false, began: 0, act: 1 as Act, actAt: 0, hurryAt: null as number | null, office: false };
+const night = { on: false, solo: false, common: false, began: 0, act: 1 as Act, actAt: 0, hurryAt: null as number | null, office: false };
 const NIGHT_PIECE = { 1: 'bgm-night1', 2: 'bgm-night2', 3: 'bgm-night3' } as const satisfies Record<Act, SampleName>;
 
 /** the server time the act's piece counts from */
@@ -85,7 +85,12 @@ export interface NightSound {
   /** the server clock now, and when this night ends (ms; null = not known yet) */
   now: number;
   endsAt: number | null;
+  /** a free class (T5-143): the rooms of one classroom began at different times. The act goes by the clock on the wall, so they still play one tune together */
+  common?: boolean;
 }
+/** how long each night piece stays in a free class */
+const WALL_MS = 8 * 60_000;
+const wallAct = (now: number): { act: Act; actAt: number } => { const slot = Math.floor(now / WALL_MS); return { act: (slot % 3 + 1) as Act, actAt: slot * WALL_MS }; };
 /** B0: 어깨에 가방의 천 한 번, 공기는 school 만 낮게 + 창가 바람. 몇 초 조용히 두었다가 1막 곡이 낮게 들어온다. */
 export function nightOpen(o: NightSound): void {
   engine.clearLoop('lights', .1);
@@ -93,7 +98,7 @@ export function nightOpen(o: NightSound): void {
   engine.setLoop('air', { name: 'school', level: .55, fade: 2.5 });
   engine.setLoop('wind', { name: 'wind', level: .5, fade: 3 });
   const began = o.endsAt === null ? o.now : o.endsAt - RULES.GAME_MIN * 60_000;
-  Object.assign(night, { on: true, solo: o.solo, began, act: 1, actAt: actStart(1, began), hurryAt: null, office: false });
+  Object.assign(night, { on: true, solo: o.solo, common: !!o.common, began, act: 1, actAt: actStart(1, began), hurryAt: null, office: false, ...(o.common ? wallAct(o.now) : {}) });
   engine.clearLoop('music', 1.5);     // the end of the day tune, if the cut was cut short
   const quiet = NIGHT_IN_S * 1000 - (o.now - began);     // what is left of the quiet opening; none for whoever comes (back) into a running night
   if (quiet <= 0) { nightClock(o.now, o.endsAt); nightMusic(3); } else later(quiet, () => nightMusic(6));
@@ -105,12 +110,13 @@ export function nightClock(now: number, endsAt: number | null): void {
   const began = endsAt - RULES.GAME_MIN * 60_000, s = (now - began) / 1000;
   const warnAt = endsAt - RULES.TIME_WARN_MIN * 60_000;
   if (Math.abs(began - night.began) > 1000) {     // the teacher paused: the whole night moved, and its music with it (whoever joins later counts from here too)
-    night.began = began; night.actAt = actStart(night.act, began);
+    night.began = began; if (!night.common) night.actAt = actStart(night.act, began);
     if (night.hurryAt !== null) night.hurryAt = warnAt + HURRY_IN_S * 1000;
-    nightMusic(1);
+    if (!night.common || night.hurryAt !== null) nightMusic(1);
   }
   if (night.hurryAt === null && now >= warnAt) { night.hurryAt = warnAt + HURRY_IN_S * 1000; nightMusic(2.5); return; }
   if (night.solo || night.hurryAt !== null) return;
+  if (night.common) { const w = wallAct(now); if (w.actAt !== night.actAt) { Object.assign(night, w); nightMusic(4); } return; }
   const act: Act = s >= ACT_AT_S[2] ? 3 : s >= ACT_AT_S[1] ? 2 : 1;
   if (act !== night.act) { night.act = act; night.actAt = actStart(act, began); nightMusic(4); }
 }

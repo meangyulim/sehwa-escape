@@ -1,12 +1,12 @@
 // 퍼즐 판정·조 진행(ARCHITECTURE 7절, CONTRACTS 3절 5번·4절). 입출력이 분명한 순수 함수만 둔다 — 방(room.ts)이 상태를 들고 부른다.
 // T4-1a(첫 5분 한 바퀴): code 형 엔진 + 조 공동 보상(열쇠·아이템·쪽지·점수) + 열쇠 조각 3개·현관 과반 판정의 최소형.
 // T4-1: sequence·quiz·sync 엔진, 퍼즐 방(sync 는 두 방)·단서 방 열기.
-import { RULES, SCORE } from '@sehwa/shared/constants';
+import { RULES, SCORE, seatNo } from '@sehwa/shared/constants';
 import type { KeyId, PuzzleDef, PuzzleKind, PuzzleVariant, QuizItem } from '@sehwa/shared/types';
 import { hash32, variantIndex } from './variant';
 
 /** 조 하나의 진행(TeamStatus 의 keys·solved·items·notes·escapedRank 원본). 점수는 방이 따로 센다 */
-export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; /** 조원이 본 단서(T5-106) */ clues: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true; /** 나간 조의 별(T5-105) */ stars?: 1 | 2 }
+export interface TeamProg { solved: string[]; keys: KeyId[]; items: string[]; notes: string[]; /** 조원이 본 단서(T5-106) */ clues: string[]; escapedRank: number | null; /** 현관에서 '여기 있어요'라고 대답했다(T5-102) */ answered?: true; /** 나갈 때까지 걸린 밤(초, T5-143) */ outS?: number; /** 나간 조의 별(T5-105) */ stars?: 1 | 2 }
 
 export function freshProg(): TeamProg { return { solved: [], keys: [], items: [], notes: [], clues: [], escapedRank: null }; }
 
@@ -15,7 +15,7 @@ export const ENGINES: ReadonlySet<PuzzleKind> = new Set<PuzzleKind>(['code', 'se
 
 /** 퍼즐이 놓인 방 id. '@start' = 그 조의 시작 교실(puzzles.json startRooms[team−1], CONTRACTS 4절) */
 export function puzzleRoomId(p: PuzzleDef, team: number, startRooms: readonly string[]): string | undefined {
-  return p.roomId === '@start' ? startRooms[team - 1] : p.roomId;
+  return p.roomId === '@start' ? startRooms[seatNo(team) - 1] : p.roomId;
 }
 /** 답을 낼 수 있는 방들: sync 는 syncRoomIds 두 방(어느 쪽에서나 열고 그 방 스위치를 누름), 나머지는 퍼즐 방 하나 */
 export function puzzleRooms(p: PuzzleDef, team: number, startRooms: readonly string[]): string[] {

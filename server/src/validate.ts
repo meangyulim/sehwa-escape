@@ -10,7 +10,7 @@ import { SRV } from './tuning';
 // ---------------- 메시지 모양 ----------------
 const FLOOR_IDS = Object.keys(FLOOR_INDEX) as FloorId[];
 const ACTIONS: readonly ObjAction[] = ['open', 'close', 'on', 'off', 'pickup', 'eat', 'press'];
-const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'bar', 'unbar', 'new', 'teams', 'mode', 'difficulty', 'rooms'] as const;
+const ADMIN_CMDS = ['start', 'pause', 'resume', 'end', 'kick', 'bar', 'unbar', 'new', 'teams', 'mode', 'difficulty', 'rooms', 'hold', 'open', 'finish', 'class', 'clear'] as const;
 
 type Obj = Record<string, unknown>;
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -30,11 +30,11 @@ export function parseC2S(raw: unknown): C2S | null {
       if (m.role !== 'student' && m.role !== 'teacher') return null;
       if (m.token !== undefined && !isStr(m.token, 64)) return null;
       if (m.pin !== undefined && !isStr(m.pin, 64)) return null;
-      if (m.mode !== undefined && m.mode !== 'shared' && m.mode !== 'separate') return null;
+      if (m.mode !== undefined && m.mode !== 'shared' && m.mode !== 'separate' && m.mode !== 'free') return null;
       if (m.teams !== undefined && !isInt(m.teams)) return null;
       if ((m.device !== undefined && !isStr(m.device, 40)) || (m.pass !== undefined && !isStr(m.pass, 128)) || (m.keep !== undefined && typeof m.keep !== 'boolean')) return null;
-      return { t: 'hello', name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | undefined, teams: m.teams as number | undefined,
-        ...(m.device ? { device: m.device as string } : {}), ...(m.keep === true ? { keep: true as const } : {}), ...(m.pass ? { pass: m.pass as string } : {}) };
+      return { t: 'hello', name: m.name, role: m.role, token: m.token as string | undefined, pin: m.pin as string | undefined, mode: m.mode as 'shared' | 'separate' | 'free' | undefined, teams: m.teams as number | undefined,
+        ...(m.device ? { device: m.device as string } : {}), ...(m.keep === true ? { keep: true as const } : {}), ...(m.pass ? { pass: m.pass as string } : {}), ...(m.screen === true ? { screen: true as const } : {}) };
     }
     case 'team':
       return isInt(m.team) ? { t: 'team', team: m.team } : null;
@@ -43,6 +43,9 @@ export function parseC2S(raw: unknown): C2S | null {
     case 'editTeam':
       if (!isInt(m.team) || (m.name !== undefined && !isStr(m.name, 40)) || (m.level !== undefined && !isLevel(m.level))) return null;
       return { t: 'editTeam', team: m.team, ...(m.name !== undefined ? { name: m.name as string } : {}), ...(m.level !== undefined ? { level: m.level as Difficulty } : {}) };
+    case 'go': return { t: 'go' };   // 자유롭게 하는 수업(T5-143)
+    case 'back': return typeof m.stay === 'boolean' ? { t: 'back', stay: m.stay } : null;
+    case 'found': return isStr(m.who, 16) ? { t: 'found', who: m.who } : null;
     case 'load': return isInt(m.pct) && m.pct >= 0 && m.pct <= 100 ? { t: 'load', pct: m.pct } : null;   // 화면 준비(T5-85)
     case 'flash': return typeof m.on === 'boolean' ? { t: 'flash', on: m.on } : null;   // 손전등 켜고 끄기(T5-89)
     case 'look': return readLook(m.look) ? { t: 'look', look: m.look as number } : null;   // 거울 앞에서 고른 모습(T5-118)
@@ -112,9 +115,9 @@ export function cleanName(raw: string): string | null {
 }
 
 /** 조 이름(T5-105): 앞뒤 공백을 떼고 사이 공백은 하나로, TEAM_NAME_MAX 글자까지, 제어문자·금칙어 없음. '' = 이름을 안 지음('N조'). 안 되면 null */
-export function cleanTeamName(raw: string): string | null {
+export function cleanTeamName(raw: string, max: number = TEAM_NAME_MAX): string | null {
   const s = raw.normalize('NFC').replace(BLANK, ' ').trim();
-  if (/\p{C}/u.test(s) || [...s].length > TEAM_NAME_MAX) return null;
+  if (/\p{C}/u.test(s) || [...s].length > max) return null;
   return hasBadWord(s.replace(/\s+/gu, '')) ? null : s;
 }
 

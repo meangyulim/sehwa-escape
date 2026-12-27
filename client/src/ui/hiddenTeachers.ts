@@ -1,6 +1,6 @@
 // 숨은 선생님 찾기(T5-130, 12/26 선생님: "다른 선생님들의 이스터에그도 넣어볼까"). 허락하신 선생님을 닮은 손바닥만 한 인형이 자기 방에 숨어 있다.
 // 가까이 가면 별이 반짝이고, 똑바로 보고 누르면 그림 한 장이 뜬다. 찾은 것은 노트의 '선생님' 쪽에 모이고, 모두 찾으면 크레딧 끝에서 손을 흔든다.
-// 이 기기에서만 일어난다: 서버도 조원도 모르고, 탈출·순위와 상관없다. 문제를 여는 자리나 쫓기는 동안에는 절대 끼어들지 않는다(night.ts 가 정한다).
+// 탈출과는 상관없다. 자유롭게 하는 수업(T5-143)에서는 서버에 알려 우리 방이 찾은 것으로 남고(지난 판·조원이 찾은 것도 함께 보인다), 혼자 하기에서는 이 기기에만 남는다. 문제를 여는 자리나 쫓기는 동안에는 절대 끼어들지 않는다(night.ts 가 정한다).
 import * as THREE from 'three';
 import { segmentsBlock } from '@sehwa/shared/layout';
 import type { FloorId, Segment, Vec2 } from '@sehwa/shared/types';
@@ -33,13 +33,16 @@ export interface HiddenOpts {
   round: string;
   /** 새로 온 3D 물건의 셰이더를 미리 짓는다(처음 볼 때 멈추지 않게) */
   compile(obj: THREE.Object3D): Promise<void>;
-  /** 처음 찾았다(노트를 다시 그린다) */
-  onFind(): void;
+  /** 처음 찾았다(노트를 다시 그리고 서버에 알린다) */
+  onFind(id: DollId): void;
+  /** 우리 방이 이 수업에서 이미 찾은 선생님(T5-143) */
+  before(): readonly string[];
 }
 export interface Look { floor: FloorId; pos: Vec2; yaw: number; eyeY: number; room: string; walls: readonly Segment[] }
 
 export function createHiddenTeachers(o: HiddenOpts) {
   const finds = new Finds(session(), o.round);
+  const has = (id: DollId): boolean => finds.has(id) || o.before().includes(id), found = (): readonly DollId[] => TEACHERS.filter(has);
   const dolls = TEACHERS.map((id) => {
     const s = SPOTS[id], fl = layout.floors.find((f) => f.rooms.some((r) => r.id === s.room))!, r = fl.rooms.find((q) => q.id === s.room)!;
     const at = { x: r.rect.x0 + s.x, z: r.rect.z0 + s.z }, y = fl.y + s.h, body = teacherDoll(id);
@@ -63,13 +66,13 @@ export function createHiddenTeachers(o: HiddenOpts) {
   const sheet = createPaperSheet(o.root, { className: 'who-sheet', label: T.count, signal: o.signal, keep: () => [o.root.querySelector('.tc-act'), o.root.querySelector('.wp-tag')], onChange: (on) => { o.root.classList.toggle('who-open', on); } });
   addEventListener('keydown', (e) => { if (sheet.isOpen && (e.code === 'Tab' || e.code === 'KeyM')) sheet.close(); }, { capture: true, signal: o.signal });      // 노트와 지도는 글쇠로도 편다
   function show(id: DollId): void {
-    const fresh = finds.add(id), t = teacherText(id), fig = h('figure'), im = document.createElement('img'), side = h('div', 'who-side'), shut = h('button', 'who-shut', '✕') as HTMLButtonElement;
+    const known = has(id), fresh = finds.add(id) && !known, t = teacherText(id), fig = h('figure'), im = document.createElement('img'), side = h('div', 'who-side'), shut = h('button', 'who-shut', '✕') as HTMLButtonElement;
     im.src = teacherImage(id); im.alt = t.name; im.draggable = false; fig.append(im);
-    side.append(h('h3', '', t.name), ...(t.say ? [h('p', 'who-say', `“${t.say}”`)] : []), ...t.text.map((x) => h('p', '', x)), h('p', 'who-count', finds.all ? T.all : T.count.replace('{n}', String(finds.list.length)).replace('{all}', String(TEACHERS.length))));
+    side.append(h('h3', '', t.name), ...(t.say ? [h('p', 'who-say', `“${t.say}”`)] : []), ...t.text.map((x) => h('p', '', x)), h('p', 'who-count', found().length === TEACHERS.length ? T.all : T.count.replace('{n}', String(found().length)).replace('{all}', String(TEACHERS.length))));
     shut.type = 'button'; shut.setAttribute('aria-label', T.close); onPress(shut, () => sheet.close());
     sheet.el.setAttribute('aria-label', t.name); sheet.el.classList.toggle('fresh', fresh); sheet.el.replaceChildren(fig, side, shut);
     sheet.open(); o.audio.sample(fresh ? 'xylo' : 'paper', undefined, { db: -6 });
-    if (fresh) o.onFind();
+    if (!o.before().includes(id)) o.onFind(id);      // said again when the room's list lacks it: the first word can be lost with the connection (T5-143)
   }
 
   let near: Doll | null = null, clock = 0;
@@ -84,7 +87,7 @@ export function createHiddenTeachers(o: HiddenOpts) {
         d.body.visible = here; if (here) d.body.getObjectByName('outline')!.visible = quality.tier === 'high';      // 저품질: 외곽선 없이
         if (!here || v.room !== d.room) continue;
         if (free && m < REACH && (dx * -Math.sin(v.yaw) + dz * -Math.cos(v.yaw)) / Math.max(1e-6, m) > FACE_COS && !segmentsBlock(v.walls, v.pos, d.at)) near = d;
-        if (near !== d && !finds.has(d.id) && m < shineD) { shine = d; shineD = m; }      // 누를 수 있게 되면 별은 쉰다: 얼굴을 가린다
+        if (near !== d && !has(d.id) && m < shineD) { shine = d; shineD = m; }      // 누를 수 있게 되면 별은 쉰다: 얼굴을 가린다
       }
       const a = shine ? sparkleLevel(clock, 1) : 0; star.visible = a > 0;
       if (shine && a > 0) {      // 보는 눈에서 머리 오른쪽 위. 앞으로 조금 당겨 머리에 잠기지 않게
@@ -101,8 +104,8 @@ export function createHiddenTeachers(o: HiddenOpts) {
     press(): boolean { if (sheet.isOpen) { sheet.close(); return true; } if (!near) return false; show(near.id); return true; },
     close(): void { sheet.close(); },
     get open(): boolean { return sheet.isOpen; },
-    get found(): readonly DollId[] { return finds.list; },
-    get all(): boolean { return finds.all; },
+    get found(): readonly DollId[] { return found(); },
+    get all(): boolean { return found().length === TEACHERS.length; },
     /** 시험용 */
     show,
   };

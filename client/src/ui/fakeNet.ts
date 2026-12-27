@@ -29,13 +29,15 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
     events.dispatchEvent(new CustomEvent(m.t, { detail: m }));
   }
   function post(m: DemoEvent) { channel.postMessage(m); }
-  function publish(m: Message<'roster' | 'phase'>) { post(m); emit(m); }
+  function publish(m: Message<'roster' | 'phase'>) { post(m); emit(m); if (m.t === 'phase') emit(setup()); }
   function board(): TeamStatus[] {
     return Array.from({ length: net.count }, (_, i) => ({
       team: i+1, keys: [], solved: [], score: 0, escapedRank: null
     }));
   }
-  const setup = (): Message<'setup'> => ({ t: 'setup', teams: net.count, mode, difficulty, rooms: list });
+  /** the desk lists rooms by their own games (T5-143); in this preview they all play the one demo game */
+  const shownRooms = (): TeamRoom[] => list.map(r => phase === 'lobby' || phase === 'ended' ? r : { ...r, live: { phase, at: endsAt === null ? null : endsAt - duration * 1000, endsAt } });
+  const setup = (): Message<'setup'> => ({ t: 'setup', teams: net.count, mode, difficulty, rooms: shownRooms() });
   function sync() {
     post({ t: 'count', count: net.count, difficulty });
     post({ t: 'roster', players });
@@ -44,7 +46,7 @@ export function fakeNet(): Net & { count: number; move(id: number, team: number)
   function finish() { emit({ t: 'end', teams: board() }); }
   function welcome() {
     emit({ t: 'welcome', players, role: teacher ? 'teacher' : 'student', room, token: '', phase, endsAt,
-      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count, mode, difficulty, rooms: list });
+      pos: teacher ? null : spawn, you: teacher ? 0 : 1, teams: net.count, mode, difficulty, rooms: shownRooms() });
     emit({ t: 'board', teams: board() });
   }
   function newRound(next: string) {

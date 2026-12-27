@@ -3,6 +3,7 @@
 // Checks: 4 cut scenes captured (tools/out/intro-cut/), caption time gap between the two tabs (<= 0.5s),
 // fps during the cut, time to build the 3D after the start signal (<= 3s), night hints, console errors 0.
 // The local test server gets a random throwaway pin per run (TEACHER_PIN in the environment is ignored).
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -137,7 +138,7 @@ try {
     await sleep(400);
   }
   const tStart = Date.now();
-  await teacher.click('header .key.amber');
+  await startAll(teacher);
   for (let i = 0; i < 100 && !(intro.A && intro.B); i++) await sleep(100);
   check(!!(intro.A && intro.B), 'both students got the intro message');
   const at = intro.A!.at;

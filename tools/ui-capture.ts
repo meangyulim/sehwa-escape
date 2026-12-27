@@ -3,6 +3,7 @@
 // - tablet = 1280x800, phone = 844x390(가로, 터치) + 세로 390x844 안내 화면 한 장.
 // - dev 서버(5173)가 없으면 스스로 띄우고 끝나면 끈다. 설치된 Chrome(channel: 'chrome')을 쓴다.
 // - 결과: <out>/<size>-<shot>.png, <out>/console.json (페이지별 콘솔 에러)
+import { startAll, endAll } from './lib/desk.ts';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -77,7 +78,7 @@ async function run(ctx: BrowserContext, size: string): Promise<void> {
   await sleep(600);
   await shot(teacher, 'teacher-wait');
   // move "you" (student 1, no team) to team 3 from the teacher screen (name button -> dialog)
-  const pending = teacher.locator('.lobbyboard .unassigned button').first();
+  const pending = teacher.locator('.unassigned button').first();
   if (await pending.count()) {
     await pending.click();
     await sleep(300);
@@ -88,7 +89,7 @@ async function run(ctx: BrowserContext, size: string): Promise<void> {
   await sleep(500);
   await shot(student, 'wait-team');
   await teacher.bringToFront();
-  await teacher.click('header .key.amber');
+  await startAll(teacher);
   await student.bringToFront();
   await sleep(4000);
   await shot(student, 'cut-board');
@@ -99,10 +100,10 @@ async function run(ctx: BrowserContext, size: string): Promise<void> {
   await teacher.bringToFront();
   await sleep(500);
   await shot(teacher, 'teacher-playing');
-  await teacher.click('header .key >> nth=1');
+  await teacher.click('.pause-all');
   await sleep(500);
   await shot(teacher, 'teacher-paused');
-  await teacher.click('header .key >> nth=2');
+  await endAll(teacher);
   await sleep(500);
   await shot(teacher, 'teacher-end');
   await student.bringToFront();

@@ -22,7 +22,7 @@ const MOMENTS = story.moments as Record<string, Moment>;
 export type Doc = { label: string } & ({ kind: 'paper'; puzzle: string; at: number } | { kind: 'note'; id: string } | { kind: 'tale'; at: number[] });
 /** art = 그림일기 그림 id, 'roster' = 우리 조 이름표, null = 아직 모르는 장면 */
 export interface Scene { id: string; /** 작은 칸에 적을 말(없으면 time) */ tab?: string; time: string; place: string; text: string; art: string | null; docs: Doc[] }
-export interface Found { solved: readonly string[]; answered: boolean; /** 그 퍼즐이 준 체크리스트 id */ noteOf(puzzle: string): string | undefined }
+export interface Found { solved: readonly string[]; answered: boolean; /** 우리 방이 지난 판에 이미 찾은 장면 id(T5-143): 그림과 글은 남아 있다 */ before?(): readonly string[]; /** 그 퍼즐이 준 체크리스트 id */ noteOf(puzzle: string): string | undefined }
 
 /** 퍼즐 → 장면: 그림일기의 from, 첫 장(사물함), 초승달의 흔적 셋은 마지막 장면('지금'). 이야기가 없는 퍼즐(회로판)은 null */
 export function sceneOf(puzzle: string): string | null {
@@ -44,11 +44,11 @@ export function scenes(f: Found): Scene[] {
     if (told.length) out.push({ kind: 'tale', at: told, label: story.cover.tale });
     return out;
   };
-  const first = story.first, list = docs(first.id);
+  const first = story.first, list = docs(first.id), before = f.before?.() ?? [];
   return [
     { id: first.id, tab: first.tab, time: first.time, place: first.place, text: list.length ? first.text : '', art: list.length ? 'roster' : null, docs: list },
     ...DIARY.map((d): Scene => {
-      const own = docs(d.id), last = d.from === 'answer', got = last ? f.answered : f.solved.includes(d.from);
+      const own = docs(d.id), last = d.from === 'answer', got = (last ? f.answered : f.solved.includes(d.from)) || before.includes(d.id);
       return { id: d.id, time: d.time, place: d.place, text: got ? d.done ?? d.text : last ? d.text : '', art: got ? d.id : null, docs: own };
     }),
   ];

@@ -152,9 +152,14 @@ export const RULES = {
   READY_WAIT_S: 12,                    // '시작'을 눌렀을 때 아직 3D 를 준비하는 기기(C load)를 기다려 주는 최대 시간(T5-85). 다 되면 바로, 넘으면 그대로 시작. 다시 누르면 기다리지 않고 시작 ★
   SELF_RELEASE_S: 60,                  // 잡힌 사람 개인: 코코아를 다 마시면(이 시간 뒤) C standUp 으로 스스로 일어남 ★ (P-23). 풀려난 뒤 무적은 CHASER.RESCUE_GRACE_S
   BROADCAST_COOLDOWN_S: 90, QUIZ_FAILS_TO_NOISE: 3, HINT_AFTER_FAILS: 3, MAX_TEAMS: 10, MAX_PER_TEAM: 6,   // 방 10개까지(T5-105, 12/24 선생님: "방 개수를 더 늘려야할 것 같네") = 시작 교실 5층 3-1~3-10반. 몇 개 열지는 교사가 정한다
+  ROOM_NO_MAX: 99,                     // 자유롭게 하는 수업(T5-143)의 방 번호 끝. 방은 누를 때마다 하나씩 생기고, 열한 번째부터는 교실과 색을 다시 쓴다(seatNo)
   MAX_PLAYERS: 40,                     // 한 수업 접속 상한(한 반 30명 + 여유). 서버 부하 시험은 30명
   BROADCASTS_PER_TEAM: 2,              // 전교 방송은 조마다 이만큼(Q-9, GDD 5절 '방송'). 남은 횟수는 board 의 TeamStatus.broadcastsLeft ★
 } as const;
+/** 방 번호 → 시작 교실·색 번호 1~MAX_TEAMS (T5-143: 11번 방은 다시 3-1반. 학교가 방마다 따로라 마주치지 않는다) */
+export const seatNo = (team: number): number => ((Math.max(1, Math.trunc(team)) - 1) % RULES.MAX_TEAMS) + 1;
+/** 반 이름 길이(글자) */
+export const CLASS_NAME_MAX = 12;
 export const SCORE = { ESCAPE: [1000, 800, 650, 550, 500, 450, 420, 400, 380, 360], PUZZLE: 100, CAUGHT: -50, RESCUE: 30,
   STYLE: 50,                           // 멋을 유지한 채 탈출: 항목(PlayerInfo.style & STYLE_MASK 의 비트) 하나당 조 점수 ★ (GDD 4-2, T4-7)
 } as const;

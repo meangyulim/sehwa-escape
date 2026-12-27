@@ -17,13 +17,14 @@ import type { GameAudio } from '../audio/gameAudio';
 import { endingMusic } from '../audio/scenes';
 import { appear, preload, whenReady } from './appear';
 import { checkMark, penSound } from './check';
-import { creditTeams, rollCredits, type CreditTeam } from './credits';
+import { creditTeams, rollCredits, type CreditAct, type CreditTeam } from './credits';
 import { mark, storyImage } from './notebook';
 import { onPress } from './press';
 import { playRecap } from './recap';
 import { scenes, type Scene } from './storyScenes';
 import { SHEET, epilogueAfterMs } from './sheetTime';
-import { solo, teamCall, teamName, ui, type RoundNet } from './session';
+import { rooms, solo, teamCall, teamName, ui, type RoundNet } from './session';
+import { findsText } from './teamBoard';
 import type { DollId } from '../art/teacherDoll';
 import './finale.css';
 
@@ -49,6 +50,8 @@ const SAY_MS = 2700, TAP_MS = 9000;
 /** the last picture (T5-127): what is behind it goes dark first, then the picture rises for about 2 s, its line comes after it, and it goes away as gently.
  *  hold = from the moment it starts to rise (finale.css .fin-photo), wait = at most this long for the file */
 const PHOTO = { dark: 900, wait: 2500, hold: 7200, out: 1000 } as const;
+/** the scene the answer at the door shows */
+const LAST = story.diary.find(q => q.from === 'answer')!.id;
 const EPI_MS = { photo: 5000, out: 8600, black: 1200 } as const;
 
 export interface FinaleOpts {
@@ -64,8 +67,10 @@ export interface FinaleOpts {
   morning(buns: boolean, done: () => void): void;
   /** T4-10: B5 is over and the round goes on without my team (not called when the round ends first) */
   afterDoor?(): void;
-  /** button on the last card of the credits (solo: play again) */
-  home?(): void;
+  /** buttons on the last card of the credits (solo: play again) */
+  acts?: readonly CreditAct[];
+  /** a free class (T5-143): no order of teams, how long it took instead; and the credits can be skipped, since the next game waits behind them */
+  free?: boolean;
   /** 이 학생이 찾은 숨은 선생님들(T5-130): 크레딧 끝에서 손을 흔든다 */
   friends?(): readonly DollId[];
   signal: AbortSignal;
@@ -79,12 +84,13 @@ export function createFinale(o: FinaleOpts) {
   let escapedShown = false, resultsShown = false, doorOpen = false, afterDoors: (() => void) | null = null;
   let cast: CreditTeam[] = [];    // names for the credits, taken when the sheet opens
   let nightSeen = false;          // that night's pictures have passed on this device
+  let skipped = false, jump = () => {}, skip: HTMLButtonElement | null = null;      // T5-143: straight to the last card
   let dimAt = 0;                  // when this layer began to go dark for the last picture (0 = it has not)
   let endedAt = 0;                // server time of S end: the epilogue's tune is in step for the whole class, whatever each device showed in between
   const clock = () => net.live?.serverTime() ?? Date.now();
   const timers = new Set<number>();
   const later = (ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.delete(id); if (!o.signal.aborted) fn(); }, ms); timers.add(id); };
-  o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); document.body.classList.remove('ending'); }, { once: true });
+  o.signal.addEventListener('abort', () => { timers.forEach(clearTimeout); layer?.remove(); skip?.remove(); document.body.classList.remove('ending'); }, { once: true });
 
   const mine = () => teams.find(t => t.team === o.team());
   const notesOf = (t?: TeamStatus) => new Set(t?.notes ?? []).size;
@@ -140,9 +146,11 @@ export function createFinale(o: FinaleOpts) {
   function block(t: number, members: readonly PlayerInfo[], rank: number | null) {
     const b = el('div', 'fin-team');
     const head = el('div', 'fin-head');
-    head.append(el('span', 'fin-rank', rank != null ? String(rank) : ''), el('span', 'fin-tname', t ? teamName(t) : ui.unset));
+    head.append(el('span', 'fin-rank', rank != null && !o.free ? String(rank) : ''), el('span', 'fin-tname', t ? teamName(t) : ui.unset));
     const stars = teams.find(q => q.team === t)?.stars;
     if (stars) head.append(el('span', 'fin-stars', '\u2605'.repeat(stars)));      // got out at a harder difficulty (T5-105)
+    const took = o.free ? teams.find(q => q.team === t)?.outS : undefined;
+    if (took !== undefined) head.append(el('small', 'fin-took', ui.free.time.replace('{m}', String(Math.floor(took / 60))).replace('{s}', String(Math.floor(took % 60)))));
     const ul = el('ul', 'fin-names');
     const boxes: HTMLElement[] = [];
     for (const p of members) {
@@ -160,7 +168,8 @@ export function createFinale(o: FinaleOpts) {
   }
 
   /** what this team found out, hour by hour (without the notebook's first page) */
-  const nightOf = (t?: TeamStatus) => scenes({ solved: t?.solved ?? [], answered: !!t?.answered, noteOf: () => undefined }).slice(1);
+  /** plus the scenes this room found in its earlier games (T5-143); the last picture only on the night that ends with it */
+  const nightOf = (t?: TeamStatus) => scenes({ solved: t?.solved ?? [], answered: !!t?.answered, noteOf: () => undefined, before: () => (rooms.get(t?.team ?? 0)?.found?.s ?? []).filter(id => id !== LAST) }).slice(1);
 
   // ---------- B5: my team gets out ----------
   function door(status: TeamStatus) {
@@ -286,6 +295,7 @@ export function createFinale(o: FinaleOpts) {
   function epilogue(names = 0) {
     endingMusic(endedAt ? endedAt + epilogueAfterMs(names) : clock());
     const l = open();
+    if (o.free) offerSkip();
     l.classList.add('epilogue');
     // the school from outside: the corridor lights go off one by one (the picture dims), she takes her bag, then the office window goes dark
     const night = el('div', 'fin-night');
@@ -318,16 +328,28 @@ export function createFinale(o: FinaleOpts) {
       l.remove(); layer = null;
       const buns = notesOf(mine()) >= MORNING_MIN_NOTES;
       o.morning(buns, () => later(300, () => {
+        if (skipped) return;
         const list = nightOf(mine());
         if (nightSeen || !list.some(s => s.art)) { credits(); return; }
         const n = open(); n.classList.add('epilogue');
-        playRecap({ layer: n, audio, signal: o.signal, scenes: list, stop: () => false, done: credits });
+        playRecap({ layer: n, audio, signal: o.signal, scenes: list, stop: () => skipped, done: () => credits() });
       }));
     }
   }
 
+  /** T5-143: from here on a small button leads straight to the last card, where the next game is chosen */
+  function offerSkip() {
+    skip = el('button', 'fin-skip', ui.free.skip); skip.type = 'button';
+    onPress(skip, () => {
+      const rolling = layer?.classList.contains('credits');
+      skipped = true; skip?.remove(); skip = null;
+      if (!rolling) { timers.forEach(clearTimeout); timers.clear(); credits(true); }
+      jump();
+    });
+    root.append(skip);
+  }
   /** T5-98: the roll over what used to stay black */
-  function credits() { const l = open(); l.classList.add('epilogue'); rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.home?.bind(o), mine() ? nightOf(mine()) : [], o.friends?.(), () => audio.sample('xylo', undefined, { db: -8 })); }
+  function credits(now = false) { if (skipped && !now) return; const l = open(); l.classList.add('epilogue'); jump = rollCredits(l, cast.length ? cast : creditTeams(teams, o.players()), o.signal, o.acts, mine() ? nightOf(mine()) : [], o.friends?.(), () => { skip?.remove(); skip = null; audio.sample('xylo', undefined, { db: -8 }); }, o.free ? findsText(rooms.get(o.team())) : ''); }
 
   return {
     /** the door scene has started or the round is over: a tab that comes back after escaping must not start it (T4-10) */

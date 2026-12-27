@@ -4,6 +4,7 @@
 // Solo parts need the shared dev server on 5173 (never started/stopped here). Part m (two bots + teacher) runs a private server (8799) and Vite (5181+).
 //   a = start-room lockers (T5-45) + blackboards (T5-24)     c = caught while hidden (T5-41)     f = prologue / hide hint / new-note band / locked paper (T5-43/44/46)
 //   h = 1F central entrance hall (T5-30)                     m = remote walking direction (T5-49) + teacher QR (T5-47)
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -280,7 +281,7 @@ if (parts.includes('m')) {
     };
     const A = await enter('A'), B = await enter('B');
     await sleep(500);
-    await teacher.click('header .key.amber');
+    await startAll(teacher);
     const active = (p: Page) => p.evaluate(() => (window as any).__sehwa?.night?.active === true);
     for (let i = 0; i < 240 && !((await active(A)) && (await active(B))); i++) await sleep(250);
     await sleep(3000);

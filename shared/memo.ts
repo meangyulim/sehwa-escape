@@ -2,7 +2,7 @@
 // 입력은 조 진행(TeamStatus 의 solved·keys·escapedRank·notes)과 메모 뼈대뿐이고 사람마다 다른 상태가 없다.
 // 글자(ui.memo.*·startBoard.spare)는 여기서 고르지 않는다 — 구조만 돌려주고 UI 가 lines.json 으로 채운다.
 // 이 함수가 다루지 않는 줄: 제목(ui.memo.title + notes 수), 잡힌 조원 줄(roster), 멋 부린 본인의 별 줄(T4-7).
-import { RULES } from './constants';
+import { RULES, seatNo } from './constants';
 import type { KeyId, MemoLineId, PuzzleDef, PuzzleKind } from './types';
 
 /** 메모 뼈대 한 칸 = 메모에 오르는 퍼즐 하나(goal·memoLine 이 있는 것), puzzles.json 순서.
@@ -38,7 +38,7 @@ export function memoSkeleton(puzzles: readonly PuzzleDef[]): MemoStep[] {
 }
 
 /** puzzles.json 의 '@start' = 그 조의 시작 교실 3-N반(startRooms 는 조 번호 순서, GDD 6절). 테스트가 startRooms 와 같음을 지킨다 */
-export const startRoomOf = (team: number): string => `3-${Math.max(1, Math.trunc(team))}`;
+export const startRoomOf = (team: number): string => `3-${seatNo(team)}`;
 /** 퍼즐 방(들)·단서 방을 그 조 기준 방 id 로 푼다(서버 puzzleRooms·clueRoomId 와 같은 규칙) */
 export function stepRooms(s: MemoStep, team: number): { puzzle: string[]; clue: string } {
   const r = (id: string) => (id === '@start' ? startRoomOf(team) : id);

@@ -3,7 +3,7 @@
 import { DIFFICULTIES, STARS, TEAM_NAME_MAX, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
 import type { TeamRoom } from '@sehwa/shared/protocol';
 import './roomForm.css';
-import { colors, label, ui } from './session';
+import { colorOf, label, ui } from './session';
 
 const R = ui.room;
 export interface RoomForm { readonly open: boolean; done(): void; fail(text: string): void }
@@ -48,7 +48,7 @@ export function roomForm(o: RoomFormOptions): RoomForm {
   const dlg = document.createElement('dialog');
   dlg.className = 'paper room-form';
   dlg.setAttribute('aria-label', o.title);
-  dlg.style.setProperty('--c', colors[o.team] ?? colors[0]!);
+  dlg.style.setProperty('--c', colorOf(o.team));
   dlg.innerHTML = `<form method="dialog" autocomplete="off"><h2>${o.title}<button type="button" class="rf-x" aria-label="${ui.close}">×</button></h2>
     <label class="rf-name">${R.name}<input name="team" id="room-name" maxlength="${TEAM_NAME_MAX * 2}" placeholder="${label(R.placeholder, o.team)}" enterkeyhint="done"></label>
     ${o.levels ? `<fieldset><legend>${R.level}</legend><div class="rf-levels">${levelChoices('level', o.level)}</div><p class="rf-star">${R.info.same} ${R.stars}</p></fieldset>` : ''}

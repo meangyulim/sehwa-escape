@@ -1,7 +1,7 @@
 // Night game over the real net (T2-3c). The server owns positions, objects, the chaser, catching and rescuing;
 // this module only shows what it is told and sends the player's own pose and button presses.
 // Day (낮 대기실) stays in lobby.ts. Single-player practice (?mode=player) does not use this at all.
-import { PLAYER, CHASER, NET, RULES, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
+import { PLAYER, CHASER, NET, RULES, WAY_LEVEL, seatNo, type Difficulty } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { FLOOR_INDEX, getFloor, hallTour, segmentsBlock } from '@sehwa/shared/layout';
 import { startRoomOf } from '@sehwa/shared/memo';
@@ -24,7 +24,7 @@ import { FEEL } from '../player/tuning';
 import { pickRescueTarget } from './rescue';
 import type { World } from '../world';
 import type { RemoteView } from './remote';
-import { clock as formatTime, duration, label as fillN, layout, solo, ui, type Message, type RoundNet } from './session';
+import { clock as formatTime, duration, label as fillN, layout, rooms, solo, ui, type Message, type RoundNet } from './session';
 import { noticeParts } from './particles';
 import { createMemo } from './memo';
 import { ChalkFlights } from './chalkFlight';
@@ -260,7 +260,7 @@ export function createNight(c: NightCtx) {
   net.signal.addEventListener('abort', () => styleUi.dispose(), { once: true });
   // T4-2-1: 퍼즐 종이 4종 + 쪽지 뷰어. 어느 방에서 열 수 있는지는 welcome.memo, 판정은 서버
   // T5-130: 숨은 선생님 인형. 이 기기에서만, 탈출과 상관없이
-  const teachers = createHiddenTeachers({ root: c.root, world, audio: c.audio, signal: net.signal, round: played, compile: obj => c.art.compileObject(obj), onFind: () => puzzle.refresh() });
+  const teachers = createHiddenTeachers({ root: c.root, world, audio: c.audio, signal: net.signal, round: played, compile: obj => c.art.compileObject(obj), onFind: id => { puzzle.refresh(); if (welcome.free) net.send({ t: 'found', who: id }); }, before: () => rooms.get(team())?.found?.t ?? [] });
   const puzzle = createPuzzle({
     root: c.root, net, audio: c.audio, team, signal: net.signal, now: serverNow,
     mates: () => mates(), stage: lights => c.world.setStage(lights),
@@ -330,7 +330,7 @@ export function createNight(c: NightCtx) {
     if (learn.length || (clock > foundFrom + 1 && !showing())) { learn = rows; memo.setLearn(rows); }
   }
   // T5-57: 판에 없는 조(혼자하기·조 수가 적을 때)의 시작 교실 자물쇠·단서 불빛은 끈다. 조마다 학교가 따로면(T5-104) 남의 조 교실도 다
-  const dimOthers = () => { for (let k = 1; k <= RULES.MAX_TEAMS; k++) if (k > (welcome.teams || RULES.MAX_TEAMS) || (c.separate && k !== team())) c.world.setLockerSolved(startRoomOf(k), true); };
+  const dimOthers = () => { for (let k = 1; k <= RULES.MAX_TEAMS; k++) if (k > (welcome.teams || RULES.MAX_TEAMS) || (c.separate && k !== (team() && seatNo(team())))) c.world.setLockerSolved(startRoomOf(k), true); };
   dimOthers();
   let hadFlash: boolean | null = null;
   // 강당(T5-102): 조명 퍼즐을 푼 뒤 교무부장님이 보러 오면 하는 말 둘(한 번씩). 커튼 뒤에서도 들린다
@@ -750,7 +750,7 @@ export function createNight(c: NightCtx) {
       if (s) place(s);
       c.hint.textContent = '';
       const back = welcome.phase === 'playing' || welcome.phase === 'paused';      // reloaded in the middle of the night: no prologue again, six black seconds are long with her on the floor (T5-104)
-      nightOpen({ late: late || back, solo, now: serverNow(), endsAt });
+      nightOpen({ late: late || back, solo, common: !!welcome.free, now: serverNow(), endsAt });
       // B0 keeps the screen black while the prologue is read; a late joiner just opens from black with one line (lines.lateJoin).
       const black = late || back ? LATE_BLACK_MS : FEEL.NIGHT_FADE_MS;
       openedAt = (black + 600) / 1000;

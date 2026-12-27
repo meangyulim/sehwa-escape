@@ -18,7 +18,7 @@ describe('puzzles (T4-1a)', () => {
     expect(puzzleRoomId(LOCKER, 3, START_ROOMS)).toBe('3-3');
     expect(clueRoomId(LOCKER, 3, START_ROOMS)).toBe('3-3');
     expect(clueRoomId(byId('p-4f-piano'), 1, START_ROOMS)).toBe('4f-council');
-    expect(puzzleRoomId(LOCKER, 11, START_ROOMS)).toBeUndefined();
+    expect(puzzleRoomId(LOCKER, 11, START_ROOMS)).toBe('3-1');      // 열한 번째 방은 다시 첫 교실(T5-143)
   });
 
   it('variant pick matches the clue the start signal sends', () => {

@@ -1,7 +1,7 @@
 import type { PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { ObjState } from '@sehwa/shared/types';
 import type { GameNet } from '../net';
-import { colors, teamName, ui, type Phase, type RoundNet } from './session';
+import { colorOf, teamName, ui, type Phase, type RoundNet } from './session';
 import type { createSpectatorScene } from './spectatorScene';
 import './teacherWatch.css';
 
@@ -53,7 +53,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
     const team = 'c' in target ? target.c : p?.team ?? 0;
     const fields = ['c' in target && !team ? '' : teamName(team),
       'c' in target ? ui.chaser : p?.name ?? '', floor, state];
-    tag.style.setProperty('--color', 'c' in target ? 'var(--amber)' : colors[team]!);
+    tag.style.setProperty('--color', 'c' in target ? 'var(--amber)' : colorOf(team));
     fields.forEach((text,i) => {
       const el = tag.children[i]!;
       if (el.textContent !== text) el.textContent = text;
@@ -157,5 +157,6 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
   net.on('end', close);
   net.on('phase', m => { if (m.phase === 'ended') close(); else if (m.phase !== 'lobby') void build(); });
   if (phase() !== 'lobby' && phase() !== 'ended') void build();
-  return {watch};
+  /** prepare = build the school now: somebody has started to play, the teacher may press a name soon */
+  return { watch, prepare: () => { void build(); } };
 }

@@ -7,6 +7,7 @@
 //   k = chalk throw flight (T5-25)   f = floor colors: stair number plates / landings, 3F-4F corridor, 4F music anteroom (T5-36)
 //   r = 6F hall / cheer band / cafe counter + safe, 5F study, 1F west entrance, cafeteria 2F/3F, elevator card-key sign (T5-38/39)
 //   g = earring glint (same team only, hidden behind a wall) + friend's view of the wipe (T5-34)
+import { startAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -282,7 +283,7 @@ if (parts.includes('g')) {
     };
     const A = await enter('A', 0), B = await enter('B', 0), C = await enter('C', 1);   // A,B same team; C other team
     await sleep(600);
-    await teacher.click('header .key.amber');
+    await startAll(teacher);
     const active = (p: Page) => p.evaluate(() => (window as any).__sehwa?.night?.active === true);
     for (let i = 0; i < 240 && !((await active(A)) && (await active(B)) && (await active(C))); i++) await sleep(250);
     for (const pg of [A, B, C]) for (let i = 0; i < 160; i++) { if (!(await pg.evaluate(() => ((document.querySelector('.caption') as HTMLElement | null)?.innerText ?? '').length > 0))) break; await sleep(500); }   // wait out the prologue captions

@@ -43,7 +43,13 @@
 .cr-after :is(h3, p) { margin: 0 }
 .cr-after h3 { margin-bottom: clamp(8px, 2.4vh, 22px); font: 700 clamp(18px, 2.3vw, 28px)/1.3 var(--serif); color: var(--amber); letter-spacing: .06em }
 .cr-after .cr-left { margin-top: 12px; font: 400 clamp(17px, 2vw, 24px)/1.4 var(--hand); color: var(--chalk-soft) }
-.cr-after .cr-home { position: absolute; margin: 0; right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)) }
+/* 마지막 단추: 혼자 하기는 하나, 자유롭게 하는 수업은 둘(T5-143) */
+.cr-acts { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 14px }
+.cr-acts p { flex: 0 1 auto; margin: 0 8px 0 0; font: 600 16px/1.3 var(--sans); color: var(--chalk-soft) }
+.cr-acts .cr-home { margin-top: 0 }
+.cr-last .cr-acts { margin-top: 26px }
+.cr-after .cr-acts { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)) }
+.cr-acts .cr-home:first-of-type:not(:only-of-type) { color: #1b2340; background: var(--amber); border-color: var(--amber) }
 .credits.after .cr-roll { opacity: 0; transition: opacity 1.2s }
 .credits.after .cr-back { opacity: .3; transition: opacity 2.4s }
 .credits.after .cr-after { opacity: 1; visibility: inherit; transition: opacity 1s 1.2s }
@@ -51,7 +57,7 @@
 .credits.after .cr-left { animation: cr-come .8s 3.8s ease-out both }
 @keyframes cr-come { from { opacity: 0; transform: translateY(16px) } }
 .credits.still .cr-after { position: relative; inset: auto; opacity: 1; visibility: inherit; padding-top: clamp(64px, 17vh, 150px) }
-.credits.still .cr-after .cr-home { position: static; margin-top: 26px }
+.credits.still .cr-after .cr-acts { position: static; margin-top: 26px }
 /* 세로 화면: 사진이 글 위로 */
 @media (max-aspect-ratio: 1/1) {
   .cr-sec { grid-template-columns: minmax(0, 1fr) }

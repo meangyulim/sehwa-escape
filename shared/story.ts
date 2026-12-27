@@ -16,6 +16,15 @@ export const ONE_MORE = { MIN_S: 240, KEEP_S: 90 } as const;
 
 /** 스토리 시간(T5-125)에 뜨는 것은 퍼즐 id 이거나 이것: 열쇠 셋이 모인 뒤 '명단에 한 명이 더 있다' */
 export const LIST = 'list';
+/** 노트의 '그날 밤' 여덟 장면과 그것을 밝히는 퍼즐(T5-143, 'answer' = 현관에서 '여기 있어요'). 앞 화면과 방마다의 기록이 이 id 로 센다. data/story.json diary 와 같아야 한다(story.test.ts) */
+export const SCENES: readonly (readonly [id: string, from: string])[] = [
+  ['d1', 'p-2f-tray'], ['d2', 'p-4f-piano'], ['d3', 'p-3f-switch'], ['d4', 'p-4f-hall'], ['d5', DUTY_LOG], ['d6', 'p-2f-keybox'], ['d7', 'p-1f-indicator'], ['d8', 'answer'],
+];
+/** 그 퍼즐이 밝히는 장면(없으면 null) */
+export const sceneFrom = (from: string): string | null => SCENES.find(([, f]) => f === from)?.[0] ?? null;
+/** 숨은 선생님과 그 방(T5-130). 앞 화면에 적기 전에 서버가 정말 그 방에 있는 학생인지 본다. 놓인 자리는 client/src/ui/teacherList.ts */
+export const HIDDEN: Readonly<Record<string, string>> = { chem: '1f-chem', pe: 'b1-pe-office', geo: 'b1-edutech' };
+
 /** 이만큼(글자, 빈칸 빼고)을 읽는 시간(s) */
 export const readS = (letters: number): number => Math.min(STORY.MAX_S, Math.max(STORY.MIN_S, 3 + letters / 10));
 
