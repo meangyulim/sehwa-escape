@@ -13,6 +13,8 @@ import { createServer, type ViteDevServer } from 'vite';
 import { NET } from '@sehwa/shared/constants';
 import type { S2C } from '@sehwa/shared/protocol';
 import building from '../data/building.json' with { type: 'json' };
+import footprints from '../data/footprints.json' with { type: 'json' };
+import { detour, insideFurniture, loadFootprints } from '../shared/furniture.ts';
 import { buildLayout, findPath, getRoom } from '../shared/layout.ts';
 import type { BuildingDef, FloorId } from '../shared/types.ts';
 
@@ -33,7 +35,9 @@ if (!pin) throw Error('Set TEACHER_PIN in the environment');
 const standup = args.standup;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const layout = buildLayout(building as unknown as BuildingDef);
+layout.furniture = loadFootprints(footprints as unknown as { floors: Partial<Record<string, number[][]>> });
 const hold = getRoom(layout, (building as unknown as BuildingDef).holdRoomId)!;
+const holdDoor = hold.doors.reduce((m, d) => ((d.width ?? 0) > (m.width ?? 0) ? d : m)), holdDoorId = `${hold.id}-door${hold.doors.indexOf(holdDoor) + 1}`;   // the big middle door
 
 let vite: ViteDevServer | undefined;
 let game: ReturnType<typeof spawn> | undefined;
@@ -324,12 +328,13 @@ try {
       const far = await until('chaser far from B', async () => { const c = (await state(B))!.chaser; const b = (await state(B))!; return !c || Math.hypot(c.x - b.x, c.z - b.z) > 35; }, 45000);
       console.log('far', far, 'attempt', attempt, JSON.stringify(await state(B)));
       await B.evaluate(() => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'hide', spot: null }));
-      const toHold = await routeTo(B, { floor: hold.floor, pos: { x: (hold.rect.x0 + hold.rect.x1) / 2, z: (hold.rect.z0 + hold.rect.z1) / 2 } });
+      const front = { floor: hold.floor, pos: { x: holdDoor.pos.x, z: holdDoor.pos.z - 1 } };   // the corridor right in front of the big door
+      const toHold = await routeTo(B, front);
       toHoldOk = !!toHold && await walk(B, toHold, 20);
       if (toHoldOk || (await state(B))!.caught) break;
       // chaser close or route blocked: hide again at the nearest reachable spot
       const bn = (await state(B))!;
-      if (bn.f !== '5F') break;
+      if (bn.f !== '5F') continue;   // stopped on the way down because the chaser is near: wait there until he is far, then go on
       const near = [...spots].sort((p, q) => Math.hypot(p.pos.x - bn.x, p.pos.z - bn.z) - Math.hypot(q.pos.x - bn.x, q.pos.z - bn.z));
       for (const cand of near.slice(0, 3)) {
         const t2 = await routeToSpot(B, cand);
@@ -338,12 +343,22 @@ try {
     }
     console.log('B after walk', JSON.stringify(await state(B)));
     await B.screenshot({ path: join(out, 'b-in-hold.png') });
-    // find A's seat from B's snapshot and stand beside it
-    const mate = await B.evaluate(() => {
-      const d = (window as unknown as { __sehwa: Dbg }).__sehwa;
-      return d.remote.snapshot?.p.find(t => t[4] === 2) ?? null;
-    });
-    if (mate) await walk(B, [{ floor: hold.floor, pos: { x: mate[1]! - 0.8, z: mate[2]! } }]);
+    // open the door by hand like a student, then go round the furniture to a free place beside A
+    if (objState.get(holdDoorId) !== 'open') {
+      await B.evaluate((id) => (window as unknown as { __sehwa: Dbg }).__sehwa.net.send({ t: 'interact', id, action: 'open' }), holdDoorId);
+      check(await until('office door open', async () => objState.get(holdDoorId) === 'open', 4000), `the big office door opened (${holdDoorId})`);
+      await sleep(900);   // the leaves slide
+    }
+    const at = (await state(A))!, me = (await state(B))!;
+    const beside = Array.from({ length: 24 }, (_, i) => ({ x: at.x + Math.cos(i * Math.PI / 12) * (i % 2 ? 1.1 : 0.85), z: at.z + Math.sin(i * Math.PI / 12) * (i % 2 ? 1.1 : 0.85) }))
+      .filter(q => q.x > hold.rect.x0 + 0.4 && q.x < hold.rect.x1 - 0.4 && q.z < hold.rect.z1 - 0.4 && !insideFurniture(layout, hold.floor, q));
+    let next = false;
+    for (const q of beside.slice(0, 8)) {
+      const now = (await state(B))!, path = findPath(layout, { floor: hold.floor, pos: { x: now.x, z: now.z } }, { floor: hold.floor, pos: q });
+      if (path && await walk(B, detour(layout, path))) { next = true; break; }
+      if (Math.hypot((await state(B))!.x - at.x, (await state(B))!.z - at.z) < 1.3) { next = true; break; }
+    }
+    check(next, `B walked from the big door to the table (${JSON.stringify([me.x, me.z, (await state(B))!.x, (await state(B))!.z, at.x, at.z].map(v => +v.toFixed(1)))})`);
     await sleep(500);
     const hasButton = await B.evaluate(() => document.querySelector('.nt-rescue')?.classList.contains('on') ?? false);
     check(hasButton, 'B shows the rescue button next to caught A');
