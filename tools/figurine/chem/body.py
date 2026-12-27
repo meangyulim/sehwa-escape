@@ -27,8 +27,8 @@ def knit():
     lo, h = (-.35, 3.62, .40), .010; P = grid(lo, (.35, 5.45, .86), h); x, y, z = P; o = smax(rbox(P, (0, 3.845, .60), (.175, .135, .05), .04), -rbox(P, (.0, 3.845, .60), (.115, .078, .2), .03), .012); b, _ = cap(P, (-.12, 3.845, .635), (.10, 3.845, .635), .02, .02); o = np.minimum(o, b)
     fz = lambda X, Y: np.interp(Y, ys, D)*np.sqrt(np.maximum(0, 1-(X/np.interp(Y, ys, W))**2)); chn = [np.array([X, 4.98+.38*(abs(X)/.30)**1.25, fz(X, 4.98+.38*(abs(X)/.30)**1.25)+.012]) for X in np.linspace(-.285, .285, 21)]; e, _ = chain(P, np.array(chn), lambda t: .013); o = np.minimum(o, e)
     for s in (-1, 1):
-        a = np.linspace(0, 2*np.pi, 16); lp = np.array([[s*(.095-.085*math.cos(t)), 4.955+.052*math.sin(t), .592+.01*math.sin(t)] for t in a]); e, _ = chain(P, lp, lambda t: .019); o = np.minimum(o, e); e, _ = cap(P, (s*.012, 4.945, .60), (s*.052, 4.835, .625), .020, .013); o = np.minimum(o, e)
-    e, _ = cap(P, (0, 4.955, .605), (0, 4.955, .605), .03, .03); o = np.minimum(o, e); p, f = surface(o, lo, h); ms.append((p, f, mix(np.tile(GOLD, (len(p), 1)), GOLD2, .55*ss(noise(p, 14), .1, 1)), dec(900))); save('knit', *join(*ms))
+        a = np.linspace(0, 2*np.pi, 16); lp = np.array([[s*(.095-.085*math.cos(t)), 4.955+.052*math.sin(t), .550+.01*math.sin(t)] for t in a]); e, _ = chain(P, lp, lambda t: .019); o = np.minimum(o, e); e, _ = cap(P, (s*.012, 4.945, .562), (s*.052, 4.835, .575), .020, .013); o = np.minimum(o, e)
+    e, _ = cap(P, (0, 4.955, .568), (0, 4.955, .568), .03, .03); o = np.minimum(o, e); p, f = surface(o, lo, h); ms.append((p, f, mix(np.tile(GOLD, (len(p), 1)), GOLD2, .55*ss(noise(p, 14), .1, 1)), dec(900))); save('knit', *join(*ms))
 LAP = {-1: [(-.17, 5.50), (-.40, 5.38), (-.53, 5.15), (-.36, 5.10), (-.53, 4.99), (-.40, 4.66), (-.29, 4.18), (-.27, 5.0)], 1: [(.17, 5.50), (.40, 5.38), (.53, 5.15), (.36, 5.10), (.53, 4.99), (.40, 4.66), (.29, 4.18), (.27, 5.0)]}
 def coat():
     lo, h = (-1.62, 1.95, -1.25), .0185; P = grid(lo, (1.62, 5.75, 1.25), h); x, y, z = P; flare = ss(y, 3.8, 2.2)*.045*np.sin(np.arctan2(x, z)*7+.6)+ss(y, 3.6, 2.2)*.03*np.sin(np.arctan2(x, z)*13)
