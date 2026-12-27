@@ -6,5 +6,8 @@
 */tex-*.png
 *-test.png
 */big.png
+*/export-report.json
+*/stand.json
+*/stand.png
 __pycache__/
 *.glb

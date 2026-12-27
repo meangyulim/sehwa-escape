@@ -72,26 +72,30 @@ def shoes():
         side = poly(zz, yy, [(-.36, .60), (.10, .66), (.30, .42), (.36, .24), (-.40, .24)]); toe = np.hypot(xx/.30, (zz-.80)/.40)-1; c = mix(c, G1, .85*lineF(side)*isU); c = mix(c, G1, .8*lineF(toe*.33)*isU*(zz > .3)*(yy > .2)); logo = poly(zz, yy, [(-.12, .36), (.10, .40), (.16, .50), (.02, .50), (.0, .46), (-.10, .46)]); c = mix(c, mix(WH2, G1, .35), .9*ss(logo, .008, -.008)*isU*(np.abs(xx) > .15)); c = mix(c, G2, .75*np.clip(bend(d, p, lo, h)*1.1-.1, 0, 1)); c = np.where(isL[:, None], mix(WH, WH2, .1), c); c = mix(c, WH2, .5*isT)
         cut = .115+.028*np.cos(zz*5.5+.4); c = np.where((isS & (yy < cut))[:, None], mix(RED, RED2, .5*ss(yy, .09, .0)), c); c = mix(c, G1, .6*lineF(yy-cut, .012)*isS); c = np.where((at(hole, p, lo, h) < .02)[:, None] & isU[:, None], mix(WH2, G1, .5), c); ms.append((p, f, c, dec(1750)))
     save('shoes', *join(*ms))
-H = (rgb(0x46362f), rgb(0x2d2220), rgb(0xa87c62), rgb(0x1c1412)); C, R = np.array([0, 7.12, -.09]), np.array([1.38, 1.37, 1.30])
+H = (rgb(0x46362f), rgb(0x2d2220), rgb(0xa87c62), rgb(0x1c1412)); C, R = np.array([0, 7.10, -.10]), np.array([1.17, 1.22, 1.165])
 def hair():
-    ms = []; pole = np.array([-.10, math.sin(math.radians(72)), math.cos(math.radians(72))]); pole /= np.linalg.norm(pole); rg = np.random.default_rng(5)
+    """a two-block cut with a short parting: the hair rises on both sides of it, bows out and comes down close; hardly wider than the ears, left and right alike"""
+    ms = []; rg = np.random.default_rng(5); unit = lambda *v: np.array(v, float)/np.linalg.norm(v)
     def slerp(a, b, t): w = math.acos(np.clip(a@b, -1, 1)); return (math.sin((1-t)*w)*a+math.sin(t*w)*b)/math.sin(w)
-    sheen = lambda q: ss(np.abs((q[:, 1]-C[1])/R[1]-.66-.06*np.sin(q[:, 0]*5)), .15, .04)*ss(q[:, 2], -.9, .2)*.9
-    def fall(az, ny, w, th, out, twist=0., tuck=.05, tip=.42, t0=.004, low=13):
-        a = math.radians(az); k = math.sqrt(max(0, 1-ny*ny)); m = np.array([math.sin(a), .30, math.cos(a)]); m /= np.linalg.norm(m); pts = []; e = np.array([math.sin(a)*k, ny, math.cos(a)*k])
-        for t in (t0, .2, .4, .6, .8, .92, 1.0):
-            if ny > .25 or abs(az) < 60: q = slerp(pole, e, t)
-            elif t < .55: q = slerp(pole, m, t/.55)
-            else: y = .2873+(ny-.2873)*(t-.55)/.45; w = math.sqrt(1-y*y); q = np.array([math.sin(a)*w, y, math.cos(a)*w])
-            tw = twist*math.sin(math.pi*t); q = np.array([q[0]*math.cos(tw)+q[2]*math.sin(tw), q[1], -q[0]*math.sin(tw)+q[2]*math.cos(tw)]); pts.append(C+R*q*(1+out*math.sin(math.pi*min(1, t*1.15))**.7-tuck*ss(np.array(t), .7, 1.)))
-        ms.append(lock(pts, w, th, C, H, seed=len(ms), tip=tip, root=.12, rise=.42, rows_=90, low=low, sheen=sheen, thin=((0, .55, 1), (1, 1, .55))))
-    NY = lambda az: float(np.interp(abs(az), [0, 40, 54, 62, 74, 90, 108, 128, 150, 180], [-.145, -.15, -.22, -.42, -.30, -.27, -.42, -.70, -.84, -.88]))
-    for az in np.arange(-180, 180, 20.): fall(az+10, NY(az+10)-.02, .34, .12, -.035, .05)      # under layer
-    for i, az in enumerate(np.arange(-50, 51, 12.5)): fall(az+rg.uniform(-2, 2), NY(az)-rg.uniform(0, .05), .195, .105, .02, .16, .07, .5)
-    for s in (-1, 1):
-        for az in (62, 78, 97, 117, 138, 160): fall(s*az, NY(az)-rg.uniform(0, .04), .285, .125, .015, -.05*s, .06, .5)
-    fall(180, NY(180), .29, .12, .015, 0, .06, .5)
-    for az, ny in ((-36, .16), (-12, .20), (14, .12), (38, .18), (64, .10), (92, .14), (122, .05), (152, .0), (182, .02), (-64, .12), (-92, .10), (-122, .05), (-152, .0)): fall(az, ny+rg.uniform(-.05, .05), .27, .115, .055, .14 if abs(az) < 60 else -.06*np.sign(az), .05, .45)
-    for az, ny in ((-24, .50), (4, .46), (30, .52), (80, .48), (-80, .48), (130, .45), (-130, .45), (180, .45)): fall(az, ny, .23, .10, .085, .12, .05, .4, low=11)
-    lo, h = (-1.45, 5.6, -1.5), .04; P = grid(lo, (1.45, 8.7, 1.4), h); d = ell(P, C-[0, 0, .01], R*.93); d = smax(d, P[2]-(.10+(P[1]-6.55)*1.45), .12); d = smax(d, 5.92-P[1], .1); p, f = surface(d, lo, h); ms.append((p, f, np.tile(H[3], (len(p), 1)), dict(dec(420), uvk=.3))); save('hair', *join(*ms))
+    def full(q, n=2.4): return q if q[1] <= 0 else q/(math.hypot(q[0], q[2])**n+q[1]**n)**(1/n)      # the crown a little squarer than a ball
+    sheen = lambda q: ss(np.abs((q[:, 1]-C[1])/R[1]-.68-.09*np.sin(np.abs(q[:, 0])*6+.6)), .14, .03)*ss(q[:, 2], -.9, .2)*.7
+    NY = lambda az: float(np.interp(abs(az), [0, 38, 48, 58, 68, 78, 90, 100, 111, 125, 140, 158, 180], [-.150, -.165, -.24, -.45, -.62, -.44, -.36, -.43, -.66, -.80, -.87, -.90, -.91]))
+    def fall(az, ny, zr, w, th, out, bow=0., curl=0., tuck=.05, tip=.45, dip=.05, root=.4, low=13, seed=0):
+        """az, ny: where it ends; zr: where on the parting it starts (front +, crown -); bow: how far it swings out on the way; curl: the turn of its end"""
+        a = math.radians(az); k = math.sqrt(max(0, 1-ny*ny)); sg = np.sign(az) or 1; top = unit(-.035*sg if az % 180 else 0, 1, zr); m = unit(math.sin(a), .30, math.cos(a)); pts = []; e = np.array([math.sin(a)*k, ny, math.cos(a)*k])
+        for t in (.004, .12, .26, .42, .58, .72, .84, .93, 1.0):
+            if ny > .25 or abs(az) < 50: q = slerp(top, e, t)
+            elif t < .55: q = slerp(top, m, t/.55)
+            else: y = .2873+(ny-.2873)*(t-.55)/.45; w_ = math.sqrt(1-(y*(1 if y > 0 else float(np.interp(abs(az), [100, 150], [.70, 1.]))))**2); q = np.array([math.sin(a)*w_, y, math.cos(a)*w_])
+            tw = bow*math.sin(math.pi*min(1, t*1.05))+curl*float(ss(np.array(t), .45, 1.)); q = np.array([q[0]*math.cos(tw)+q[2]*math.sin(tw), q[1], -q[0]*math.sin(tw)+q[2]*math.cos(tw)])
+            pts.append(C+R*full(q)*(1+out*math.sin(math.pi*min(1, t*1.1+.12))**.7-tuck*float(ss(np.array(t), .7, 1.))-dip*(1-float(ss(np.array(t), 0, .2)))))
+        ms.append(lock(pts, w, th, C, H, seed=seed, tip=tip, root=root, rise=.35, rows_=90, low=low, sheen=sheen, thin=((0, .55, 1), (1, 1, .6))))
+    def both(i, az, ny, zr, w, th, out, bow=0., curl=0., **o):
+        for s in ((1,) if az % 180 == 0 else (-1, 1)): fall(s*az, ny, zr, w, th, out, bow*s, curl*s, seed=i, **o)
+    for i, az in enumerate(np.arange(0, 181, 20.)): both(i, az, NY(az)+(.02 if az > 45 else .055), -.1, .30, .10, -.035, tuck=.03, tip=.75, dip=0, root=.12)      # under layer
+    for i, (az, d, zr, bow, cu) in enumerate(((0, .015, .56, .10, -.17), (7, .0, .53, .10, .13), (17, .035, .48, .16, .14), (28, .0, .40, .26, .05), (39, .03, .32, .28, -.10), (49, .0, .24, .20, -.12))): both(20+i, az, NY(az)-d, zr, .20, .11, .022+.014*(i % 2), bow, cu, tip=.5)      # the fringe
+    for i, (az, zr, bow, cu) in enumerate(((59, .18, .18, -.10), (70, .12, .14, -.12), (82, .06, .12, -.08), (97, -.02, .10, -.12), (112, -.10, -.14, .12), (128, -.16, -.20, .16), (145, -.22, -.24, .17), (163, -.26, -.22, .16), (180, -.28, .06, -.08))): both(40+i, az, NY(az)-rg.uniform(0, .04), zr, .245, .118, .008+.014*(i % 2), bow, cu, tip=.5)      # the sides and the back
+    for i, (az, ny, zr, bow, cu) in enumerate(((14, .24, .50, .34, .10), (36, .13, .37, .42, -.14), (61, .02, .20, .26, -.14), (88, .06, .04, .20, -.14), (115, .0, -.12, -.22, .18), (140, -.10, -.22, -.30, .22), (165, -.16, -.26, -.30, .20))): both(60+i, az, ny, zr, .25, .125, .060, bow, cu, tuck=.03, tip=.42)      # a shorter layer over it
+    for i, (az, ny, zr, bow, cu) in enumerate(((30, .54, .45, .30, -.10), (58, .48, .26, .32, -.14), (90, .42, .05, .22, -.12), (124, .38, -.13, -.26, .18), (155, .32, -.24, -.32, .20))): both(80+i, az, ny, zr, .225, .11, .085, bow, cu, tuck=.018, tip=.42, low=11)
+    lo, h = (-1.45, 5.6, -1.5), .035; P = grid(lo, (1.45, 8.7, 1.4), h); d = ell(P, (0, 7.08, -.11), (1.135, 1.12, 1.095)); u = [(P[i]-C[i])/R[i] for i in range(3)]; rho = (np.hypot(u[0], u[2])**2.4+np.maximum(u[1], 0)**2.4)**(1/2.4); d = smin(d, smax(smax((rho-.99)*1.17, np.abs(P[0])-.13, .08), np.abs(P[2]+.06)-.50, .1), .05); d = smax(d, P[2]-(.10+(P[1]-6.72)*1.45), .12); d = smax(d, 6.12-P[1]+.25*np.clip(P[2]+.55, 0, 1), .08); p, f = surface(d, lo, h); ms.append((p, f, mix(np.tile(H[3], (len(p), 1)), H[1], ss(p[:, 1], 8.0, 8.2)), dict(dec(420), uvk=.3))); save('hair', *join(*ms))
 for w in want: globals()[w]()
