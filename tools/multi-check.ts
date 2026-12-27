@@ -4,7 +4,9 @@
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
 import { startAll, endAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
-import { spawn } from 'node:child_process';
+import { startServer } from '../server/src/index.ts';
+import { createChaser } from '../server/src/chaser.ts';
+import type { Hall } from '../server/src/hall.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { resolve, join } from 'node:path';
@@ -41,18 +43,13 @@ const hold = getRoom(layout, (building as unknown as BuildingDef).holdRoomId)!;
 const holdDoor = hold.doors.reduce((m, d) => ((d.width ?? 0) > (m.width ?? 0) ? d : m)), holdDoorId = `${hold.id}-door${hold.doors.indexOf(holdDoor) + 1}`;   // the big middle door
 
 let vite: ViteDevServer | undefined;
-let game: ReturnType<typeof spawn> | undefined;
+let game: Awaited<ReturnType<typeof startServer>> | undefined;
 const portUp = (port: number) => new Promise<boolean>(res => {
   const s = connect(port, '127.0.0.1').once('connect', () => { s.destroy(); res(true); }).once('error', () => res(false));
 });
 async function ensureServers() {
   if (!args.server && !(await portUp(Number(server.port)))) {
-    game = spawn(process.execPath, [...process.execArgv, 'server/src/index.ts'], {
-      cwd: root, stdio: 'inherit', env: { ...process.env, PORT: server.port },
-    });
-    process.once('exit', () => game?.kill());
-    for (let i = 0; i < 75 && game.exitCode === null && !(await portUp(Number(server.port))); i++) await sleep(200);
-    if (game.exitCode !== null || !(await portUp(Number(server.port)))) throw Error('Local game server did not start');
+    game = await startServer({ port: Number(server.port), teacherPin: pin!, log: s => console.log(s) });
   }
   if (!args.base && !args.url) {
     // Other workspaces may be editing the client while the three tabs are running.
@@ -64,6 +61,17 @@ async function ensureServers() {
     if (!address || typeof address === 'string') throw Error('Local Vite server did not start');
     base.port = String(address.port);
   }
+}
+
+/** On our own server the chaser starts his round on the student's floor, about 25 m away. Left to chance he needs more than six minutes to come by in over
+ *  half of the games (T5-143: 40 games each on the server before and after the change, 24 and 26), so the catch itself was only checked when lucky. */
+function chaserOnFloor(f: FloorId, x: number): boolean {
+  const play = game && [...(game.hub.current as Hall).games.values()][0];
+  if (!play) return false;
+  const end = layout.floors.find(q => q.id === f)!.rooms.reduce((m, r) => Math.max(m, r.rect.x1), 0);
+  const at = x + 25 < end - 3 ? x + 25 : x - 25;
+  for (const [team, c] of play.chasers) play.chasers.set(team, { ...createChaser(f, { x: at, z: 0 }, c.rng, 0, 'PATROL', c.role, c.tune), t: c.t, floorSince: c.t, roam: c.roam });
+  return true;
 }
 
 const ids = new Map<string, number>();
@@ -304,7 +312,8 @@ try {
       if (c && !d.night.caught) { d.player.yaw = Math.atan2(-(c.x - d.player.pos.x), -(c.z - d.player.pos.z)); d.input.kbY = 1; } else d.input.kbY = 0;
     }, 100);
   });
-  const caught = await until('A caught', async () => (await state(A))!.caught, 6 * 60000);
+  const near = chaserOnFloor('5F', (await state(A))!.x);
+  const caught = await until('A caught', async () => (await state(A))!.caught, near ? 2 * 60000 : 12 * 60000);
   const ra2 = await rec(A);
   check(ra2.chaser, 'A saw the chaser in a server snap');
   console.log(ra2.edge ? 'PASS edge squeeze was on while A was the target' : 'WARN edge squeeze not sampled while A was the target (100 ms sampler, client-side timing; not counted)');
@@ -392,5 +401,5 @@ try {
   writeFileSync(join(out, 'result.txt'), results.join('\n') + '\n');
   await browser?.close();
   await vite?.close();
-  game?.kill();
+  await game?.close();
 }
