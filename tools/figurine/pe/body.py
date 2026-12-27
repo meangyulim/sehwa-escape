@@ -56,10 +56,10 @@ def legs():
         ms.append((p, f, c, dec(520))); X = s*.62
         ms.append(lathe([(.215, .50), (.222, .70), (.225, .92), (.24, 1.0), (.222, 1.035), (.17, 1.02)], 20*12, 40, 20, (0, .3, .6, .75, .87, .95, 1), lambda q, u, v: mix(WH, WH2, .7*ss(-np.cos(u*2*np.pi*20), .2, 1)+.3*ss(np.abs(q[:, 1]-.93), .02, .006)), 1.0, (X, 0, -.01)))
     save('legs', *join(*ms))
-def shoes():
+def shoes():      # the toes point a little outward, as in the drawing
     ms = []; G1, G2, RED, RED2 = rgb(0xb6abaa), rgb(0x8f8484), rgb(0xd8483f), rgb(0xa92f2c)
     for s in (-1, 1):
-        X = s*.72; yaw = s*20; lo, h = (X-.75, -.02, -.70), .0145; G = grid(lo, (X+.75, 1.02, 1.20), h); Q = rot(G, (X, 0, 0), 1, -yaw); x, y, z = Q[0]-X, Q[1], Q[2]; L = [x, y, z]
+        X = s*.72; yaw = -s*18; lo, h = (X-.75, -.02, -.70), .0145; G = grid(lo, (X+.75, 1.02, 1.20), h); Q = rot(G, (X, 0, 0), 1, -yaw); x, y, z = Q[0]-X, Q[1], Q[2]; L = [x, y, z]
         up = smin(ell(L, (s*.02, .27, .47), (.345, .285, .44)), ell(L, (0, .42, -.06), (.295, .43, .37)), .20); up = smin(up, ell(L, (0, .52, .16), (.21, .30, .26)), .12); up = smax(up, .14-y, .03); hole = ell(L, (0, 1.02, -.10), (.215, .42, .255)); up = smax(up, -hole, .035)
         out = (np.sqrt((x/(.355+.025*np.cos(z*3.2)))**2+((z-.20)/.71)**2)-1)*.36; wav = .235+.05*ss(z, -.1, -.42)+.02*ss(z, .4, .8); sole = smax(smax(out, y-wav, .045), -y, .025); sole = sole+.012*ss(np.abs(y-.115-.028*np.cos(z*5.5+.4)), .022, .006)
         ton = rbox(rot(L, (0, .74, .20), 0, 32), (0, .74, .20), (.145, .20, .05), .045); d = np.minimum(np.minimum(up, sole), ton); lac = np.full(d.shape, 9, f4)

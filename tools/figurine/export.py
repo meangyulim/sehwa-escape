@@ -1,6 +1,6 @@
 # FIG=chem blender -b --python export.py -- OUTDIR [height mm] : the full sculpt, for making a real figure
 #   NAME.blend  every part as its own object at full detail, 1 unit = 1 mm, colours on the points, the stand, lights and a camera
-#   NAME.glb    a lighter copy with colours, to look at or hand on; NAME.stl  the same shapes for a slicer (mm, no colour)
+#   NAME.glb    a lighter copy with colours, to look at or hand on (the .stl is made from the .blend by solid.py)
 # needs FIG/parts/*.npz (sculpt.sh) and FIG/stand.json + stand.png (stand.mjs)
 import sys, os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); FIG = os.environ.get('FIG', 'geo'); D = f'{HERE}/{FIG}'
 import bpy, bmesh, json, math, time, numpy as np
@@ -15,8 +15,16 @@ os.makedirs(OUT, exist_ok=True)
 src = open(HERE+'/glb.py', encoding='utf-8').read(); i = src.index('TUCK = {'); TUCK = eval(src[i+7:src.index('}', i)+1])[FIG]; STILL = ('yeti', 'hachi', 'daisy')
 def place(p, name):
     y0, y1, k, up = TUCK; p = p.astype('f8').copy(); s = name in STILL; p[:, 1] -= 0 if s else (1-k)*np.clip(p[:, 1]-y0, 0, y1-y0); return p*.138*(1 if s else up)
-parts = {n: np.load(f'{D}/parts/{n}.npz') for n in CFG['res']}; top = max(place(z['p'], n)[:, 1].max() for n, z in parts.items()); K = MM/(top+.075)
+parts = {n: np.load(f'{D}/parts/{n}.npz') for n in CFG['res']}; top = max(place(z['p'], n)[:, 1].max() for n, z in parts.items()); SINK = .4; K = (MM+SINK)/(top+.075)      # mm: everything stands a little in the stand, so that it holds
 def world(p): return np.stack([p[:, 0], -p[:, 2], p[:, 1]+.075], 1)*K      # doll units, y up -> mm, z up, the stand's underside at 0
+def specks(p, f):
+    """crumbs that the surfacing leaves beside a piece"""
+    L = np.arange(len(p))
+    while True:
+        m = L[f].min(1); N = L.copy(); [np.minimum.at(N, f[:, i], m) for i in range(3)]; N = N[N]
+        if (N == L).all(): break
+        L = N
+    r = L[f[:, 0]]; u, n = np.unique(r, return_counts=True); return f if len(u) == 1 else f[np.isin(r, u[n >= 60])]
 def srgb(c): return np.clip(c, 0, 1)
 # ---- the drawn features (face, shirt front, the friends' faces) go onto the points: the mesh is cut finer just where the drawing has edges
 def picture(f):
@@ -69,7 +77,7 @@ w = {n: len(z['f'])**.62 for n, z in parts.items()}; tot = sum(w.values()); repo
 for n, z in parts.items():
     P, F, C, Q = z['p'], z['f'], z['c'], z['q']; v0 = f0 = nv = nl = ns = 0; big, small, stl = [], [], []; ratio = min(1, STL_TRIS*w[n]/tot/len(F)); rims = left = 0; thin = []
     for M in json.loads(str(z['meta'])):
-        s = slice(v0, v0+M['n']); p, c, q, f = P[s], C[s], Q[s], F[f0:f0+M['m']]-v0; v0 += M['n']; f0 += M['m']; p = world(place(p, n)); im = picture(M['img']) if 'img' in M else None
+        s = slice(v0, v0+M['n']); p, c, q, f = P[s], C[s], Q[s], F[f0:f0+M['m']]-v0; v0 += M['n']; f0 += M['m']; p = world(place(p, n))-[0, 0, SINK]; f = specks(p, f); im = picture(M['img']) if 'img' in M else None
         if im is not None: p1, f1, c1, q1 = finer(p, f, c, q, im); c1 = paint(c1, q1, im)
         else: p1, f1, c1 = p, f, c
         pc, fc, r, l = close(p1, f1); rims += r > 0; left += l; cc = c1 if len(pc) == len(p1) and r == 0 else near(p1, c1, pc); big.append((pc, fc+nv, cc)); nv += len(pc)
@@ -93,7 +101,6 @@ say('stand', report['stand'])
 def pick_(end):
     for o in S.objects: o.select_set(o.name.endswith(end))
     bpy.context.view_layer.objects.active = [o for o in S.objects if o.name.endswith(end)][0]
-pick_('_stl'); bpy.ops.wm.stl_export(filepath=f'{OUT}/{NAME}.stl', export_selected_objects=True, apply_modifiers=False, use_scene_unit=False, global_scale=1, forward_axis='Y', up_axis='Z')
 for o in [o for o in light.objects if o.name.endswith('_stl')]: bpy.data.objects.remove(o)
 for o in light.objects: o.data.transform(Matrix.Scale(.001, 4)); o.name = o.name
 pick_('_light'); bpy.ops.export_scene.gltf(filepath=f'{OUT}/{NAME}.glb', export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_yup=True, export_tangents=False, export_animations=False)
@@ -103,4 +110,4 @@ W = bpy.data.worlds.new('w'); S.world = W; W.color = (.35, .37, .42)
 for n, at, e, sz in (('key', (90, -150, 170), 90000, 90), ('fill', (-130, -110, 90), 35000, 120), ('back', (-40, 150, 150), 50000, 90)): l = bpy.data.lights.new(n, 'AREA'); l.energy = e; l.size = sz; o = bpy.data.objects.new(n, l); S.collection.objects.link(o); o.location = at; o.rotation_euler = (Vector((0, 0, MM*.5))-o.location).to_track_quat('-Z', 'Y').to_euler()
 cam = bpy.data.cameras.new('camera'); cam.lens = 85; cam.clip_end = 5000; o = bpy.data.objects.new('camera', cam); S.collection.objects.link(o); o.location = (0, -MM*3.3, MM*.75); o.rotation_euler = (Vector((0, 0, MM*.5))-o.location).to_track_quat('-Z', 'Y').to_euler(); S.camera = o; S.render.resolution_x, S.render.resolution_y = 1000, 1300
 bpy.context.preferences.filepaths.save_version = 0; bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/{NAME}.blend', compress=True); json.dump(report, open(f'{D}/export-report.json', 'w'), indent=1)
-say('done', sum(r['full'] for r in report.values()), 'triangles;', {x: round(os.path.getsize(f'{OUT}/{NAME}.{x}')/1e6, 1) for x in ('blend', 'glb', 'stl')})
+say('done', sum(r['full'] for r in report.values()), 'triangles;', {x: round(os.path.getsize(f'{OUT}/{NAME}.{x}')/1e6, 1) for x in ('blend', 'glb')})

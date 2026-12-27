@@ -68,8 +68,9 @@ def flask():
         r = np.hypot(x, z); c = mix(c, W, .85*ss(np.abs(x+.52*r), .040, .020)*(z > 0)*(y > .12)*(y < 1.0)); c = mix(c, W, .5*ss(np.abs(x-.70*r), .02, .008)*(z > 0)*(y > .5)*(y < .9))
         for k in (.21, .40): c = mix(c, W, ss(np.abs(y-k), .020, .011)*ss(np.abs(x-.02), .085, .075)*(z > 0))
         return np.where((y > 1.262)[:, None] & (r < .15)[:, None], G3, c)
+    # the bubbles sit on the mouth and on one another: a real figure cannot hold them in the air
     ms = [lathe(prof, 200, 180, 26, (0, .13, .17, .20, .32, .5, .62, .7, .8, .86, .9, .94, 1), cl, 1.0, FL)]
-    for x, y, z, r in ((-.02, 1.43, .0, .075), (.05, 1.585, .01, .058), (-.085, 1.70, .0, .064)):
+    for x, y, z, r in ((-.01, 1.335, .0, .105), (.075, 1.475, .02, .086), (-.03, 1.560, .0, .076)):
         k = lathe([(0, -r), (r*.72, -r*.7), (r, 0), (r*.72, r*.7), (0, r)], 48, 30, 10, (0, .2, .4, .6, .8, 1), lambda q, u, v, o=FL+np.array([x, y, z]), r=r: mix(mix(np.tile(rgb(0xffa9c9), (len(q), 1)), rgb(0xe8729f), .8*ss((q[:, 1]-o[1])/r, .2, -1)), W, ss(np.linalg.norm((q-o)/r-np.array([-.36, .5, .76]), axis=1), .42, .24)), 1, FL+np.array([x, y, z])); ms.append(k)
     save('flask', *join(*ms))
 FEET = {-1: -.72, 1: .46}

@@ -22,7 +22,7 @@ FIG=pe python glb.py pe.glb        # 이 폴더에 나온다. 확인한 뒤 clie
 - 끝나면 `packcheck.py <피규어>` 로 그림이 겹친 데가 없는지 본다.
 
 ## 실제 피규어로 만들 원본 뽑기
-부품을 다 빚은 다음(`sculpt.sh`), 개발 서버가 켜진 채로 `node stand.mjs`(받침과 이름표를 게임에서 가져온다, 한 번만) → `FIG=pe $BLENDER -b --factory-startup --python export.py -- 나갈폴더 100`(높이 mm). 부품이 나뉜 `.blend`, 색이 든 `.glb`, 출력용 `.stl`(mm)이 나온다. `proof.py -- 파일 그림.png` 은 나온 파일을 새로 열어 그려 본다. 얼굴 그림은 점 색으로 옮겨 가므로 stl 에는 보이지 않는다.
+부품을 다 빚은 다음(`sculpt.sh`), 개발 서버가 켜진 채로 `node stand.mjs`(받침과 이름표를 게임에서 가져온다, 한 번만) → `FIG=pe $BLENDER -b --factory-startup --python export.py -- 나갈폴더 100`(높이 mm). 부품이 나뉜 `.blend`, 색이 든 `.glb` 가 나온다. `solid.py -- 파일.blend 파일.stl` 은 모든 부품을 0.1mm 눈금으로 자라 붙여 구멍 없는 한 덩어리로 만든다(출력용, mm). `touch.py -- 파일.blend` 는 아무 데도 닿지 않는 조각을 찾는다(발과 소품은 받침에 0.4mm 박아 둔다). `proof.py -- 파일 그림.png` 은 나온 파일을 새로 열어 그려 본다. 얼굴 그림은 점 색으로 옮겨 가므로 stl 에는 보이지 않는다.
 
 ## 하는 일
 `lib.py`(덩어리를 빚는 도구) → `light.py`(삼각형을 줄이고 그림 자리를 편다) → `bake.py`·`comp.py`(색·그늘·잔주름을 그림 두 장으로) → `glb.py`(작은 파일 하나). 다리를 줄이고 전체를 키우는 비율은 `glb.py` 의 `TUCK`.
