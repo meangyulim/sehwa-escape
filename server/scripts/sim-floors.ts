@@ -1,10 +1,10 @@
-// 여러 층 추격 시뮬(T3-2). 저장소 루트에서: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1 [--bots 30] [--minutes 27] [--difficulty easy|normal|hard] [--stand 20] [--stand-rate 0.5] [--tint 0.5] [--no-retint]
+// 여러 층 추격 시뮬(T3-2). 저장소 루트에서: npx tsx server/scripts/sim-floors.ts --games 5 --seed 1 [--bots 30] [--minutes 35] [--difficulty easy|normal|hard] [--stand 20] [--stand-rate 0.5] [--tint 0.5] [--no-retint]
 import { parseArgs } from 'node:util';
-import { DIFFICULTIES, type Difficulty } from '@sehwa/shared/constants';
+import { DIFFICULTIES, RULES, type Difficulty } from '@sehwa/shared/constants';
 import { simulate } from '../src/simFloors';
 
 const { values } = parseArgs({ options: {
-  games: { type: 'string', default: '5' }, seed: { type: 'string', default: '1' }, bots: { type: 'string', default: '30' }, minutes: { type: 'string', default: '27' },
+  games: { type: 'string', default: '5' }, seed: { type: 'string', default: '1' }, bots: { type: 'string', default: '30' }, minutes: { type: 'string', default: String(RULES.GAME_MIN) },
   difficulty: { type: 'string', default: 'normal' }, stand: { type: 'string', default: '0' }, 'stand-rate': { type: 'string', default: '0.5' },
   tint: { type: 'string', default: '0' }, 'no-retint': { type: 'boolean', default: false },
 } });

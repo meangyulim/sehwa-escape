@@ -17,8 +17,8 @@ type Cancel = () => void;
 type Act = 1 | 2 | 3;
 const later = (ms: number, fn: () => void): number => window.setTimeout(fn, Math.max(0, ms));
 
-/** GDD 3막 구조: the act of the class by minutes into the night (0~8, 8~18, 18~) */
-const ACT_AT_S = [0, 8 * 60, 18 * 60] as const;
+/** GDD 3막 구조: the act of the class by minutes into the night (0~10, 10~23, 23~; STORY 3막) */
+const ACT_AT_S = [0, 10 * 60, 23 * 60] as const;
 /** seconds into the day cut when its tune enters (the bell first), and how late the night's first piece comes in after B0 begins */
 const DAY_IN_S = 1.8, NIGHT_IN_S = 5;
 /** the chime of the five-minute warning rings out before the last piece starts */

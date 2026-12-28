@@ -1110,6 +1110,9 @@
 - [x] **T5-133 화학 선생님이 자주 하시는 말** — 본인이 알려 주신 말만: 찾았을 때 카드·노트에 "유감입니다.. 그래도 해야죠.."(`say`), 크레딧에서 손을 흔들며 "건강하세요. 감사합니다."(`bye`). 체육 선생님은 아직 없어 비워 둔다. `lines.json ui.teachers`.
 
 ### 자유롭게 하는 수업 (12/28) — 선생님 "아이들이 방을 만들고 이렇게 게임을 시작하는 거를 좀 자유롭게", 앞 화면 그림을 보고 "오케이"
+- [x] **T5-144 한 판 27분 → 35분** (12/28 선생님: "게임 시간 조절을 해야할 것 같아 35분으로") — `RULES.GAME_MIN` 하나. 화면 시계·5분 전 방송·걸음이 빨라지는 정도는 이 값을 따른다. 음악 막(`ACT_AT_S`, 방마다 시작하는 수업에서는 안 쓴다)은 0·10·23분.
+  시뮬(봇 30명, 6판, `--stand 20`) 1인당 잡힘 27분 → 35분: 아주 쉬움 1.08 → 1.39, 쉬움 1.56 → 2.09, 보통 2.39 → 3.08, 어려움 2.52 → 3.32. 보통·어려움은 끝까지 다 했을 때 목표 1~3을 조금 넘는다(1분마다 잡히는 비율은 같다). 긴장 공백 중앙 86~93초, 끼임 0. 난이도 값은 건드리지 않았다.
+  multi-check 는 구하러 가는 학생이 다른 층에서 온 교무부장님과 우연히 마주치면 실패했다(세 번 중 두 번). 자기 서버로 돌 때는 구할 때까지 1층에 붙들어 둔다. free-check·multi-check 전부 통과.
 - [x] **T5-143 방마다 스스로 시작·끝·한 판 더, 교실 앞 화면, 반마다 이어 모으기** — 규칙은 GDD 3-0절, 메시지는 CONTRACTS 3절 1번 '자유롭게 하는 수업', 교사 안내는 TEACHER_GUIDE 3·4절
   서버: `hall.ts`(수업), `board.ts`(찾은 것), `shelf.ts`(반 기록 파일), 판은 그대로 `room.ts`. 화면: `ui/lobby.ts`(대기실), `ui/teacher.ts`·`desk.css`(교사), `ui/frontScreen.ts`·`frontText.ts`(앞 화면), 그림자 그림 `img/teachers/sil-*.webp`.
   시험(12/28): 혼자 하는 방 30개를 30명이 0.3초마다 만들고 4초마다 하나씩 끝내고 다시 시작 — 틱 평균 0.6ms·최대 4.6ms, 끊김 0. 여섯 방이 20초 간격으로 시작하고 40초마다 하나씩 다시 시작하며 8분 — 최대 4.7ms, 힙 15~20MB 에서 늘지 않음.
@@ -1158,6 +1161,7 @@
 - [ ] 설치 중 관리자 권한 창이 뜨면 승인, `gh auth login`의 브라우저 로그인 1회 (설치 자체는 T0-0에서 총괄이 터미널로 함)
 
 ## 계약 변경 기록
+- 12/28 · T5-144 constants `RULES.GAME_MIN` 27 → 35
 - 12/28 · T5-143 protocol C `hello.mode 'free'`·`hello.screen`, C `go`·`back {stay}`·`found {who}`, C `admin` `hold`·`open`·`finish`·`class`·`clear` 와 방 번호 arg, S `klass`·`news`, `welcome.free`, `TeamRoom.live·found·kept`, `TeamStatus.outS`, `PlayerInfo.after`, `kicked.over`, error `held` / constants `RULES.ROOM_NO_MAX` 99·`seatNo`·`CLASS_NAME_MAX` 12 / story `SCENES`·`sceneFrom`·`HIDDEN` / server 환경변수 `CLASS_FILE`(없으면 `.data/classes.json`) / lines `ui.free` · 방마다 따로 시작하는 수업 · 총괄
 - 12/25 · T5-119~121 constants `CHASER.VISIT_NEAR_S`·`VISIT_UNSEEN_R`·`VISIT_AWAY_S`·`VISIT_FAR` / layout `HALL_STAIR`·`hallStairRise`, `HallTour.roomId`, 강당 막 틈 은신처 자리 / types `HideSpot.reach?`·`InteractableDef.reach?` / 프로토콜 변경 없음 · 총괄
 - 12/25 · T5-117·118 shared `look.ts`(`packLook`·`readLook`·`lookOf`) / protocol C `look`, C `hello.device`(학생도, hello 마다), C `admin` `bar`·`unbar`, `PlayerInfo.look?`, S `kicked {barred?}`, S `barred {names}`, error `barred` / constants `STYLE.SPARKLE` / 대기 중 `style` 도 `SRV.LOOK_MS` 로 모아 알림 / lines `ui.dress`·`ui.out`·`ui.kicked`·`ui.barred`·`ui.puzzle.seatNote`, notes `lostbox` 없앰 · 총괄

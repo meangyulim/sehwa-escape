@@ -145,7 +145,7 @@ export const STARS: Partial<Record<Difficulty, 1 | 2>> = { normal: 1, hard: 2 };
 export const TEAM_NAME_MAX = 10;
 export const DIFFICULTY_DEFAULT: Difficulty = 'easy';   // ★ 새 수업의 난이도(선생님 결정: 기본 쉬움)
 export const RULES = {
-  GAME_MIN: 27, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,
+  GAME_MIN: 35, KEYS_TO_WIN: 3, RESCUE_HOLD_S: 5,
   TIME_WARN_MIN: 5,                    // 남은 시간이 이만큼이면 방송 차임 + 교무부장님 혼잣말 한 번(STORY B4, S announce timeWarn). 마지막 곡도 이때 시작한다(T5-85) ★
   INTRO_S: 20,                         // 낮 한 컷(T3-20, P-26): 시작 신호부터 밤 시계 0초까지 ★. 이동안 입력 무시·타이머 정지·교무부장님 교무실 정지
   INTRO_LATE_S: 10,                    // 컷이 이만큼 넘게 지났으면 컷 없이 밤부터(클라 판정, GDD 3-2). 그 안이면 지금 초부터 이어서 본다. 3 → 10(T5-85): 3초를 넘긴 느린 태블릿이 컷을 통째로 놓치고 17초를 대기 화면에서 보냈다 ★

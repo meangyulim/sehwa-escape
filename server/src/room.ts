@@ -1380,7 +1380,7 @@ export class Room {
     for (const t of this.teachers) this.sendIntro(t, 0, now);
   }
 
-  /** 낮 컷이 끝났다: 밤 시계 0초(B0). 27분 타이머·첫 OPENING_S 는 여기서부터 */
+  /** 낮 컷이 끝났다: 밤 시계 0초(B0). 한 판 타이머·첫 OPENING_S 는 여기서부터 */
   private beginNight(): void {
     const at = this.nightAt ?? 0;
     this.phase = 'playing';

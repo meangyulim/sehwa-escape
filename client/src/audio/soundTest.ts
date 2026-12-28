@@ -1,6 +1,7 @@
 // ?mode=sound : the sound test page (T3-22 H-24b). Every file and every scene cue can be heard one at a time, on the real engine
 // (same limiter, same modes). The list on top is for the teacher (T5-85): which piece plays where, one tap each. Below it is a developer
 // tool: labels are file/scene ids, not game text.
+import { RULES } from '@sehwa/shared/constants';
 import { engine, type Mode } from './engine';
 import { SAMPLES, SAMPLE_NAMES, type SampleName } from './manifest';
 import { GameAudio, HUM_SECONDS } from './gameAudio';
@@ -112,7 +113,7 @@ export function soundTest() {
   sc.append(
     btn('waiting', b => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); scenes.waitMusic(on); }),
     btn('day cut 20s', () => { scenes.dayCut(0, Date.now()); }),
-    btn('night (alone)', () => scenes.nightOpen({ late: false, solo: true, now: Date.now(), endsAt: Date.now() + 27 * 60_000 })),
+    btn('night (alone)', () => scenes.nightOpen({ late: false, solo: true, now: Date.now(), endsAt: Date.now() + RULES.GAME_MIN * 60_000 })),
     btn('act 2', () => scenes.nightFloor(2)), btn('act 3', () => scenes.nightFloor(3)),
     btn('last 5 min', () => scenes.nightClock(Date.now(), Date.now() + 5 * 60_000 - 1)),
     btn('chaser 14 m', () => scenes.danger(false, false, 14)), btn('6 m', () => scenes.danger(false, false, 6)),

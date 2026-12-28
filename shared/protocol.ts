@@ -18,7 +18,7 @@ export type OverviewPlayer = [number, FloorId, number, number, number];
 export type OverviewChaser = [FloorId, number, number, number, number, number, number];
 export type RoomMode = 'shared' | 'separate';
 /** 판 단계(T3-20, P-26): lobby = 2D 대기 화면(위치·snap 없음, 조 카드만) → intro = 낮 한 컷 RULES.INTRO_S(입력 무시·타이머 정지·교무부장님 교무실 정지·일시정지 거부)
- *  → playing(밤, B0부터 27분) ⇄ paused → ended */
+ *  → playing(밤, B0부터 RULES.GAME_MIN 분) ⇄ paused → ended */
 export type Phase = 'lobby' | 'intro' | 'playing' | 'paused' | 'ended';
 /** 서버가 정한 위치(층·좌표·바라보는 방향). 강제 이동과 재접속 복구에 쓴다 */
 /** yaw(플레이어·Spot·correct·PoseTuple): 앞 = (−sin yaw, −cos yaw) — 0 = −z(북), π/2 = −x(서, 교실 칠판), π = +z(남). 추격자 yaw 는 atan2(dz, dx)(0 = +x)로 다르다(T3-21b) */

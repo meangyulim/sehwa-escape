@@ -193,7 +193,7 @@ describe('free class (T5-143): rooms start and end by themselves', () => {
     expect(hall().teamRooms.size).toBe(0);
   });
 
-  it('27 minutes from the moment that room started, and the way out ends only that room', () => {
+  it('a full night from the moment that room started, and the way out ends only that room', () => {
     const t = teacher(), a = student('가온'), b = student('나래');
     make(a); make(b); send(a.s, { t: 'go' }); night(); wait(60_000); send(b.s, { t: 'go' }); night();
     expect(game(2).endsAt! - game(1).endsAt!).toBeGreaterThan(60_000);

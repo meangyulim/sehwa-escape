@@ -74,6 +74,8 @@ function chaserOnFloor(f: FloorId, x: number): boolean {
   return true;
 }
 
+let keepAway: ReturnType<typeof setInterval> | undefined;
+
 const ids = new Map<string, number>();
 const objState = new Map<string, string>();   // last door/object states broadcast by the server
 const hideOpens: { why: string; step: string; spot: string; found?: number }[] = [];
@@ -332,6 +334,8 @@ try {
     await A.click('.cv-btn.on');
     check(await until('released', async () => !(await state(A))!.caught, 8000), 'A stood up by itself');
   } else {
+    // On our own server he is kept on 1F until A is free again: this part checks the rescue, and B met him by chance on the way down in two runs of three (T5-144).
+    if (near) { chaserOnFloor('1F', 0); keepAway = setInterval(() => chaserOnFloor('1F', 0), 2000); }
     // Leave the hiding spot only when the chaser is far away; if it comes close during the walk, go back to hiding and wait again.
     let toHoldOk = false;
     for (let attempt = 0; attempt < 6 && !toHoldOk; attempt++) {
@@ -379,6 +383,7 @@ try {
     await sleep(3500);
     await B.keyboard.up('KeyR');
     check(await until('A released', async () => !(await state(A))!.caught, 6000), 'A rescued by B');
+    clearInterval(keepAway);
   }
   check(releases.some(m => m.id === ids.get('A') && m.by === (standup ? null : ids.get('B'))), 'server confirmed the expected release');
   await sleep(1500);
@@ -398,6 +403,7 @@ try {
   if (String(e).includes('seen-hide done')) { if (results.some(r => r.startsWith('FAIL'))) process.exitCode = 1; }
   else { check(false, String(e).replaceAll(pin, '[redacted]')); process.exitCode = 1; }
 } finally {
+  clearInterval(keepAway);
   writeFileSync(join(out, 'result.txt'), results.join('\n') + '\n');
   await browser?.close();
   await vite?.close();
