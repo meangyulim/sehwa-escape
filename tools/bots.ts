@@ -297,7 +297,7 @@ async function createRoom() {
   return new Promise<string>((ready, reject) => {
     const timer = setTimeout(() => reject(Error('Teacher connection timed out')), 15000);
     connect({ t: 'hello', room: '', name: '', role: 'teacher', mode: args.mode as 'free' | 'separate' | 'shared', pin }, (m, ws) => {
-      if (m.t === 'welcome') { clearTimeout(timer); teacher = ws; ready(m.room); }
+      if (m.t === 'welcome') { clearTimeout(timer); teacher = ws; if (free) send(ws, { t: 'admin', cmd: 'open' }); ready(m.room); }
       if (m.t === 'error') reject(Error(m.code));
       if (m.t === 'roster') stats.teamed = m.players.filter(p => p.team > 0).length;
       if (m.t === 'overview') for (const [id, , , , state] of m.p) {

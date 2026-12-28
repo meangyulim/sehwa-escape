@@ -20,7 +20,10 @@ const SCREEN_ID = -1;
 const TEAM_EVERY = Math.max(1, Math.round(NET.TICK_HZ / NET.TEAM_HZ));
 
 export class Hall extends Room {
-  state: ClassState = 'open';
+  /** 교사가 들어왔다고 열리지 않는다: '수업 열기'(admin open)를 눌러야 열린다(T5-146, 12/28 선생님) */
+  state: ClassState = 'closed';
+  /** 교사가 닫을 때까지: 아무도 없어도 지우지 않는다 */
+  get opened(): boolean { return this.state === 'open' || this.state === 'held'; }
   /** 방 번호 → 지금 하는 판(시작을 누르고 준비를 기다리는 것부터 끝나기 전까지) */
   readonly games = new Map<number, Room>();
   /** 끝났지만 결과·크레딧을 보는 학생이 남아 있는 판 */
@@ -35,7 +38,7 @@ export class Hall extends Room {
   private setupDue = false;
   private sentAt = -Infinity;
 
-  constructor(code: string, now: number, forget: (token: string) => void, shelf: Shelf | null, private readonly random: () => number = Math.random) {
+  constructor(code: string, now: number, forget: (token: string) => void, private readonly shelf: Shelf | null, private readonly random: () => number = Math.random) {
     super(code, 'separate', RULES.ROOM_NO_MAX, now, forget);
     this.board = new Board(shelf, SRV.SAVE_GAP_MS);
   }
@@ -287,7 +290,7 @@ export class Hall extends Room {
     const one = typeof arg === 'number' ? this.games.get(arg) : undefined, some = typeof arg === 'number' ? (one ? [one] : []) : [...this.games.values()];
     switch (cmd) {
       case 'start': {
-        if (this.state === 'done') return bad();
+        if (!this.opened) return bad();
         if (typeof arg === 'number') {
           if (one) return one.phase === 'lobby' ? one.press(now) : bad();
           return this.waiting(arg) ? this.launch(arg, now) : bad();
@@ -308,7 +311,13 @@ export class Hall extends Room {
         for (const g of some) this.stop(g, now);
         return this.tellSetup();
       case 'hold': case 'open': case 'finish':
-        this.state = cmd === 'hold' ? 'held' : cmd === 'open' ? 'open' : 'done';
+        if (cmd !== 'open' && !this.opened) return bad();
+        if (cmd === 'open' && arg !== undefined && arg !== this.board.name) {      // 반 이름과 함께 열기: 쓸 수 없는 이름이면 열지 않는다
+          const name = this.named(arg);
+          if (!name) return this.error(sess, 'badTeamName', '쓸 수 없는 반 이름이에요');
+          this.nameClass(name);
+        }
+        this.setState(cmd === 'hold' ? 'held' : cmd === 'open' ? 'open' : 'done');
         if (cmd === 'finish') { for (const g of [...this.games.values()]) this.stop(g, now); this.board.flush(); }
         this.tellKlass();
         return this.tellSetup();
@@ -322,10 +331,11 @@ export class Hall extends Room {
         if (typeof arg !== 'string' || !(DIFFICULTIES as readonly string[]).includes(arg)) return bad();
         this.difficulty = arg as Difficulty;
         for (const [t, r] of this.teamRooms) if (!this.games.has(t)) r.level = this.difficulty;
+        this.remember();
         return this.tellSetup();
       case 'class': {
-        const name = typeof arg === 'string' ? cleanTeamName(arg, CLASS_NAME_MAX) : null;
-        if (!name || (this.board.name && this.board.name !== name && this.board.recs.size)) return bad();      // 다른 반의 기록 위에는 적지 않는다: 다음 수업으로 열어야 한다
+        const name = this.named(arg);
+        if (!name) return bad();
         if (name !== this.board.name) this.nameClass(name);
         return;
       }
@@ -339,9 +349,18 @@ export class Hall extends Room {
       default: return bad();      // teams·mode 는 이 수업에 없다. new 는 Hub 가 받는다
     }
   }
+  /** 적을 수 있는 반 이름인가. 다른 반의 기록 위에는 적지 않는다: 다음 수업으로 열어야 한다 */
+  private named(arg: unknown): string | null {
+    const name = typeof arg === 'string' ? cleanTeamName(arg, CLASS_NAME_MAX) : null;
+    return !name || (this.board.name && this.board.name !== name && this.board.recs.size) ? null : name;
+  }
+  setState(state: ClassState): void { this.state = state; this.remember(); }
+  /** 열려 있는 수업을 적어 둔다(닫으면 지운다): 서버가 다시 켜져도 Hub.reopen 이 그대로 연다 */
+  private remember(): void { this.shelf?.setOpened?.(this.opened ? { name: this.board.name, level: this.difficulty, ...(this.state === 'held' ? { held: true as const } : {}) } : null); }
   /** 반 이름을 적는다: 그 반의 지난 기록이 이어진다 */
   nameClass(name: string): void {
     this.board.open(name, new Map([...this.teamRooms].map(([t, r]) => [t, r.name])));
+    if (this.opened) this.remember();
     for (const g of this.games.values()) g.tellSetup();
     this.tellKlass();
     this.tellSetup();

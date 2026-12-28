@@ -42,6 +42,11 @@
 .rm .now-task.stuck { color:#a3331f; font-weight:800 }
 .rm-act { display:flex; gap:10px; align-items:center; justify-content:flex-end }
 .rm-act .key { height:44px; padding:0 16px; font-size:15px; white-space:nowrap }
+/* 닫힌 수업(T5-146): 여는 단추는 하나, 그 아래 한 줄 */
+.desk .class-shut { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:10px 4px 18px }
+.desk .class-shut .key { height:60px; padding:0 30px; font-size:20px }
+.desk .class-shut p { flex:1 1 300px; margin:0; font:600 16px/1.55 var(--sans); color:var(--ink-soft); word-break:keep-all }
+.desk header .stamp.off { color:var(--chalk-soft); border-color:currentColor }
 .desk .none, .desk .resting { padding:14px 4px 4px; font:600 16px/1.5 var(--sans); color:var(--ink-soft); word-break:keep-all }
 .desk .resting .chip { margin:0 4px 0 10px; font-family:var(--sys) } .desk .resting small { font:600 13px var(--sans) }
 .desk.free .device { margin-top:10px; text-align:right; font:500 14px var(--sans); color:var(--ink-soft) }

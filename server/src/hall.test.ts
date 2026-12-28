@@ -7,7 +7,7 @@ import { RULES, seatNo } from '@sehwa/shared/constants';
 import { getRoom } from '@sehwa/shared/layout';
 import type { S2C, TeamRoom } from '@sehwa/shared/protocol';
 import { HIDDEN } from '@sehwa/shared/story';
-import { Board, readSaved, type Saved, type Shelf } from './board';
+import { Board, readSaved, type Opened, type Saved, type Shelf } from './board';
 import { LAYOUT, SPECIALS } from './data';
 import { Hall } from './hall';
 import { Hub } from './hub';
@@ -24,8 +24,8 @@ class FakeConn {
   clear() { this.msgs = []; }
 }
 function memShelf(): Shelf & { all: Map<string, Saved> } {
-  const all = new Map<string, Saved>();
-  return { all, names: () => [...all.keys()], load: (n) => { const v = all.get(n); return v ? structuredClone(v) : null; }, save: (v) => { all.set(v.name, structuredClone(v)); }, drop: (n) => { all.delete(n); } };
+  const all = new Map<string, Saved>(); let opened: Opened | null = null;
+  return { all, opened: () => opened, setOpened: (v) => { opened = v; }, names: () => [...all.keys()], load: (n) => { const v = all.get(n); return v ? structuredClone(v) : null; }, save: (v) => { all.set(v.name, structuredClone(v)); }, drop: (n) => { all.delete(n); } };
 }
 
 let now = 1_000_000, tok = 0, hub: Hub, shelf: ReturnType<typeof memShelf>;
@@ -34,7 +34,9 @@ beforeEach(fresh);
 const send = (s: Session, m: object) => hub.message(s, JSON.stringify(m), now);
 const connect = () => { const c = new FakeConn(); return { c, s: hub.open(c, now) }; };
 const hall = () => hub.current as Hall;
-function teacher(o: object = {}) { const t = connect(); send(t.s, { t: 'hello', role: 'teacher', name: '', pin: '4321', mode: 'free', ...o }); return t; }
+function teacher(o: object = {}) { const t = connect(); send(t.s, { t: 'hello', role: 'teacher', name: '', pin: '4321', mode: 'free', ...o }); if (!('screen' in o) && hub.current instanceof Hall && hub.current.state === 'closed') send(t.s, { t: 'admin', cmd: 'open' }); return t; }
+/** entering the desk alone: nothing is opened */
+function enter() { const t = connect(); send(t.s, { t: 'hello', role: 'teacher', name: '', pin: '4321', mode: 'free' }); return t; }
 function student(name: string, token?: string) {
   const c = connect();
   send(c.s, { t: 'hello', role: 'student', name, ...(token ? { token } : {}) });
@@ -341,5 +343,50 @@ describe('free class: from lesson to lesson', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
     expect(readSaved({ name: 'x', rooms: [{ team: 1, name: 'a', s: ['d1', 'zz'], t: ['constructor'] }, { team: 0, name: 'b' }, { team: 1, name: 'dup' }] })).toEqual({ name: 'x', at: 0, rooms: [{ team: 1, name: 'a', s: ['d1'], t: [] }] });
     const b = new Board(null, 0); expect(b.add(1, 'a', 'p-1f-library', 1)).toBeNull(); expect(b.names()).toEqual([]);
+  });
+});
+
+describe('the teacher opens and closes the class (T5-146)', () => {
+  const noClass = (c: ReturnType<typeof student>) => !c.w && c.c.last('error')?.code === 'noClass';
+  it('entering the desk or the front screen opens nothing; the button does, with the class name', () => {
+    const t = enter(), scr = teacher({ screen: true });
+    expect(t.c.last('klass')?.state).toBe('closed'); expect(scr.c.last('klass')?.state).toBe('closed');
+    expect(noClass(student('가온'))).toBe(true);
+    for (const cmd of ['start', 'hold', 'finish']) { send(t.s, { t: 'admin', cmd }); expect(hall().state).toBe('closed'); }
+    send(t.s, { t: 'admin', cmd: 'open', arg: '   ' }); expect(t.c.last('error')?.code).toBe('badTeamName'); expect(hall().state).toBe('closed');
+    send(t.s, { t: 'admin', cmd: 'open', arg: '2학년 3반' });
+    expect(t.c.last('klass')).toMatchObject({ state: 'open', name: '2학년 3반' }); expect(student('가온').w).toMatchObject({ free: true });
+  });
+  it('an open class stays open with nobody in it, for days; closing it shuts the door, and the same class can be opened again', () => {
+    const t = teacher(); hub.close(t.s, now);
+    for (let i = 0; i < 60; i++) { now += 3_600_000; hub.tick(now); }
+    const a = student('가온'); expect(a.w).toBeTruthy(); make(a, '달빛'); send(a.s, { t: 'go' }); night(); expect(game(1).phase).toBe('playing');
+    const back = enter(); expect(back.c.last('klass')?.state).toBe('open');
+    send(back.s, { t: 'admin', cmd: 'finish' }); expect(noClass(student('나래'))).toBe(true);
+    send(back.s, { t: 'admin', cmd: 'open' }); expect(student('다솜').w).toBeTruthy();
+  });
+  it('a class nobody opened, or a closed one, is forgotten after a while as before', () => {
+    const t = enter(); hub.close(t.s, now); now += SRV.ROOM_IDLE_MS + 1000; hub.tick(now); expect(hub.current).toBeNull();
+    const u = teacher(); send(u.s, { t: 'admin', cmd: 'finish' }); hub.close(u.s, now); now += SRV.ROOM_IDLE_MS + 1000; hub.tick(now); expect(hub.current).toBeNull();
+  });
+  it('the server starts again: an open class is open again with its name, finds, level and held state; a closed one is not', () => {
+    const again = () => { hub = new Hub({ teacherPin: '4321', newToken: () => `tok${++tok}`, shelf }); hub.reopen(now); };
+    again(); expect(hub.current).toBeNull();
+    const t = enter(); send(t.s, { t: 'admin', cmd: 'difficulty', arg: 'hard' }); again(); expect(hub.current).toBeNull();
+    const u = enter(); send(u.s, { t: 'admin', cmd: 'open' }); send(u.s, { t: 'admin', cmd: 'difficulty', arg: 'hard' }); send(u.s, { t: 'admin', cmd: 'class', arg: '3반' });
+    const a = student('가온'); make(a, '달빛'); (hall() as unknown as { found(t: number, f: string, at: number): void }).found(1, 'teacher:geo', now); wait(6000);
+    again(); expect(hall().state).toBe('open'); expect(hall().board.name).toBe('3반'); expect(hall().difficulty).toBe('hard');
+    const b = student('나래'); expect(rooms(b.c).find((r) => r.name === '달빛')?.found?.t).toEqual(['geo']);
+    const v = enter(); send(v.s, { t: 'admin', cmd: 'hold' }); again(); expect(hall().state).toBe('held');
+    const w = enter(); send(w.s, { t: 'admin', cmd: 'finish' }); again(); expect(hub.current).toBeNull();
+  });
+  it('the open class is kept in the file, and a damaged entry is ignored', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sehwa-shelf-')), file = join(dir, 'c.json');
+    try {
+      const s = fileShelf(file); s.setOpened!({ name: '3반', level: 'easy', held: true }); await s.done();
+      expect(fileShelf(file).opened!()).toEqual({ name: '3반', level: 'easy', held: true });
+      s.setOpened!(null); await s.done(); expect(fileShelf(file).opened!()).toBeNull();
+      writeFileSync(file, JSON.stringify({ v: 1, classes: [], opened: { name: 3, level: 'x' } })); expect(fileShelf(file).opened!()).toBeNull();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

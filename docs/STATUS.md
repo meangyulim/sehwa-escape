@@ -1,6 +1,8 @@
 # STATUS (자율 진행 현황)
 
 ## 지금 (12/28 오후) — 수업을 방마다 스스로 시작·끝·한 판 더 하는 방식으로 바꾸고, 교실 앞 화면(`?screen=1`)과 반마다 이어 모으기를 넣었다(T5-143, 선생님 승인: "오케이"). shared·data·server·client 가 모두 바뀌어 Pages 와 집 서버를 함께 올렸다(a305524). 그 뒤 한 판을 27분에서 35분으로(T5-144, `RULES.GAME_MIN`), 앞 화면에 주소와 소리·관전 소리(T5-145, 고친 뒤 `npx tsx tools/tv-sound-check.ts`). 다음: 선생님 실기(실제 태블릿 여러 대, 교실 TV 에서 글씨가 읽히는지)
+
+**T5-146 (12/28)**: 수업은 교사의 `수업 열기`·`수업 닫기` 단추로만 열고 닫는다. 열면 닫을 때까지(빈 채로도, 서버 재시작 뒤에도) 열려 있다. 이 PC 에만 있고, 선생님이 그림을 보고 허락하면 올린다.
 - 규칙은 GDD 3-0절, 메시지는 CONTRACTS 3절 1번 '자유롭게 하는 수업'. 서버의 수업은 `Hall`, 방마다의 판은 `Room`. 교사 화면은 늘 `mode: 'free'` 로 연다. `separate`·`shared` 는 혼자 하기와 시험 도구만 쓴다.
 - 고친 뒤: `npx tsx tools/free-check.ts --out DIR`(교사·앞 화면·폰·태블릿으로 한 수업 전체, 그림도 남긴다). 부하: `PORT=8799 npx tsx tools/bots.ts --local --rooms 30 --stagger 0.3 --cycle 4 --minutes 2`.
 - 반 기록 파일은 집 서버의 `server/.data/classes.json`(`CLASS_FILE` 로 바꿀 수 있다, 저장소 밖). 방 이름과 찾은 것만 남고 별명은 없다. 지우려면 서버를 멈추고 파일을 지운다.

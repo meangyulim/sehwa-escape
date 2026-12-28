@@ -2,12 +2,14 @@
 // 남기는 것은 방 번호·방 이름·찾은 것뿐이다. 학생 별명은 넣지 않는다.
 import type { News, TeamRoom } from '@sehwa/shared/protocol';
 import { HIDDEN, SCENES, sceneFrom } from '@sehwa/shared/story';
-import { RULES } from '@sehwa/shared/constants';
+import { DIFFICULTIES, RULES, type Difficulty } from '@sehwa/shared/constants';
 
 export interface Rec { team: number; name: string; s: string[]; t: string[]; moon?: true }
 export interface Saved { name: string; at: number; rooms: Rec[] }
 /** 반 기록을 두는 곳(미니PC 의 파일, shelf.ts). 없으면 그 수업 동안만 기억한다 */
-export interface Shelf { names(): string[]; load(name: string): Saved | null; save(v: Saved): void; drop(name: string): void }
+/** 지금 열려 있는 수업(T5-146): 서버가 다시 켜져도 교사가 닫을 때까지 열려 있게 */
+export interface Opened { name: string; held?: true; level: Difficulty }
+export interface Shelf { opened?(): Opened | null; setOpened?(v: Opened | null): void; names(): string[]; load(name: string): Saved | null; save(v: Saved): void; drop(name: string): void }
 
 const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
 const SCENE_IDS = new Set(SCENES.map(([id]) => id));
@@ -23,6 +25,13 @@ export function readSaved(raw: unknown): Saved | null {
     rooms.push({ team: q.team!, name: q.name, s: ids(q.s, (x) => SCENE_IDS.has(x)), t: ids(q.t, (x) => Object.hasOwn(HIDDEN, x)), ...(q.moon === true ? { moon: true as const } : {}) });
   }
   return { name: v.name, at: typeof v.at === 'number' ? v.at : 0, rooms };
+}
+
+export function readOpened(raw: unknown): Opened | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const v = raw as Partial<Opened>;
+  if (typeof v.name !== 'string' || !DIFFICULTIES.includes(v.level as Difficulty)) return null;
+  return { name: v.name, level: v.level!, ...(v.held === true ? { held: true as const } : {}) };
 }
 
 export class Board {

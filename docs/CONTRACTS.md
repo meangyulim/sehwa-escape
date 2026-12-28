@@ -46,7 +46,8 @@
      - `welcome.free`, `welcome.room` = 이 학생의 판 번호: 대기실에서 그 판이 끝날 때까지 같고, `back` 으로 대기실에 돌아오면 바뀐다(새 welcome). 시작할 때 방에 있던 학생은 welcome 없이 `phase intro`+`intro` 만, 하는 중에 들어간 학생은 같은 번호의 welcome(`late`)을 한 번 더 받는다. 판 안에서는 `roster`·`setup` 에 우리 방만 있다.
      - C `go`(방장만, 기다리는 중 한 번 더 = 바로) · `back {stay}`(끝난 뒤 stay true = 같은 방, false = 방 고르기. 하는 중에는 false = 나가기, 대기실에서 false = 방에서 나오기) · `found {who}`(숨은 선생님, 그 방 안에 있을 때만). 막혀 있으면 `error held`.
      - C `makeTeam` 은 가장 작은 빈 번호(1~`RULES.ROOM_NO_MAX`). 색과 시작 교실은 `seatNo(team)`. 아무도 없고 찾은 것도 없는 방은 사라지고, 찾은 것이 있으면 `TeamRoom.kept` 로 남는다.
-     - `TeamRoom.live {phase, at, endsAt}`(그 방의 판) · `found {s, t, moon?}`(장면 id·선생님 id). S `klass {name, state: open|held|done, names?}` 는 대기실 학생·교사·앞 화면에, S `news` 는 교사·앞 화면에만.
+     - `TeamRoom.live {phase, at, endsAt}`(그 방의 판) · `found {s, t, moon?}`(장면 id·선생님 id). S `klass {name, state: closed|open|held|done, names?}` 는 대기실 학생·교사·앞 화면에, S `news` 는 교사·앞 화면에만.
+     - **열고 닫기(T5-146)**: 교사·앞 화면의 hello 로 생긴 Hall 은 `closed`. C `admin open {arg?: 반 이름}` 만 연다(쓸 수 없는 이름이면 `error badTeamName`, 열리지 않음). `closed`·`done` 이면 학생 hello 는 `error noClass`(클라가 되풀이해 묻다가 열리면 들어온다), 교사의 `start`·`hold`·`finish` 는 `notAllowed`. `open`·`held` 인 Hall 은 `ROOM_IDLE_MS` 로 지우지 않고, 반 기록 파일의 `opened {name, level, held?}` 에 적어 서버가 켜질 때 `Hub.reopen` 이 다시 연다(하던 판은 이어지지 않는다). `new` 는 열린 채로 시작한다.
      - C `admin`: `start|pause|resume|end` 의 arg = 방 번호(없으면 모두), `hold`·`open`·`finish`, `class {arg: 이름}`, `new {arg: 이름?}`(다음 수업: 학생은 `kicked {over}` 로 첫 화면, 교사·앞 화면은 그대로 옮겨 감), `clear`.
      - 앞 화면 = 교사 `hello` 에 `screen: true`. 명단·위치는 보내지 않고, 보낸 것은 모두 버린다.
      - 반 기록은 서버의 `CLASS_FILE`(기본 `.data/classes.json`, 저장소 밖): 방 번호·방 이름·찾은 것만.

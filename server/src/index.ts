@@ -47,6 +47,7 @@ export function startServer(opts: { port: number; teacherPin?: string; log?: (s:
   const shelf = opts.classFile ? fileShelf(opts.classFile, log) : null;
   const secret = opts.keyFile && opts.teacherPin ? loadSecret(opts.keyFile) : null;
   const hub = new Hub({ teacherPin: opts.teacherPin || undefined, newToken: () => randomBytes(16).toString('hex'), pinEquals, ...(secret ? { trust: createTrust(secret, opts.teacherPin!) } : {}), ...(shelf ? { shelf } : {}) });
+  hub.reopen(Date.now());
   // 소켓은 소켓 스레드(io.ts)가 맡는다. 메인은 보낼 것을 모아 차례(틱·메시지 묶음)마다 postMessage 한 번(T3-10 ⑤)
   const io = new Worker(new URL('./io.ts', import.meta.url), { workerData: { port: opts.port, maxPayload: SRV.MAX_PAYLOAD } satisfies IoInit });
   const sessions = new Map<number, Session>();

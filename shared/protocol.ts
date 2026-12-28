@@ -46,8 +46,9 @@ export interface TeamRoom { team: number; name: string; level: Difficulty; head:
   found?: { s: string[]; t: string[]; moon?: true };
   /** 지금은 아무도 없지만 찾은 것이 남아 있는 방: 누르면 그 방을 이어서 연다 */
   kept?: true }
-/** 자유롭게 하는 수업의 상태: open = 언제든 시작, held = 선생님이 새로 시작하는 것을 막아 둠, done = 오늘은 마침(찾은 장면이 또렷해진다) */
-export type ClassState = 'open' | 'held' | 'done';
+/** 자유롭게 하는 수업의 상태: closed = 교사가 들어왔지만 아직 열지 않음(T5-146: 학생은 noClass 로 기다린다), open = 언제든 시작, held = 선생님이 새로 시작하는 것을 막아 둠,
+ *  done = 닫음(찾은 장면이 또렷해지고, 새로 들어오는 학생은 noClass). open·held 는 교사가 닫을 때까지 아무도 없어도, 서버가 다시 켜져도 그대로다 */
+export type ClassState = 'closed' | 'open' | 'held' | 'done';
 /** 앞 화면의 소식 한 줄. scene·teacher 는 그 방이 처음 찾았을 때만. s = home 의 걸린 시간(초) */
 export interface News { kind: 'start' | 'scene' | 'teacher' | 'moon' | 'home'; team: number; name: string; id?: string; s?: number; at: number }
 export type C2S =

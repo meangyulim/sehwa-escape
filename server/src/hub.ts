@@ -53,6 +53,18 @@ export class Hub {
 
   constructor(private readonly opts: HubOptions) {}
 
+  /** 서버가 막 켜졌다: 꺼지기 전에 교사가 열어 둔 수업이 있으면 그대로 다시 연다(T5-146). 하던 판은 이어지지 않는다 */
+  reopen(now: number): void {
+    const was = this.opts.shelf?.opened?.();
+    if (!was || this.current) return;
+    const room = this.createRoom('free', RULES.ROOM_NO_MAX, now);
+    if (!(room instanceof Hall)) return;
+    this.current = room;
+    room.difficulty = was.level;
+    if (was.name) room.nameClass(was.name);
+    room.setState(was.held ? 'held' : 'open');
+  }
+
   open(conn: Conn, now: number): Session {
     const s: Link = { conn, room: null, pid: null, openedAt: now, tokens: SRV.MSG_BURST, refillAt: now, dropped: 0, alive: true, pingAt: now };
     this.pending.add(s);
@@ -109,7 +121,7 @@ export class Hub {
     for (const room of this.rooms.values()) {
       room.tick(now);
       if (room.endedAt !== null && now - room.endedAt > SRV.ENDED_KEEP_MS) { room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
-      else if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS) { if (room instanceof Hall) room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
+      else if (room.connections() === 0 && now - room.emptySince > SRV.ROOM_IDLE_MS && !(room instanceof Hall && room.opened)) { if (room instanceof Hall) room.closeAll(CLOSE.TIMEOUT); this.dropRoom(room); }
     }
     if (now - this.prunedAt > SRV.PIN_WINDOW_MS) {
       this.prunedAt = now;
@@ -149,7 +161,7 @@ export class Hub {
     const name = cleanName(m.name);
     if (!name) return this.reply(s, { t: 'error', code: 'badName', msg: '이름은 1~8자, 바른 말로 써 주세요' });
     const room = this.current;
-    if (!room || room.phase === 'ended' || (room instanceof Hall && room.state === 'done')) {
+    if (!room || room.phase === 'ended' || (room instanceof Hall && !room.opened)) {
       s.openedAt = now;   // 기다리는 동안 다시 보내는 hello 마다 hello 시간 제한을 새로 센다
       return this.reply(s, { t: 'error', code: 'noClass', msg: '수업이 아직 열리지 않았어요. 잠시 기다려 주세요' });
     }
@@ -242,6 +254,7 @@ export class Hub {
     this.dropRoom(old);
     this.current = room;
     if (name) room.nameClass(name);
+    room.setState('open');
     for (const t of teachers) this.addTeacher(room, t, now);
     for (const t of screens) this.addTeacher(room, t, now, undefined, true);
   }

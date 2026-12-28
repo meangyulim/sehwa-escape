@@ -14,6 +14,7 @@ import type { FloorId } from '@sehwa/shared/types';
 import { startServer } from '../server/src/index.ts';
 import type { Hall } from '../server/src/hall.ts';
 import { createChaser } from '../server/src/chaser.ts';
+import { openClass } from './lib/desk.ts';
 
 const { values: args } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:5173/' }, out: { type: 'string', default: 'tools/out/tv-sound' }, port: { type: 'string', default: '8795' } } });
 const out = resolve(args.out), port = Number(args.port), pin = randomBytes(5).toString('hex');
@@ -75,7 +76,7 @@ try {
   ctx.on('page', p => { p.on('pageerror', e => errors.push(e.stack ?? String(e))); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
   const desk = await ctx.newPage();
   await desk.goto(`${args.base}?teacher=1`, { waitUntil: 'load' });
-  await desk.fill('[name=pin]', pin); await desk.locator('.gate button.key').first().click(); await desk.waitForSelector('.desk.free');
+  await desk.fill('[name=pin]', pin); await desk.locator('.gate button.key').first().click(); await desk.waitForSelector('.desk.free'); await openClass(desk);
   await listen(desk);
   const [front] = await Promise.all([ctx.waitForEvent('page'), desk.locator('.screen').click()]);
   await front.setViewportSize({ width: 1920, height: 1080 }); await front.waitForSelector('.front'); await listen(front);

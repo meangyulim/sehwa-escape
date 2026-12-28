@@ -2,7 +2,7 @@
 // npx tsx tools/multi-check.ts [--base https://host/path/] [--server wss://host/] [--out DIR]
 // --seen-hide checks the T3-72 segment instead: hide in the chaser's sight -> hideOpen(seen) -> caught -> waiting room.
 // --standup checks the cocoa/stand-up path instead. --url is the old night-stage2 alias.
-import { startAll, endAll } from './lib/desk.ts';
+import { openClass, startAll, endAll } from './lib/desk.ts';
 import { pickTeam } from './lib/pickTeam.ts';
 import { startServer } from '../server/src/index.ts';
 import { createChaser } from '../server/src/chaser.ts';
@@ -215,7 +215,7 @@ try {
   const teacher = await newTab('teacher', '?teacher=1');
   await teacher.fill('[name=pin]', pin);
   await teacher.click('form .key');
-  await teacher.waitForSelector('.desk');   // P-26: no room code any more, students join the one current class
+  await teacher.waitForSelector('.desk'); await openClass(teacher);   // P-26: no room code any more, students join the one current class
   await sleep(300);
   if (!ids.has('teacher')) throw Error('Teacher did not connect to the requested server');
 

@@ -47,6 +47,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     <div class="desk-sheets">
     <section class="paper tape two rooms">
       <h2>${D.rooms}<span class="loading"></span><button type="button" class="move-team" aria-pressed="false">${D.moveTab}</button></h2>
+      <div class="class-shut" hidden><button type="button" class="key amber open-class" data-sfx="paper">${D.openClass}</button><p></p></div>
       <div class="all-tools"><button type="button" class="key start-all" data-sfx="paper">${D.all}</button><button type="button" class="key pause-all" data-sfx="paper"></button>
         <fieldset class="difficulty"><legend>${D.level}</legend>${DIFFICULTIES.map(d => `<button type="button" class="lv" data-difficulty="${d}">${ui[d]}</button>`).join('')}<button type="button" class="level-info">${ui.room.info.help}</button></fieldset></div>
       <p class="unassigned" hidden></p>
@@ -119,31 +120,34 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     dialog.append(button('key', ui.out.stay, () => dialog.close()));
   }
   /** the class's name (its finds go on from last time), or the next class. A class that already has its own finds is not renamed: another name means another class */
-  function classPaper(next: boolean) {
-    heading(next ? D.nextTitle : D.classTitle);
+  function classPaper(kind: 'name' | 'open' | 'next') {
+    const next = kind === 'next', opening = kind === 'open';
+    heading(next ? D.nextTitle : opening ? D.openClass : D.classTitle);
     const form = document.createElement('form'), input = document.createElement('input'), pick = document.createElement('div');
     form.className = 'class-form'; pick.className = 'names';
     input.name = 'class'; input.id = 'class-name'; input.maxLength = CLASS_NAME_MAX * 2; input.placeholder = D.classHint; input.setAttribute('aria-label', D.classTitle); input.autocomplete = 'off';
     if (!next) input.value = klass.name;
     pick.append(...klass.names.filter(n => n !== klass.name || !next).map(n => button('lv', n, () => { input.value = n; })));
-    form.append(input, pick, say(next ? D.nextNote : D.classNote));
+    form.append(input, pick, say(next ? D.nextNote : opening ? D.openNote : D.classNote));
     if (next && !klass.name && list().some(r => r.found)) form.append(say(D.nextLost, 'warn'));
-    const go = button('key ink', next ? D.nextGo : D.classGo, () => { /* submit */ }); go.type = 'submit'; go.onclick = null;
+    const go = button('key ink', kind === 'name' ? D.classGo : D.nextGo, () => { /* submit */ }); go.type = 'submit'; go.onclick = null;
     form.append(go);
     form.onsubmit = e => {
       e.preventDefault();
       const name = input.value.trim();
       if ([...name].length > CLASS_NAME_MAX) return;
       dialog.close();
-      if (next) admin('new', name || undefined); else if (name && name !== klass.name) admin('class', name);
+      if (next) admin('new', name || undefined); else if (opening) admin('open', name || undefined); else if (name && name !== klass.name) admin('class', name);
     };
     dialog.append(form); open();
     if (matchMedia('(pointer: fine)').matches) input.focus(); else go.focus({ preventScroll: true });
   }
   const named = () => !!klass.name && list().some(r => r.found);
-  get('.class-name').onclick = () => classPaper(named());
+  const shut = () => klass.state === 'closed' || klass.state === 'done';      // nobody can come in (T5-146): entering the desk opens nothing, the button does
+  get('.class-name').onclick = () => classPaper(named() ? 'next' : 'name');
   get('.hold').onclick = () => admin(klass.state === 'open' ? 'hold' : 'open');
-  get('.finish').onclick = () => { if (klass.state === 'done') classPaper(true); else ask(D.finishAsk, '', D.finishNote, D.finish, () => admin('finish')); };
+  get('.open-class').onclick = () => { if (klass.state === 'done') admin('open'); else classPaper('open'); };
+  get('.finish').onclick = () => { if (klass.state === 'closed') classPaper('open'); else if (klass.state === 'done') classPaper('next'); else ask(D.finishAsk, '', D.finishNote, D.finish, () => admin('finish')); };
   get('.screen').onclick = () => { window.open(`${location.pathname}?screen=1`, 'sehwa-screen'); };      // the new tab takes this tab's seat token along (sessionStorage), so it asks no PIN
   get('.qr').onclick = () => { heading(ui.joinQr.title); const a = document.createElement('div'); a.className = 'qr-art big'; a.innerHTML = qrSvg(joinUrl()); dialog.append(a); a.insertAdjacentHTML('afterend', joinAddress()); open(); };
   get('.start-all').onclick = () => admin('start');
@@ -193,7 +197,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     }
     const now = document.createElement('p'); now.className = 'now-task'; now.title = ui.desk.now; who.append(now);
     got.innerHTML = `<b class="rm-live"></b><span class="keys" aria-label="${s?.keys.length ?? 0} / ${RULES.KEYS_TO_WIN}">${on ? keyIcons(s?.keys.length ?? 0) : ''}${on && s && canAnswer(s.solved) ? MOON : ''}</span><small>${findsText(r)}</small>`;
-    if (!r.live) { if (people.some(p => !p.after && p.state !== 'asleep') && klass.state !== 'done') act.append(button('key', ui.start, () => admin('start', r.team))); }
+    if (!r.live) { if (people.some(p => !p.after && p.state !== 'asleep') && !shut()) act.append(button('key', ui.start, () => admin('start', r.team))); }
     else if (phase === 'lobby') act.append(button('key', F.now, () => admin('start', r.team)));
     else {
       const stop = button('key', phase === 'paused' ? D.resume : D.pause, () => admin(phase === 'paused' ? 'resume' : 'pause', r.team));
@@ -213,7 +217,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       const el = rows.get(r.team)!;
       if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null);
     });
-    get('.none').hidden = all.length > 0;
+    get('.none').hidden = all.length > 0 || shut();
     const rest = list().filter(r => r.kept), line = get('.resting');
     line.hidden = !rest.length;
     line.innerHTML = `${D.resting} ${rest.map(r => `${badge(r.team)}<small>${findsText(r)}</small>`).join('')}`;
@@ -259,10 +263,12 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     get('header .stamp').textContent = D.state[state];
     get('.class-name').textContent = klass.name || D.classNone; get('.class-name').classList.toggle('empty', !klass.name);
     get('.attendance').textContent = [label(ui.connected, players.filter(p => p.state !== 'asleep').length), live.length ? label(D.playing, live.length) : ''].filter(Boolean).join(' · ');
-    get('.hold').textContent = state === 'open' ? D.hold : D.open;
-    get('.finish').textContent = state === 'done' ? D.next : D.finish;
+    get('header .stamp').classList.toggle('off', shut());
+    get('.hold').hidden = shut(); get('.hold').textContent = state === 'open' ? D.hold : D.open;
+    get('.finish').hidden = state === 'closed'; get('.finish').textContent = state === 'done' ? D.next : D.finish;
+    get('.class-shut').hidden = !shut(); get('.open-class').textContent = state === 'done' ? D.reopen : D.openClass; get('.class-shut p').textContent = state === 'done' ? D.doneDesk : D.closedNote;
     const waiting = list().filter(r => !r.live && !r.kept && members(players, r.team).some(p => !p.after && p.state !== 'asleep')).length;
-    get<HTMLButtonElement>('.start-all').disabled = state === 'done' || (!waiting && !members(players, 0).length);
+    get<HTMLButtonElement>('.start-all').disabled = shut() || (!waiting && !members(players, 0).length);
     const stop = get<HTMLButtonElement>('.pause-all'), moving = live.some(r => r.live!.phase === 'playing');
     stop.textContent = !moving && live.some(r => r.live!.phase === 'paused') ? D.resumeAll : D.pauseAll;
     stop.disabled = !live.some(r => r.live!.phase === 'playing' || r.live!.phase === 'paused');

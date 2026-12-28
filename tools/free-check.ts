@@ -12,6 +12,7 @@ import WebSocket from 'ws';
 import type { C2S, S2C } from '@sehwa/shared/protocol';
 import { startServer } from '../server/src/index.ts';
 import type { Hall } from '../server/src/hall.ts';
+import { openClass } from './lib/desk.ts';
 
 const { values: args } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:5173/' }, out: { type: 'string', default: 'tools/out/free' }, port: { type: 'string', default: '8798' } } });
 const out = resolve(args.out), port = Number(args.port), pin = randomBytes(5).toString('hex');
@@ -44,11 +45,11 @@ async function open(w: number, h: number, query = '', touch = false): Promise<Pa
   await p.goto(args.base + query, { waitUntil: 'load' });
   return p;
 }
-async function student(name: string, w: number, h: number): Promise<Page> {
+async function student(name: string, w: number, h: number, shut = false): Promise<Page> {
   const p = await open(w, h, '?debug=1&quality=low', true);
   await p.fill('[name=nickname]', name);
   await p.locator('.gate button.key').first().click();
-  await p.waitForSelector('.wait2d');
+  if (!shut) await p.waitForSelector('.wait2d');
   return p;
 }
 class Bot {
@@ -80,7 +81,15 @@ try {
   await sleep(5200); await shot(front, '02-front-empty');
 
   // ---------- students make rooms and start ----------
-  const A = await student('가온', 844, 390);
+  // ---------- entering the desk opens nothing: the button does (T5-146) ----------
+  check(hall().state === 'closed' && (await text(desk, 'header .stamp')) === '수업 닫힘', 'the class is closed until the teacher opens it');
+  const A = await student('가온', 844, 390, true);
+  await until('a student who comes early is told to wait', async () => (await A.locator('.gate').innerText()).includes('아직 열리지 않았어요'), 5000);
+  await shot(A, '02b-phone-class-closed');
+  await desk.locator('.open-class').click(); await sleep(250); await shot(desk, '02c-desk-open-ask'); await desk.locator('dialog .key:not(.ink)').last().click().catch(() => desk.keyboard.press('Escape')); await desk.locator('dialog').evaluate((d: HTMLDialogElement) => d.close());
+  await openClass(desk);
+  await until('and comes in by itself when it opens', async () => await A.locator('.wait2d').count() === 1, 9000);
+  await sleep(300); await shot(desk, '02d-desk-opened');
   await sleep(700); await shot(A, '03-phone-no-rooms');
   await makeRoom(A, '별똥별 수비대');
   const B = await student('나래', 1180, 820);
@@ -141,6 +150,8 @@ try {
   await desk.locator('.finish').click(); await sleep(300); await desk.locator('dialog .key.ink').click();
   await until('finishing ends every game', () => [...hall().games.values()].every(g => g.phase === 'ended'));
   await sleep(2600); await shot(front, '20-front-done'); await shot(A, '21-phone-done'); await shot(desk, '22-desk-done');
+
+  check((await text(desk, 'header .stamp')) === '수업 닫힘' && await desk.locator('.open-class').isVisible(), 'closed again: the desk offers to open it');
 
   // ---------- the next class, and this one again ----------
   await desk.locator('.finish').click(); await sleep(300); await shot(desk, '23-desk-next'); await desk.locator('.class-form .key').click();
