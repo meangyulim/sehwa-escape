@@ -10,8 +10,9 @@ import { landed, levelHelp, roomForm, type RoomForm } from './roomForm';
 import { forgetDevice, remembered } from './entry';
 import { findsText, liveText } from './teamBoard';
 import { engine } from '../audio/engine';
-import { stopAllScenes, waitMusic } from '../audio/scenes';
-import { joinUrl, qrSvg } from './qr';
+import { RANK, oneVoice } from '../audio/oneVoice';
+import { classroom, stopAllScenes } from '../audio/scenes';
+import { joinUrl, qrSvg, typedUrl } from './qr';
 import { teacherMap } from './teacherMap';
 import { teacherWatch } from './teacherWatch';
 import './desk.css';
@@ -23,6 +24,8 @@ const MOON = `<svg class="moon" viewBox="0 0 24 24" role="img" aria-label="${ui.
 const STUCK_MIN = 4;
 /** more rooms than this: no tabs above the map, a press on the room picks it */
 const TABS_MAX = 10;
+/** 카메라를 못 쓰는 디벗이 치는 주소(T5-145). 좁으면 / 앞에서만 줄을 바꾼다 */
+const joinAddress = () => `<b class="join-url">${esc(typedUrl(joinUrl())).replace(/(?=\/[^/])/, '<wbr>')}</b>`;
 const keyIcons = (n: number) => Array.from({ length: RULES.KEYS_TO_WIN }, (_, i) => `<i class="ico${i < n ? ' got' : ''}" style="--i:var(--i-key)"></i>`).join('');
 const button = (cls: string, text: string, run: () => void): HTMLButtonElement => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = run; return b; };
 
@@ -53,7 +56,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
       <p class="barred" hidden></p>
       <p class="device"><button type="button" class="forget">${ui.who.forget}</button></p>
     </section>
-    <section class="paper join"><aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div><small>${ui.joinQr.hint}</small></aside></section>
+    <section class="paper join"><aside class="join-qr" aria-label="${ui.joinQr.label}"><strong>${ui.joinQr.title}</strong><div class="qr-art">${qrSvg(joinUrl())}</div>${joinAddress()}<small>${ui.joinQr.hint}</small></aside></section>
     <section class="paper tape two map" hidden>
       <h2>${ui.section}<span class="status">${ui.noPositions}</span></h2>
       <div class="team-tabs" role="group" aria-label="${ui.desk.pick}" hidden></div>
@@ -64,7 +67,11 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   const admin = (cmd: Extract<Parameters<RoundNet['send']>[0], { t: 'admin' }>['cmd'], arg?: string | number) => net.send({ t: 'admin', cmd, ...(arg === undefined ? {} : { arg }) });
   const alert = (text: string) => { get('.desk-alert').textContent = text; };
   const dialog = get<HTMLDialogElement>('dialog');
-  const spectator = net.live ? teacherWatch(get('.desk'), net.live, net, () => players, () => (running().length ? 'playing' : 'lobby'), () => only) : null;
+  const spectator = net.live ? teacherWatch(get('.desk'), net.live, net, () => players, () => (running().length ? 'playing' : 'lobby'), () => only, () => { voiced(); }) : null;
+  // The classroom speaker: off until switched on, but following a student sounds by itself. The front screen may be open on this computer too: one of them sounds (T5-145)
+  const voiced = oneVoice(() => engine.running_ && engine.teacherOn && !document.hidden ? (engine.showing ? RANK.watch : RANK.desk) : 0, on => { engine.setQuiet(on); }, net.signal);
+  net.signal.addEventListener('abort', engine.onChange(voiced), { once: true });
+  const speaker = () => { classroom(running().length > 0, net.live?.serverTime() ?? Date.now()); };
   const move = get<HTMLButtonElement>('.move-team');
   move.onclick = () => move.setAttribute('aria-pressed', String(move.getAttribute('aria-pressed') !== 'true'));
   dialog.onclose = () => move.setAttribute('aria-pressed', 'false');
@@ -138,7 +145,7 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
   get('.hold').onclick = () => admin(klass.state === 'open' ? 'hold' : 'open');
   get('.finish').onclick = () => { if (klass.state === 'done') classPaper(true); else ask(D.finishAsk, '', D.finishNote, D.finish, () => admin('finish')); };
   get('.screen').onclick = () => { window.open(`${location.pathname}?screen=1`, 'sehwa-screen'); };      // the new tab takes this tab's seat token along (sessionStorage), so it asks no PIN
-  get('.qr').onclick = () => { heading(ui.joinQr.title); const a = document.createElement('div'); a.className = 'qr-art big'; a.innerHTML = qrSvg(joinUrl()); dialog.append(a); open(); };
+  get('.qr').onclick = () => { heading(ui.joinQr.title); const a = document.createElement('div'); a.className = 'qr-art big'; a.innerHTML = qrSvg(joinUrl()); dialog.append(a); a.insertAdjacentHTML('afterend', joinAddress()); open(); };
   get('.start-all').onclick = () => admin('start');
   get('.pause-all').onclick = () => admin(running().some(r => r.live!.phase === 'playing') ? 'pause' : 'resume');
   get('.level-info').onclick = () => levelHelp(root, net.signal, true);
@@ -246,10 +253,9 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     }));
   }
   // ---------- everything ----------
-  let tune: boolean | null = null;      // the classroom speaker: the waiting tune while nobody plays
   function render() {
     const live = running(), state = klass.state;
-    if ((live.length === 0) !== tune) { tune = live.length === 0; waitMusic(tune); }
+    speaker();
     get('header .stamp').textContent = D.state[state];
     get('.class-name').textContent = klass.name || D.classNone; get('.class-name').classList.toggle('empty', !klass.name);
     get('.attendance').textContent = [label(ui.connected, players.filter(p => p.state !== 'asleep').length), live.length ? label(D.playing, live.length) : ''].filter(Boolean).join(' · ');
@@ -273,8 +279,8 @@ export function showTeacher(root: HTMLElement, net: RoundNet, welcome: Message<'
     tabs();
     paintRows();
   }
-  const timer = setInterval(minutes, 1000);
-  net.signal.addEventListener('abort', () => { clearInterval(timer); stopAllScenes(); }, { once: true });
+  const timer = setInterval(() => { minutes(); speaker(); }, 1000);
+  net.signal.addEventListener('abort', () => { clearInterval(timer); stopAllScenes(); engine.setShow(''); }, { once: true });
   net.on('klass', render);
   net.on('setup', m => { difficulty = m.difficulty ?? difficulty; if (sent?.()) { sent = null; form?.done(); } alert(''); count(); render(); map?.draw(); });
   net.on('roster', m => { players = m.players; map?.draw(); render(); });

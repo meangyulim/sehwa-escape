@@ -9,7 +9,7 @@ import { SAMPLES, SAMPLE_NAMES, dbToGain, isMusic, type Bus, type Channel, type 
 /** on = everything, fx = no music (steps and effects only), off = silent */
 export type Mode = 'on' | 'fx' | 'off';
 export type Role = 'student' | 'teacher';
-interface Stored { mode: Mode; volume: number; teacher: boolean }
+interface Stored { mode: Mode; volume: number; teacher: boolean; show: boolean }
 
 const KEY = 'sehwa.sound', TAB = 'sehwa.sound.tab';
 const MAX_VOICES = 12, P0_SLOTS = 2;
@@ -32,8 +32,8 @@ const CEILING = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 10
 const load = (): Stored => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>;
-    return { mode: normalizeMode(s.mode), volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : .8, teacher: s.teacher === true };
-  } catch { return { mode: 'on', volume: .8, teacher: false }; }
+    return { mode: normalizeMode(s.mode), volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : .8, teacher: s.teacher === true, show: s.show !== false };
+  } catch { return { mode: 'on', volume: .8, teacher: false, show: true }; }
 };
 
 export interface PlayOpts {
@@ -102,6 +102,9 @@ class Engine {
   /** the effects wait for this before they are fetched: on the login screen the code of the game comes first (T5-107) */
   private gate: Promise<unknown> = Promise.resolve();
   private paused = false;
+  private show: '' | 'front' | 'watch' = '';
+  private quiet = false;
+  private linked = false;
   /** debug: how many sample voices were started / dropped (?mode=sound and the browser check read this) */
   stats = { played: 0, dropped: 0, silent: 0 };
 
@@ -121,7 +124,19 @@ class Engine {
   // ---------- settings ----------
   get mode(): Mode { return this.stored.mode; }
   get volume(): number { return this.stored.volume; }
-  get teacherOn(): boolean { return this.stored.teacher; }
+  get teacherOn(): boolean { return this.show ? this.stored.show : this.stored.teacher; }
+  /** What the teacher's machine shows (T5-145, 12/28 the teacher: friends who only watch the TV should hear it): '' = the desk, quiet until the speaker is
+   *  switched on (R-3); 'front' = the front screen and 'watch' = following somebody, which sound until they are switched off. Only 'watch' may play
+   *  what one person hears. The button remembers the desk apart from these two, and these two are one switch, also between two windows. */
+  setShow(show: '' | 'front' | 'watch'): void {
+    if (this.show === show) return;
+    if (!this.linked) { this.linked = true; addEventListener('storage', e => { if (e.key !== KEY) return; const on = load().show; if (on !== this.stored.show) { this.stored.show = on; this.changed(); } }); }
+    this.show = show; this.stored.show = load().show; this.changed();
+  }
+  get showing(): '' | 'front' | 'watch' { return this.show; }
+  /** another window of this computer sounds now (oneVoice.ts) */
+  setQuiet(on: boolean): void { if (this.quiet !== on) { this.quiet = on; this.changed(); } }
+  private get speaker(): boolean { return this.teacherOn && !this.quiet; }
   setRole(role: Role): void { if (this.role !== role) { this.role = role; this.changed(); } }
   setMode(mode: Mode): void { this.stored.mode = mode; this.save(); try { sessionStorage.setItem(TAB, mode); } catch { /* private mode */ } this.changed(); }
   /** T5-107 (12/24, the teacher: "처음부터 소리나게 해줘"): a student page starts with the sound on, whatever was left on this device (a shared tablet
@@ -136,7 +151,7 @@ class Engine {
   /** the browser has only just let this device sound (or has not yet): the press that did it must not also switch something */
   get fresh(): boolean { return this.since < 0 || performance.now() - this.since < 700; }
   setVolume(v: number): void { this.stored.volume = Math.min(1, Math.max(0, v)); this.save(); this.applyMaster(); }
-  setTeacherOn(on: boolean): void { this.stored.teacher = on; this.save(); this.changed(); }
+  setTeacherOn(on: boolean): void { if (this.show) this.stored.show = on; else this.stored.teacher = on; this.save(); this.changed(); }
   /** the server clock (ms) once the connection knows it: music that is in step follows it */
   setClock(fn: () => number | null): void { this.clock = fn; this.resync(); }
   /** how many devices share the room (the class roster) */
@@ -147,7 +162,7 @@ class Engine {
   }
   /** is this device allowed to make a sound of this channel right now */
   allows(ch: Channel): boolean {
-    if (this.role === 'teacher') return this.stored.teacher && ch !== 'personal';
+    if (this.role === 'teacher') return this.speaker && (ch !== 'personal' || this.show === 'watch');
     return this.stored.mode !== 'off';
   }
   /** 30 devices share one room: the common music and air sit lower (SOUND.md). Bells/chimes stay. */
@@ -161,7 +176,7 @@ class Engine {
   whyMuted(name: SampleName): string | null {
     const ch = SAMPLES[name].ch;
     if (this.role === 'student' && this.stored.mode === 'fx' && isMusic(name)) return 'music off';
-    if (this.role === 'teacher') return !this.stored.teacher ? 'speaker off' : ch === 'personal' ? 'personal: student only' : null;
+    if (this.role === 'teacher') return !this.speaker ? 'speaker off' : ch === 'personal' && this.show !== 'watch' ? 'personal: student only' : null;
     return this.stored.mode === 'off' ? 'muted' : null;
   }
   /** play now, or load the file first and play when it arrives (for clicks on a not-yet-loaded file) */
@@ -171,7 +186,7 @@ class Engine {
     void this.fetch(name).then(() => { this.play(name, o); });
   }
   /** the whole device is silent (muted student, teacher speaker off) */
-  get silent(): boolean { return this.role === 'teacher' ? !this.stored.teacher : this.stored.mode === 'off'; }
+  get silent(): boolean { return this.role === 'teacher' ? !this.speaker : this.stored.mode === 'off'; }
   onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private save() { try { localStorage.setItem(KEY, JSON.stringify(this.stored)); } catch { /* private mode: keep it for this visit */ } }
   private changed() {

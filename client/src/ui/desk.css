@@ -48,7 +48,8 @@
 .desk .forget { min-height:44px; padding:0 6px; border:0; background:none; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer }
 .desk .join-qr { display:flex; flex-direction:column; align-items:center; gap:8px }
 .desk .join-qr strong { font:700 20px var(--sans) } .desk .join-qr small { font:500 15px var(--sans); color:var(--ink-soft) }
-.desk .qr-art { width:min(100%,340px); aspect-ratio:1 } .desk .qr-art.big { width:min(70vh,520px); margin:0 auto } .desk .qr-art svg { display:block; width:100%; height:100% }
+.desk .join-url { flex:1 0 100%; font:700 clamp(21px,2vw,28px)/1.25 var(--sans); text-align:center; user-select:text; -webkit-user-select:text }
+.desk .qr-art { width:min(100%,340px); aspect-ratio:1 } .desk .qr-art.big { width:min(58vh,520px); margin:0 auto } .desk .qr-art svg { display:block; width:100%; height:100% }
 .desk dialog .note, .desk dialog .warn { flex:1 0 100%; font:500 16px/1.5 var(--sans); color:var(--ink-soft); word-break:keep-all }
 .desk dialog .warn { color:var(--stamp); font-weight:700 }
 .desk dialog>.key.ink { min-width:120px }

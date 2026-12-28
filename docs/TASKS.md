@@ -1110,6 +1110,12 @@
 - [x] **T5-133 화학 선생님이 자주 하시는 말** — 본인이 알려 주신 말만: 찾았을 때 카드·노트에 "유감입니다.. 그래도 해야죠.."(`say`), 크레딧에서 손을 흔들며 "건강하세요. 감사합니다."(`bye`). 체육 선생님은 아직 없어 비워 둔다. `lines.json ui.teachers`.
 
 ### 자유롭게 하는 수업 (12/28) — 선생님 "아이들이 방을 만들고 이렇게 게임을 시작하는 거를 좀 자유롭게", 앞 화면 그림을 보고 "오케이"
+- [x] **T5-145 앞 화면에 주소, TV 에서 나는 소리, 허공에 뜬 인형** (12/28 선생님: "디벗에 카메라가 불가한 학생도 있어서 그냥 주소도 같이 띄워야", "관전창 즉 선생님이 메인 티비로 띄울때 소리가 났으면", "이렇게 피규어가 있는 경우도 있더라고")
+  주소: 앞 화면 QR 옆에 큰 글씨, 교사 화면 QR 아래와 '입장 QR' 창에도(`qr.ts typedUrl`, https:// 는 뺀다). 앞 화면의 둥근 단추 둘은 제목과 주소 종이 사이로 옮겼다.
+  소리: 관전하면 따라가는 사람이 듣는 것이 그대로 난다 — 발소리·구두·문·분필·스위치·콧노래·심장·추격 곡·교무실(`spectatorSound.ts`). 앞 화면은 하는 방이 있으면 밤의 공기와 공통 곡, 방이 시작하면 종, 찾으면 실로폰. 둘 다 처음부터 켜져 있고 한 단추로 같이 끈다. 교사 화면(지도)은 전처럼 꺼짐이 기본. 한 컴퓨터의 두 창은 한쪽만 소리를 낸다(`oneVoice.ts`: 관전 > 앞 화면 > 교사 화면). 서버는 `noise` 를 관전 중인 교사에게도 보낸다.
+  고친 것: 찾았을 때 실로폰이 앞 화면에서 한 번도 나지 않았다(개인 소리로 분류, T5-143). 8분마다 곡이 바뀌는 때 다음 곡을 미리 받다가 오류가 날 수 있었다.
+  인형: T5-142 에서 화학실 폭이 바뀌어 실험대는 옮겨 갔는데 인형 자리는 그대로였다. 자리를 방 폭으로 셈하고, 인형 아래에 가구가 있는지 단위 시험이 본다(`teacherList.test.ts`).
+  검사: 새 `tools/tv-sound-check.ts`(약 45초, 포트 8795) — 무엇이 시작됐는지 읽을 뿐 듣지는 못한다.
 - [x] **T5-144 한 판 27분 → 35분** (12/28 선생님: "게임 시간 조절을 해야할 것 같아 35분으로") — `RULES.GAME_MIN` 하나. 화면 시계·5분 전 방송·걸음이 빨라지는 정도는 이 값을 따른다. 음악 막(`ACT_AT_S`, 방마다 시작하는 수업에서는 안 쓴다)은 0·10·23분.
   시뮬(봇 30명, 6판, `--stand 20`) 1인당 잡힘 27분 → 35분: 아주 쉬움 1.08 → 1.39, 쉬움 1.56 → 2.09, 보통 2.39 → 3.08, 어려움 2.52 → 3.32. 보통·어려움은 끝까지 다 했을 때 목표 1~3을 조금 넘는다(1분마다 잡히는 비율은 같다). 긴장 공백 중앙 86~93초, 끼임 0. 난이도 값은 건드리지 않았다.
   multi-check 는 구하러 가는 학생이 다른 층에서 온 교무부장님과 우연히 마주치면 실패했다(세 번 중 두 번). 자기 서버로 돌 때는 구할 때까지 1층에 붙들어 둔다. free-check·multi-check 전부 통과.
@@ -1161,6 +1167,7 @@
 - [ ] 설치 중 관리자 권한 창이 뜨면 승인, `gh auth login`의 브라우저 로그인 1회 (설치 자체는 T0-0에서 총괄이 터미널로 함)
 
 ## 계약 변경 기록
+- 12/28 · T5-145 S `noise` 를 그 세계·그 층을 관전 중인 교사에게도 보낸다(메시지 모양은 그대로)
 - 12/28 · T5-144 constants `RULES.GAME_MIN` 27 → 35
 - 12/28 · T5-143 protocol C `hello.mode 'free'`·`hello.screen`, C `go`·`back {stay}`·`found {who}`, C `admin` `hold`·`open`·`finish`·`class`·`clear` 와 방 번호 arg, S `klass`·`news`, `welcome.free`, `TeamRoom.live·found·kept`, `TeamStatus.outS`, `PlayerInfo.after`, `kicked.over`, error `held` / constants `RULES.ROOM_NO_MAX` 99·`seatNo`·`CLASS_NAME_MAX` 12 / story `SCENES`·`sceneFrom`·`HIDDEN` / server 환경변수 `CLASS_FILE`(없으면 `.data/classes.json`) / lines `ui.free` · 방마다 따로 시작하는 수업 · 총괄
 - 12/25 · T5-119~121 constants `CHASER.VISIT_NEAR_S`·`VISIT_UNSEEN_R`·`VISIT_AWAY_S`·`VISIT_FAR` / layout `HALL_STAIR`·`hallStairRise`, `HallTour.roomId`, 강당 막 틈 은신처 자리 / types `HideSpot.reach?`·`InteractableDef.reach?` / 프로토콜 변경 없음 · 총괄

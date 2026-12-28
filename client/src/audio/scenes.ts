@@ -36,7 +36,8 @@ function nightMusic(fade: number): void {
   // alone nobody else has to be in step: a piece starts from its first note
   if (night.hurryAt !== null) { engine.setLoop('music', { name: 'bgm-last5', sync: night.solo ? false : night.hurryAt, fade }); return; }
   engine.setLoop('music', { name: NIGHT_PIECE[night.act], sync: night.solo ? false : night.actAt, fade });
-  if (night.act < 3) later(20000, () => { if (night.on) engine.soon(NIGHT_PIECE[(night.act + 1) as Act]); });
+  // the piece after this one, fetched early. Asked when the time comes: the act may have moved on meanwhile; the free class's tunes go round (3, then 1)
+  later(20000, () => { const next = night.act < 3 ? night.act + 1 : night.common ? 1 : 0; if (night.on && next) engine.soon(NIGHT_PIECE[next as Act]); });
 }
 
 /** Waiting room (and the login screen before it): the title tune, everywhere at the same place, for as long as it is on. */
@@ -47,6 +48,25 @@ export function waitMusic(on: boolean): void {
   calm(0);
   engine.setLoop('music', { name: 'bgm-title', sync: true, fade: .25 });
   engine.soon('bgm-day');
+}
+
+let wall: boolean | null = null;
+/** The classroom's own speaker: the teacher's desk and the front screen (T5-145). The title tune while nobody plays; while any room does, the night's air
+ *  and the tune every tablet is on. Call about once a second. */
+export function classroom(playing: boolean, now: number): void {
+  if (!playing) {
+    if (wall === false) return;
+    if (wall) { engine.clearLoop('air', 1); engine.clearLoop('wind', 1); }
+    wall = false; waitMusic(true); return;
+  }
+  const w = wallAct(now);
+  if (!wall) {
+    wall = true;
+    engine.setLoop('air', { name: 'school', level: .55, fade: 2.5 });
+    engine.setLoop('wind', { name: 'wind', level: .5, fade: 3 });
+    Object.assign(night, { on: true, solo: false, common: true, began: now, hurryAt: null, office: false, ...w });
+    nightMusic(3);
+  } else if (w.actAt !== night.actAt) { Object.assign(night, w); nightMusic(4); }
 }
 
 /** 방송 차임: 330→440→550 Hz, 0.45초 간격 (SOUND.md). 같은 종 표본의 음높이만 바꾼다. */
@@ -182,7 +202,7 @@ export function caughtOffice(): void {
 /** B3 풀려남: 포트와 곡을 내리고 복도 소리로 돌아간다. */
 export function leaveOffice(): void {
   engine.clearLoop('kettle', .4);
-  engine.setLoop('wind', { name: 'wind', level: .5, fade: 1.5 });
+  if (night.on) engine.setLoop('wind', { name: 'wind', level: .5, fade: 1.5 });
   night.office = false;
   nightMusic(2);
 }
@@ -222,4 +242,4 @@ export function morningOpen(): void {
 }
 export function morningEnd(): void { engine.clearLoop('air', .4); }
 
-export function stopAllScenes(): void { night.on = false; calm(.2); engine.clearAllLoops(.4); engine.stopAll(.2); }
+export function stopAllScenes(): void { night.on = false; wall = null; calm(.2); engine.clearAllLoops(.4); engine.stopAll(.2); }

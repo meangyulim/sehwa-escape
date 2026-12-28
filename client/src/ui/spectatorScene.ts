@@ -9,11 +9,12 @@ import { createWorldSteps } from '../world';
 import type { Prepared } from './prepare';
 import { RemoteView, type Snapshot } from './remote';
 import { cameraReach } from './cameraReach';
+import { createSpectatorSound } from './spectatorSound';
 import { layout, ui, type Phase } from './session';
 
 /** What a spectator draws with. The teacher's desk builds its own (buildStage); a student who got out lends the game that is already on
  *  the device (T5-104): a second school beside the first was too much memory for a phone and left the view black. */
-export type Stage = Pick<Prepared,'scene'|'camera'|'renderer'|'art'|'world'|'remote'>;
+export type Stage = Pick<Prepared,'scene'|'camera'|'renderer'|'art'|'world'|'remote'> & { audio?: GameAudio };
 
 const START: FloorId = '5F';
 /** Steps of the build today. Only the percentage uses it, so being a little off is harmless. */
@@ -29,8 +30,9 @@ function* stageSteps(made: (r: THREE.WebGLRenderer) => void): Generator<void, St
   yield;
   const world = yield* createWorldSteps(layout,art,START);
   scene.add(world.root);
-  const remote = new RemoteView(art,scene,new GameAudio({ silent:true }),f => getFloor(layout,f).y,(x,z,y) => world.groundAt(x,z,y));
-  return { scene, camera, renderer, art, world, remote };
+  const audio = new GameAudio();
+  const remote = new RemoteView(art,scene,audio,f => getFloor(layout,f).y,(x,z,y) => world.groundAt(x,z,y));
+  return { scene, camera, renderer, art, world, remote, audio };
 }
 
 /** Build the school in short slices so the desk keeps answering. hurry() = the teacher is already looking at the empty view. */
@@ -60,6 +62,7 @@ export async function buildStage(o: { signal: AbortSignal; hurry(): boolean; pro
 /** No student controller, HUD, puzzles or input. lent = the stage belongs to the game: its size and its end are the game's business. */
 export function createSpectatorScene(panel: HTMLElement, stage: Stage, lent = false) {
   const { renderer, camera, art, world, remote } = stage;
+  const sound = !lent && stage.audio ? createSpectatorSound(stage.audio) : undefined;
   const fov = camera.fov;
   camera.fov = 64;
   camera.updateProjectionMatrix();
@@ -119,6 +122,7 @@ export function createSpectatorScene(panel: HTMLElement, stage: Stage, lent = fa
     }
     const room = world.roomAt(x,z);
     if (preset !== room.type) { preset = room.type; art.applyRoomPreset(preset); }
+    sound?.frame(dt,target,snap,{x,z},yaw,room.id,states);
     remote.update(dt,snap,{floor,x,z,self:0,floorY:world.floorY,spectator:{student:pose?.[0],groundAt}},players);
     const body = remote.body(pose?.[0] ?? 0);
     if (!body) return;
@@ -143,7 +147,7 @@ export function createSpectatorScene(panel: HTMLElement, stage: Stage, lent = fa
     art.frame(dt,time);
     return pose ? ui.watchState[pose[4]] : ui.alerts[snap.c![3]];
   }
-  return {draw,reset() { last = 0; }, dispose() {
+  return {draw,sound,reset() { last = 0; }, dispose() {
     if (lent) { camera.fov = fov; camera.updateProjectionMatrix(); return; }
     renderer.dispose(); renderer.forceContextLoss();
   }};

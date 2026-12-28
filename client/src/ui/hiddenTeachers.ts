@@ -9,7 +9,7 @@ import type { World } from '../world';
 import { quality } from '../art/quality';
 import { DOLL_TOP, dropFigure, loadFigure, teacherDoll, type DollId } from '../art/teacherDoll';
 import lines from '../../../data/lines.json';
-import { Finds, SPOTS, TEACHERS, teacherImage, teacherText } from './teacherList';
+import { Finds, SPOTS, TEACHERS, spotAt, teacherImage, teacherText } from './teacherList';
 import { createPaperSheet } from './paperSheet';
 import { onPress } from './press';
 import { sparkTexture, sparkleLevel } from './remote';
@@ -45,7 +45,7 @@ export function createHiddenTeachers(o: HiddenOpts) {
   const has = (id: DollId): boolean => finds.has(id) || o.before().includes(id), found = (): readonly DollId[] => TEACHERS.filter(has);
   const dolls = TEACHERS.map((id) => {
     const s = SPOTS[id], fl = layout.floors.find((f) => f.rooms.some((r) => r.id === s.room))!, r = fl.rooms.find((q) => q.id === s.room)!;
-    const at = { x: r.rect.x0 + s.x, z: r.rect.z0 + s.z }, y = fl.y + s.h, body = teacherDoll(id);
+    const at = spotAt(id, r.rect), y = fl.y + s.h, body = teacherDoll(id);
     body.position.set(at.x, y, at.z); body.rotation.y = s.ry; body.visible = false; o.world.root.add(body);
     return { id, room: s.room, floor: fl.id, at, y, h: s.h, top: DOLL_TOP[id], body, figure: null as THREE.Mesh | null, askAt: 0 };
   });

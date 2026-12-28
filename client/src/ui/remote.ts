@@ -29,6 +29,7 @@ const SHOW_DIST = 26;       // students farther than this are not drawn
 const MOVING = 0.3;         // m/s above which a standing pose becomes 'walk'
 const JUMP_M = 2;
 const RUN_STRIDE = 1.1;      // metres between two audible running steps of another student
+const WALK_STRIDE = .72;     // and between two walking steps of the student a spectator follows (T5-145)
 const OPEN_MAX_S = 6;       // longest she is drawn at a hide spot: opening 1.5 s + hand 2.8 s and some
 const SEAT_SNAP = 1.2;
 const SETTLE_MS = 2500;     // a look unchanged for this long is worth building
@@ -300,9 +301,10 @@ export class RemoteView {
           && (state !== STATE_CODE.asleep || id === v.spectator?.student)
           && Math.hypot(v.x - x, v.z - z) < SHOW_DIST;
         // someone else's footsteps: only a run is heard (12 m, SOUND.md); a walk or a crouch is not
-        if (posture === 1 && !seat && ch.root.visible && step < JUMP_M) {
+        const led = id === v.spectator?.student, stride = posture === 1 ? RUN_STRIDE : WALK_STRIDE;
+        if ((posture === 1 || (led && posture === 0)) && !seat && ch.root.visible && step < JUMP_M) {
           r.acc += step;
-          if (r.acc >= RUN_STRIDE) { r.acc -= RUN_STRIDE; this.audio.play('step', { x, z }, { surface: surfaceAt(v.floor, x, z), self: false }); }
+          if (r.acc >= stride) { r.acc -= stride; this.audio.play('step', { x, z }, { surface: surfaceAt(v.floor, x, z), self: led, extraDb: led && posture === 0 ? -3 : 0 }); }
         } else r.acc = 0;
         // 물티슈(T5-5a): 서버가 snap 자세 칸에 싣는 누르는 중·닦은 정도(WIPE_CODE). 누르면 손이 입가에서 닦고 틴트가 옅어지고,
         // 떼면 손을 내리고 틴트는 닦은 만큼에서 멈춘다. 멋이 지워지면(roster) 평소 모습

@@ -1805,9 +1805,7 @@ export class Room {
 
   private noise(world: number, floor: FloorId, pos: Vec2, kind: NoiseKind, by?: number): void {
     this.noises.push({ world, floor, pos, kind, by });
-    const to: Session[] = [];
-    for (const p of this.players.values()) if (p.sess && this.viewFloor(p) === floor && this.viewWorld(p) === world) to.push(p.sess);
-    if (to.length) this.sendRaw(to, JSON.stringify({ t: 'noise', f: floor, x: r2(pos.x), z: r2(pos.z), kind } satisfies S2C));
+    this.toWorldFloor(world, floor, { t: 'noise', f: floor, x: r2(pos.x), z: r2(pos.z), kind });      // 따라가 보는 교사에게도(T5-145: 교실 TV 에서도 들린다)
   }
 
   /** 끝난 판에서 결과·크레딧을 아직 보고 있는 학생(대기실 명단에만, T5-143) */

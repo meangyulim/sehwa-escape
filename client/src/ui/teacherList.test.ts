@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import building from '../../../data/building.json';
+import footprints from '../../../data/footprints.json';
 import lines from '../../../data/lines.json';
 import { buildLayout, getRoom } from '@sehwa/shared/layout';
+import { loadFootprints } from '@sehwa/shared/furniture';
 import type { BuildingDef } from '@sehwa/shared/types';
-import { Finds, SPOTS, TEACHERS, teacherText } from './teacherList';
+import { Finds, SPOTS, TEACHERS, spotAt, teacherText } from './teacherList';
 
 const box = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
 describe('숨은 선생님 (T5-130)', () => {
@@ -19,11 +21,15 @@ describe('숨은 선생님 (T5-130)', () => {
     s.setItem('sehwa.teachers', '{"round":"x","ids":["chem","누구"]}'); expect(new Finds(s, 'x').list).toEqual(['chem']);
   });
   it('인형마다 글과 그림 두 장이 있고, 자리는 그 방 안이다', () => {
-    const lay = buildLayout(building as BuildingDef); expect(Object.keys(lines.ui.teachers.list).sort()).toEqual([...TEACHERS].sort());
+    const lay = buildLayout(building as BuildingDef), floorOf = (room: string) => lay.floors.find((f) => f.rooms.some((q) => q.id === room))!.id; expect(Object.keys(lines.ui.teachers.list).sort()).toEqual([...TEACHERS].sort());
     for (const id of TEACHERS) {
       expect(teacherText(id).name).toMatch(/ 선생님$/); expect(teacherText(id).text.length).toBeGreaterThan(0); expect(teacherText(id).say?.length ?? 0).toBeLessThan(26);
       for (const f of [id, `${id}-wave`]) expect(existsSync(`client/public/img/teachers/${f}.webp`), f).toBe(true);
-      const s = SPOTS[id], r = getRoom(lay, s.room)!; expect(s.x).toBeGreaterThan(0.2); expect(s.x).toBeLessThan(r.rect.x1 - r.rect.x0 - 0.2); expect(s.z).toBeGreaterThan(0.2); expect(s.z).toBeLessThan(r.rect.z1 - r.rect.z0 - 0.2);
+      const s = SPOTS[id], r = getRoom(lay, s.room)!, at = spotAt(id, r.rect);
+      expect(at.x).toBeGreaterThan(r.rect.x0 + 0.2); expect(at.x).toBeLessThan(r.rect.x1 - 0.2); expect(at.z).toBeGreaterThan(r.rect.z0 + 0.2); expect(at.z).toBeLessThan(r.rect.z1 - 0.2);
+      // 배치를 바꿔 가구가 밀려도 허공에 뜨지 않게(T5-145): 받침 아래에 그 높이의 가구가 있다
+      const under = loadFootprints(footprints as never)[floorOf(s.room)]!.filter((q) => at.x > q.x0 + 0.05 && at.x < q.x1 - 0.05 && at.z > q.z0 + 0.05 && at.z < q.z1 - 0.05 && Math.abs(q.h - s.h) < 0.06);
+      expect(under.length, id).toBeGreaterThan(0);
     }
   });
 });

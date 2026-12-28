@@ -92,7 +92,7 @@ export function mountSoundButton(): void {
   button.onclick = () => {
     const first = engine.fresh && !engine.silent;      // nothing was heard before this press: it lets the sound out and switches nothing off (T5-107)
     engine.unlock();
-    if (engine.role === 'teacher') engine.setTeacherOn(!engine.teacherOn);
+    if (engine.role === 'teacher') { if (!first || !engine.showing) engine.setTeacherOn(!engine.teacherOn); }
     else if (!first) engine.setMode(next[engine.mode]);
     // a short answer that is audible on THIS setting (nothing when it is now off): teacher = the bell, student = a personal sound
     hint.classList.remove('show');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { qrMatrix, qrSvg } from './qr';
+import { qrMatrix, qrSvg, typedUrl } from './qr';
 
 describe('qr', () => {
   it('sizes by version and keeps finder patterns', () => {
@@ -12,5 +12,10 @@ describe('qr', () => {
     expect(qrMatrix('x'.repeat(300))).toBeNull();
     expect(qrSvg('x'.repeat(300))).toBe('');
     expect(qrSvg('hi')).toContain('<svg');
+  });
+  it('shortens the address to what has to be typed', () => {
+    expect(typedUrl('https://a.github.io/school-game/')).toBe('a.github.io/school-game');
+    expect(typedUrl('http://192.168.0.10:5173/')).toBe('http://192.168.0.10:5173');
+    expect(typedUrl('https://a.b/x/?server=1')).toBe('a.b/x/?server=1');
   });
 });

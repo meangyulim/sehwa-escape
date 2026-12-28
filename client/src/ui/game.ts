@@ -1,6 +1,7 @@
 // The 3D game after 'start': day cut (transition.ts) -> B0 -> night (night.ts). The heavy half (renderer, world, characters, shaders) is
 // built by prepare.ts while the class waits (T5-85); this puts the class on it. The waiting screen is 2D and draws nothing (GDD 3-1).
 // lobby.ts hands over here with what it already saw.
+import { noiseSound, switchSound } from '../audio/worldSounds';
 import { DIFFICULTY, WAY_LEVEL, type Difficulty } from '@sehwa/shared/constants';
 import { sightWalls } from '@sehwa/shared/interactables';
 import { getFloor } from '@sehwa/shared/layout';
@@ -133,21 +134,12 @@ export function startGame(root: HTMLElement, net: RoundNet, welcome: Message<'we
     const o = objAt.get(m.id);
     if (!o || o.f !== player.floorId) return;
     const at = { x:o.x, z:o.z };
-    if (o.kind === 'lightSwitch') audio.sample(m.state === 'on' ? 'switch-on' : 'switch-off', at);
-    else if (o.kind === 'snack' && m.state === 'taken') audio.sample('snack');
+    switchSound(audio, o.kind, m.state, at);
     if (o.kind === 'faucet' || o.kind === 'lightSwitch') ambienceTick();
   });
   net.on('noise', m => {
     if (m.f !== player.floorId) return;
-    const at = { x:m.x, z:m.z };
-    switch (m.kind) {
-      case 'door': audio.sample('slide', at); break;
-      case 'doorSlam': audio.sample('rail', at); audio.sample('slam', at, { delay:.8 }); break;
-      case 'chalk': audio.sample('chalk-hit', at); break;
-      case 'elevator': audio.sample('ding', at); break;
-      case 'puzzleFail': audio.sample('drum', at); break;
-      default: break;
-    }
+    noiseSound(audio, m.kind, { x:m.x, z:m.z });
   });
   function hideSound(spot: string | null) {
     if (spot === null) { audio.sample('fabric', undefined, { db:-4 }); return; }

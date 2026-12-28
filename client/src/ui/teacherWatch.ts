@@ -1,11 +1,14 @@
 import type { PlayerInfo, WatchTarget } from '@sehwa/shared/protocol';
 import type { ObjState } from '@sehwa/shared/types';
+import { engine } from '../audio/engine';
 import type { GameNet } from '../net';
-import { colorOf, teamName, ui, type Phase, type RoundNet } from './session';
+import { colorOf, rooms, teamName, ui, type Phase, type RoundNet } from './session';
 import type { createSpectatorScene } from './spectatorScene';
 import './teacherWatch.css';
 
-export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, everyone: () => PlayerInfo[], phase: () => Phase, only: () => number = () => 0) {
+export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, everyone: () => PlayerInfo[], phase: () => Phase, only: () => number = () => 0,
+  /** following somebody has begun or ended: which window of this computer sounds may change (oneVoice.ts) */
+  onShow: () => void = () => undefined) {
   /** ◀ ▶ stay inside the team that is picked on the map (T5-104) */
   const roster = () => { const t = only(), all = everyone(); return t ? all.filter(p => p.team === t) : all; };
   const panel = document.createElement('div');
@@ -47,6 +50,8 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
     document.body.classList.remove('watching');
     desk.scrollTop = scroll;
     live.unwatch();
+    scene?.sound?.leave();
+    engine.setPaused(false); engine.setShow(''); onShow();
   }
   function describe(target: WatchTarget, floor = '', state = ui.noPositions) {
     const p = 'p' in target ? everyone().find(p => p.id === target.p) : undefined;
@@ -66,6 +71,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
     if (!ready || !scene) return;
     const snap = live.getInterpolated(now);
     if (!snap) return;
+    engine.setPaused(rooms.get('p' in requested ? everyone().find(p => p.id === (requested as { p: number }).p)?.team ?? 0 : requested.c)?.live?.phase === 'paused');
     const state = scene.draw(now,requested,snap,everyone(),phase(),states,revision);
     if (state !== undefined) {
       describe(requested,snap.f,state);
@@ -91,6 +97,7 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
   function watch(target: WatchTarget) {
     if (phase() === 'ended') return;
     if (!requested) {
+      engine.setShow('watch'); onShow();
       scroll = desk.scrollTop;
       desk.classList.add('spectating');
       document.body.classList.add('watching');
@@ -152,7 +159,8 @@ export function teacherWatch(desk: HTMLElement, live: GameNet, net: RoundNet, ev
     if (ready) scene?.reset();
   });
   net.on('objs', m => { states = new Map(m.s); revision++; });
-  net.on('obj', m => { states.set(m.id,m.state); revision++; });
+  net.on('obj', m => { states.set(m.id,m.state); revision++; if (requested) scene?.sound?.obj(m.id,m.state); });
+  net.on('noise', m => { if (requested) scene?.sound?.noise(m.f,{ x:m.x, z:m.z },m.kind); });
   net.on('error', m => { if (m.code === 'notAllowed' && !ready) close(); });
   net.on('end', close);
   net.on('phase', m => { if (m.phase === 'ended') close(); else if (m.phase !== 'lobby') void build(); });

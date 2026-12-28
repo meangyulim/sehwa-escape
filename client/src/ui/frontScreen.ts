@@ -10,10 +10,11 @@ import { colorOf, esc, klass, label, rooms, teamName, ui, type RoundNet } from '
 import { TEACHERS, teacherImage, teacherText } from './teacherList';
 import { liveText } from './teamBoard';
 import { storyImage } from './notebook';
-import { joinUrl, qrSvg } from './qr';
+import { joinUrl, qrSvg, typedUrl } from './qr';
 import { doneText, hints, newsText, pages, PER_PAGE, timesLeft } from './frontText';
 import { engine } from '../audio/engine';
-import { stopAllScenes, waitMusic } from '../audio/scenes';
+import { RANK, oneVoice } from '../audio/oneVoice';
+import { classroom, stopAllScenes } from '../audio/scenes';
 import './frontScreen.css';
 
 const S = ui.free.screen;
@@ -24,19 +25,30 @@ const PAGE_MS = 8000, FRESH_MS = 7000, QUIET_MS = 75_000, HINT_MS = 12_000;
 const STAMPS = 6;
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3a9.5 9.5 0 1 0 6 13A8 8 0 0 1 15 3z"/></svg>';
 const time = new Map(story.diary.map(d => [d.id, d.time]));
+/** One short sound for what a room has just done. ch: these belong to a student's own device otherwise, and were never heard here (T5-145) */
+function newsSound(kind: News['kind']): void {
+  if (kind === 'start') engine.playSoon('bell', { db: -8 });
+  else if (kind === 'home') engine.playSoon('freed', { ch: 'both' });
+  else if (kind === 'moon') [1, 1.26, 1.5].forEach((rate, i) => { engine.playSoon('xylo', { ch: 'both', db: -4, rate, delay: i * .16 }); });
+  else engine.playSoon('xylo', { ch: 'both', db: -6 });
+}
 const fill = (text: string, n: number, max: number) => label(text, n).replace('{max}', String(max));
 
 export function showScreen(root: HTMLElement, net: RoundNet) {
   let board: TeamStatus[] = [], news: News | null = null, page = 0, turnedAt = performance.now(), first = true, named = klass.name;
   const serverNow = () => net.live?.serverTime() ?? Date.now();
   engine.setClock(() => net.live?.serverTime() ?? null);
+  // This is the picture for whoever only watches: it sounds until it is switched off, and keeps quiet while the desk on the same computer follows somebody (T5-145)
+  engine.setShow('front');
+  net.signal.addEventListener('abort', engine.onChange(oneVoice(() => engine.running_ && engine.teacherOn && !document.hidden ? RANK.front : 0, on => { engine.setQuiet(on); }, net.signal)), { once: true });
   const known = new Set<string>(), freshAt = new Map<string, number>();      // 'd1', 'chem': found by the class; and 'd1:3' = that room's stamp on it
   root.innerHTML = `<div class="front"><div class="fs">
-    <header><h1>${ui.title}</h1><p></p><div class="fs-join"><span></span><div class="fs-qr">${qrSvg(joinUrl())}</div></div></header>
+    <header><div class="fs-name"><h1>${ui.title}</h1><p></p></div><div class="fs-join"><div class="fs-way"><span></span><strong>${esc(typedUrl(joinUrl()))}</strong></div><div class="fs-qr">${qrSvg(joinUrl())}</div></div></header>
     <section class="fs-sheet fs-night"><h2>${S.night} <small></small></h2><div class="fs-grid"></div></section>
     <section class="fs-sheet fs-who"><h2>${S.teachers} <small></small></h2><div class="fs-people"></div></section>
     <section class="fs-rooms"></section>
-    <div class="fs-news" role="status"><b></b><span></span><u></u></div></div></div>`;
+    <div class="fs-news" role="status"><b></b><span></span><u></u></div>
+    <p class="fs-tap" hidden>${S.tap}</p></div></div>`;
   const get = (s: string) => root.querySelector<HTMLElement>(s)!;
   const sheet = get('.fs'), put = (el: HTMLElement, html: string) => { if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; } };
 
@@ -90,13 +102,12 @@ export function showScreen(root: HTMLElement, net: RoundNet) {
     if (line.textContent !== text) { line.textContent = text; line.classList.remove('in'); void line.offsetWidth; line.classList.add('in'); }
     if (u.textContent !== rest) u.textContent = rest;
   }
-  let tune: boolean | null = null;
   function draw() {
     const done = klass.state === 'done', scenes = SCENES.filter(([id]) => by(id).length).length, people = TEACHERS.filter(id => by(id).length);
     sheet.classList.toggle('done', done);
     put(get('header p'), [klass.name ? esc(klass.name) : '', done ? S.foundDone : S.found].filter(Boolean).join(' · '));
     const [a, b] = S.join[klass.state] as [string, string];
-    put(get('.fs-join span'), `${a}<br><b>${b}</b>`);
+    put(get('.fs-join span'), `${a} <b>${b}</b>`);
     put(get('.fs-night small'), fill(S.scenes, scenes, SCENES.length));
     put(get('.fs-who small'), fill(S.people, people.length, TEACHERS.length));
     put(get('.fs-grid'), SCENES.map(([id]) => {
@@ -108,17 +119,17 @@ export function showScreen(root: HTMLElement, net: RoundNet) {
       return `<div class="fs-d${on ? ' on' : ''}${glows(id) ? ' new' : ''}"><div><img src="${on ? teacherImage(id) : teacherImage(`sil-${id}`)}" alt="">${on ? stamps(id, teams) : ''}</div><p>${on ? teacherText(id).name : S.somewhere}</p></div>`;
     }).join(''));
     drawRooms(); drawNews();
-    const nobody = !list().some(r => r.live && r.live.phase !== 'lobby' && r.live.phase !== 'ended');
-    if (nobody !== tune) { tune = nobody; waitMusic(nobody); }      // heard only when the classroom speaker is switched on
+    classroom(list().some(r => r.live && r.live.phase !== 'lobby' && r.live.phase !== 'ended'), serverNow());
+    get('.fs-tap').hidden = engine.running_ || !engine.teacherOn;
   }
   const timer = setInterval(() => { draw(); }, 1000);
-  net.signal.addEventListener('abort', () => { clearInterval(timer); clearTimeout(still); stopAllScenes(); }, { once: true });
+  net.signal.addEventListener('abort', () => { clearInterval(timer); clearTimeout(still); stopAllScenes(); engine.setShow(''); }, { once: true });
   net.on('setup', () => { notice(); draw(); });
   net.on('klass', m => { if (m.name !== named) { named = m.name; first = true; freshAt.clear(); } draw(); });      // another class's finds come back: old ones do not glow
   net.on('board', m => { board = m.teams; draw(); });
   net.on('news', m => {
     news = m.news;
-    if (m.news.kind !== 'start' && serverNow() - m.news.at < 5000) engine.play('xylo', { db: -6 });
+    if (serverNow() - m.news.at < 5000) newsSound(m.news.kind);
     draw();
   });
   notice(); draw();

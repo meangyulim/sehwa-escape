@@ -14,7 +14,7 @@ const locker = (JSON.parse(readFileSync('data/puzzles.json', 'utf8')) as { puzzl
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'] });
 const SIZES = a.only === 'credits' ? [] : a.size ? [a.size.split('x').map(Number) as [number, number]] : [[874, 402], [667, 331], [1180, 820], [1366, 768]] as const;
 /** 서는 자리: 인형에서 방 안쪽으로 1m 남짓 */
-const STAND = { chem: ['1F', 120.85, 7.25], pe: ['B1', 61.0, 7.35], geo: ['B1', 49.17, 5.35] } as const, ALL = Object.keys(STAND).length, PITCH = { chem: -0.42, pe: -0.42, geo: -0.17 } as const;      // 인형이 놓인 높이만큼 내려다본다
+const STAND = { chem: ['1F', 120.15, 7.25], pe: ['B1', 61.0, 7.35], geo: ['B1', 49.17, 5.35] } as const, ALL = Object.keys(STAND).length, PITCH = { chem: -0.42, pe: -0.42, geo: -0.17 } as const;      // 인형이 놓인 높이만큼 내려다본다
 
 for (const [W, H] of SIZES) {
   const tag = `${W}x${H}`, pc = W === 1366, edge = W === 874 ? 62 : 0;
@@ -54,7 +54,7 @@ for (const [W, H] of SIZES) {
   ok(`${tag} the last one: all found`, (await p.locator('.who-count').innerText()) === T.all);
   await p.evaluate(`window.__sehwa.night.puzzle.showNotes(null)`); await sleep(500); ok(`${tag} the notebook puts the picture away`, !(await open())); await press('.nb-tab:nth-of-type(3)'); await sleep(700); await shot('book-2'); const last = p.locator('.nb-who').last(); await last.scrollIntoViewIfNeeded(); await sleep(300); ok(`${tag} the last page entry can be reached`, await last.evaluate((e) => { const r = e.getBoundingClientRect(), m = e.closest('.nb-main')!.getBoundingClientRect(); return r.top >= m.top - 2 && r.bottom <= m.bottom + 2; })); await shot('book-3'); const over = await p.evaluate(`(() => { const box = (e) => e.getBoundingClientRect(), one = [...document.querySelectorAll('.nb-who')], m = box(document.querySelector('.nb-main.who')), text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return box(r); }; return one.flatMap((w, i) => [...w.querySelectorAll('b, p')].filter((e) => { const r = text(e); return r.right > m.right + 1 || one.some((q, j) => { const im = box(q.querySelector('img, i')); return r.left < im.right - 1 && r.right > im.left + 1 && r.top < im.bottom - 1 && r.bottom > im.top + 1; }); }).map((e) => i + ' ' + e.textContent.slice(0, 12))); })()`) as string[]; ok(`${tag} no words on a picture or cut off`, over.length === 0, over.join(' | ')); await p.evaluate(`window.__sehwa.night.puzzle.close()`);
   // 지도에는 표시하지 않는다 · 숨는 자리를 가로채지 않는다
-  await p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.place(q, { f: '1F', x: 120.6, z: 5.25, yaw: -Math.PI / 2 }, 'spawn', performance.timeOrigin + performance.now()); })()`); await sleep(3500); await p.evaluate('window.__sehwa.player.yaw = -Math.PI / 2'); await sleep(400);
+  await p.evaluate(`(() => { const r = window.__solo.room, q = [...r.players.values()][0]; r.place(q, { f: '1F', x: 119.9, z: 5.25, yaw: -Math.PI / 2 }, 'spawn', performance.timeOrigin + performance.now()); })()`); await sleep(3500); await p.evaluate('window.__sehwa.player.yaw = -Math.PI / 2'); await sleep(400);
   ok(`${tag} the hiding place next to it still says hide`, (await label()) === (lines.ui.act as Record<string, string>)['hideSpot.enter'], await label());
   ok(`${tag} found`, (await who()) === 'chem,pe,geo', await who()); await ctx.close();
 }

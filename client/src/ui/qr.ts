@@ -7,6 +7,8 @@ export function joinUrl(): string {
   for (const k of ['teacher', 'pin', 'mode', 'screen']) q.delete(k);
   return `${location.origin}${location.pathname}${q.size ? `?${q}` : ''}`;      // 주소 하나(T5-105)
 }
+/** 보고 치는 주소(T5-145, 카메라를 못 쓰는 디벗): https:// 와 맨 끝 / 는 없어도 열리니 뺀다. http 주소(교실 노트북 서버)는 앞부분까지 쳐야 열려서 그대로 둔다 */
+export const typedUrl = (url: string): string => url.replace(/^https:\/\//, '').replace(/\/$/, '');
 
 const TOTAL = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];       // 버전별 전체 코드워드
 const ECC_PER = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];           // 블록당 오류정정 코드워드(M)
