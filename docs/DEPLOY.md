@@ -44,6 +44,7 @@ cloudflared tunnel route dns sehwa game.<도메인>
 - 길: 학생 기기 → `*.workers.dev`의 Worker → Workers VPC 서비스(`localhost:8787`) → 이름 있는 터널 → 이 PC의 서버. Worker 코드는 한 줄이다: `export default { async fetch(request, env) { return env.GAME.fetch('http://localhost:8787/', request); } };`
 - 이 PC: 터널 열쇠는 `%USERPROFILE%\.cloudflared\<이름>-tunnel-key`(본인만 읽기, 저장소·대화에 넣지 않는다), 사용자 환경변수 `TUNNEL_NAME=<이름>`. `start-tunnel.ps1`이 이 파일이 있으면 `--token-file`로 돌린다.
 - 터널을 껐다 켜도 주소가 같아 Pages를 다시 올리지 않는다. 임시 주소로 돌아가려면 `TUNNEL_NAME`을 지우고 터널 관리 프로그램을 다시 시작한다(새 주소가 열리기까지 15분까지 걸린다).
+- 다른 프로그램도 같은 계정에 `<프로그램>.<계정 이름>.workers.dev`로 더할 수 있다. 계정 이름을 바꾸면 그 아래 주소가 모두 바로 바뀌고 옛 주소는 멈춘다: `config.json`을 고쳐 올린다. 새 이름의 인증서가 나오기까지 몇 분 걸린다.
 - 조심: Workers VPC는 12/30 기준 시험 운영(베타)이라 무료다. 무료 Worker는 하루 요청 10만 번(접속 한 번 = 요청 한 번).
 
 **B. 임시 주소(도메인 없음, `TUNNEL_NAME`이 없을 때).** `TUNNEL_NAME`이 없으면 quick tunnel(`*.trycloudflare.com`)을 쓴다. 주소가 시작할 때마다 바뀌므로 `start-tunnel.ps1`이
