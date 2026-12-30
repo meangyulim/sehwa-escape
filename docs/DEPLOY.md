@@ -40,7 +40,13 @@ cloudflared tunnel route dns sehwa game.<도메인>
 `%USERPROFILE%\.cloudflared\config.yml`에 `tunnel: sehwa`, `credentials-file: …\<id>.json`, `ingress: [{hostname: game.<도메인>, service: http://localhost:8787}, {service: http_status:404}]`.
 사용자 환경변수 `TUNNEL_NAME=sehwa`를 두면 `start-tunnel.ps1`이 `cloudflared tunnel run sehwa`를 돌린다. `config.json`은 한 번만 `wss://game.<도메인>`으로 바꿔 커밋한다.
 
-**B. 임시 주소(도메인 없음, 기본).** `TUNNEL_NAME`이 없으면 quick tunnel(`*.trycloudflare.com`)을 쓴다. 주소가 시작할 때마다 바뀌므로 `start-tunnel.ps1`이
+**A-2. 고정 주소, 도메인 없이(T5-148, 지금 쓰는 방식).** 무료 Cloudflare 계정 하나로 된다. 주소는 `config.json`에 있고 바뀌지 않는다.
+- 길: 학생 기기 → `*.workers.dev`의 Worker → Workers VPC 서비스(`localhost:8787`) → 이름 있는 터널 → 이 PC의 서버. Worker 코드는 한 줄이다: `export default { async fetch(request, env) { return env.GAME.fetch('http://localhost:8787/', request); } };`
+- 이 PC: 터널 열쇠는 `%USERPROFILE%\.cloudflared\<이름>-tunnel-key`(본인만 읽기, 저장소·대화에 넣지 않는다), 사용자 환경변수 `TUNNEL_NAME=<이름>`. `start-tunnel.ps1`이 이 파일이 있으면 `--token-file`로 돌린다.
+- 터널을 껐다 켜도 주소가 같아 Pages를 다시 올리지 않는다. 임시 주소로 돌아가려면 `TUNNEL_NAME`을 지우고 터널 관리 프로그램을 다시 시작한다(새 주소가 열리기까지 15분까지 걸린다).
+- 조심: Workers VPC는 12/30 기준 시험 운영(베타)이라 무료다. 무료 Worker는 하루 요청 10만 번(접속 한 번 = 요청 한 번).
+
+**B. 임시 주소(도메인 없음, `TUNNEL_NAME`이 없을 때).** `TUNNEL_NAME`이 없으면 quick tunnel(`*.trycloudflare.com`)을 쓴다. 주소가 시작할 때마다 바뀌므로 `start-tunnel.ps1`이
 1) cloudflared 로그에서 `https://….trycloudflare.com`을 읽고 2) 먼저 `fetch`·`pull --rebase`로 원격을 받은 뒤 3) `client/public/config.json`을 `wss://…`로 바꿔 그 파일만 commit·push 한다 → Pages가 1~2분 뒤 새 주소로 다시 배포된다.
 - 받을 때 충돌하면(미니PC에 안 올라간 옛 config.json 커밋 등) 리베이스를 취소하고 **원격을 그대로 따른다**(`reset --keep @{u}`, 미니PC의 옛 config 커밋은 버림) → 새 주소를 다시 써서 올린다. 남아 있던 리베이스는 시작할 때 취소한다. push가 경합으로 거절되면 다시 받아서 3번까지. 모든 git 명령과 종료 코드는 `logs/tunnel-날짜.log`에 남는다.
 - 숨은 창에서 git이 비밀번호 창을 띄우고 멈추지 않게 `GIT_TERMINAL_PROMPT=0`·`GCM_INTERACTIVE=never`로 돈다. 자격 증명이 만료되면 push가 실패로 기록되고 터널은 계속 돈다(그때는 미니PC에서 한 번 `git push`로 다시 로그인).

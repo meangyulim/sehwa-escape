@@ -1,6 +1,7 @@
 # Cloudflare tunnel keeper (docs/DEPLOY.md). Two modes:
 #  A) Fixed address (recommended): user env var TUNNEL_NAME set -> `cloudflared tunnel run <name>`.
 #     client/public/config.json is set once by hand to wss://<your hostname>.
+#     If %USERPROFILE%\.cloudflared\<name>-tunnel-key exists (a tunnel made on the Cloudflare page), it runs with that key file instead.
 #  B) Quick tunnel (no domain): TUNNEL_NAME empty -> `cloudflared tunnel --url http://localhost:<PORT>`,
 #     reads https://*.trycloudflare.com from the log, writes wss://... into client/public/config.json,
 #     commits and pushes only that file -> GitHub Pages redeploys (1-2 min).
@@ -27,6 +28,7 @@ if (-not $port) { $port = [Environment]::GetEnvironmentVariable('PORT', 'User') 
 if (-not $port) { $port = '8787' }
 $name = $env:TUNNEL_NAME
 if (-not $name) { $name = [Environment]::GetEnvironmentVariable('TUNNEL_NAME', 'User') }
+$keyFile = if ($name) { Join-Path $env:USERPROFILE ".cloudflared\$name-tunnel-key" } else { '' }
 $cloudflared = if ($env:CLOUDFLARED) { $env:CLOUDFLARED } else { 'cloudflared' }
 # A test run keeps its files apart from the real keeper's (watchdog/check read cloudflared.pid and cloudflared-quick.*.log).
 $tag = if ($NoPush) { '-test' } else { '' }
@@ -154,8 +156,10 @@ function Wait-Cloudflared($proc) {
 while ($true) {
   Get-ChildItem $logDir -Filter 'tunnel-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Force -ErrorAction SilentlyContinue
   if ($name) {
-    Write-Log "named tunnel $name"
-    $proc = Start-Process -FilePath $cloudflared -ArgumentList @('tunnel', '--no-autoupdate', 'run', $name) `
+    $useKey = Test-Path $keyFile
+    $runArgs = @('tunnel', '--no-autoupdate', 'run') + $(if ($useKey) { @('--token-file', "`"$keyFile`"") } else { @($name) })
+    Write-Log "named tunnel $name$(if ($useKey) { ' (key file)' })"
+    $proc = Start-Process -FilePath $cloudflared -ArgumentList $runArgs `
       -RedirectStandardError (Join-Path $logDir "cloudflared-named$tag.err.log") -RedirectStandardOutput (Join-Path $logDir "cloudflared-named$tag.out.log") -PassThru -WindowStyle Hidden
     Set-Content -Path $pidFile -Value $proc.Id
     Wait-Cloudflared $proc
